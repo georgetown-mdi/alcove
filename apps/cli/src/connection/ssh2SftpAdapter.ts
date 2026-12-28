@@ -10,7 +10,6 @@ import type { WriteStreamOptions } from "ssh2";
 import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/connection";
 import {
   FileInfo,
-  ExplainHostKeyRefusal,
   FileTransportClient,
   GetOptions,
   PutOptions,
@@ -21,7 +20,6 @@ import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
-  HostKeyRefusedError,
   InternalConsistencyError,
   TransportOperationStalledError,
   UsageError,
@@ -464,9 +462,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   private client: Ssh2SftpClient;
   private options: AdapterConnectOptions | undefined;
   // The FULL, unmodified options the last connect() was called with -- including
-  // the alcove-specific maxReconnectAttempts and explainHostKeyRefusal that
-  // connect() strips before storing this.options, plus the enforcing
-  // hostVerifier and the stored credentials. Retained so mid-exchange session recovery can re-dial through
+  // the alcove-specific maxReconnectAttempts that connect() strips before
+  // storing this.options, plus the enforcing hostVerifier and the stored
+  // credentials. Retained so mid-exchange session recovery can re-dial through
   // connect() with the same host-key pin, credentials, and reconnect bound,
   // which this.options alone cannot reconstruct. Undefined until the first
   // connect(): a server-driven op reaching the recovery path before any connect
@@ -554,10 +552,6 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // for one that did not, or that this side cannot vouch for. Written and read
   // under the transition lock.
   private lastDialEnding: DialEnding | undefined;
-  // The refusal the last dial sequence ended with, when it ended on the server's
-  // host key. An operation on the session that sequence failed to re-open ends
-  // with it, so whichever is reported first names the changed key.
-  private hostKeyRefusal: HostKeyRefusedError | undefined;
   // The per-operation liveness bound (ms) every server-driven op is held to. See
   // the constructor's stallDeadlineMs doc for the test-override and
   // not-operator-configurable rationale.
@@ -1463,10 +1457,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         const lostGeneration = this.ledger.liveGeneration;
         const charged = this.chargeRecoveredSessionLoss();
         if (charged) this.recoveryRoundGeneration = lostGeneration;
-        else if (this.recoveryRoundAlreadyRan()) {
-          if (this.hostKeyRefusal !== undefined) throw this.hostKeyRefusal;
-          return "recoveryRoundSpent";
-        }
+        else if (this.recoveryRoundAlreadyRan()) return "recoveryRoundSpent";
         const dialed = await this.connectRecoveredSession(held, internals);
         // Reported to the operator only once the re-dial has actually landed, and
         // only by the arm that charged the loss: a fan of arms over one drop would
@@ -1695,16 +1686,11 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       this.log,
     );
     this.originalConnectOptions = options;
-    this.hostKeyRefusal = undefined;
     const maxReconnects = this.operativeMaxReconnectAttempts();
-    // Exclude the alcove-specific keys before handing options to ssh2.
+    // Exclude the alcove-specific key before handing options to ssh2.
     // FileTransportClient uses Record<string,unknown> so the interface stays
     // transport-agnostic; cast here is intentional.
-    const {
-      maxReconnectAttempts: _,
-      explainHostKeyRefusal: __,
-      ...rest
-    } = options;
+    const { maxReconnectAttempts: _, ...rest } = options;
     const connectOptions = rest as AdapterConnectOptions;
     // Route the SSH stack's own diagnostics into Alcove's logger for the
     // life of the connection this dial opens, at the trace level and nowhere
@@ -2139,12 +2125,6 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     connectOptions: AdapterConnectOptions,
   ): Promise<unknown> {
     if (this.session.isClosing || this.session.isTearingDown) return error;
-    if (this.lastDialEnding === "host-key-refused") {
-      const explain = this.originalConnectOptions?.["explainHostKeyRefusal"] as
-        ExplainHostKeyRefusal | undefined;
-      this.hostKeyRefusal = explain?.(error);
-      if (this.hostKeyRefusal !== undefined) return this.hostKeyRefusal;
-    }
     if (this.isFatalDialError(error)) return error;
     // A re-dial's failure is left as it stands: the run had connected, so the
     // caller states a lost server rather than one never reached.
@@ -2925,7 +2905,6 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // mid-exchange credential rotation is transient here, and core ends a waiting
   // receive once the failed re-dials it causes last the inactivity budget.
   private isFatalDialError(error: unknown): boolean {
-    if (error instanceof HostKeyRefusedError) return true;
     if (error instanceof Error && error.message.includes("Host denied"))
       return true;
     return isUnperformableKexNegotiationFailure(

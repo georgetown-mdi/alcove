@@ -31,11 +31,12 @@ import {
 } from "@alcove/connection-settings/peerIdTemplate";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import {
-  HostKeyRefusedError,
+  AuthenticationError,
   InternalConsistencyError,
   UsageError,
   ConnectionClosedError,
   TransportOperationStalledError,
+  chainDetailCauses,
   errorMessage,
 } from "@alcove/errors/errors";
 import { cancellableDelay } from "../internal/connection/fileSyncConstants.ts";
@@ -298,18 +299,6 @@ export interface GetOptions {
    */
   maxBytes: number;
 }
-
-/**
- * The run's error for a dial that ended because the server's host key was
- * refused, with `dialFailure` last in its cause chain, or undefined where no
- * check has refused a key. Core sets it on an SFTP dial's options as
- * `explainHostKeyRefusal`. A transport that re-dials with options it kept
- * rejects with this, so the run ends as a refused first connection does; it
- * calls it only for a dial it knows the host key ended.
- */
-export type ExplainHostKeyRefusal = (
-  dialFailure: unknown,
-) => HostKeyRefusedError | undefined;
 
 /**
  * Abstract file transport used by {@link FileSyncConnection}. Implemented by
@@ -944,7 +933,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       });
       // Installed after buildConnectOptions applies providerOptions, so no
       // providerOptions entry can replace it.
-      const explainHostKeyRefusal = this.sftpSession.installEnforcingVerifier(
+      const hostKeyVerifier = this.sftpSession.installEnforcingVerifier(
         connectOptions,
         config,
       );
@@ -968,7 +957,18 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       try {
         await this.client.connect(connectOptions);
       } catch (err) {
-        throw explainHostKeyRefusal(err) ?? err;
+        const refusal = hostKeyVerifier.refusal();
+        if (refusal !== undefined) {
+          // A pinned-fingerprint mismatch or the no-pin refusal.
+          const failure = new AuthenticationError(
+            `SFTP host-key verification failed: ${refusal.summary}`,
+            { cause: chainDetailCauses(refusal.details, err) },
+          );
+          throw refusal.cause === undefined
+            ? failure
+            : markFailureCause(failure, refusal.cause);
+        }
+        throw err;
       }
       // Set only once the server accepted the session: close() keys its
       // teardown I/O on `path`.

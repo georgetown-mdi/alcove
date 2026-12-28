@@ -29,7 +29,6 @@ import {
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { unrefTimer } from "@alcove/connection-settings/promise";
 import {
-  HostKeyRefusedError,
   TransportOperationStalledError,
   UsageError,
 } from "@alcove/errors/errors";
@@ -493,8 +492,7 @@ export class AbortMarkerSubsystem {
       // without a separate length check.
       return bytesEqual(decoded, peerToken);
     } catch (err) {
-      if (err instanceof UsageError || err instanceof HostKeyRefusedError)
-        throw err;
+      if (err instanceof UsageError) throw err;
       // JSON/parse failure, base64url decode failure, or a transient read
       // error: ignore and keep polling. Re-reading the tiny file each cycle lets
       // a delayed atomic write (or a torn read on a sync-mediated transport)

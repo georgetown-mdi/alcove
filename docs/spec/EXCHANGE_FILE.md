@@ -1103,8 +1103,7 @@ that began and has not saved its rotated secret.
   file may still hold the marker, since the write renames into place before it
   flushes the directory.
 - **What supersedes it.** A recorded outcome supersedes the marker: a key
-  exchange that fails closed (a `"security"`-kind `ConnectionError`, except an
-  SFTP server's refused host key, which says nothing of the partner) removes
+  exchange that fails closed (a `"security"`-kind `ConnectionError`) removes
   it through the same write before the run reports that failure, and so does
   a run that completed its key exchange and ended at the terms exchange with
   neither side able to have stored the next secret -- before the responder

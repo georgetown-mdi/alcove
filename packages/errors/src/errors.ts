@@ -725,18 +725,6 @@ export class AuthenticationError extends ConnectionError {
 }
 
 /**
- * The SFTP server presented a host key this side's check refused, on a run's
- * first connection or on a later one. No sign-in was sent. A caller that
- * retries a failed file operation ends the run on this one instead.
- */
-export class HostKeyRefusedError extends AuthenticationError {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = "HostKeyRefusedError";
-  }
-}
-
-/**
  * The key exchange failed because the peer connected with an older copy of
  * this exchange's secrets: its history proof matched the verifier of a secret
  * this side retired (docs/spec/SHARED_SECRET_ROTATION.md, "The rotation

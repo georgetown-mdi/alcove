@@ -1,6 +1,5 @@
 import {
   ConnectionError,
-  HostKeyRefusedError,
   InternalConsistencyError,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
@@ -18,7 +17,6 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   failureCauseOf,
   failureCauseSentence,
-  markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RotationState } from "../src/auth.ts";
@@ -370,28 +368,6 @@ test.each<{
     expect((err as Error).cause).toBeUndefined();
   },
 );
-
-test("a host key refused during the key exchange is not reported as a partner not verified", async () => {
-  const refusal = markFailureCause(new HostKeyRefusedError("refused key"), {
-    kind: "sftp-host-key-changed",
-    presented: `SHA256:${"A".repeat(43)}`,
-  });
-  const thrown: unknown = await authenticateConnection(
-    {
-      send: () => Promise.resolve(),
-      receive: () => Promise.reject(refusal),
-      close: () => Promise.resolve(),
-    },
-    { sharedSecret: SHARED_SECRET },
-    "initiator",
-    true,
-    { history: [] },
-  ).catch((e: unknown) => e);
-  expect(thrown).toBe(refusal);
-  expect(failureCauseOf(thrown)).toMatchObject({
-    kind: "sftp-host-key-changed",
-  });
-});
 
 test("authenticateConnection refuses a malformed secret before touching the connection", async () => {
   const [conn, peer] = createMessagePipe();

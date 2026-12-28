@@ -188,7 +188,6 @@ A mismatch, a malformed or empty blob, or any error inside the callback results 
 The CLI adapter treats that rejection as terminal and does not retry it: retrying would only re-run the key exchange against the same untrusted host.
 The `Host denied` message fragment is an ssh2 internal assumption recorded in the [SFTP-stack upgrade checklist](SFTP_STACK.md#host-key-diagnostics-and-authentication); even if a future version renamed it, core re-wraps the same rejection into an `SFTP host-key verification failed:` message and the outcome is unchanged, only slower.
 The refusal holds the catalog cause `sftp-host-key-changed` with the presented fingerprint, and each application states its own recovery step for that cause.
-A re-dial partway through a run that meets such a key ends the run with the same error ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery)).
 The mismatch message names the presented fingerprint and key type so an operator can distinguish a legitimate key rotation from an attack.
 The key type is the server's choice within the bound below, so it rides a labelled cause link of its own (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)) and is escaped at the display boundary before it reaches the operator's terminal or log.
 A changed key is never auto-accepted -- there is no standing always-accept flag (which would be permanent trust-on-first-use disguised as protection).

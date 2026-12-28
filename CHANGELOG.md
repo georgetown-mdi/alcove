@@ -45,7 +45,6 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 - On the -fips image, the CLI processes the console starts run under the image's OpenSSL configuration, and so use its FIPS provider. See `docs/spec/SERVER_JOB_SUBPROCESS.md`.
 - The key store block of `alcove.yaml` is read in both spellings, `key_store` and `keyStore`, as other settings are. See `docs/EXCHANGE_REFERENCE.md`.
-- An SFTP server whose host key changes during a run ends it as a changed key at the start does: exit 77, the new fingerprint, and what to confirm before accepting it. Before, it exited 69 with no next step. See `docs/spec/CLI_EVENTS.md`.
 - On Windows, create each scheduled task for Alcove again from the current line in `docs/CLI.md`, the guides or the web app's export. A task made from an earlier line runs a program named `alcove` or `docker` from the folder it starts in, when that folder holds one. The current line runs the program on your `PATH` only.
 
 ## [0.9.0-beta.2] - 2026-12-17

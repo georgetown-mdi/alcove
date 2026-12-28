@@ -11,7 +11,6 @@ import type {
 } from "../../src/connection/fileSyncConnection.ts";
 import {
   TransportOperationStalledError,
-  HostKeyRefusedError,
   UsageError,
 } from "@alcove/errors/errors";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
@@ -575,7 +574,6 @@ test("verifyPeerMarker on a failed read returns false rather than throwing", asy
 test.each([
   ["a stalled read", () => new TransportOperationStalledError("get (60 ms)")],
   ["a usage refusal", () => new UsageError("refused")],
-  ["a refused host key", () => new HostKeyRefusedError("refused key")],
 ])(
   "verifyPeerMarker rethrows %s rather than ignoring it",
   async (_label, makeError) => {

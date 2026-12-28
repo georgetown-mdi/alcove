@@ -59,7 +59,6 @@ import {
   BilateralModeMismatchError,
   ConnectionClosedError,
   FrameSizeExceededError,
-  HostKeyRefusedError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
 
@@ -490,32 +489,27 @@ describe("readControlFileWithGate", () => {
     ]);
   });
 
-  test.each([
-    ["UsageError", new UsageError("frame too large")],
-    ["refused host key", new HostKeyRefusedError("refused key")],
-  ])(
-    "rethrows a terminal %s from get() without retrying",
-    async (_, terminal) => {
-      let calls = 0;
-      const client = stubClient(async () => {
-        calls += 1;
-        throw terminal;
-      });
-      await expect(
-        readControlFileWithGate(
-          client,
-          helloPath,
-          listedSize,
-          future(),
-          1,
-          HelloEnvelopeSchema,
-          "presentAtEntry",
-          signal(),
-        ),
-      ).rejects.toBe(terminal);
-      expect(calls).toBe(1);
-    },
-  );
+  test("rethrows a terminal UsageError from get() without retrying", async () => {
+    let calls = 0;
+    const terminal = new UsageError("frame too large");
+    const client = stubClient(async () => {
+      calls += 1;
+      throw terminal;
+    });
+    await expect(
+      readControlFileWithGate(
+        client,
+        helloPath,
+        listedSize,
+        future(),
+        1,
+        HelloEnvelopeSchema,
+        "presentAtEntry",
+        signal(),
+      ),
+    ).rejects.toBe(terminal);
+    expect(calls).toBe(1);
+  });
 
   test("retries a transient get() failure, then resolves the parsed hello", async () => {
     let calls = 0;
@@ -1915,31 +1909,6 @@ describe("FileSyncRendezvous entry scan and sweep contract", () => {
     });
     expect(files.has(`${DIR}/${helloName("zzz", RETAIN_FLAGS)}`)).toBe(false);
   });
-
-  test.each(["get", "delete"] as const)(
-    "a refused host key at a sweep's %s ends the run as itself",
-    async (operation) => {
-      const files = new Map<string, Buffer>();
-      placePeerHello(files, "zzz", {
-        locklessRendezvous: true,
-        retainFiles: false,
-      });
-      const p = makeParty(
-        "aaa",
-        {
-          locklessRendezvous: true,
-          retainFiles: false,
-          sweepExchangeFiles: true,
-          forceRetainSweep: true,
-        },
-        files,
-      );
-      const refusal = new HostKeyRefusedError("refused key");
-      p.client[operation] = () => Promise.reject<never>(refusal);
-
-      await expect(p.rdv.run(p.scope)).rejects.toBe(refusal);
-    },
-  );
 
   test("a delete rejection during sweep shows as a transport error, not a UsageError", async () => {
     const files = new Map<string, Buffer>();

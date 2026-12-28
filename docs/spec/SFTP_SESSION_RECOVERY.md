@@ -68,17 +68,8 @@ The ordering assumption, the measurements behind it and their bound, and what a 
 The adapter retains the full original connect options (including the pinned host key and stored credentials) and re-invokes its own `connect()`, so the re-dial re-runs the entire post-connect sequence on the fresh wrapper.
 It re-attaches the guarded fatal-`'error'` listener (a listener-free wrapper would turn the next malformed packet into a process crash - see the [crash-safety control](SFTP_CONNECTION.md#sftp-fatal-packet-crash-safety)), clears `fatalSftpError`, re-runs the enforcing fail-closed host-key verifier that rides the options, re-verifies the raw `sftp` methods, advances the heartbeat epoch, and re-applies `setNoDelay`/keepalive.
 There is **no re-prompt**: the pinned fingerprint and credentials are reused.
-
-**A re-dial whose host key is refused ends the run as a first connection does.**
-The operation that needed the re-dial, or the cycle-start `ensureConnected`, rejects with the `HostKeyRefusedError` that `FileSyncConnection.open` raises: the same sentence, cause and exit code ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
-Core builds it in one place, `installEnforcingVerifier` in `packages/core/src/internal/connection/sftpSession.ts`, and passes the adapter the function that returns it as `explainHostKeyRefusal`, on the connect options the re-dial keeps.
-The adapter calls that function only for a dial its own verifier refused, so a refusal is not given as the reason for a later dial that failed for another one.
-The dial is not repeated and sends no sign-in.
-Every other operation the same lost session fails rejects with the same error, so whichever is reported first names the changed key.
-Core's file-sync callers that retry or absorb a failed operation let this error through (`fileSyncMessageLoop.ts`, `fileSyncRendezvous.ts`, `abortMarker.ts`), as they do a `UsageError`.
-A re-dial during a teardown keeps the dial's own rejection.
-An operation that fails while the connection still reads as open is not re-dialed, so it ends the run with its own error even where the server's key has changed.
-Held by `apps/cli/test/integration/sftpHostKeyChangeMidRun.test.ts`, in both session modes.
+A host-key mismatch on the re-dial is terminal for free via `connect()`'s existing "Host denied" retry predicate.
+(Residual: a mid-exchange host-key mismatch is reported as a raw transport error rather than the security-kind `ConnectionError` that `fileSyncConnection.open()`'s catch produces via `hostKeyVerifier.refusal()` on the initial connect - the exchange still fails closed, but the error kind is coarser on the re-dial path.)
 
 ### What each bound protects
 
@@ -145,7 +136,7 @@ A wait that is not longer runs out first, and ends the exchange with its own err
 **A recovery re-dial that cannot reach the server, or is refused the sign-in, ends the run with the same account.**
 In either session mode, the operation that needed the re-dial rejects with a `transport` `ConnectionError` in the limit's words: the server could not be reached for the time the re-dial's attempts took, in whole seconds rounded up, and what to check (`serverLostError` in `packages/core/src/connection/fileSyncMessageLoop.ts`).
 It keeps the dial's rejection as its cause and holds no failure cause of its own, since those of a first connection name a server never reached ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
-A refused host key ends the run as [a first connection's does](#sftp-mid-exchange-session-recovery), and any other failure of the re-dial, and any during a teardown, is reported as it stands.
+Any other failure of the re-dial, and any during a teardown, is reported as it stands.
 Held by `apps/cli/test/unit/connection/sftpServerLost.test.ts`, and against a server that stops by `apps/cli/test/integration/sftpFailureCauses.test.ts`.
 
 **A sibling arm that reaches the check on the unit its own loss spent is refused, not given the dial.**
