@@ -102,7 +102,7 @@ import type {
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
-import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
+import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunSurfaceState } from "./managedRunSurfaceModel";
@@ -183,7 +183,7 @@ export interface ManagedRunSurfaceHost {
   /** Persist an edit to the record's local fields, and with it any API token
    * of its provider TURN key; rejects when it did not save. */
   saveLocalFields: (
-    edits: ManagedExchangeLocalEdits,
+    edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
   ) => Promise<void>;
   /** Ask for a working folder and persist the grant. MUST reach the picker
@@ -867,7 +867,7 @@ export function useManagedRunSurface(
   // `expires` an age-policy edit produces. The detail editor shows the failure;
   // rethrowing keeps its form and its "not saved" message accurate.
   async function saveLocalFields(
-    edits: ManagedExchangeLocalEdits,
+    edits: ManagedExchangeLocalEditsSource,
     turnProviderToken?: string,
   ): Promise<void> {
     if (record === undefined) return;

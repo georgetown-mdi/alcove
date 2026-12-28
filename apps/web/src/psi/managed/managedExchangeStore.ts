@@ -38,6 +38,7 @@ import {
 import {
   applyManagedExchangeLocalEdits,
   applyManagedExchangeWorkingDirectory,
+  localEditsFor,
 } from "./managedRecordLocalEdits";
 import {
   applyManagedExchangePartnerSigningPin,
@@ -115,7 +116,7 @@ import type {
   ManagedPairTarget,
   ManagedStoredCopy,
 } from "./managedPairRecognition";
-import type { ManagedExchangeLocalEdits } from "./managedRecordLocalEdits";
+import type { ManagedExchangeLocalEditsSource } from "./managedRecordLocalEdits";
 import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import type { ManagedImportSource } from "./managedRecordImport";
 import type { ManagedLocalState } from "./managedLocalStateShape";
@@ -1063,6 +1064,9 @@ function markBackupOnLocalStore(
  * exchange, not an edit here: the terms, the connection, and the secret are not
  * editable through this path.
  *
+ * `edits` given as a function reads the record inside the transaction, so it
+ * runs over what another window has just saved.
+ *
  * An edit to the max-token-age policy re-derives `expires` conservatively -- never
  * extending the stored credential's life without a rotation (see
  * {@link applyManagedExchangeLocalEdits}). The clock is captured once before the
@@ -1079,13 +1083,18 @@ function markBackupOnLocalStore(
  */
 export async function updateManagedExchangeLocalFields(
   id: string,
-  edits: ManagedExchangeLocalEdits,
+  edits: ManagedExchangeLocalEditsSource,
   turnProviderToken?: string,
 ): Promise<ManagedExchangeRecord> {
   const now = Date.now();
   return modifyStoredRecord(
     id,
-    (existing) => applyManagedExchangeLocalEdits(existing, edits, now),
+    (existing) =>
+      applyManagedExchangeLocalEdits(
+        existing,
+        localEditsFor(edits, existing),
+        now,
+      ),
     {
       turnProviderToken:
         turnProviderToken !== undefined ? { token: turnProviderToken } : {},

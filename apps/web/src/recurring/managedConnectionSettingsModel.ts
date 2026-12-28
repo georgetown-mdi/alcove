@@ -255,6 +255,58 @@ export function connectionSettingsEdits(
   };
 }
 
+/**
+ * What a save of the connection settings writes over `stored`, the record as
+ * the save writes: of `entered`, what the fields read as, only what differs
+ * from `seed`, the record they were typed over. Each part of the exchange's
+ * own relay still as `seed` holds it takes `stored`'s value. An entered TURN
+ * key token belongs to the entered key id, so that id is written with it.
+ */
+export function connectionSettingsEditsOver(
+  entered: ManagedExchangeLocalEdits,
+  tokenEntered: boolean,
+  seed: Pick<ManagedExchangeRecord, "ownRelay" | "defaultRelayOn">,
+  stored: Pick<ManagedExchangeRecord, "ownRelay">,
+): ManagedExchangeLocalEdits {
+  const typed = entered.ownRelay ?? undefined;
+  function urls(kind: "turn" | "stun"): ReadonlyArray<string> {
+    const read = typed?.[kind] ?? [];
+    const unchanged =
+      JSON.stringify(read) === JSON.stringify(seed.ownRelay?.[kind] ?? []);
+    return unchanged ? (stored.ownRelay?.[kind] ?? []) : read;
+  }
+  const turn = urls("turn");
+  const stun = urls("stun");
+  const { websocket } =
+    typed?.websocket === seed.ownRelay?.websocket
+      ? (stored.ownRelay ?? {})
+      : (typed ?? {});
+  const { provider } =
+    !tokenEntered && typed?.provider?.keyId === seed.ownRelay?.provider?.keyId
+      ? (stored.ownRelay ?? {})
+      : (typed ?? {});
+  const named =
+    turn.length + stun.length > 0 ||
+    websocket !== undefined ||
+    provider !== undefined;
+  return {
+    ...(entered.signalingServer !== undefined && {
+      signalingServer: entered.signalingServer,
+    }),
+    ownRelay: named
+      ? {
+          turn,
+          stun,
+          ...(websocket !== undefined && { websocket }),
+          ...(provider !== undefined && { provider }),
+        }
+      : null,
+    ...(entered.defaultRelayOn !== (seed.defaultRelayOn === true) && {
+      defaultRelayOn: entered.defaultRelayOn,
+    }),
+  };
+}
+
 /** The field errors of an exchange's Connection settings, its Cloudflare TURN
  * key's under `turnKey`, absent where both of that key's fields can be used. */
 export interface ExchangeConnectionErrors extends ConnectionSettingsErrors {

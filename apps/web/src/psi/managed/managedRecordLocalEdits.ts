@@ -86,6 +86,20 @@ export interface ManagedExchangeLocalEdits {
   signingIdentity?: string | null;
 }
 
+/** Local edits, or what derives them from the record they are applied to: a
+ * form writing one part of a field another window may have changed. */
+export type ManagedExchangeLocalEditsSource =
+  | ManagedExchangeLocalEdits
+  | ((stored: ManagedExchangeRecord) => ManagedExchangeLocalEdits);
+
+/** The edits `source` makes to `stored`. */
+export function localEditsFor(
+  source: ManagedExchangeLocalEditsSource,
+  stored: ManagedExchangeRecord,
+): ManagedExchangeLocalEdits {
+  return typeof source === "function" ? source(stored) : source;
+}
+
 /**
  * The record fields a receipt-setting edit sets: the browser identity and a
  * `certificate` signing block, or, for `null`, no identity and a `none` block.
@@ -194,8 +208,7 @@ export function applyManagedExchangeLocalEdits(
       setOrDelete(exchangeFile, field, edits[field]);
     next.exchangeFile = exchangeFile;
   }
-  // The settings card sends the policy on every save, `null` while it is off,
-  // so a save restating the stored policy is not an edit of it.
+  // An edit restating the stored policy, `null` for none, re-derives nothing.
   if (
     edits.tokenMaxAgeDays !== undefined &&
     (edits.tokenMaxAgeDays ?? undefined) !== record.tokenMaxAgeDays

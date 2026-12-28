@@ -979,7 +979,11 @@ configuration-only one alike, without a re-invite.
   own-columns choice, the matched-key choice, the retention note, or the
   allowed relays drops the field; a changed delimiter is written as the value
   chosen, and changed allowed relays as the entries typed, each normalized as
-  core normalizes an entry.
+  core normalizes an entry. A change is told against the settings the form was
+  typed over, so a setting another window saved since then stays, and where both
+  changed one setting the last save wins. The label, the token age, each field
+  of the schedule, and each of the Connection settings are saved the same way;
+  a schedule another window turned off stays off unless this save turns one on.
 - **Allowed relays.** Core's entry rule is their only bound. An empty list
   keeps no TURN url, so the record's runs use no relay;
   the editor shows it as a line stating so, a save leaves it while the field
@@ -1068,9 +1072,8 @@ then:
   write-back, which with no policy clears the bound.
 
 A save that leaves the policy as it stands is not an edit of it, and leaves
-`expires` unchanged. The settings card sends `tokenMaxAgeDays` on every save,
-`null` while the policy is off, so a `null` on a record with no policy, or the
-stored number, re-derives nothing.
+`expires` unchanged: a `null` on a record with no policy, or the stored number,
+re-derives nothing.
 
 A computed bound past the representable date range clears rather than storing a
 nonsense value: an edit that refuses to extend a credential must never harden a

@@ -7,7 +7,6 @@ import {
 } from "@exchange/manageOfferModel";
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
-import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
   allowedRelaysError,
@@ -23,14 +22,15 @@ import {
   removeAllowedRelaysValues,
 } from "./localDocumentFieldsModel";
 import { useDelimiterRecheck } from "./useDelimiterRecheck";
+import { useSeededForm } from "./useSeededForm";
 
 import type {
   DelimiterRecheck,
-  LocalDocumentFieldEdits,
   LocalDocumentFieldValues,
 } from "./localDocumentFieldsModel";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
 
@@ -40,6 +40,22 @@ interface LocalFieldsSource {
   tokenMaxAgeDays?: number;
   exchangeFile: ExchangeSpec;
   workingDirectoryHandle?: FileSystemDirectoryHandle;
+}
+
+/** The draft's fields, as typed. */
+interface LocalFieldValues extends LocalDocumentFieldValues {
+  label: string;
+  maxAgeEnabled: boolean;
+  maxAgeDays: number | string;
+}
+
+function localFieldValuesFrom(record: LocalFieldsSource): LocalFieldValues {
+  return {
+    ...localDocumentFieldValuesFrom(record.exchangeFile),
+    label: record.label,
+    maxAgeEnabled: record.tokenMaxAgeDays !== undefined,
+    maxAgeDays: record.tokenMaxAgeDays ?? OPT_IN_TOKEN_MAX_AGE_DAYS,
+  };
 }
 
 /** The label, max-age, and document-settings draft a surface edits, and what
@@ -99,9 +115,8 @@ export interface LocalFieldsDraft {
   editRemoveAllowedRelays: (remove: boolean) => void;
   /** The field error the allowed relays show, absent where there is none. */
   allowedRelaysError: string | undefined;
-  /** What the save writes for the document's settings: only the ones the
-   * operator changed. */
-  documentEdits: LocalDocumentFieldEdits;
+  /** What the save writes: only the settings the operator changed. */
+  edits: ManagedExchangeLocalEdits;
   /** Note an edit to a field the surface holds itself, so a save already
    * reported stops being reported as this draft's state. */
   markEdited: () => void;
@@ -111,9 +126,6 @@ export interface LocalFieldsDraft {
   /** The day count to save, absent where the policy is off or the value is not
    * one yet. */
   tokenMaxAgeDays: number | undefined;
-  /** What the save writes for the policy: the day count, or `null` to drop a
-   * stored one. */
-  tokenMaxAgeDaysEdit: number | null;
   /** Whether the label is within its cap; the label field shows the error. */
   labelValid: boolean;
   /** Whether THESE fields can be saved. A surface holding fields of its own
@@ -131,9 +143,9 @@ export interface LocalFieldsDraft {
  * The local fields every managed exchange has -- the label this browser shows
  * it under, the max-age policy bounding its secret, and the five settings of
  * its document that are this party's alone ({@link
- * ./localDocumentFieldsModel.ts}) -- as one editing draft: the state, the
- * validation both surfaces gate their save on, and the save's own reported
- * state.
+ * ./localDocumentFieldsModel.ts}) -- as one editing draft
+ * ({@link useSeededForm}): the state, the validation both surfaces gate their
+ * save on, and the save's own reported state.
  *
  * A changed delimiter re-reads the stored input file under it
  * ({@link useDelimiterRecheck}), and the save waits for that read, so the
@@ -159,29 +171,19 @@ export function useLocalFieldsDraft(
   record: LocalFieldsSource,
   runsListRelay: boolean,
 ): LocalFieldsDraft {
-  const [label, setLabel] = useState(record.label);
-  const [maxAgeEnabled, setMaxAgeEnabled] = useState(
-    record.tokenMaxAgeDays !== undefined,
-  );
-  const [maxAgeDays, setMaxAgeDays] = useState<number | string>(
-    record.tokenMaxAgeDays ?? OPT_IN_TOKEN_MAX_AGE_DAYS,
-  );
-  const [documentFields, setDocumentFields] =
-    useState<LocalDocumentFieldValues>(() =>
-      localDocumentFieldValuesFrom(record.exchangeFile),
-    );
+  const form = useSeededForm(record, localFieldValuesFrom);
+  const { seed, values, edit: editForm } = form;
+  const { label, maxAgeEnabled, maxAgeDays } = values;
+  // The settings the fields were typed over, under the terms the record holds,
+  // which decide what each control offers.
+  const document: ExchangeSpec = {
+    ...seed.exchangeFile,
+    linkageTerms: record.exchangeFile.linkageTerms,
+  };
   const [allowedRelaysEdited, setAllowedRelaysEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Every edit path clears `saved`, so an edit since the last good save is
-  // `edited && !saved`; it exists only in this page until saved.
-  const [edited, setEdited] = useState(false);
-  useAppShellUpdateHold(edited && !saved, "edits");
-  function noteEdit(): void {
-    setEdited(true);
-    setSaved(false);
-  }
 
   const maxAgeError = maxAgeEnabled ? maxAgeDaysError(maxAgeDays) : undefined;
   const tokenMaxAgeDays =
@@ -192,78 +194,73 @@ export function useLocalFieldsDraft(
   const delimiterRecheck = useDelimiterRecheck(
     record.exchangeFile,
     record.workingDirectoryHandle,
-    changedCsvDelimiter(record.exchangeFile, documentFields.delimiter),
+    changedCsvDelimiter(document, values.delimiter),
   );
-  const retentionError = retentionNoteError(documentFields.retentionNote);
-  const relaysOffered = allowedRelaysOffered(record.exchangeFile);
+  const retentionError = retentionNoteError(values.retentionNote);
+  const relaysOffered = allowedRelaysOffered(document);
   const relaysError = relaysOffered
-    ? allowedRelaysError(documentFields.allowedRelays)
+    ? allowedRelaysError(values.allowedRelays)
     : undefined;
   const documentFieldsValid =
-    resolveCsvDelimiter(documentFields.delimiter).ok &&
+    resolveCsvDelimiter(values.delimiter).ok &&
     retentionError === undefined &&
     relaysError === undefined &&
     delimiterRecheck?.kind !== "reading";
 
-  function editDocumentFields(edit: Partial<LocalDocumentFieldValues>) {
-    setDocumentFields((current) => ({ ...current, ...edit }));
-    noteEdit();
+  const markEdited = () => setSaved(false);
+  function edit(fields: Partial<LocalFieldValues>): void {
+    editForm(fields);
+    markEdited();
   }
 
   return {
     label,
     maxAgeEnabled,
     maxAgeDays,
-    editLabel: (typed) => {
-      setLabel(typed);
-      noteEdit();
-    },
-    editMaxAgeEnabled: (enabled) => {
-      setMaxAgeEnabled(enabled);
-      noteEdit();
-    },
-    editMaxAgeDays: (days) => {
-      setMaxAgeDays(days);
-      noteEdit();
-    },
-    ownColumns: documentFields.ownColumns,
-    ownColumnsOffered: ownColumnsOffered(record.exchangeFile),
-    editOwnColumns: (ownColumns) => editDocumentFields({ ownColumns }),
-    matchingKey: documentFields.matchingKey,
-    matchingKeyWithheld: matchingKeyWithheld(record.exchangeFile),
-    editMatchingKey: (matchingKey) => editDocumentFields({ matchingKey }),
-    delimiter: documentFields.delimiter,
-    editDelimiter: (delimiter) => editDocumentFields({ delimiter }),
+    editLabel: (typed) => edit({ label: typed }),
+    editMaxAgeEnabled: (enabled) => edit({ maxAgeEnabled: enabled }),
+    editMaxAgeDays: (days) => edit({ maxAgeDays: days }),
+    ownColumns: values.ownColumns,
+    ownColumnsOffered: ownColumnsOffered(document),
+    editOwnColumns: (ownColumns) => edit({ ownColumns }),
+    matchingKey: values.matchingKey,
+    matchingKeyWithheld: matchingKeyWithheld(document),
+    editMatchingKey: (matchingKey) => edit({ matchingKey }),
+    delimiter: values.delimiter,
+    editDelimiter: (delimiter) => edit({ delimiter }),
     delimiterRecheck,
-    retentionNote: documentFields.retentionNote,
-    editRetentionNote: (retentionNote) => editDocumentFields({ retentionNote }),
+    retentionNote: values.retentionNote,
+    editRetentionNote: (retentionNote) => edit({ retentionNote }),
     retentionError,
-    allowedRelays: documentFields.allowedRelays,
+    allowedRelays: values.allowedRelays,
     allowedRelaysOffered: relaysOffered,
     allowedRelaysShown: allowedRelaysShown(
-      record.exchangeFile,
-      { text: documentFields.allowedRelays, edited: allowedRelaysEdited },
+      document,
+      { text: values.allowedRelays, edited: allowedRelaysEdited },
       runsListRelay,
     ),
-    allowsNoRelay: allowsNoRelay(record.exchangeFile),
+    allowsNoRelay: allowsNoRelay(document),
     editAllowedRelays: (allowedRelays) => {
       setAllowedRelaysEdited(true);
-      editDocumentFields({ allowedRelays });
+      edit({ allowedRelays });
     },
-    allowedRelaysRemovable: allowedRelaysRemovable(record.exchangeFile),
-    removeAllowedRelays: documentFields.removeAllowedRelays,
+    allowedRelaysRemovable: allowedRelaysRemovable(document),
+    removeAllowedRelays: values.removeAllowedRelays,
     editRemoveAllowedRelays: (remove) => {
       setAllowedRelaysEdited(true);
-      editDocumentFields(
-        removeAllowedRelaysValues(record.exchangeFile, remove),
-      );
+      edit(removeAllowedRelaysValues(document, remove));
     },
     allowedRelaysError: relaysError,
-    documentEdits: localDocumentFieldEdits(record.exchangeFile, documentFields),
-    markEdited: noteEdit,
+    edits: {
+      ...(label !== seed.label && { label }),
+      ...(tokenMaxAgeDays !== seed.tokenMaxAgeDays && {
+        tokenMaxAgeDays: tokenMaxAgeDays ?? null,
+      }),
+      ...localDocumentFieldEdits(document, values),
+    },
+    markEdited,
     maxAgeError,
     tokenMaxAgeDays,
-    tokenMaxAgeDaysEdit: maxAgeEnabled ? (tokenMaxAgeDays ?? null) : null,
     labelValid,
     canSave:
       labelValid && !saving && maxAgeError === undefined && documentFieldsValid,
@@ -275,7 +272,10 @@ export function useLocalFieldsDraft(
       setSaved(false);
       setFailed(false);
       void write()
-        .then(() => setSaved(true))
+        .then(() => {
+          form.settle(values);
+          setSaved(true);
+        })
         .catch(() => setFailed(true))
         .finally(() => setSaving(false));
     },
