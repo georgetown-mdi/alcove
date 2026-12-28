@@ -392,7 +392,29 @@ export interface ManagedExchangeSchedule {
   /** Count of consecutive agreed windows that passed without a completed
    * handshake (at least 0), regardless of which side was absent. */
   consecutiveMisses: number;
+  /** What is known of why those windows were missed. Absent where there are
+   * none, or where an earlier build counted them. */
+  missCauses?: ManagedScheduleMissCauses;
 }
+
+/** What is known of why the windows {@link
+ * ManagedExchangeSchedule.consecutiveMisses} counts were missed. A window whose
+ * cause is not known is in none of the counts. */
+export interface ManagedScheduleMissCauses {
+  /** The windows in which an attempt found no partner. */
+  partnerAbsent: number;
+  /** The windows that passed while this app was not running. */
+  notRunning: number;
+  /** How many of the latest windows in a row passed that way. */
+  latestNotRunning: number;
+}
+
+/** The causes of misses of which nothing is known. */
+export const NO_KNOWN_MISS_CAUSES: ManagedScheduleMissCauses = {
+  partnerAbsent: 0,
+  notRunning: 0,
+  latestNotRunning: 0,
+};
 
 const MANAGED_EXCHANGE_RUN_OUTCOMES = [
   "succeeded",
@@ -824,6 +846,13 @@ export const scheduleSchema: ZodType<ManagedExchangeSchedule> = z.object({
   windowSeconds: z.int().min(1).max(MAX_SCHEDULE_WINDOW_SECONDS),
   nextWindow: z.iso.datetime(),
   consecutiveMisses: z.int().min(0),
+  missCauses: z
+    .object({
+      partnerAbsent: z.int().min(0),
+      notRunning: z.int().min(0),
+      latestNotRunning: z.int().min(0),
+    })
+    .optional(),
 });
 
 /** The instant a stored ISO datetime denotes, or `NaN` for a string the

@@ -33,7 +33,7 @@ import { isConsoleBuild } from "@utils/clientConfig";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
-import { consecutiveMissEvidence } from "./managedRecordLastRun";
+import { NO_KNOWN_MISS_CAUSES } from "./managedExchangeRecord";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
@@ -44,6 +44,7 @@ import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
+  ManagedScheduleMissCauses,
   TooLargeReading,
 } from "./managedExchangeRecord";
 
@@ -94,6 +95,8 @@ export interface RepeatedMissCoordination {
   /** The consecutive-miss count the record holds, at or above
    * {@link REPEATED_MISS_ESCALATION}. */
   misses: number;
+  /** Why the runs were missed, one value for each set of steps. */
+  cause: "not-running" | "schedules-differ" | "unknown";
   /** The notification's one-line form: the state and both checks, deferring
    * the rest to the exchange's own surface. */
   line: string;
@@ -132,16 +135,19 @@ export const START_BEFORE_WINDOW_STEP =
 export const STAY_AWAKE_STEP =
   "Keep this device awake and online while each window is open.";
 
-/** What the run history says of repeated misses that no schedule mismatch
- * explains: the state, the row's cause, and the step. */
+/** What to say of repeated misses that no schedule mismatch explains: the
+ * cause, the state, the row's cause, and the step. */
 function missesWithoutMismatch(
   misses: number,
-  latestNotRunning: number,
-  anyNotRunning: boolean,
-): { happened: string; rowDetail: string; step: string } {
+  { notRunning, latestNotRunning }: ManagedScheduleMissCauses,
+): Pick<RepeatedMissCoordination, "cause" | "rowDetail"> & {
+  happened: string;
+  step: string;
+} {
   const step = `${START_BEFORE_WINDOW_STEP} ${STAY_AWAKE_STEP}`;
   if (latestNotRunning >= REPEATED_MISS_ESCALATION)
     return {
+      cause: "not-running",
       happened: `${latestNotRunning.toString()} scheduled runs in a row did not happen because this app was not running.`,
       rowDetail:
         latestNotRunning === misses
@@ -150,13 +156,15 @@ function missesWithoutMismatch(
       step,
     };
   const happened = `${misses.toString()} scheduled runs in a row have not happened.`;
-  if (anyNotRunning)
+  if (notRunning > 0)
     return {
+      cause: "not-running",
       happened: `${happened} This app was not running for at least one of them.`,
       rowDetail: "This app was not running for at least one of them.",
       step,
     };
   return {
+    cause: "unknown",
     happened,
     rowDetail: "Check what this exchange needs to run.",
     step: "Check the steps under Keep it running on this exchange's page.",
@@ -166,12 +174,9 @@ function missesWithoutMismatch(
 /**
  * The coordination state a run of missed windows earns, or `undefined` below
  * the escalation threshold (a single miss demands nothing beyond the last
- * run's own outcome). Its cause is read from the run history
- * ({@link consecutiveMissEvidence}). Where the latest misses, two or more, are
- * windows this app was not running for, it says so and how to keep the app
- * running. A schedule mismatch is named only where attempts in two or more of
- * the windows found no partner. There both phrasings name a schedule that differs from the
- * partner's as the likely cause, since each side enters the agreed window on
+ * run's own outcome). The rules that pick its cause from the schedule's
+ * `missCauses`: docs/spec/MANAGED_EXCHANGE_RUNS.md, "What repeated misses say".
+ * Where the schedules likely differ, both phrasings name that as the cause, since each side enters the agreed window on
  * its own clock, and say how to compare the two: the partner's copy against
  * the one the exchange's page offers, both stated in UTC. Both also name this
  * device's clock, since a drifted clock produces the same pattern. Neither
@@ -180,10 +185,7 @@ function missesWithoutMismatch(
  */
 export function repeatedMissCoordination(
   schedule: ManagedExchangeSchedule,
-  record: Pick<
-    ManagedExchangeRecord,
-    "exchangeFile" | "lastRun" | "recentRuns"
-  >,
+  record: Pick<ManagedExchangeRecord, "exchangeFile">,
 ): RepeatedMissCoordination | undefined {
   const misses = schedule.consecutiveMisses;
   if (misses < REPEATED_MISS_ESCALATION) return undefined;
@@ -191,19 +193,18 @@ export function repeatedMissCoordination(
   const importStep = meetingPointFromSecret(record)
     ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}`
     : "";
-  const { partnerAbsent, latestNotRunning, anyNotRunning } =
-    consecutiveMissEvidence(schedule, record);
+  const causes = schedule.missCauses ?? NO_KNOWN_MISS_CAUSES;
   if (
-    latestNotRunning >= REPEATED_MISS_ESCALATION ||
-    partnerAbsent < REPEATED_MISS_ESCALATION
+    causes.latestNotRunning >= REPEATED_MISS_ESCALATION ||
+    causes.partnerAbsent < REPEATED_MISS_ESCALATION
   ) {
-    const { happened, rowDetail, step } = missesWithoutMismatch(
+    const { cause, happened, rowDetail, step } = missesWithoutMismatch(
       misses,
-      latestNotRunning,
-      anyNotRunning,
+      causes,
     );
     return {
       misses,
+      cause,
       line: `${happened} ${step}`,
       rowLead,
       rowDetail,
@@ -216,6 +217,7 @@ export function repeatedMissCoordination(
   const happened = `${misses.toString()} scheduled runs in a row have not happened, most likely because your schedule and your partner's open different windows`;
   return {
     misses,
+    cause: "schedules-differ",
     line:
       `${happened}. Compare the next window in UTC, the repeat, and the ` +
       `window length under Run schedule on this exchange's page with your ` +

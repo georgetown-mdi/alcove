@@ -14,8 +14,8 @@
  * fires. A tag naming one occurrence -- a run that just finished, a window that
  * just passed, a run that sent records for no result -- differs at every
  * occurrence, so each fires once; a tag naming a STANDING state -- repeated
- * misses, a hold, any other failure tier -- is the same string while that state
- * stands, so the second window that meets it says nothing further
+ * misses from one cause, a hold, any other failure tier -- is the same string
+ * while that state stands, so the second window that meets it says nothing further
  * ({@link ./managedScheduleRuntime.ts} holds the comparison).
  */
 
@@ -312,8 +312,8 @@ function missLead(
  * misses reach the escalation threshold, and the quiet informational line below
  * it. That line names the run the two parties can start by hand only where the
  * record holds nothing to act on first ({@link needsNothingMore}). The escalated
- * tag names the standing state rather than the window, so the misses after it
- * say nothing further while that state stands.
+ * tag names the cause rather than the window, so the misses after it say
+ * nothing further until the cause, and the steps with it, change.
  *
  * A wake that finds several windows elapsed reaches this once, with the count the
  * catch-up walk wrote, rather than once per window.
@@ -334,7 +334,7 @@ function missNotice(
       body:
         `${name}: ${coordination.line}` +
         (fromSecret ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : ""),
-      tag: noticeTag(record.id, "repeated-misses"),
+      tag: noticeTag(record.id, `repeated-misses:${coordination.cause}`),
     };
   const next = instantLabel(schedule.nextWindow);
   const step = needsNothingMore(input)

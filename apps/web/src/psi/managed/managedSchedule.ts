@@ -1,8 +1,8 @@
 /**
  * The managed exchange's schedule arithmetic: where a recurrence's run windows
  * fall, which window an instant sits in, and the catch-up and advance rules that
- * move `nextWindow` and `consecutiveMisses`. The normative rules are in
- * docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "The schedule object" and "Catch-up on
+ * move `nextWindow`, `consecutiveMisses`, and `missCauses`. The normative rules
+ * are in docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "The schedule object" and "Catch-up on
  * wake"; this module implements them.
  *
  * Every instant is UTC milliseconds computed by fixed arithmetic from the
@@ -21,6 +21,7 @@ import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
 import {
   MAX_SCHEDULE_INTERVAL_DAYS,
   MAX_SCHEDULE_WINDOW_SECONDS,
+  NO_KNOWN_MISS_CAUSES,
   parseStoredInstant,
 } from "./managedExchangeRecord";
 
@@ -226,21 +227,6 @@ function windowIndexContaining(
   return atMs < windowAt(geometry, index).closesAtMs ? index : undefined;
 }
 
-/** The window of `schedule` a stored instant falls in, by index: `openedBy` is
- * the last one opened by it, and `containing` that window only where the
- * instant comes before its close. Each is absent where there is none. */
-export function managedScheduleWindowIndexesAt(
-  schedule: ManagedExchangeSchedule,
-  at: string,
-): { openedBy: number | undefined; containing: number | undefined } {
-  const geometry = readScheduleGeometry(schedule);
-  const atMs = parseStoredInstant(at);
-  return {
-    openedBy: windowIndexOpenedBy(geometry, atMs),
-    containing: windowIndexContaining(geometry, atMs),
-  };
-}
-
 /** The window a recorded run speaks for. A success is credited to the last
  * window opened by its stamp even when stamped after that window closed: the
  * stamp is the run's completion, so a run met inside the window can finish past
@@ -342,10 +328,38 @@ export function nextConsecutiveMisses(
   return consecutiveMisses;
 }
 
+/** `schedule` with one window counted: `consecutiveMisses` by
+ * {@link nextConsecutiveMisses}, and `missCauses` with it: a success removes
+ * them, and a miss counts under `cause`, or under none where it is absent. */
+function withWindowCounted(
+  schedule: ManagedExchangeSchedule,
+  disposition: ManagedScheduleWindowDisposition | "skipped",
+  cause?: "partnerAbsent" | "notRunning",
+): ManagedExchangeSchedule {
+  const { missCauses = NO_KNOWN_MISS_CAUSES, ...rest } = schedule;
+  const consecutiveMisses = nextConsecutiveMisses(
+    schedule.consecutiveMisses,
+    disposition,
+  );
+  if (disposition === "succeeded") return { ...rest, consecutiveMisses };
+  if (disposition !== "missed") return schedule;
+  return {
+    ...rest,
+    consecutiveMisses,
+    missCauses: {
+      ...missCauses,
+      ...(cause !== undefined && { [cause]: missCauses[cause] + 1 }),
+      latestNotRunning:
+        cause === "notRunning" ? missCauses.latestNotRunning + 1 : 0,
+    },
+  };
+}
+
 /**
  * Advance the schedule past a window the runner has finished with: `nextWindow`
- * becomes the following window's open, and `consecutiveMisses` takes the
- * disposition's verdict (see {@link nextConsecutiveMisses}). The anchor, period,
+ * becomes the following window's open, and the miss count and its causes take
+ * the disposition's verdict (see {@link withWindowCounted}); a `"missed"`
+ * disposition is always an attempt that found no partner. The anchor, period,
  * and width stay untouched -- an advance is bookkeeping, never a reschedule --
  * and the input schedule is not mutated.
  *
@@ -363,13 +377,9 @@ export function advanceManagedScheduleAfterWindow(
 ): ManagedExchangeSchedule {
   const geometry = readScheduleGeometry(schedule);
   return {
-    ...schedule,
+    ...withWindowCounted(schedule, disposition, "partnerAbsent"),
     nextWindow: toScheduleInstant(
       windowAt(geometry, window.index + 1).opensAtMs,
-    ),
-    consecutiveMisses: nextConsecutiveMisses(
-      schedule.consecutiveMisses,
-      disposition,
     ),
   };
 }
@@ -382,7 +392,7 @@ export function advanceManagedScheduleAfterWindow(
  * wake and, with a restored backup's stale `nextWindow`, on the first wake
  * after an import.
  *
- * Each window's verdict passes through {@link nextConsecutiveMisses} in order:
+ * Each window's verdict passes through {@link withWindowCounted} in order:
  * an elapsed window with no recorded run is one miss; an elapsed window with one
  * takes that run's own outcome; an open window with a `"succeeded"` run is
  * satisfied and advanced past without an attempt; an open window with no success
@@ -403,9 +413,10 @@ export function advanceManagedScheduleAfterWindow(
  *   not yet accounted for.
  * @param lastRun The record's run bookkeeping, if any.
  * @param nowMs The wake instant, UTC milliseconds.
- * @param unrecorded What an elapsed window with no recorded run is:
- *   `"unattempted"` where this party's own hold kept it from running, which
- *   passes the window with no miss and no `caughtUpLastRun`.
+ * @param unrecorded What an elapsed window with no recorded run is: a miss
+ *   this app was not running for, a miss of no known cause, or `"unattempted"`
+ *   where this party's own hold kept it from running, which passes the window
+ *   with no miss and no `caughtUpLastRun`.
  * @throws {RangeError} if the schedule's lattice is unusable, if the wake
  *   instant is not a representable one, if the resumed window falls outside the
  *   range a stored UTC instant admits, or if the span from `nextWindow` to the
@@ -415,7 +426,7 @@ export function catchUpManagedSchedule(
   schedule: ManagedExchangeSchedule,
   lastRun: ManagedExchangeLastRun | undefined,
   nowMs: number,
-  unrecorded: "missed" | "unattempted" = "missed",
+  unrecorded: "not-running" | "missed" | "unattempted" = "missed",
 ): ManagedScheduleCatchUp {
   // The walk reads the wake instant against one window at a time, so a wake
   // instant that is not a real one would make every window read as elapsed and
@@ -449,10 +460,10 @@ export function catchUpManagedSchedule(
   // miss run: the advance can pass over a window whose run is still in flight
   // (the single-writer lock held elsewhere), so the walk below, which starts at
   // `firstUnaccounted`, never reads it directly.
-  let consecutiveMisses =
+  let counted =
     recordedIndex === firstUnaccounted - 1 && lastRun?.outcome === "succeeded"
-      ? 0
-      : schedule.consecutiveMisses;
+      ? withWindowCounted(schedule, "succeeded")
+      : schedule;
   let missedWindows = 0;
   let unattemptedWindows = 0;
   // The close of the most recent elapsed window that passed unattempted;
@@ -472,15 +483,17 @@ export function catchUpManagedSchedule(
     }
     if (state === "elapsed") {
       if (recorded !== undefined) caughtUpClosesAtMs = undefined;
-      else if (unrecorded === "missed") {
+      else if (unrecorded === "unattempted") unattemptedWindows += 1;
+      else {
         missedWindows += 1;
         caughtUpClosesAtMs = resume.closesAtMs;
-      } else unattemptedWindows += 1;
+      }
     }
-    consecutiveMisses = nextConsecutiveMisses(
-      consecutiveMisses,
-      recorded?.outcome ?? unrecorded,
-    );
+    if (recorded !== undefined)
+      counted = withWindowCounted(counted, recorded.outcome, "partnerAbsent");
+    else if (unrecorded === "not-running")
+      counted = withWindowCounted(counted, "missed", "notRunning");
+    else counted = withWindowCounted(counted, unrecorded);
     if (resume.index - firstUnaccounted >= MAX_CATCH_UP_WINDOWS)
       throw new RangeError(
         "managed schedule catch-up spans more windows than a usable record holds",
@@ -489,11 +502,7 @@ export function catchUpManagedSchedule(
   }
 
   return {
-    schedule: {
-      ...schedule,
-      nextWindow: toScheduleInstant(resume.opensAtMs),
-      consecutiveMisses,
-    },
+    schedule: { ...counted, nextWindow: toScheduleInstant(resume.opensAtMs) },
     fromNextWindow: schedule.nextWindow,
     fromConsecutiveMisses: schedule.consecutiveMisses,
     missedWindows,
@@ -504,6 +513,9 @@ export function catchUpManagedSchedule(
           caughtUpLastRun: {
             at: toScheduleInstant(caughtUpClosesAtMs),
             outcome: "missed" as const,
+            ...(unrecorded === "not-running"
+              ? { appNotRunning: true as const }
+              : {}),
           },
         }
       : {}),

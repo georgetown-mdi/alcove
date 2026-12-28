@@ -476,23 +476,13 @@ longer meeting: the partner stopped running the exchange, the two schedules
 differ, or a machine's clock is wrong. The record counts consecutive misses
 since the last success ([the schedule
 object](spec/MANAGED_EXCHANGE_SCHEDULE.md#the-schedule-object)). Once the count
-reaches the escalation threshold, two, the exchange's page, the recurring
-exchanges list, and the between-visit notification show a coordination prompt.
-What it says comes from the run history:
-
-- **This app was not running for the latest windows, two or more in a row.** It
-  says how many scheduled runs in a row did not happen because this app was not
-  running, and how to keep it running.
-- **Attempts in two or more of the windows found no partner.** It names the
-  likely cause first, a schedule entered differently on the two sides, often
-  from converting the window between time zones by hand; says how to compare the
-  two (the next window in UTC, the repeat, and the window length); and names this
-  machine's clock as the second check.
-- **Anything else.** It gives the count and says that this app was not running for
-  at least one of the windows, where the history shows that, with the steps that
-  keep an exchange running.
-
-Each miss before that gets its own notification (see [The between-visit
+reaches the escalation threshold, the exchange's page, the recurring exchanges
+list, and the between-visit notification show a coordination prompt. It says
+either that this app was not running and how to keep it running, or that the two
+schedules most likely differ and how to compare them, or, where neither is
+clear, how many runs were missed and what to check ([the
+rules](spec/MANAGED_EXCHANGE_RUNS.md#what-repeated-misses-say)). Each miss before
+that gets its own notification (see [The between-visit
 notification](#the-between-visit-notification)).
 
 Repeated misses do not pause the schedule, and neither does a run whose
@@ -600,7 +590,8 @@ fires for each of these:
   several windows have passed reports them once ([catch-up on
   wake](spec/MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake)). Once consecutive
   misses reach the escalation threshold, it becomes the coordination prompt, and
-  further misses are not notified while that state stands. Where a run made
+  further misses are not notified unless their cause changes, and the steps with
+  it. Where a run made
   after the missed window failed and needs you, the notification is that
   failure's instead.
 - **A window was missed, probably from a desync.** Over WebRTC, after a key

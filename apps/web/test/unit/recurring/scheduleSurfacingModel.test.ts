@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  MAX_RECENT_RUNS,
   MAX_SCHEDULE_INTERVAL_DAYS,
   MAX_SCHEDULE_WINDOW_SECONDS,
   scheduleSchema,
@@ -20,7 +19,6 @@ import {
   scheduleDueness,
   unchangedInputNote,
 } from "@recurring/scheduleSurfacingModel";
-import { withRecordedRun } from "@psi/managed/managedRecordLastRun";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
@@ -209,8 +207,10 @@ describe("repeated-miss coordination", () => {
     causes: ReadonlyArray<MissCause>,
     record: Pick<ManagedExchangeRecord, "exchangeFile"> = overWebrtc,
   ) {
-    const { schedule, ...runs } = repeatedMisses(weekly, causes);
-    return repeatedMissCoordination(schedule, { ...record, ...runs });
+    return repeatedMissCoordination(
+      repeatedMisses(weekly, causes).schedule,
+      record,
+    );
   }
 
   function noPartner(misses: number): Array<MissCause> {
@@ -321,6 +321,7 @@ describe("repeated-miss coordination", () => {
       coordinationAfter(["not-running", "not-running"], SFTP_RECORD_FIELDS),
     ).toEqual({
       misses: 2,
+      cause: "not-running",
       line:
         "2 scheduled runs in a row did not happen because this app was not " +
         `running. ${KEEP_RUNNING}`,
@@ -332,21 +333,6 @@ describe("repeated-miss coordination", () => {
         "running. Nothing has been paused, and the schedule stands. " +
         KEEP_RUNNING,
     });
-  });
-
-  test("one entry stands for every window a single wake found elapsed", () => {
-    const { schedule, lastRun } = repeatedMisses(weekly, [
-      "not-running",
-      "not-running",
-      "not-running",
-    ]);
-    expect(
-      repeatedMissCoordination(schedule, {
-        ...overWebrtc,
-        lastRun,
-        recentRuns: [lastRun],
-      })?.line,
-    ).toMatch(/^3 scheduled runs in a row did not happen because this app/);
   });
 
   test.each<[MissCause, MissCause]>([
@@ -388,38 +374,13 @@ describe("repeated-miss coordination", () => {
       expect(coordinationAfter(causes)?.rowLink).toBe("Compare schedules");
   });
 
-  test("a history that does not say why names no cause", () => {
-    const { schedule } = repeatedMisses(weekly, noPartner(2));
+  test("misses an earlier build counted without their causes name none", () => {
+    const schedule = { ...weekly, consecutiveMisses: 2 };
     expect(repeatedMissCoordination(schedule, overWebrtc)?.line).toBe(
       "2 scheduled runs in a row have not happened. Check the steps under " +
         "Keep it running on this exchange's page.",
     );
   });
-
-  test.each<[ReadonlyArray<MissCause>, RegExp]>([
-    [["no-partner", "no-partner"], /different windows/],
-    [["not-running", "no-partner"], /not running for at least one/],
-  ])(
-    "a window's many attempts do not hide the window before: %s",
-    (causes, line) => {
-      const { schedule, recentRuns } = repeatedMisses(weekly, causes);
-      const [latest, before] = recentRuns;
-      let record: ManagedExchangeRecord = {
-        ...overWebrtc,
-        schedule,
-        lastRun: before,
-        recentRuns: [before],
-      };
-      for (let attempt = 0; attempt < 17; attempt += 1)
-        record = withRecordedRun(record, {
-          ...latest,
-          at: new Date(Date.parse(latest.at) + attempt * 600_000).toISOString(),
-        });
-      expect(record.recentRuns).toHaveLength(MAX_RECENT_RUNS);
-      expect(record.recentRuns?.at(-1)).toEqual(before);
-      expect(repeatedMissCoordination(schedule, record)?.line).toMatch(line);
-    },
-  );
 });
 
 describe("cadence in words", () => {

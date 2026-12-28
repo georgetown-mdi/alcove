@@ -13,6 +13,7 @@ import { rerunFailureLastRun } from "../../../src/psi/managed/managedRun.js";
 
 import { heldRecordFields } from "../../utils/heldRecords";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
+import { repeatedMisses } from "../../utils/repeatedMisses";
 
 import type {
   ManagedExchangeRecord,
@@ -25,6 +26,7 @@ import type {
 import type { BetweenVisitNotice } from "../../../src/psi/managed/betweenVisitNotice.js";
 import type { BetweenVisitNoticeSeams } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import type { ManagedLocalState } from "../../../src/psi/managed/managedLocalStateShape.js";
+import type { MissCause } from "../../utils/repeatedMisses";
 
 /** A mint outcome that fails the run. */
 type TurnProviderMintFailedOutcome = Parameters<
@@ -211,6 +213,34 @@ describe("raiseBetweenVisitNotice: one notification per occurrence", () => {
       "missed",
       "repeated-misses",
     ]);
+  });
+
+  test("repeated misses are announced again only where their cause, and the steps with it, change", async () => {
+    const boundary = notifier();
+    const causes: Array<MissCause> = [];
+    const announcedAfter = async (cause: MissCause) => {
+      causes.push(cause);
+      boundary.store(record(repeatedMisses(schedule(), causes)));
+      await raiseBetweenVisitNotice(
+        entry(
+          cause === "no-partner"
+            ? { disposition: "missed" }
+            : { attempts: 0, caughtUpMisses: 1 },
+        ),
+        announced,
+        boundary.seams,
+      );
+      return boundary.shown.length;
+    };
+
+    await announcedAfter("not-running");
+    expect(await announcedAfter("not-running")).toBe(2);
+    expect(await announcedAfter("not-running")).toBe(2);
+    expect(await announcedAfter("no-partner")).toBe(2);
+    expect(await announcedAfter("no-partner")).toBe(3);
+    expect(await announcedAfter("no-partner")).toBe(3);
+    expect(boundary.shown[1].body).toContain("this app was not running");
+    expect(boundary.shown[2].body).toContain("open different windows");
   });
 
   test("each run that sent records for no usable result is announced, and none twice", async () => {

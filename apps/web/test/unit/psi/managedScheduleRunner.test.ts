@@ -67,6 +67,7 @@ import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { dateTimeLabel } from "@psi/formatting";
 import { managedFailureNotified } from "@psi/managed/managedFailureNotice";
 import { managedScheduleWindow } from "@psi/managed/managedSchedule";
+import { repeatedMissCoordination } from "@psi/managed/managedFailureCopy";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import { HELD_RECORD_CASES, heldRecordFields } from "../../utils/heldRecords";
@@ -2534,8 +2535,88 @@ describe("catch-up on wake", () => {
         "partner-data-unusable",
       ]);
       expect(stored.schedule).toBeDefined();
-      expect(body).toContain("2 scheduled runs in a row have not happened");
+      expect(body).toContain("2 scheduled runs in a row did not happen");
       expect(body).not.toContain("Your records were sent");
+    });
+  });
+
+  describe("what repeated misses say of their causes", () => {
+    /** The record as a wake at `startAt` leaves it, no partner arriving in a
+     * window it finds open. */
+    async function afterWake(
+      record: ManagedExchangeRecord,
+      startAt: string,
+    ): Promise<ManagedExchangeRecord> {
+      const runner = harness({
+        records: [record],
+        startAt,
+        script: noShowScript(),
+        writeAfterFailedAttempt: (stored) =>
+          afterNoShow(stored, runner.nowMs() - 1),
+      });
+      await tickManagedSchedules(runner.seams);
+      return runner.stored.get(record.id)!;
+    }
+    const afterNoShow = (record: ManagedExchangeRecord, atMs: number) =>
+      applyManagedExchangeLastRun(
+        record,
+        { at: new Date(atMs).toISOString(), outcome: "missed" },
+        atMs,
+        atMs,
+      );
+    const said = ({ schedule, ...record }: ManagedExchangeRecord) =>
+      schedule && repeatedMissCoordination(schedule, record)?.line;
+
+    const IN_WINDOW_0 = "2026-01-06T14:00:00.000Z";
+    const AFTER_WINDOW_1 = "2026-01-14T12:00:00.000Z";
+    const AFTER_WINDOW_2 = "2026-01-21T12:00:00.000Z";
+    const SOME_NOT_RUNNING =
+      /^2 scheduled runs in a row have not happened\. This app was not running for at least one of them\./;
+    const BOTH_NOT_RUNNING =
+      /^2 scheduled runs in a row did not happen because this app was not running\./;
+
+    test("a restored copy blames this app only for the window it slept through", async () => {
+      const record = await afterWake(
+        await afterWake(recordWith(), IN_WINDOW_0),
+        AFTER_WINDOW_1,
+      );
+      expect(said(record)).toMatch(SOME_NOT_RUNNING);
+      const restored = reconstructRecordFromArtifact(
+        encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),
+      );
+      expect(restored.recentRuns).toBeUndefined();
+      expect(said(restored)).toMatch(SOME_NOT_RUNNING);
+    });
+
+    test("a window a setting held changes no cause", async () => {
+      const missed = await afterWake(
+        await afterWake(recordWith(), IN_WINDOW_0),
+        AFTER_WINDOW_1,
+      );
+      const held = await afterWake(
+        { ...missed, ...heldRecordFields("a url in its own relay") },
+        AFTER_WINDOW_2,
+      );
+      expect(held.schedule?.nextWindow).toBe("2026-01-27T14:00:00.000Z");
+      expect(said(held)).toMatch(SOME_NOT_RUNNING);
+    });
+
+    test("a run by hand after the wake changes no cause", async () => {
+      const record = await afterWake(recordWith(), AFTER_WINDOW_1);
+      expect(said(record)).toMatch(BOTH_NOT_RUNNING);
+      expect(said(afterNoShow(record, at("2026-01-14T13:00:00.000Z")))).toMatch(
+        BOTH_NOT_RUNNING,
+      );
+    });
+
+    test("windows passed with no folder to read from name no cause", async () => {
+      const record = await afterWake(
+        recordWith({ workingDirectoryHandle: undefined }),
+        AFTER_WINDOW_1,
+      );
+      expect(said(record)).toMatch(
+        /^2 scheduled runs in a row have not happened\. Check the steps/,
+      );
     });
   });
 

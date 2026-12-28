@@ -301,29 +301,23 @@ remove it:
 At two consecutive misses the list, the exchange's page and the notification
 state the repeated misses (`repeatedMissCoordination` in
 `apps/web/src/psi/managed/managedFailureCopy.ts`). `consecutiveMisses` counts
-every miss alike, so the cause comes from `recentRuns`, over the last
-`consecutiveMisses` windows before `nextWindow` (`consecutiveMissEvidence` in
-`apps/web/src/psi/managed/managedRecordLastRun.ts`):
+every miss alike, so the cause comes from
+[`missCauses`](MANAGED_EXCHANGE_SCHEDULE.md#the-schedule-object). The first of
+these that holds decides the words:
 
-- An entry with `appNotRunning` is a window this app was not running for. One
-  such entry stands for every window its wake found elapsed.
-- A `"missed"` entry without it, stamped inside a window, is an attempt in that
-  window that found no partner. A window counts once however many attempts it
-  holds. An entry stamped at or after the window's close is not counted, since
-  the catch-up stamps there a window it made no attempt in.
-
-The first of these that holds decides the words:
-
-| The history shows | What the surfaces say |
+| `missCauses` | What the surfaces say |
 | --- | --- |
-| Two or more of the latest windows in a row passed while this app was not running | That many scheduled runs in a row did not happen because this app was not running, and the steps that keep it running |
-| Attempts in two or more windows found no partner | The two schedules most likely open different windows, and how to compare them |
-| This app was not running for any of the windows | The number of misses, that this app was not running for at least one of them, and the same steps |
-| None of these | The number of misses, and where the page lists what an unattended run needs |
+| `latestNotRunning` is two or more | That many scheduled runs in a row did not happen because this app was not running, and the steps that keep it running |
+| `partnerAbsent` is two or more | The two schedules most likely open different windows, and how to compare them |
+| `notRunning` is one or more | The number of misses, that this app was not running for at least one of them, and the same steps |
+| None of these, or absent | The number of misses, and where the page lists what an unattended run needs |
 
-A limit: a history an earlier build cut, or that a by-hand run's entries have
-filled, can no longer show the older windows, and the last two rows are then
-what the surfaces say.
+The notification's tag names the cause, so a later miss is notified only where
+the steps change. The first and third rows give the same steps.
+
+A limit: catch-up reads `lastRun` alone, so where the app stopped inside a
+window after an attempt, and a by-hand run was recorded before the next wake,
+that window counts as one this app was not running for.
 
 ### Which entry the store keeps
 

@@ -388,19 +388,18 @@ async function occupyDueWindow(
   entry: ManagedScheduleTickEntry,
   seams: ManagedScheduleTickSeams,
 ): Promise<ManagedScheduleTickEntry> {
-  const held = managedWindowReadiness(record).blocker === "setting-held";
+  const { blocker } = managedWindowReadiness(record);
+  const held = blocker === "setting-held";
+  // With no folder to read from, this app may have been running and passed the
+  // window over, so the miss does not say that it was not.
+  const missed = blocker === "no-working-folder" ? "missed" : "not-running";
   const catchUp = catchUpManagedSchedule(
     stored,
     record.lastRun,
     seams.now(),
-    held ? "unattempted" : "missed",
+    held ? "unattempted" : missed,
   );
   entry.caughtUpMisses = catchUp.missedWindows;
-
-  // With no folder to read from, this app may have been running and passed the
-  // window over, so the entry does not say that it was not.
-  const appNotRunning =
-    managedWindowReadiness(record).blocker !== "no-working-folder";
 
   // The catch-up bookkeeping is written BEFORE anything is attempted, so an
   // attempt that never finishes still leaves the elapsed windows counted.
@@ -412,12 +411,7 @@ async function occupyDueWindow(
       fromNextWindow: catchUp.fromNextWindow,
       fromConsecutiveMisses: catchUp.fromConsecutiveMisses,
       ...(catchUp.caughtUpLastRun !== undefined
-        ? {
-            lastRun: {
-              ...catchUp.caughtUpLastRun,
-              ...(appNotRunning ? { appNotRunning: true as const } : {}),
-            },
-          }
+        ? { lastRun: catchUp.caughtUpLastRun }
         : {}),
       evidenceSharedSecret: record.sharedSecret,
     });
