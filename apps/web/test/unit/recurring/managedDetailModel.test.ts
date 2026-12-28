@@ -35,6 +35,7 @@ import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { parseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import { repeatedMisses } from "../../utils/repeatedMisses";
 
 import type {
   ManagedExchangeLastRun,
@@ -713,7 +714,10 @@ describe("scheduleView", () => {
     expect(once?.coordination).toBeUndefined();
 
     const twice = scheduleView(
-      record("inviter", { schedule: { ...daily, consecutiveMisses: 2 } }),
+      {
+        ...record("inviter"),
+        ...repeatedMisses(daily, ["no-partner", "no-partner"]),
+      },
       true,
       false,
       NOW,
@@ -727,10 +731,10 @@ describe("scheduleView", () => {
     // over WebRTC.
     expect(twice?.coordination?.prompt).toContain(RAN_ELSEWHERE_IMPORT_REMEDY);
     const overSftp = scheduleView(
-      record("inviter", {
-        ...SFTP_RECORD_FIELDS,
-        schedule: { ...daily, consecutiveMisses: 2 },
-      }),
+      {
+        ...record("inviter", SFTP_RECORD_FIELDS),
+        ...repeatedMisses(daily, ["no-partner", "no-partner"]),
+      },
       true,
       false,
       NOW,
@@ -738,6 +742,20 @@ describe("scheduleView", () => {
     expect(overSftp?.coordination?.prompt).not.toContain(
       RAN_ELSEWHERE_IMPORT_REMEDY,
     );
+
+    const asleep = scheduleView(
+      {
+        ...record("inviter"),
+        ...repeatedMisses(daily, ["not-running", "not-running"]),
+      },
+      true,
+      false,
+      NOW,
+    );
+    expect(asleep?.coordination?.prompt).toMatch(
+      /^2 scheduled runs in a row did not happen because this app was not/,
+    );
+    expect(asleep?.coordination?.prompt).not.toMatch(/different windows/);
   });
 
   const succeededAt: ManagedExchangeLastRun = {

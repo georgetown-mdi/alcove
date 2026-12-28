@@ -414,8 +414,7 @@ function runnableRow(row: SavedExchangeRow): boolean {
  * schedule: where the recurrence stands, quietly, and -- once the record's
  * consecutive-miss count reaches the escalation threshold -- the coordination
  * line, the one state here an operator acts on, with a link to the exchange's
- * run schedule where the steps to compare schedules are. A row with no
- * schedule renders nothing.
+ * run schedule where the steps are. A row with no schedule renders nothing.
  *
  * The coordination line takes the warn treatment, matching the warn Alert
  * the exchange's own surface uses for the same state, rather than the error
@@ -442,7 +441,7 @@ function ScheduleLines({ row }: { row: SavedExchangeRow }) {
               />
             )}
           >
-            Compare schedules
+            {row.schedule.miss.link}
           </Anchor>
         </span>
       )}

@@ -268,6 +268,13 @@ function harness(options: {
     };
   });
 
+  const succeeded = () => ({
+    lastRun: {
+      at: new Date(clockMs).toISOString(),
+      outcome: "succeeded" as const,
+    },
+  });
+
   const seams: ManagedScheduleTickSeams = {
     now: () => clockMs,
     listRecords: () =>
@@ -325,9 +332,9 @@ function harness(options: {
       if (step === undefined)
         return Promise.reject(new Error("no attempt scripted"));
       if (step.kind === "hang")
-        return new Promise<undefined>((resolve) => {
+        return new Promise((resolve) => {
           hangReleases.push(() => {
-            resolve(undefined);
+            resolve(succeeded());
           });
         });
       if (step.defaultRelay !== undefined)
@@ -335,7 +342,7 @@ function harness(options: {
           step.defaultRelay === "enrolled" ? undefined : step.defaultRelay,
         );
       clockMs += step.spendsMs ?? 0;
-      if (step.kind === "succeed") return Promise.resolve(undefined);
+      if (step.kind === "succeed") return Promise.resolve(succeeded());
       if (step.startsDataExchange === true) attempt.onDataExchangeStart();
       const ending = stored.get(attempt.record.id);
       if (step.storesSecret !== undefined && ending !== undefined) {
@@ -2111,7 +2118,11 @@ describe("a window whose folder holds no input file", () => {
 
     const [entry] = await tickManagedSchedules(runner.seams);
 
-    expect(entry).toMatchObject({ attempts: 2, disposition: "succeeded" });
+    expect(entry).toMatchObject({
+      attempts: 2,
+      disposition: "succeeded",
+      runAt: new Date(OPENS + 5 * MINUTE).toISOString(),
+    });
     expect(entry.metByAnotherRun).toBeUndefined();
     expect(runner.looksAt).toEqual(
       [1, 2, 3, 4, 5].map((minutes) => OPENS + minutes * MINUTE),
@@ -2262,6 +2273,7 @@ describe("a window whose folder holds no input file", () => {
       expect(entry).toMatchObject({
         attempts: 1,
         disposition: "succeeded",
+        runAt: runner.stored.get(entry.id)?.lastRun?.at,
         metByAnotherRun: true,
       });
       expect(runner.looksAt).toHaveLength(2);
@@ -3131,6 +3143,7 @@ describe("a record written mid-window", () => {
     expect(entry).toMatchObject({
       attempts: 1,
       disposition: "succeeded",
+      runAt: succeededAt,
       metByAnotherRun: true,
     });
     expect(runner.advances[0].advance).toMatchObject({

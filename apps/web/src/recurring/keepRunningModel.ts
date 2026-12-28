@@ -1,4 +1,8 @@
-import { CHANGE_SAVED_SERVER_REMEDY } from "@psi/managed/managedFailureCopy";
+import {
+  CHANGE_SAVED_SERVER_REMEDY,
+  START_BEFORE_WINDOW_STEP,
+  STAY_AWAKE_STEP,
+} from "@psi/managed/managedFailureCopy";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 
 /**
@@ -76,13 +80,11 @@ export function keepRunningChecklist(options: {
     },
     {
       id: "startAtSignIn",
-      instruction:
-        "Turn on start at sign-in from the installed app's menu, or open the app before each window.",
+      instruction: START_BEFORE_WINDOW_STEP,
     },
     {
       id: "stayAwake",
-      instruction:
-        "Keep this device awake and online while each window is open.",
+      instruction: STAY_AWAKE_STEP,
     },
     {
       id: "browserProfile",

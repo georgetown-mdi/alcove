@@ -109,6 +109,7 @@ import type {
   ManagedScheduleWindowDisposition,
 } from "./managedSchedule";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
+import type { ManagedExchangeRunResult } from "./managedExchangeRun";
 import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import type { ManagedReadableLocalState } from "./managedLocalStateShape";
 import type { WaitingAppUpdateOutcome } from "./managedAppUpdate";
@@ -203,9 +204,12 @@ export interface ManagedScheduleTickSeams {
     id: string,
     advance: ManagedExchangeScheduleAdvance,
   ) => Promise<ManagedExchangeRecord>;
-  /** Run one attempt to completion, resolving on a completed exchange and
-   * rejecting with the run path's own error otherwise. */
-  runAttempt: (attempt: ManagedScheduleAttempt) => Promise<unknown>;
+  /** Run one attempt to completion, resolving on a completed exchange with the
+   * outcome that run stamped, saved or not, and rejecting with the run path's
+   * own error otherwise. */
+  runAttempt: (
+    attempt: ManagedScheduleAttempt,
+  ) => Promise<Pick<ManagedExchangeRunResult<unknown>, "lastRun">>;
   /** Look for the input file in the working folder without reading it, while
    * a window waits for a missing one. Never rejects. */
   lookForInput: (
@@ -267,6 +271,9 @@ export interface ManagedScheduleTickEntry {
    * window's disposition was determined, and the write that would have recorded
    * it is what failed. */
   disposition?: ManagedScheduleWindowDisposition;
+  /** When the run that met the window ended, set where the disposition is
+   * `"succeeded"`: that run's own stamp, which the store may not hold. */
+  runAt?: string;
   /** Set where the window's success is a run this tick did not make: one by
    * hand, or another app window's. */
   metByAnotherRun?: true;
@@ -294,10 +301,14 @@ export interface ManagedScheduleTickEntry {
  * the CALLER so the guard spans wakes; a call that omits it guards only within
  * itself. The membership read and the entry into it happen in one synchronous
  * step, so two overlapping wakes cannot both dispatch the same record.
+ *
+ * `onSettled` is called with each ticked record's entry as that record's tick
+ * ends, where the returned entries wait for the last one. It must not throw.
  */
 export async function tickManagedSchedules(
   seams: ManagedScheduleTickSeams,
   inFlight: Set<string> = new Set(),
+  onSettled: (entry: ManagedScheduleTickEntry) => void = () => undefined,
 ): Promise<Array<ManagedScheduleTickEntry>> {
   const [{ records, unreadableIds }, localState] = await Promise.all([
     seams.listRecords(),
@@ -331,9 +342,12 @@ export async function tickManagedSchedules(
           skipped: "in-flight" as const,
         };
       inFlight.add(record.id);
-      return tickManagedScheduleRecord(record, seams).finally(() =>
-        inFlight.delete(record.id),
-      );
+      return tickManagedScheduleRecord(record, seams)
+        .finally(() => inFlight.delete(record.id))
+        .then((entry) => {
+          onSettled(entry);
+          return entry;
+        });
     }),
   );
   return [...unreadable, ...ticked];
@@ -462,6 +476,7 @@ async function occupyDueWindow(
   if (occupancy.disposition === undefined)
     return { ...entry, skipped: seams.stopped() ? "stopped" : "window-closed" };
   entry.disposition = occupancy.disposition;
+  if (occupancy.runAt !== undefined) entry.runAt = occupancy.runAt;
   if (occupancy.metByAnotherRun === true) entry.metByAnotherRun = true;
 
   await seams.persistAdvance(record.id, {
@@ -504,6 +519,8 @@ function heldAppUpdateOf(
 interface WindowOccupancy {
   attempts: number;
   disposition?: ManagedScheduleWindowDisposition;
+  /** When the run that met the window ended, set with `"succeeded"`. */
+  runAt?: string;
   /** Set where the window's success is a run this occupancy did not make. */
   metByAnotherRun?: true;
   /** The first standing condition an attempt raised, carried into the window's
@@ -650,8 +667,14 @@ async function occupyWindow(
     if (stored === undefined) return { attempts, ended: "deleted" };
     if (!planHoldsWindow(stored.schedule, planned, window))
       return { attempts, ended: "plan-moved" };
-    if (windowMetByRecordedSuccess(stored, window, startedAtMs))
-      return { attempts, disposition: "succeeded", metByAnotherRun: true };
+    const recorded = recordedSuccessInWindow(stored, window, startedAtMs);
+    if (recorded !== undefined)
+      return {
+        attempts,
+        disposition: "succeeded",
+        runAt: recorded.at,
+        metByAnotherRun: true,
+      };
     evidenceSharedSecret = stored.sharedSecret;
     const readiness = managedWindowReadiness(stored);
     if (readiness.blocker !== undefined)
@@ -667,7 +690,12 @@ async function occupyWindow(
     if (search !== undefined) {
       const byHand = runRecordedSince(stored, search.sinceMs);
       if (byHand?.outcome === "succeeded")
-        return { attempts, disposition: "succeeded", metByAnotherRun: true };
+        return {
+          attempts,
+          disposition: "succeeded",
+          runAt: byHand.at,
+          metByAnotherRun: true,
+        };
       if (byHand?.outcome === "missed") search = undefined;
       else if (byHand !== undefined && byHand.missingInput !== true)
         return ended("failed");
@@ -684,7 +712,7 @@ async function occupyWindow(
     attempts += 1;
     let dataExchangeStarted = false;
     try {
-      await seams.runAttempt({
+      const { lastRun } = await seams.runAttempt({
         record: readiness.record,
         source: {
           kind: "folder",
@@ -700,7 +728,7 @@ async function occupyWindow(
         },
         ...attemptSinks,
       });
-      return { attempts, disposition: "succeeded" };
+      return { attempts, disposition: "succeeded", runAt: lastRun.at };
     } catch (error) {
       if (error instanceof ManagedRunStoppedError) {
         // This window's re-invite or relay enrollment stopped the attempt
@@ -1078,19 +1106,21 @@ function planHoldsWindow(
   );
 }
 
-/** Whether the stored `lastRun` is a success stamped inside `window` and not
+/** The stored `lastRun` where it is a success stamped inside `window` and not
  * after `nowMs`: a run another context completed in a free interval of this
  * occupancy. Later attempts would find the partner gone and stamp a miss over
  * it. */
-function windowMetByRecordedSuccess(
+function recordedSuccessInWindow(
   record: ManagedExchangeRecord,
   window: ManagedScheduleWindow,
   nowMs: number,
-): boolean {
+): ManagedExchangeLastRun | undefined {
   const lastRun = record.lastRun;
-  if (lastRun?.outcome !== "succeeded") return false;
+  if (lastRun?.outcome !== "succeeded") return undefined;
   const atMs = parseStoredInstant(lastRun.at);
-  return atMs >= window.opensAtMs && atMs < window.closesAtMs && atMs <= nowMs;
+  return atMs >= window.opensAtMs && atMs < window.closesAtMs && atMs <= nowMs
+    ? lastRun
+    : undefined;
 }
 
 /** Whether a catch-up walk moved the stored plan at all. The planned instant is

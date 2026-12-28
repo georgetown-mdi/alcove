@@ -33,6 +33,7 @@ import { isConsoleBuild } from "@utils/clientConfig";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
 
+import { consecutiveMissEvidence } from "./managedRecordLastRun";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
@@ -96,10 +97,11 @@ export interface RepeatedMissCoordination {
   /** The notification's one-line form: the state and both checks, deferring
    * the rest to the exchange's own surface. */
   line: string;
-  /** The saved-exchanges row's short form, whose link to the exchange's page
-   * leads to the steps: the bold lead sentence, then the likely cause. */
+  /** The saved-exchanges row's short form: the bold lead sentence, the cause,
+   * and the text of the link to the steps on the exchange's page. */
   rowLead: string;
   rowDetail: string;
+  rowLink: string;
   /** The detail view's coordination prompt, ending over WebRTC in
    * {@link RAN_ELSEWHERE_IMPORT_REMEDY}. */
   prompt: string;
@@ -121,10 +123,54 @@ export const CHANGE_SAVED_SERVER_REMEDY =
  * side was absent is exactly what the record cannot know. */
 export const REPEATED_MISS_TITLE = "Runs are not happening on schedule";
 
+/** How the installed app comes to be running when a window opens. */
+export const START_BEFORE_WINDOW_STEP =
+  "Turn on start at sign-in from the installed app's menu, or open the app " +
+  "before each window.";
+
+/** What the device needs for the app to run through a window. */
+export const STAY_AWAKE_STEP =
+  "Keep this device awake and online while each window is open.";
+
+/** What the run history says of repeated misses that no schedule mismatch
+ * explains: the state, the row's cause, and the step. */
+function missesWithoutMismatch(
+  misses: number,
+  latestNotRunning: number,
+  anyNotRunning: boolean,
+): { happened: string; rowDetail: string; step: string } {
+  const step = `${START_BEFORE_WINDOW_STEP} ${STAY_AWAKE_STEP}`;
+  if (latestNotRunning >= REPEATED_MISS_ESCALATION)
+    return {
+      happened: `${latestNotRunning.toString()} scheduled runs in a row did not happen because this app was not running.`,
+      rowDetail:
+        latestNotRunning === misses
+          ? "This app was not running."
+          : `This app was not running for the last ${latestNotRunning.toString()}.`,
+      step,
+    };
+  const happened = `${misses.toString()} scheduled runs in a row have not happened.`;
+  if (anyNotRunning)
+    return {
+      happened: `${happened} This app was not running for at least one of them.`,
+      rowDetail: "This app was not running for at least one of them.",
+      step,
+    };
+  return {
+    happened,
+    rowDetail: "Check what this exchange needs to run.",
+    step: "Check the steps under Keep it running on this exchange's page.",
+  };
+}
+
 /**
  * The coordination state a run of missed windows earns, or `undefined` below
  * the escalation threshold (a single miss demands nothing beyond the last
- * run's own outcome). Both phrasings name a schedule that differs from the
+ * run's own outcome). Its cause is read from the run history
+ * ({@link consecutiveMissEvidence}). Where the latest misses, two or more, are
+ * windows this app was not running for, it says so and how to keep the app
+ * running. A schedule mismatch is named only where attempts in two or more of
+ * the windows found no partner. There both phrasings name a schedule that differs from the
  * partner's as the likely cause, since each side enters the agreed window on
  * its own clock, and say how to compare the two: the partner's copy against
  * the one the exchange's page offers, both stated in UTC. Both also name this
@@ -134,10 +180,39 @@ export const REPEATED_MISS_TITLE = "Runs are not happening on schedule";
  */
 export function repeatedMissCoordination(
   schedule: ManagedExchangeSchedule,
-  record: Pick<ManagedExchangeRecord, "exchangeFile">,
+  record: Pick<
+    ManagedExchangeRecord,
+    "exchangeFile" | "lastRun" | "recentRuns"
+  >,
 ): RepeatedMissCoordination | undefined {
   const misses = schedule.consecutiveMisses;
   if (misses < REPEATED_MISS_ESCALATION) return undefined;
+  const rowLead = `${misses.toString()} scheduled runs were missed.`;
+  const importStep = meetingPointFromSecret(record)
+    ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}`
+    : "";
+  const { partnerAbsent, latestNotRunning, anyNotRunning } =
+    consecutiveMissEvidence(schedule, record);
+  if (
+    latestNotRunning >= REPEATED_MISS_ESCALATION ||
+    partnerAbsent < REPEATED_MISS_ESCALATION
+  ) {
+    const { happened, rowDetail, step } = missesWithoutMismatch(
+      misses,
+      latestNotRunning,
+      anyNotRunning,
+    );
+    return {
+      misses,
+      line: `${happened} ${step}`,
+      rowLead,
+      rowDetail,
+      rowLink: "See the steps",
+      prompt:
+        `${happened} Nothing has been paused, and the schedule stands. ` +
+        `${step}${importStep}`,
+    };
+  }
   const happened = `${misses.toString()} scheduled runs in a row have not happened, most likely because your schedule and your partner's open different windows`;
   return {
     misses,
@@ -145,15 +220,15 @@ export function repeatedMissCoordination(
       `${happened}. Compare the next window in UTC, the repeat, and the ` +
       `window length under Run schedule on this exchange's page with your ` +
       `partner's, and check this device's clock.`,
-    rowLead: `${misses.toString()} scheduled runs were missed.`,
+    rowLead,
     rowDetail: "Your schedule may not line up with your partner's.",
+    rowLink: "Compare schedules",
     prompt:
       `${happened}; nothing has been paused, and the schedule stands. ` +
       `Ask your partner for their copy of the schedule and compare its ` +
       `next window in UTC, repeat, and window length with yours below, ` +
       `paste theirs under Local settings if it is the one you agreed on, and ` +
-      `check this device's clock.` +
-      (meetingPointFromSecret(record) ? ` ${RAN_ELSEWHERE_IMPORT_REMEDY}` : ""),
+      `check this device's clock.${importStep}`,
   };
 }
 

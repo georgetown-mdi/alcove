@@ -450,7 +450,9 @@ run](#the-second-run-end-to-end)). If the window passes with no completed
 handshake, the window is recorded as **missed** and the app moves on to the next
 window. If a window passes while this app is not running, the app records the
 miss when it next starts, and says that it was not running rather than that your
-partner did not arrive. The two count alike.
+partner did not arrive. Both add to the count of consecutive misses, but what
+the app says once they repeat depends on which they were (see [Retry and repeated
+misses](#retry-and-repeated-misses)).
 
 While the exchange's page or the recurring exchanges list is open, it shows each
 new outcome as it is recorded, and again when you return to the window. An edit
@@ -474,12 +476,23 @@ longer meeting: the partner stopped running the exchange, the two schedules
 differ, or a machine's clock is wrong. The record counts consecutive misses
 since the last success ([the schedule
 object](spec/MANAGED_EXCHANGE_SCHEDULE.md#the-schedule-object)). Once the count
-reaches the escalation threshold, the exchange's page and the between-visit
-notification show a coordination prompt. It names the likely cause first, a
-schedule entered differently on the two sides, often from converting the window
-between time zones by hand; says how to compare the two (the next window in UTC,
-the repeat, and the window length); and names this machine's clock as the second
-check. Each miss before that gets its own notification (see [The between-visit
+reaches the escalation threshold, two, the exchange's page, the recurring
+exchanges list, and the between-visit notification show a coordination prompt.
+What it says comes from the run history:
+
+- **This app was not running for the latest windows, two or more in a row.** It
+  says how many scheduled runs in a row did not happen because this app was not
+  running, and how to keep it running.
+- **Attempts in two or more of the windows found no partner.** It names the
+  likely cause first, a schedule entered differently on the two sides, often
+  from converting the window between time zones by hand; says how to compare the
+  two (the next window in UTC, the repeat, and the window length); and names this
+  machine's clock as the second check.
+- **Anything else.** It gives the count and says that this app was not running for
+  at least one of the windows, where the history shows that, with the steps that
+  keep an exchange running.
+
+Each miss before that gets its own notification (see [The between-visit
 notification](#the-between-visit-notification)).
 
 Repeated misses do not pause the schedule, and neither does a run whose
@@ -569,9 +582,9 @@ notifications, shown from the same app that runs the exchanges. A notification
 reports the same state the app shows at your next visit, only sooner. One
 fires for each of these:
 
-- **A scheduled run finished.** It gives the exchange's label and the number of
-  matched records, where the exchange's page shows that number, and nothing
-  else. A run you start yourself is not notified.
+- **A scheduled run finished.** It gives the exchange's label and nothing else.
+  The number of matched records is on the exchange's page. A run you start
+  yourself is not notified.
 - **A scheduled run finished and the backup is now stale.** Sent in place of the
   one above where the run could not write the backup into the working folder
   (see [The backup a scheduled run writes](#the-backup-a-scheduled-run-writes)).
@@ -579,8 +592,9 @@ fires for each of these:
   The run starts once the file is in the folder (see [The input file each
   run](#the-input-file-each-run)).
 - **A window was missed.** Sent once at its window. It says that your partner did
-  not arrive, or that this app was not running, and names the next window. It
-  then says that both of you can choose **Run exchange** to run sooner, or, where
+  not arrive, that this app was not running, or, where it can say neither, only
+  that a scheduled run window was missed, and names the next window. It then
+  says that both of you can choose **Run exchange** to run sooner, or, where
   the exchange still holds a failure that another run may not clear, to open the
   app. An app that wakes after
   several windows have passed reports them once ([catch-up on
@@ -669,8 +683,7 @@ press of **Notify me between visits**, shown only in the installed app: with the
 recurring exchanges, and at the end of the list under **For runs with nobody
 present** on a scheduled exchange's page. In an ordinary tab, that list says
 where to turn notifications on. A notification names the exchange by its label
-and can show a window's time, how many windows have been missed in a row, and
-how many records a run matched.
+and can show a window's time and how many windows have been missed in a row.
 Where a setting holds the runs, it shows that setting's name, which can include
 a column name from the exchange's cleaning steps, and never a value, a url, or a
 host.

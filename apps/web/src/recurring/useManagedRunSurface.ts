@@ -317,10 +317,13 @@ export function useManagedRunSurface(
     };
   }, [id, load.reads]);
 
-  const [refreshes, setRefreshes] = useState(0);
+  const refreshesStarted = useRef(0);
   const refresh = useCallback(() => {
-    setRefreshes((count) => count + 1);
-    if (runnable === undefined) return;
+    refreshesStarted.current += 1;
+    const number = refreshesStarted.current;
+    // Dispatched before the read starts, so the reducer sees this refresh in
+    // order with every change the page takes.
+    dispatchSurface({ type: "record-refresh-started", refresh: number });
     // A read that fails, or finds no record to run, leaves the page as it is:
     // replacing it would drop the edits open on it.
     Promise.all([getManagedExchange(id), getManagedLocalState(id)])
@@ -328,20 +331,20 @@ export function useManagedRunSurface(
         if (stored !== undefined && runnableManagedExchange(stored))
           dispatchSurface({
             type: "record-refreshed",
-            over: runnable,
+            refresh: number,
             record: stored,
             localState: local,
           });
       })
       .catch(() => undefined);
-  }, [id, runnable]);
+  }, [id]);
   useStoreRefresh(refresh);
 
   const { dropUnrecordedRunFlag } = useManagedSurfaceReads(
     id,
     reads,
     finishedAt,
-    refreshes,
+    load.refresh?.started ?? 0,
     dispatchSurface,
   );
 

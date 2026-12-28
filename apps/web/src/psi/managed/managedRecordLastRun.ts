@@ -11,10 +11,12 @@ import {
   parseManagedExchangeRecord,
   parseStoredInstant,
 } from "./managedExchangeRecord";
+import { managedScheduleWindowIndexesAt } from "./managedSchedule";
 
 import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
+  ManagedExchangeSchedule,
   ManagedStandingCondition,
 } from "./managedExchangeRecord";
 
@@ -66,7 +68,7 @@ export function withRecordedRun(
   return {
     ...record,
     lastRun: entry,
-    recentRuns: boundedRecentRuns([entry, ...earlier]),
+    recentRuns: boundedRecentRuns([entry, ...earlier], record.schedule),
   };
 }
 
@@ -103,13 +105,95 @@ export function unusablePartnerDataRun(
   return unusablePartnerDataRunIn(recentRunsOf(record));
 }
 
-/** `runs`, newest first, cut to {@link MAX_RECENT_RUNS}: the oldest go, except
- * that the run a standing warning is read from
+/** The window of `schedule`, by index, in which `run` waited and no partner
+ * arrived, or `undefined` for any other run. The entry a catch-up writes for a
+ * window it found elapsed is stamped at that window's close, which is outside
+ * it. */
+function noShowWindow(
+  schedule: ManagedExchangeSchedule,
+  run: ManagedExchangeLastRun,
+): number | undefined {
+  return run.outcome === "missed"
+    ? managedScheduleWindowIndexesAt(schedule, run.at).containing
+    : undefined;
+}
+
+/** What the run history shows of a record's consecutive misses. */
+export interface ConsecutiveMissEvidence {
+  /** The windows among them in which an attempt found no partner. */
+  partnerAbsent: number;
+  /** The latest of them in a row that passed while this app was not running. */
+  latestNotRunning: number;
+  /** Whether this app was not running for any of them. */
+  anyNotRunning: boolean;
+}
+
+/** Read {@link ConsecutiveMissEvidence} from the runs `record` lists. The
+ * windows looked at are the last `consecutiveMisses` before the planned one.
+ * Where a window that was not a miss passed among them, or an attempt is no
+ * longer listed, `partnerAbsent` is too low, never too high. */
+export function consecutiveMissEvidence(
+  schedule: ManagedExchangeSchedule,
+  record: Pick<ManagedExchangeRecord, "lastRun" | "recentRuns">,
+): ConsecutiveMissEvidence {
+  const misses = schedule.consecutiveMisses;
+  const planned =
+    managedScheduleWindowIndexesAt(schedule, schedule.nextWindow).openedBy ?? 0;
+  const first = planned - misses;
+  const absent = new Set<number>();
+  let anyNotRunning = false;
+  let latestOther = first - 1;
+  for (const run of recentRunsOf(record)) {
+    const index = managedScheduleWindowIndexesAt(schedule, run.at).openedBy;
+    if (index === undefined || index < first || index >= planned) continue;
+    if (run.appNotRunning === true) {
+      anyNotRunning = true;
+      continue;
+    }
+    latestOther = Math.max(latestOther, index);
+    const noShow = noShowWindow(schedule, run);
+    if (noShow !== undefined) absent.add(noShow);
+  }
+  return {
+    partnerAbsent: absent.size,
+    latestNotRunning: anyNotRunning
+      ? Math.min(planned - 1 - latestOther, misses - absent.size)
+      : 0,
+    anyNotRunning,
+  };
+}
+
+/** `runs`, newest first, less as many as it is over {@link MAX_RECENT_RUNS} of
+ * the attempts that found no partner in a window a newer such attempt is listed
+ * for, oldest first. A window is attempted every few minutes, so one window's
+ * attempts alone could otherwise fill the list. */
+function withoutRepeatedNoShows(
+  runs: ReadonlyArray<ManagedExchangeLastRun>,
+  schedule: ManagedExchangeSchedule | undefined,
+): ReadonlyArray<ManagedExchangeLastRun> {
+  const surplus = runs.length - MAX_RECENT_RUNS;
+  if (schedule === undefined || surplus <= 0) return runs;
+  const listed = new Set<number>();
+  const repeated = runs.filter((run) => {
+    const index = noShowWindow(schedule, run);
+    if (index === undefined) return false;
+    if (listed.has(index)) return true;
+    listed.add(index);
+    return false;
+  });
+  const dropped = new Set(repeated.slice(-surplus));
+  return runs.filter((run) => !dropped.has(run));
+}
+
+/** `runs`, newest first, cut to {@link MAX_RECENT_RUNS}: repeated no-shows of
+ * one window of `schedule` go first ({@link withoutRepeatedNoShows}), then the
+ * oldest, except that the run a standing warning is read from
  * ({@link unusablePartnerDataRun}) keeps the last place. */
 export function boundedRecentRuns(
   runs: ReadonlyArray<ManagedExchangeLastRun>,
+  schedule: ManagedExchangeSchedule | undefined,
 ): Array<ManagedExchangeLastRun> {
-  const kept = runs.slice(0, MAX_RECENT_RUNS);
+  const kept = withoutRepeatedNoShows(runs, schedule).slice(0, MAX_RECENT_RUNS);
   const warned = unusablePartnerDataRunIn(runs);
   return warned === undefined || kept.includes(warned)
     ? kept

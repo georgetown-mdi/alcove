@@ -110,6 +110,7 @@ import {
   disclosureRecord,
   neighbouringRecordVersion,
 } from "../utils/disclosureFixtures";
+import { repeatedMisses } from "../utils/repeatedMisses";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { alertStatus } from "./alertStatus";
@@ -1370,7 +1371,17 @@ describe("managed exchange detail run schedule", () => {
   });
 
   test("the second consecutive miss raises the coordination prompt, naming both checks", async () => {
-    renderWithSchedule(schedule(-60 * 60 * 1000, { consecutiveMisses: 2 }));
+    app.render(
+      managedDetail({
+        record: {
+          ...record("inviter"),
+          ...repeatedMisses(schedule(-60 * 60 * 1000), [
+            "no-partner",
+            "no-partner",
+          ]),
+        },
+      }),
+    );
 
     await expect
       .element(

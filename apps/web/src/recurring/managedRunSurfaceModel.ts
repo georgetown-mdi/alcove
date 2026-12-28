@@ -430,6 +430,7 @@ export function managedRunSurfaceReducer(
     case "record-read":
     case "record-read-failed":
     case "record-read-requested":
+    case "record-refresh-started":
     case "record-adopted":
     case "configuration-edited":
     case "local-state-reloaded":

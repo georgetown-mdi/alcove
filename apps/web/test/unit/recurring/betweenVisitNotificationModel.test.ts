@@ -19,9 +19,6 @@ describe("betweenVisitNotificationDisplay", () => {
       turnsOn: true,
     });
     expect(display?.note).toContain("finishes, needs you, or does not happen");
-    expect(display?.note).toContain(
-      "the exchange's label and how many records matched",
-    );
     expect(display?.note).toContain("locked screen");
   });
 

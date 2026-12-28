@@ -25,7 +25,6 @@ import {
 } from "@psi/resultSizeProjection";
 import {
   PARKED_RESULTS_RETENTION_DAYS,
-  matchedRecordPhrase,
   parkedResultsExpiryMs,
 } from "@psi/parkedResults";
 import { byteSizeLabel, dateTimeLabel } from "@psi/formatting";
@@ -114,23 +113,20 @@ export const UNAVAILABLE_PARKED_RESULTS_NOTE =
   "running an older version of this app can hold that storage for a while; " +
   "close any other tab this app is open in, then try again.";
 
-/** The phrase a summary opens with, or `undefined` where the run reported no
- * count. */
-function matchedPhrase({
-  matchedRecordCount,
-}: {
-  matchedRecordCount?: number;
-}): string | undefined {
-  return matchedRecordCount === undefined
-    ? undefined
-    : matchedRecordPhrase(matchedRecordCount);
+/** How many rows a run's results hold, as a phrase to open a summary with, or
+ * `undefined` where the run reported no count. */
+function matchedRecordPhrase(count: number | undefined): string | undefined {
+  if (count === undefined) return undefined;
+  return count === 1
+    ? "1 matched record"
+    : `${formatCount(count)} matched records`;
 }
 
 /** What a row says about a run whose results went into the granted folder: where
  * they are, so the operator can go and get them, and that this browser is not
  * holding a copy of them. */
 function writtenSummary(entry: WrittenRunResults): string {
-  const matched = matchedPhrase(entry);
+  const matched = matchedRecordPhrase(entry.matchedRecordCount);
   const written =
     matched === undefined
       ? "Results were written to"
@@ -145,7 +141,7 @@ function writtenSummary(entry: WrittenRunResults): string {
  * granted folder did not take them -- the operator is owed which of the two
  * happened, not a plain success. */
 function parkedSummary(entry: ParkedRunResults): string {
-  const matched = matchedPhrase(entry);
+  const matched = matchedRecordPhrase(entry.matchedRecordCount);
   const ready =
     matched === undefined
       ? "Results ready to download."
@@ -184,7 +180,7 @@ const TOO_LARGE_FOLDER_REMEDY: Record<ParkedResultsFallback | "none", string> =
  * shortened to fit, and what to do about the folder that takes a result this
  * size. */
 function tooLargeSummary(entry: TooLargeRunResults): string {
-  const matched = matchedPhrase(entry);
+  const matched = matchedRecordPhrase(entry.matchedRecordCount);
   const size = byteSizeLabel(entry.resultBytes);
   const opening =
     matched === undefined

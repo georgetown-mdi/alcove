@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
-  raiseBetweenVisitNotices,
+  raiseBetweenVisitNotice,
   raiseInputMissingNotice,
+  startManagedScheduleRuntime,
 } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import { applyManagedExchangeLocalEdits } from "../../../src/psi/managed/managedRecordLocalEdits.js";
 import { dateTimeLabel } from "../../../src/psi/formatting.js";
@@ -17,10 +18,13 @@ import type {
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
 } from "../../../src/psi/managed/managedExchangeRecord.js";
+import type {
+  ManagedScheduleTickEntry,
+  ManagedScheduleTickSeams,
+} from "../../../src/psi/managed/managedScheduleRunner.js";
 import type { BetweenVisitNotice } from "../../../src/psi/managed/betweenVisitNotice.js";
 import type { BetweenVisitNoticeSeams } from "../../../src/psi/managed/managedScheduleRuntime.js";
 import type { ManagedLocalState } from "../../../src/psi/managed/managedLocalStateShape.js";
-import type { ManagedScheduleTickEntry } from "../../../src/psi/managed/managedScheduleRunner.js";
 
 /** A mint outcome that fails the run. */
 type TurnProviderMintFailedOutcome = Parameters<
@@ -92,11 +96,9 @@ function entry(
 function notifier({
   armed = true,
   local,
-  matched,
 }: {
   armed?: boolean;
   local?: ManagedLocalState;
-  matched?: { runAt: string; count: number };
 } = {}) {
   const shown: Array<BetweenVisitNotice> = [];
   const reads = { records: 0 };
@@ -110,10 +112,6 @@ function notifier({
     listLocalState: () =>
       Promise.resolve(
         new Map(local === undefined ? [] : [[ID, local] as const]),
-      ),
-    matchedRecordCount: (id, runAt) =>
-      Promise.resolve(
-        id === ID && runAt === matched?.runAt ? matched.count : undefined,
       ),
     armed: () => armed,
     show: (notice) => {
@@ -138,47 +136,45 @@ beforeEach(() => {
   announced.clear();
 });
 
-describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
+describe("raiseBetweenVisitNotice: one notification per occurrence", () => {
   test("a completed run is announced once, however many wakes follow", async () => {
     const boundary = notifier();
     boundary.store(record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }));
-    const entries = [entry({ disposition: "succeeded" })];
+    const succeeded = entry({ disposition: "succeeded", runAt: RUN_AT });
 
-    await raiseBetweenVisitNotices(entries, announced, boundary.seams);
-    await raiseBetweenVisitNotices(entries, announced, boundary.seams);
+    await raiseBetweenVisitNotice(succeeded, announced, boundary.seams);
+    await raiseBetweenVisitNotice(succeeded, announced, boundary.seams);
 
     expect(boundary.shown).toHaveLength(1);
     expect(boundary.shown[0].kind).toBe("backup");
   });
 
-  test("a completed run that was backed up is announced once, with its own count", async () => {
-    const boundary = notifier({
-      local: { backup: { backedUpAt: RUN_AT } },
-      matched: { runAt: RUN_AT, count: 12 },
-    });
+  test("a run that was backed up is announced once, by its own instant and not the stored one", async () => {
+    const boundary = notifier({ local: { backup: { backedUpAt: RUN_AT } } });
     boundary.store(record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }));
-    const entries = [entry({ disposition: "succeeded" })];
+    const UNSAVED_RUN_AT = "2026-07-15T09:00:00.000Z";
 
-    await raiseBetweenVisitNotices(entries, announced, boundary.seams);
-    await raiseBetweenVisitNotices(entries, announced, boundary.seams);
-    const LATER_RUN_AT = "2026-07-15T09:00:00.000Z";
-    boundary.store(
-      record({ lastRun: { at: LATER_RUN_AT, outcome: "succeeded" } }),
+    for (const runAt of [RUN_AT, RUN_AT, UNSAVED_RUN_AT, UNSAVED_RUN_AT])
+      await raiseBetweenVisitNotice(
+        entry({ disposition: "succeeded", runAt }),
+        announced,
+        boundary.seams,
+      );
+
+    expect(boundary.shown.map(({ body, tag }) => ({ body, tag }))).toEqual(
+      [RUN_AT, UNSAVED_RUN_AT].map((runAt) => ({
+        body: "Riverbend quarterly ran.",
+        tag: `${ID}|succeeded:${runAt}`,
+      })),
     );
-    await raiseBetweenVisitNotices(entries, announced, boundary.seams);
-
-    expect(boundary.shown.map((notice) => notice.body)).toEqual([
-      "Riverbend quarterly ran: 12 matched records.",
-      "Riverbend quarterly ran.",
-    ]);
   });
 
   test("a success that is another run's is not announced", async () => {
     const boundary = notifier({ local: { backup: { backedUpAt: RUN_AT } } });
     boundary.store(record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }));
 
-    await raiseBetweenVisitNotices(
-      [entry({ disposition: "succeeded", metByAnotherRun: true })],
+    await raiseBetweenVisitNotice(
+      entry({ disposition: "succeeded", metByAnotherRun: true }),
       announced,
       boundary.seams,
     );
@@ -190,8 +186,8 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
     const boundary = notifier();
     boundary.store(record({ schedule: schedule(3) }));
 
-    await raiseBetweenVisitNotices(
-      [entry({ caughtUpMisses: 3, attempts: 0, skipped: "not-due" })],
+    await raiseBetweenVisitNotice(
+      entry({ caughtUpMisses: 3, attempts: 0, skipped: "not-due" }),
       announced,
       boundary.seams,
     );
@@ -202,14 +198,14 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
 
   test("the escalation ends the per-miss notices while it stands", async () => {
     const boundary = notifier();
-    const missed = [entry({ disposition: "missed" })];
+    const missed = entry({ disposition: "missed" });
 
     boundary.store(record({ schedule: schedule(1) }));
-    await raiseBetweenVisitNotices(missed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(missed, announced, boundary.seams);
     boundary.store(record({ schedule: schedule(2) }));
-    await raiseBetweenVisitNotices(missed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(missed, announced, boundary.seams);
     boundary.store(record({ schedule: schedule(3) }));
-    await raiseBetweenVisitNotices(missed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(missed, announced, boundary.seams);
 
     expect(boundary.shown.map((notice) => notice.kind)).toEqual([
       "missed",
@@ -219,7 +215,7 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
 
   test("each run that sent records for no usable result is announced, and none twice", async () => {
     const boundary = notifier();
-    const failed = [entry({ disposition: "failed" })];
+    const failed = entry({ disposition: "failed" });
     const LATER_RUN_AT = "2026-07-15T09:00:00.000Z";
     const unusable = (at: string) =>
       record({
@@ -231,10 +227,10 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
       });
 
     boundary.store(unusable(RUN_AT));
-    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
-    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(failed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(failed, announced, boundary.seams);
     boundary.store(unusable(LATER_RUN_AT));
-    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(failed, announced, boundary.seams);
 
     expect(boundary.shown).toHaveLength(2);
     [RUN_AT, LATER_RUN_AT].forEach((at, index) => {
@@ -253,20 +249,20 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
     };
 
     boundary.store(record({ lastRun: failed }));
-    await raiseBetweenVisitNotices(
-      [entry({ disposition: "failed" })],
+    await raiseBetweenVisitNotice(
+      entry({ disposition: "failed" }),
       announced,
       boundary.seams,
     );
     boundary.store(record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }));
-    await raiseBetweenVisitNotices(
-      [entry({ disposition: "succeeded" })],
+    await raiseBetweenVisitNotice(
+      entry({ disposition: "succeeded" }),
       announced,
       boundary.seams,
     );
     boundary.store(record({ lastRun: failed }));
-    await raiseBetweenVisitNotices(
-      [entry({ disposition: "failed" })],
+    await raiseBetweenVisitNotice(
+      entry({ disposition: "failed" }),
       announced,
       boundary.seams,
     );
@@ -279,7 +275,114 @@ describe("raiseBetweenVisitNotices: one notification per occurrence", () => {
   });
 });
 
-describe("raiseBetweenVisitNotices: a Cloudflare TURN key the runs cannot mint from", () => {
+describe("one wake over several exchanges", () => {
+  const WINDOW_OPENS = "2026-07-14T09:00:00.000Z";
+  const FINISHES = "riverbend";
+  const WAITS = "lakeside";
+
+  const due = (id: string) =>
+    record({
+      id,
+      label: id,
+      workingDirectoryHandle: {} as FileSystemDirectoryHandle,
+      schedule: { ...schedule(), nextWindow: WINDOW_OPENS },
+      lastRun: { at: "2026-07-13T09:10:00.000Z", outcome: "succeeded" },
+    });
+
+  /** Wake the runtime once over `ids`, with every exchange's window open and
+   * `runAttempt` as each one's run. */
+  function wakeOver(
+    ids: ReadonlyArray<string>,
+    runAttempt: ManagedScheduleTickSeams["runAttempt"],
+    show: (notice: BetweenVisitNotice) => Promise<void>,
+  ) {
+    const stored = new Map(ids.map((id) => [id, due(id)]));
+    const controller = new AbortController();
+    const listRecords = () =>
+      Promise.resolve({ records: [...stored.values()], unreadableIds: [] });
+    const states = new Map(
+      ids.map((id) => [id, { backup: { backedUpAt: RUN_AT } }]),
+    );
+    startManagedScheduleRuntime({
+      signal: controller.signal,
+      seams: {
+        now: () => Date.parse("2026-07-14T09:30:00.000Z"),
+        listRecords,
+        readRecord: (id) => Promise.resolve(stored.get(id)),
+        listLocalState: () => Promise.resolve({ states, unreadableIds: [] }),
+        persistAdvance: (id) => Promise.resolve(stored.get(id)!),
+        runAttempt,
+        lookForInput: () => Promise.resolve({ kind: "missing" }),
+        onInputMissing: () => undefined,
+        delay: () => Promise.resolve(),
+        awaitLockTurn: () => Promise.resolve(),
+        stopped: () => controller.signal.aborted,
+        applyWaitingAppUpdate: () => Promise.resolve({ kind: "none-waiting" }),
+      },
+      notices: {
+        now: () => NOW,
+        listRecords,
+        listLocalState: () => Promise.resolve(states),
+        armed: () => true,
+        show,
+      },
+    });
+    return () => controller.abort();
+  }
+
+  const succeeded = {
+    lastRun: { at: RUN_AT, outcome: "succeeded" as const },
+  };
+
+  test("announces a finished run while another exchange still waits", async () => {
+    let finishWaiting = (): void => undefined;
+    const waiting = new Promise<typeof succeeded>((resolve) => {
+      finishWaiting = () => resolve(succeeded);
+    });
+    const shown: Array<BetweenVisitNotice> = [];
+    const stop = wakeOver(
+      [WAITS, FINISHES],
+      (attempt) =>
+        attempt.record.id === WAITS ? waiting : Promise.resolve(succeeded),
+      (notice) => {
+        shown.push(notice);
+        return Promise.resolve();
+      },
+    );
+
+    await vi.waitFor(() => expect(shown).toHaveLength(1));
+    expect(shown[0].body).toBe("riverbend ran.");
+
+    finishWaiting();
+    await vi.waitFor(() => expect(shown).toHaveLength(2));
+    expect(shown[1].body).toBe("lakeside ran.");
+    stop();
+  });
+
+  test("announces every exchange but the one whose notice fails or never shows", async () => {
+    vi.spyOn(getLogger("managedScheduleRuntime"), "warn").mockImplementation(
+      () => {},
+    );
+    const shown: Array<string> = [];
+    const stop = wakeOver(
+      ["fails", "hangs", FINISHES],
+      () => Promise.resolve(succeeded),
+      (notice) => {
+        if (notice.body === "fails ran.")
+          return Promise.reject(new Error("the platform refused it"));
+        if (notice.body === "hangs ran.")
+          return new Promise<void>(() => undefined);
+        shown.push(notice.body);
+        return Promise.resolve();
+      },
+    );
+
+    await vi.waitFor(() => expect(shown).toEqual(["riverbend ran."]));
+    stop();
+  });
+});
+
+describe("raiseBetweenVisitNotice: a Cloudflare TURN key the runs cannot mint from", () => {
   const ownRelay = {
     turn: [],
     stun: [],
@@ -303,12 +406,12 @@ describe("raiseBetweenVisitNotices: a Cloudflare TURN key the runs cannot mint f
 
   test("a missing token is announced at the first window and not again while it stands", async () => {
     const boundary = notifier();
-    const failed = [entry({ disposition: "failed" })];
+    const failed = entry({ disposition: "failed" });
 
     boundary.store(afterMint({ kind: "no-token" }, RUN_AT));
-    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(failed, announced, boundary.seams);
     boundary.store(afterMint({ kind: "no-token" }, "2026-07-15T09:00:00.000Z"));
-    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(failed, announced, boundary.seams);
 
     expect(boundary.shown.map((notice) => notice.kind)).toEqual([
       "turn-provider-credential",
@@ -317,14 +420,14 @@ describe("raiseBetweenVisitNotices: a Cloudflare TURN key the runs cannot mint f
 
   test("a refused token is announced once too", async () => {
     const boundary = notifier();
-    const failed = [entry({ disposition: "failed" })];
+    const failed = entry({ disposition: "failed" });
 
     boundary.store(afterMint({ kind: "refused", status: 401 }, RUN_AT));
-    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(failed, announced, boundary.seams);
     boundary.store(
       afterMint({ kind: "refused", status: 403 }, "2026-07-15T09:00:00.000Z"),
     );
-    await raiseBetweenVisitNotices(failed, announced, boundary.seams);
+    await raiseBetweenVisitNotice(failed, announced, boundary.seams);
 
     expect(boundary.shown.map((notice) => notice.kind)).toEqual([
       "turn-provider-credential",
@@ -335,8 +438,8 @@ describe("raiseBetweenVisitNotices: a Cloudflare TURN key the runs cannot mint f
     const boundary = notifier();
 
     boundary.store(afterMint({ kind: "refused", status: 503 }, RUN_AT));
-    await raiseBetweenVisitNotices(
-      [entry({ disposition: "failed" })],
+    await raiseBetweenVisitNotice(
+      entry({ disposition: "failed" }),
       announced,
       boundary.seams,
     );
@@ -345,25 +448,24 @@ describe("raiseBetweenVisitNotices: a Cloudflare TURN key the runs cannot mint f
   });
 });
 
-describe("raiseBetweenVisitNotices: windows passed while a setting holds the runs", () => {
+describe("raiseBetweenVisitNotice: windows passed while a setting holds the runs", () => {
   const held = record(heldRecordFields("a url in its own relay"));
-  const passed = (heldWindows: number) => [
-    entry({ attempts: 0, skipped: "setting-held", heldWindows }),
-  ];
-  const between = [entry({ attempts: 0, skipped: "not-due" })];
-  const insideWindow = [entry({ attempts: 0, skipped: "setting-held" })];
+  const passed = (heldWindows: number) =>
+    entry({ attempts: 0, skipped: "setting-held", heldWindows });
+  const between = entry({ attempts: 0, skipped: "not-due" });
+  const insideWindow = entry({ attempts: 0, skipped: "setting-held" });
 
   test("the first is announced, and neither the second nor a wake between", async () => {
     const boundary = notifier();
     boundary.store(held);
 
-    await raiseBetweenVisitNotices(insideWindow, announced, boundary.seams);
+    await raiseBetweenVisitNotice(insideWindow, announced, boundary.seams);
     expect(boundary.shown).toEqual([]);
-    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    await raiseBetweenVisitNotice(passed(1), announced, boundary.seams);
     expect(boundary.shown).toHaveLength(1);
-    await raiseBetweenVisitNotices(between, announced, boundary.seams);
-    await raiseBetweenVisitNotices(insideWindow, announced, boundary.seams);
-    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    await raiseBetweenVisitNotice(between, announced, boundary.seams);
+    await raiseBetweenVisitNotice(insideWindow, announced, boundary.seams);
+    await raiseBetweenVisitNotice(passed(1), announced, boundary.seams);
 
     expect(boundary.shown.map((notice) => notice.kind)).toEqual([
       "setting-held",
@@ -377,15 +479,15 @@ describe("raiseBetweenVisitNotices: windows passed while a setting holds the run
       ...heldRecordFields("a standardization step"),
     };
     boundary.store(both);
-    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    await raiseBetweenVisitNotice(passed(1), announced, boundary.seams);
 
     boundary.store(
       applyManagedExchangeLocalEdits(both, {
         ownRelay: { turn: ["turns:relay.example.org:443"], stun: [] },
       }),
     );
-    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
-    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    await raiseBetweenVisitNotice(passed(1), announced, boundary.seams);
+    await raiseBetweenVisitNotice(passed(1), announced, boundary.seams);
 
     expect(boundary.shown).toHaveLength(2);
     expect(boundary.shown[0].body).toContain("a url in TURN server urls");
@@ -396,7 +498,7 @@ describe("raiseBetweenVisitNotices: windows passed while a setting holds the run
     const boundary = notifier();
     boundary.store(held);
 
-    await raiseBetweenVisitNotices(passed(3), announced, boundary.seams);
+    await raiseBetweenVisitNotice(passed(3), announced, boundary.seams);
 
     expect(boundary.shown).toHaveLength(1);
   });
@@ -405,7 +507,7 @@ describe("raiseBetweenVisitNotices: windows passed while a setting holds the run
     const boundary = notifier({ armed: false });
     boundary.store(held);
 
-    await raiseBetweenVisitNotices(passed(1), announced, boundary.seams);
+    await raiseBetweenVisitNotice(passed(1), announced, boundary.seams);
 
     expect(boundary.shown).toEqual([]);
   });
@@ -437,13 +539,13 @@ describe("raiseInputMissingNotice", () => {
   });
 });
 
-describe("raiseBetweenVisitNotices: what it does not report", () => {
+describe("raiseBetweenVisitNotice: what it does not report", () => {
   test("a refused permission raises nothing and reads no record", async () => {
     const boundary = notifier({ armed: false });
     boundary.store(record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }));
 
-    await raiseBetweenVisitNotices(
-      [entry({ disposition: "succeeded" })],
+    await raiseBetweenVisitNotice(
+      entry({ disposition: "succeeded" }),
       announced,
       boundary.seams,
     );
@@ -456,8 +558,8 @@ describe("raiseBetweenVisitNotices: what it does not report", () => {
     const boundary = notifier();
     boundary.store(record({ lastRun: { at: RUN_AT, outcome: "succeeded" } }));
 
-    await raiseBetweenVisitNotices(
-      [entry({ disposition: "succeeded", skipped: "bookkeeping-failed" })],
+    await raiseBetweenVisitNotice(
+      entry({ disposition: "succeeded", skipped: "bookkeeping-failed" }),
       announced,
       boundary.seams,
     );
@@ -468,8 +570,8 @@ describe("raiseBetweenVisitNotices: what it does not report", () => {
   test("a wake that occupied no window reads nothing at all", async () => {
     const boundary = notifier();
 
-    await raiseBetweenVisitNotices(
-      [entry({ attempts: 0, skipped: "not-due" })],
+    await raiseBetweenVisitNotice(
+      entry({ attempts: 0, skipped: "not-due" }),
       announced,
       boundary.seams,
     );
@@ -492,8 +594,8 @@ describe("raiseBetweenVisitNotices: what it does not report", () => {
     };
 
     await expect(
-      raiseBetweenVisitNotices(
-        [entry({ disposition: "succeeded" })],
+      raiseBetweenVisitNotice(
+        entry({ disposition: "succeeded" }),
         announced,
         seams,
       ),
@@ -515,8 +617,8 @@ describe("raiseBetweenVisitNotices: what it does not report", () => {
     };
 
     await expect(
-      raiseBetweenVisitNotices(
-        [entry({ disposition: "succeeded" })],
+      raiseBetweenVisitNotice(
+        entry({ disposition: "succeeded" }),
         announced,
         seams,
       ),

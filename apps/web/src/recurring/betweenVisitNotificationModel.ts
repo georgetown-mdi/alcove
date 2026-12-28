@@ -51,9 +51,8 @@ export function betweenVisitNotificationDisplay(
   return {
     note:
       "Turn on notifications to hear when a scheduled run finishes, needs " +
-      "you, or does not happen. They show the exchange's label and how many " +
-      "records matched, and may appear on a locked screen or your other " +
-      "devices.",
+      "you, or does not happen. They show the exchange's label and may appear " +
+      "on a locked screen or your other devices.",
     action: { label: "Notify me between visits", turnsOn: true },
   };
 }

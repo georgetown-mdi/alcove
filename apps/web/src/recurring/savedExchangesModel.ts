@@ -111,7 +111,7 @@ interface SavedExchangeScheduleLines {
   dueLine: string;
   /** The escalated coordination lines, once the record's consecutive-miss
    * count reaches the threshold; absent below it. */
-  miss?: { lead: string; detail: string };
+  miss?: { lead: string; detail: string; link: string };
 }
 
 /** One row in the saved-exchanges run list: everything the list renders for a
@@ -534,7 +534,13 @@ function scheduleLines(
   return {
     dueLine: scheduleDueLine(scheduleDueness(schedule, now, record.lastRun)),
     ...(coordination !== undefined
-      ? { miss: { lead: coordination.rowLead, detail: coordination.rowDetail } }
+      ? {
+          miss: {
+            lead: coordination.rowLead,
+            detail: coordination.rowDetail,
+            link: coordination.rowLink,
+          },
+        }
       : {}),
   };
 }

@@ -15,6 +15,7 @@ import { dateTimeLabel } from "@psi/formatting";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
+import { repeatedMisses } from "../../utils/repeatedMisses";
 
 import type {
   ManagedExchangeRecord,
@@ -499,7 +500,7 @@ describe("savedExchangeRow schedule lines", () => {
     expect(once.schedule?.miss).toBeUndefined();
 
     const twice = savedExchangeRow(
-      record({ schedule: { ...daily, consecutiveMisses: 2 } }),
+      record(repeatedMisses(daily, ["no-partner", "no-partner"])),
       undefined,
       NOW,
     );
@@ -508,6 +509,18 @@ describe("savedExchangeRow schedule lines", () => {
     expect(twice.schedule?.miss).toEqual({
       lead: "2 scheduled runs were missed.",
       detail: "Your schedule may not line up with your partner's.",
+      link: "Compare schedules",
+    });
+
+    const asleep = savedExchangeRow(
+      record(repeatedMisses(daily, ["not-running", "not-running"])),
+      undefined,
+      NOW,
+    );
+    expect(asleep.schedule?.miss).toEqual({
+      lead: "2 scheduled runs were missed.",
+      detail: "This app was not running.",
+      link: "See the steps",
     });
   });
 

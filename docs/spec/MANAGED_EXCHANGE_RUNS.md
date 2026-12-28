@@ -232,7 +232,7 @@ written `false`.
 | --- | --- | --- | --- |
 | `oversizedInput` | `"input"` | `true` where the file was over `MAX_CSV_FILE_BYTES` | The list and the notification name that limit and the command-line tool, and the run history names the limit. Without it or `missingInput`, the list and the run history say only that the input file could not be used, and the notification says it could not be read |
 | `missingInput` | `"input"` | `true` where the folder held no input file | The list and the run history say that there was no input file in the folder. An entry an earlier build wrote for a missing file does not hold it |
-| `appNotRunning` | `"missed"` | `true` on an entry the [catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) wrote for a window that passed unattempted, unless the record held no working folder at the wake | The list, the run history, and the notification say that this app was not running during the window. Without it they say that the partner did not arrive. A limit: the app does not know why it made no attempt, so a computer that slept through the window, and a copy imported after it, read the same |
+| `appNotRunning` | `"missed"` | `true` on an entry the [catch-up on wake](MANAGED_EXCHANGE_SCHEDULE.md#catch-up-on-wake) wrote for a window that passed unattempted, unless the record held no working folder at the wake | The list, the run history, and the notification say that this app was not running during the window. Without it the list and the run history say that the partner did not arrive. The notification says so only where a scheduled attempt found no partner, and otherwise says that the exchange missed a scheduled run window. A limit: the app does not know why it made no attempt, so a computer that slept through the window, and a copy imported after it, read the same |
 | `singleColumnInput` | `"terms-shortfall"` | `true` where the file the run-start input guard read came out as one column, the shape a file separated by something other than this record's `csvDelimiter` comes out as | The notification states the separator remedy, and without it the agreed-keys one |
 | `tooLargeBound` | `"too-large"` | `"partner-ceiling"`, the most values the partner stated it can receive, or `"webrtc-message"`, the bytes one WebRTC message holds, which only an earlier build wrote | The list, the run history, and the notification name that bound, and the notification gives the figure of the second. Without it they name no bound |
 | `setUncounted` | `"too-large"` | `true` where the first-round check could not count the set, so no bound was found crossed. A current build then writes no `tooLargeBound` | The surfaces say the set could not be counted and name no bound, even beside a `tooLargeBound` |
@@ -295,6 +295,35 @@ remove it:
   secret, since the re-invite is the recovery for the failure the entry recorded.
 - **An apply of a partner's terms change**, which drops a `"terms-change"` entry
   for the same reason ([A refused terms change](#a-refused-terms-change)).
+
+### What repeated misses say
+
+At two consecutive misses the list, the exchange's page and the notification
+state the repeated misses (`repeatedMissCoordination` in
+`apps/web/src/psi/managed/managedFailureCopy.ts`). `consecutiveMisses` counts
+every miss alike, so the cause comes from `recentRuns`, over the last
+`consecutiveMisses` windows before `nextWindow` (`consecutiveMissEvidence` in
+`apps/web/src/psi/managed/managedRecordLastRun.ts`):
+
+- An entry with `appNotRunning` is a window this app was not running for. One
+  such entry stands for every window its wake found elapsed.
+- A `"missed"` entry without it, stamped inside a window, is an attempt in that
+  window that found no partner. A window counts once however many attempts it
+  holds. An entry stamped at or after the window's close is not counted, since
+  the catch-up stamps there a window it made no attempt in.
+
+The first of these that holds decides the words:
+
+| The history shows | What the surfaces say |
+| --- | --- |
+| Two or more of the latest windows in a row passed while this app was not running | That many scheduled runs in a row did not happen because this app was not running, and the steps that keep it running |
+| Attempts in two or more windows found no partner | The two schedules most likely open different windows, and how to compare them |
+| This app was not running for any of the windows | The number of misses, that this app was not running for at least one of them, and the same steps |
+| None of these | The number of misses, and where the page lists what an unattended run needs |
+
+A limit: a history an earlier build cut, or that a by-hand run's entries have
+filled, can no longer show the older windows, and the last two rows are then
+what the surfaces say.
 
 ### Which entry the store keeps
 

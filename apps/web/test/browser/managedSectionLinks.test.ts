@@ -13,12 +13,15 @@ import "@mantine/core/styles.css";
 import {
   clearManagedExchanges,
   createManagedExchange,
+  putManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { BackupPanel } from "@recurring/ManagedRunSections";
 import { MANAGED_BACKUP_SECTION_ID } from "@recurring/managedSectionIds";
 import { SavedExchanges } from "@recurring/SavedExchanges";
+
+import { repeatedMisses } from "../utils/repeatedMisses";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
@@ -56,13 +59,19 @@ describe("saved list links into a saved exchange's sections", () => {
       }),
       side: "inviter",
       sharedSecret: generateSharedSecret(),
-      schedule: {
-        anchor: opensAt,
-        intervalDays: 1,
-        windowSeconds: 10_800,
-        nextWindow: opensAt,
-        consecutiveMisses: 2,
-      },
+    });
+    await putManagedExchange({
+      ...stored,
+      ...repeatedMisses(
+        {
+          anchor: opensAt,
+          intervalDays: 1,
+          windowSeconds: 10_800,
+          nextWindow: opensAt,
+          consecutiveMisses: 0,
+        },
+        ["no-partner", "no-partner"],
+      ),
     });
 
     app.render(createElement(SavedExchanges));

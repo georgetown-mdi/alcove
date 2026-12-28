@@ -226,6 +226,21 @@ function windowIndexContaining(
   return atMs < windowAt(geometry, index).closesAtMs ? index : undefined;
 }
 
+/** The window of `schedule` a stored instant falls in, by index: `openedBy` is
+ * the last one opened by it, and `containing` that window only where the
+ * instant comes before its close. Each is absent where there is none. */
+export function managedScheduleWindowIndexesAt(
+  schedule: ManagedExchangeSchedule,
+  at: string,
+): { openedBy: number | undefined; containing: number | undefined } {
+  const geometry = readScheduleGeometry(schedule);
+  const atMs = parseStoredInstant(at);
+  return {
+    openedBy: windowIndexOpenedBy(geometry, atMs),
+    containing: windowIndexContaining(geometry, atMs),
+  };
+}
+
 /** The window a recorded run speaks for. A success is credited to the last
  * window opened by its stamp even when stamped after that window closed: the
  * stamp is the run's completion, so a run met inside the window can finish past

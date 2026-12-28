@@ -257,7 +257,7 @@ export function applyManagedExchangeImportReplace(
       ? imported.defaultRelayOn
       : stored.defaultRelayOn;
   const lastRun = newerLastRun(stored.lastRun, imported.lastRun);
-  const recentRuns = mergedRecentRuns(stored, imported);
+  const recentRuns = mergedRecentRuns(stored, imported, schedule);
   const next: ManagedExchangeRecord = {
     schemaVersion: stored.schemaVersion,
     id: stored.id,
@@ -312,6 +312,7 @@ function newerLastRun(
 function mergedRecentRuns(
   stored: ManagedExchangeRecord,
   imported: ManagedExchangeRecord,
+  schedule: ManagedExchangeRecord["schedule"],
 ): Array<ManagedExchangeLastRun> {
   const merged: Array<ManagedExchangeLastRun> = [];
   const seen = new Set<string>();
@@ -325,5 +326,6 @@ function mergedRecentRuns(
   }
   return boundedRecentRuns(
     merged.sort((a, b) => parseStoredInstant(b.at) - parseStoredInstant(a.at)),
+    schedule,
   );
 }

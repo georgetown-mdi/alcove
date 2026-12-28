@@ -331,7 +331,7 @@ describe("a run's writes after it released its lock, a re-invite landing first",
             stop: new AbortController(),
             onDataExchangeStart: scheduled.onDataExchangeStart,
           },
-        ).then(() => undefined),
+        ),
     };
   }
 

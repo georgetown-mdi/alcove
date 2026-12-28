@@ -20,7 +20,6 @@
  */
 
 import { dateTimeLabel } from "../formatting";
-import { matchedRecordPhrase } from "../parkedResults";
 
 import {
   RAN_ELSEWHERE_IMPORT_REMEDY,
@@ -88,11 +87,11 @@ export interface BetweenVisitNoticeInput {
   /** The window's disposition, absent where the wake neither occupied nor
    * skipped a window. */
   disposition?: ManagedScheduleWindowDisposition;
+  /** When the run that met a succeeded window ended, which `record.lastRun`
+   * may not hold. */
+  runAt?: string;
   /** Whether the window's success is a run the runner did not make. */
   metByAnotherRun?: boolean;
-  /** How many records a succeeded run matched, where the exchange's page
-   * states it. */
-  matchedRecordCount?: number;
   /** The instant the notice is derived at, for the failure tiering's lapse check. */
   now: number;
 }
@@ -131,7 +130,7 @@ export function betweenVisitNotice(
         body:
           `${name} just ran, and its secret changed, so the backup you hold ` +
           `no longer restores it. Open this app and back up this exchange.`,
-        tag: noticeTag(record.id, `backup:${record.lastRun?.at ?? ""}`),
+        tag: noticeTag(record.id, `backup:${input.runAt ?? ""}`),
       };
     }
     case "failed":
@@ -155,20 +154,17 @@ export function betweenVisitNotice(
 }
 
 /** The notice a scheduled run that succeeded and was backed up earns: the
- * exchange's label and the count its page states, and nothing else of the
- * run. */
+ * exchange's label, and nothing of what the run found, since the device may show
+ * it on a locked screen. */
 function succeededNotice(
-  { record, matchedRecordCount }: BetweenVisitNoticeInput,
+  { record, runAt }: BetweenVisitNoticeInput,
   name: string,
 ): BetweenVisitNotice {
   return {
     kind: "succeeded",
     title: "A scheduled run finished",
-    body:
-      matchedRecordCount === undefined
-        ? `${name} ran.`
-        : `${name} ran: ${matchedRecordPhrase(matchedRecordCount)}.`,
-    tag: noticeTag(record.id, `succeeded:${record.lastRun?.at ?? ""}`),
+    body: `${name} ran.`,
+    tag: noticeTag(record.id, `succeeded:${runAt ?? ""}`),
   };
 }
 

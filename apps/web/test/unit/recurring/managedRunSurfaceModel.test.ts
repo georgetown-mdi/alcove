@@ -697,7 +697,7 @@ describe("the surface's reducer and the record load", () => {
   test("a refresh waits for no run and is dropped during one", () => {
     const refresh: ManagedRunSurfaceAction = {
       type: "record-refreshed",
-      over: RUNNABLE_LOAD,
+      refresh: 1,
       record: ROTATED,
       localState: undefined,
     };
@@ -988,10 +988,14 @@ const ROUTING: {
     action: { type: "record-adopted", record: ROTATED },
     owns: ["load"],
   },
+  "record-refresh-started": {
+    action: { type: "record-refresh-started", refresh: 1 },
+    owns: ["load"],
+  },
   "record-refreshed": {
     action: {
       type: "record-refreshed",
-      over: RUNNABLE_LOAD,
+      refresh: 1,
       record: ROTATED,
       localState: undefined,
     },

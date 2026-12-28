@@ -26,6 +26,7 @@ import {
   listManagedExchanges,
   markManagedBackupIfCurrent,
   persistManagedExchangeRotation,
+  putManagedExchange,
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 
@@ -76,6 +77,8 @@ import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
+import { repeatedMisses } from "../utils/repeatedMisses";
+
 import { alertStatus } from "./alertStatus";
 import { createAppMount } from "./renderApp";
 import { expectLayoutHolds } from "./reflowChecks";
@@ -84,6 +87,7 @@ import type {
   ManagedExchangeSchedule,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { MissCause } from "../utils/repeatedMisses";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
@@ -541,13 +545,19 @@ describe("saved list route: an agreed schedule shows its due-ness", () => {
     ).toBeNull();
   });
 
-  test("the second consecutive miss raises the coordination line, linking to the schedule", async () => {
-    await createRunnableExchange(
-      newExchange({
-        label: "Drifting partnership",
-        schedule: schedule(-60 * 60 * 1000, { consecutiveMisses: 2 }),
-      }),
+  /** Store an exchange whose latest windows were missed for `causes`. */
+  async function createMissedExchange(causes: ReadonlyArray<MissCause>) {
+    const stored = await createRunnableExchange(
+      newExchange({ label: "Drifting partnership" }),
     );
+    await putManagedExchange({
+      ...stored,
+      ...repeatedMisses(schedule(-60 * 60 * 1000), causes),
+    });
+  }
+
+  test("the second consecutive miss raises the coordination line, linking to the schedule", async () => {
+    await createMissedExchange(["no-partner", "no-partner"]);
 
     app.render(createElement(SavedExchanges));
 
@@ -567,13 +577,23 @@ describe("saved list route: an agreed schedule shows its due-ness", () => {
     expect((await compare.element()).getAttribute("href")).toBe("/saved/$id");
   });
 
-  test("the coordination line is styled as caution, never as a failure", async () => {
-    await createRunnableExchange(
-      newExchange({
-        label: "Drifting partnership",
-        schedule: schedule(-60 * 60 * 1000, { consecutiveMisses: 2 }),
-      }),
+  test("windows this app was not running for link to the steps, not to a comparison", async () => {
+    await createMissedExchange(["not-running", "not-running"]);
+
+    app.render(createElement(SavedExchanges));
+
+    await expect
+      .element(page.getByRole("link", { name: "See the steps" }))
+      .toBeInTheDocument();
+    expect(
+      app.container.querySelector(`.${styles.savedRowMiss}`)?.textContent,
+    ).toBe(
+      "2 scheduled runs were missed. This app was not running. See the steps",
     );
+  });
+
+  test("the coordination line is styled as caution, never as a failure", async () => {
+    await createMissedExchange(["no-partner", "no-partner"]);
 
     app.render(createElement(SavedExchanges));
 

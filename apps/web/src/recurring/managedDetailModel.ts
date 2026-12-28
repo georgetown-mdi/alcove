@@ -353,7 +353,10 @@ interface ScheduleView {
  *   {@link scheduleDueness}).
  */
 export function scheduleView(
-  record: Pick<ManagedExchangeRecord, "schedule" | "lastRun" | "exchangeFile">,
+  record: Pick<
+    ManagedExchangeRecord,
+    "schedule" | "lastRun" | "recentRuns" | "exchangeFile"
+  >,
   hasWorkingFolder: boolean,
   installedRuntime: boolean,
   now: number,
