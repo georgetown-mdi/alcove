@@ -79,6 +79,10 @@ check off it. Beside them:
   and others it cancels and stops with the server; also the signing key it has
   that console make, the folder and port the console picks, and a change of
   that folder;
+- `packaged-console-lines-smoke.mjs`, the PowerShell lines a native Windows
+  install's console shows for making a signing key and for applying a
+  partner's changed terms, which `native_package.yaml` runs against the
+  installed MSI in Windows PowerShell and in PowerShell 7;
 - `pack-relay-host.mjs`, the packer of the tree the relay host runs, its two
   services as one file each among it, which `broker_core_build.yaml` signs and
   publishes;

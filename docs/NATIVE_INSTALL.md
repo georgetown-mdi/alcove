@@ -223,6 +223,9 @@ If your agency sets this by group policy, ask your IT department to add the acco
 
 ## Limit what Alcove can reach with the firewall
 
+The firewall rules below were tested with TCP over IPv4.
+Whether they also block UDP and IPv6 was not tested.
+
 This step is optional, and needs an administrator.
 Three Windows Defender Firewall rules keep Alcove's `node.exe`, the program that makes its connections, from reaching any other address or port than your SFTP server's.
 Other programs on the computer are not limited.
@@ -267,7 +270,6 @@ What the rules do not cover:
 - **A WebRTC exchange.** It has to reach other addresses, which these rules block.
 
 They were tried with a command line exchange, an install for every user, one SFTP server, and Windows' default of allowing outbound connections.
-Whether the UDP and IPv6 blocks take effect was not tested.
 For the container image, see [Restricting the container's outbound network access](DEPLOYMENT.md#restricting-the-containers-outbound-network-access).
 
 ## Check a network shared folder
