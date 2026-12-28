@@ -56,7 +56,6 @@ import type {
 } from "@alcove/standardization/linkageSatisfiability";
 import type { CSVRow } from "@alcove/csv/file";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {

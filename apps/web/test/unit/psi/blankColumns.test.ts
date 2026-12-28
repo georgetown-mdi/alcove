@@ -53,6 +53,7 @@ import { stepsSettings } from "@exchange/createFromSteps";
 import type { AcquiredCsv, InviterEditor } from "@psi/inviterEditor";
 import type { CSVRow } from "@alcove/csv/file";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 // A column the keys match on that is blank in every row, as the setup screens
