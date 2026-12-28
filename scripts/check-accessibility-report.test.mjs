@@ -120,13 +120,32 @@ describe("the accessibility report's source", () => {
   // conforms to WCAG 2.0 Level A and AA, which Tables 1 and 2 answer.
   it("claims the web exception only while no WCAG 2.0 criterion falls short", () => {
     const { answers, notes } = readAssessment(source);
-    expect(notes.get("Chapter 5: Software")).toContain("excepts");
+    const chapter5 = notes.get("Chapter 5: Software");
+    expect(chapter5).toContain("excepts");
     const short = WCAG_CRITERIA.filter(
       ({ name, since }) =>
         since === "2.0" &&
         !["Supports", "Not Applicable"].includes(answers.get(name).level),
+    ).map(({ name }) => name.split(" ")[0]);
+    expect(chapter5.includes("the exception does not apply to them")).toBe(
+      short.length > 0,
     );
-    expect(short).toEqual([]);
+    if (short.length === 0) return;
+
+    const named = (text) => text.match(/\b[1-4]\.\d\.\d+\b/g).toSorted();
+    const reason = chapter5.match(/They do not meet the second: .*/)[0];
+    expect(named(reason)).toEqual(short.toSorted());
+    const scope = answers.get(
+      "501.1 Scope - Incorporation of WCAG 2.0 AA",
+    ).remark;
+    expect(named(scope.match(/They support .*? in part/)[0])).toEqual(
+      short.toSorted(),
+    );
+    const unanswered = [...answers].filter(
+      ([name, { level }]) =>
+        name.startsWith("502.3.") && level === "Not Applicable",
+    );
+    expect(unanswered).toEqual([]);
   });
 
   const name = "1.4.3 Contrast (Minimum)";
