@@ -9,8 +9,8 @@ import type { ConnectConfig } from "ssh2";
 /**
  * Why a dial ended, by this side's own evidence:
  *
- * - `host-key-refused`: the dial's verifier refused the server's host key, so
- *   no credential was offered.
+ * - `host-key-refused`: the dial's verifier refused a host key the server
+ *   presented, so no credential went to the holder of that key.
  * - `sign-in-refused`: the key exchange completed, so the server had proved a
  *   key the verifier accepted, and ssh2 then ran out of sign-in methods.
  * - `key-cannot-sign`: the server accepted the public key, and signing with the

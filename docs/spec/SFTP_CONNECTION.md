@@ -188,6 +188,7 @@ A mismatch, a malformed or empty blob, or any error inside the callback results 
 The CLI adapter treats that refusal as terminal and does not retry it: retrying would only re-run the key exchange against the same untrusted host.
 What decides it is the verdict the callback gave in that dial (`apps/cli/src/connection/sftpDialEnding.ts`), never the text of the rejection, which a server or anyone on the network path can write into an unencrypted `SSH_MSG_DISCONNECT`; a disconnect in those words is tried again like any other.
 A dial that ends before the callback has given its verdict was not ended by it, and is tried again; no credential was sent in it.
+If that verdict is then a refusal and the attempts of a run's first connection all fail, the run reports the refused host key, whatever ended the later ones, a refused sign-in included: the server did present a key the pins do not allow, and the operator has to know.
 Held by `apps/cli/test/integration/refusedHostKey.test.ts` (one dial and no sign-in request at a first connection, a re-dial, and a `connection_per_poll` cycle's start), and the disconnect by `apps/cli/test/integration/sftpFailureCauses.test.ts`.
 The refusal holds the catalog cause `sftp-host-key-changed` with the presented fingerprint, and each application states its own recovery step for that cause.
 The mismatch message names the presented fingerprint and key type so an operator can distinguish a legitimate key rotation from an attack.
@@ -334,7 +335,7 @@ A server can lock an account after a few refused sign-ins, so the first one ends
 The rule is the same at a run's first connection, at a re-dial after a lost session, and at the start of a `connection_per_poll` cycle ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#what-is-re-dialed-and-what-stays-terminal)).
 
 - **What decides it** is the evidence above for a refused sign-in, never the server's words: a server's `SSH_MSG_DISCONNECT` in ssh2's own words for a refused sign-in is tried again, and the stop does not depend on the text of the rejection.
-- **A key this side cannot sign with ends the attempts in the same way**, a damaged key file for one: the server accepts the public key, and signing with the private key fails here. A retry fails the same way, and a password set beside the key is offered, and may be refused, before it in every sign-in. The run ends with the signing error and no cause.
+- **A key this side cannot sign with ends the attempts in the same way**, a damaged key file for one: the server accepts the public key, and signing with the private key fails here. A retry fails the same way. The run ends with the signing error and no cause. A configuration cannot set a password beside the key ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md)); where a caller of the adapter does, each sign-in offers the password before the key, so the stop also keeps a refused password from being offered again.
 - **A connection dropped before the key exchange is tried again**, whatever a disconnect there says, a server's limit on connections that have not signed in included (`MaxStartups` and `PerSourceMaxStartups`, measured on OpenSSH 9.2).
 - **A refusal for another reason than the credential** cannot be told apart where the server answers it as a refused sign-in, and it ends the attempts too. The next run signs in afresh.
 
