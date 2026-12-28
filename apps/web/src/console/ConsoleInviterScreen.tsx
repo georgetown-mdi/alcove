@@ -72,15 +72,15 @@ import { YourFileSection } from "@exchange/YourFileSection";
 import { mintPlanFor } from "@exchange/mintPlan";
 
 import {
-  consoleInvitationRequest,
-  inviterServerJobTransport,
-} from "@exchange/inviterServerJob";
-
-import {
   exchangeFilesOptions,
   withRequiredRetain,
 } from "@exchange/exchangeFilesModel";
 import { useInviterSteps } from "@exchange/useInviterSteps";
+
+import {
+  consoleInvitationRequest,
+  inviterServerJobTransport,
+} from "./inviterServerJob";
 
 import {
   CONSOLE_INVITER_SCREEN_INITIAL,

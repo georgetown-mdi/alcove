@@ -20,7 +20,7 @@ import {
   dockerCronLine,
   handoffInputName,
   runLines,
-} from "@recurring/scheduledRunCommand";
+} from "@psi/scheduledRunCommand";
 import { JobManager } from "@jobs/jobManager";
 import { authoringStateFromDocument } from "@console/loadedConfig";
 import { connectionTuningOptions } from "@console/connectionTuningModel";

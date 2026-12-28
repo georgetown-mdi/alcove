@@ -13,7 +13,7 @@ import {
 import { CONTROL_OR_DIRECTION_CHARACTER } from "@alcove/printed-run-commands/dockerRunCommand";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 
-import { taskSchedulerLine } from "./scheduleTemplates";
+import { taskSchedulerLine } from "@psi/scheduleTemplates";
 
 /**
  * The lines the console's hand-off shows on the native Windows install, which

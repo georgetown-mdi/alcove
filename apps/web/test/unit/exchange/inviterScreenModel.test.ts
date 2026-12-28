@@ -36,7 +36,7 @@ import {
   readFileAnnouncement,
   unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
-import { inviterServerJobConfig } from "@exchange/inviterServerJob";
+import { inviterServerJobConfig } from "@console/inviterServerJob";
 
 import type {
   ConsoleInviterScreenAction,

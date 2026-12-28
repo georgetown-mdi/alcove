@@ -5,6 +5,7 @@ import { Alert, Button } from "@mantine/core";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
+import { RunCommandLines } from "@components/RunCommandLines";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import { exportManagedCronFiles } from "@psi/managed/managedExchangeExport";
@@ -21,7 +22,6 @@ import {
   stunExportLine,
   turnProviderTokenExportNote,
 } from "./managedCronExportModel";
-import { RunCommandLines } from "./RunCommandLines";
 import { ScheduledRunLinesView } from "./ScheduledRunLinesView";
 
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";

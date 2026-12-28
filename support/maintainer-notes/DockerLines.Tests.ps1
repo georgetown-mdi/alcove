@@ -18,7 +18,7 @@
 
     The web app's Windows run commands are read from windows-run-lines.txt, in
     the same form. The web unit test
-    apps/web/test/unit/recurring/scheduledRunCommand.test.ts writes that file
+    apps/web/test/unit/psi/scheduledRunCommand.test.ts writes that file
     from the command generator and compares it on every run; rewrite it with
     `npx vitest run -u` on that test.
 

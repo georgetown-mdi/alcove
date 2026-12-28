@@ -15,7 +15,7 @@
  * command-line run repeats. A record with no schedule gets a daily example the
  * operator edits. The lines run Alcove's published image over the folder by
  * default, with an installed `alcove` as the alternative, as the console's
- * hand-off does ({@link ./scheduledRunCommand.ts}).
+ * hand-off does (`@psi/scheduledRunCommand`).
  */
 
 import {
@@ -41,12 +41,12 @@ import {
 import { alcoveVersion } from "@utils/clientConfig";
 import { buildImageReference } from "@alcove/printed-run-commands/dockerRunCommand";
 
-import { bindPathsCaveat, runLines } from "./scheduledRunCommand";
+import { bindPathsCaveat, runLines } from "@psi/scheduledRunCommand";
 import {
   runScheduleFor,
   scheduleDescription,
   scheduleNote,
-} from "./scheduleTemplates";
+} from "@psi/scheduleTemplates";
 import { runHoldMessage } from "./managedRunHoldModel";
 
 import type {
@@ -62,9 +62,9 @@ import type {
   RunLines,
   ShownRunLines,
   WithheldRunLines,
-} from "./scheduledRunCommand";
+} from "@psi/scheduledRunCommand";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { RunSchedule } from "./scheduleTemplates";
+import type { RunSchedule } from "@psi/scheduleTemplates";
 
 /**
  * The STUN server the exported invocation falls back to, disclosed on the panel

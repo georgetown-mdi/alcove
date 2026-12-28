@@ -20,7 +20,7 @@ import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 import {
   EXCHANGE_FOLDER_PLACEHOLDER,
   INSTALLED_ALCOVE_PLACEHOLDER,
-} from "@recurring/scheduledRunCommand";
+} from "@psi/scheduledRunCommand";
 import { dockerRunArgv } from "@alcove/printed-run-commands/dockerRunCommand";
 import { managedConfigurationExportState } from "@recurring/managedCronExportModel";
 import { readManagedCommandLineConfiguration } from "@psi/managed/managedCommandLineImport";

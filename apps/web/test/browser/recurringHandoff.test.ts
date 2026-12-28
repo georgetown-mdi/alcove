@@ -16,7 +16,7 @@ import {
   PASTED_TEXT_ESCAPING_NOTE,
   PODMAN_CRON_LINGERING_COMMAND,
   PODMAN_CRON_LINGERING_NOTE,
-} from "@recurring/scheduledRunCommand";
+} from "@psi/scheduledRunCommand";
 import { RecurringHandoff } from "@console/RecurringHandoff";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";

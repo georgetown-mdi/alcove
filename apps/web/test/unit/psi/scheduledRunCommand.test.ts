@@ -27,7 +27,7 @@ import {
   podmanRunCommand,
   runLines,
   unmountableBindPathsNotice,
-} from "@recurring/scheduledRunCommand";
+} from "@psi/scheduledRunCommand";
 import {
   HANDOFF_PATH_PLACEHOLDERS,
   windowsBindPathHostSource,
@@ -36,9 +36,9 @@ import {
   dockerRunArgv,
   unmountableBindPaths,
 } from "@alcove/printed-run-commands/dockerRunCommand";
-import { nativeRunLines } from "@recurring/nativeRunLines";
+import { nativeRunLines } from "@console/nativeRunLines";
 import { parseHandoff } from "@psi/managed/recurringHandoff";
-import { runScheduleFor } from "@recurring/scheduleTemplates";
+import { runScheduleFor } from "@psi/scheduleTemplates";
 
 import type { ScheduledRunSource } from "@alcove/printed-run-commands/dockerRunCommand";
 

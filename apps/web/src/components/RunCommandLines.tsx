@@ -1,7 +1,7 @@
 import { CopyableCode } from "@components/CopyableCode";
 import styles from "@styles/app.module.css";
 
-import type { ShownRunLines } from "./scheduledRunCommand";
+import type { ShownRunLines } from "@psi/scheduledRunCommand";
 
 /**
  * The command that runs an exchange once, shown for each operating system

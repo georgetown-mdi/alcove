@@ -15,7 +15,7 @@ import {
   partnerProgressLabel,
   psiProgressLabel,
 } from "@exchange/exchangeRun";
-import { buildRunEvents } from "@exchange/runEvents";
+import { buildRunEvents } from "@console/consoleRunEvents";
 
 import type {
   FinalRunStatus,

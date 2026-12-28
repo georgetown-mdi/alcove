@@ -4,9 +4,9 @@ import { describe, expect, test } from "vitest";
 
 import { CONTROL_OR_DIRECTION_CHARACTER } from "@alcove/printed-run-commands/dockerRunCommand";
 import { NAME_CONTROL_CHAR_PATTERN } from "@alcove/untrusted-text/nameControls";
-import { nativeRunLines } from "@recurring/nativeRunLines";
+import { nativeRunLines } from "@console/nativeRunLines";
 
-import type { ShownNativeRunLines } from "@recurring/nativeRunLines";
+import type { ShownNativeRunLines } from "@console/nativeRunLines";
 
 // The lines the console's hand-off shows on a native Windows install, as the
 // operator pastes them. The same builder's lines are registered and run under

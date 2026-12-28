@@ -4,7 +4,7 @@ import {
   JobApiRequestError,
   RelayedTerminalError,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { isExchangeBusyError, reattachOnBusy } from "@exchange/reattachOnBusy";
+import { isExchangeBusyError, reattachOnBusy } from "@console/reattachOnBusy";
 import { failureFor } from "@exchange/runFailure";
 import { writeAttachment } from "@psi/jobClient/consoleJobAttachment";
 

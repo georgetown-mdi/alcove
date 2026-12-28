@@ -6,9 +6,9 @@ import { PODMAN_USER_NAMESPACE_FLAG } from "@alcove/printed-run-commands/contain
 import {
   PODMAN_CRON_LINGERING_COMMAND,
   PODMAN_CRON_LINGERING_NOTE,
-} from "./scheduledRunCommand";
+} from "@psi/scheduledRunCommand";
 
-import type { ShownRunLines } from "./scheduledRunCommand";
+import type { ShownRunLines } from "@psi/scheduledRunCommand";
 
 /**
  * The command and cron line for rootless Podman, which maps the operator onto

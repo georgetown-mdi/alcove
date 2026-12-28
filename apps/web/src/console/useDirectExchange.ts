@@ -11,8 +11,9 @@ import {
 import { useRequestGeneration } from "@utils/requestGeneration";
 
 import { initialRun, runWithFailure } from "@exchange/exchangeRun";
-import { buildRunEvents } from "@exchange/runEvents";
 import { failureFor } from "@exchange/runFailure";
+
+import { buildRunEvents } from "./consoleRunEvents";
 
 import type {
   JobExchangeOptions,

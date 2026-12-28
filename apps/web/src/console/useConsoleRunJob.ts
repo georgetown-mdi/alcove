@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from "react";
 
-import { buildRunEvents } from "@exchange/runEvents";
 import { createFetchJobApiClient } from "@psi/jobClient/serverJobExchangeDriver";
 import { discardServerJob } from "@psi/jobClient/consoleJobAttachment";
+
+import { buildRunEvents } from "./consoleRunEvents";
 
 import type {
   AppExchangeRun,
