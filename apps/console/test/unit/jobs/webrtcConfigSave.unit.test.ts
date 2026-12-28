@@ -84,6 +84,20 @@ describe("the settings a webrtc save writes", () => {
     });
   });
 
+  test("the columns that may be blank are written, removed, or left as the file has them", () => {
+    const document = webrtcDocument({ allowed_blank_columns: ["ssn"] });
+    const changed = (allowedBlankColumns?: Array<string>) =>
+      handBackSettings(
+        { ...unchangedHandBack(document), allowedBlankColumns },
+        document,
+      );
+    expect(changed(["ssn"])).toEqual({});
+    expect(changed(["ssn", "dob"])).toEqual({
+      allowedBlankColumns: ["ssn", "dob"],
+    });
+    expect(changed(undefined)).toEqual({ allowedBlankColumns: null });
+  });
+
   test("a delimiter spelled otherwise than the file but read alike is no change", () => {
     const document = webrtcDocument({ csv_delimiter: "\t" });
     expect(

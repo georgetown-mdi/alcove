@@ -447,6 +447,8 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
       exchange={exchange}
       launch={launch}
       serverJob
+      // Over a kept alcove.yaml that file's own marks govern the run.
+      offersBlankColumns={keptConfiguration === undefined}
       watchesOtherRun={exchange.reattached !== undefined}
       // A way back to an exchange still running from a prior visit. Renders
       // nothing when there is none to recover.

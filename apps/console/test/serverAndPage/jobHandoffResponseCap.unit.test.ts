@@ -79,6 +79,9 @@ describe("the hand-off cap", () => {
   test("the longest command a create admits reaches the client under the cap", async () => {
     const intent = validZeroSetupSftpIntent({
       identity: "\\".repeat(MAX_IDENTITY_LENGTH),
+      allowedBlankColumns: Array.from({ length: MAX_METADATA_COLUMNS }, () =>
+        "\\".repeat(MAX_NAME_LENGTH),
+      ),
       options: {
         peerId: "p".repeat(MAX_PEER_ID_LENGTH),
         timestampInFilename: true,

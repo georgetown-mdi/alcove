@@ -78,6 +78,7 @@ export function openedStepsSettings(
             csvDelimiter: delimiter.ok ? delimiter.delimiter : undefined,
             includeOwnColumns: choices?.includeOwnColumns,
             includeMatchingKey: choices?.includeMatchingKey,
+            allowedBlankColumns: editor?.draft.allowedBlankColumns,
             receipts: state.receipts,
           },
   };

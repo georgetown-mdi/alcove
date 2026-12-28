@@ -430,6 +430,13 @@ export function handBackSettings(
     (document.includeMatchingKey === true)
   )
     settings.includeMatchingKey = handBack.includeMatchingKey === true || null;
+  if (
+    !isDeepStrictEqual(
+      handBack.allowedBlankColumns ?? [],
+      document.allowedBlankColumns ?? [],
+    )
+  )
+    settings.allowedBlankColumns = handBack.allowedBlankColumns ?? null;
   if (handBack.includeOwnColumns !== document.includeOwnColumns)
     settings.includeOwnColumns = handBack.includeOwnColumns ?? null;
   if (handBack.retentionDisposition !== document.retentionDisposition)
@@ -2938,6 +2945,9 @@ export class JobManager {
         ...(intent.csvDelimiter !== undefined
           ? { csvDelimiter: intent.csvDelimiter }
           : {}),
+        ...(intent.allowedBlankColumns !== undefined
+          ? { allowedBlankColumns: intent.allowedBlankColumns }
+          : {}),
         ...(extraEnv !== undefined ? { extraEnv } : {}),
         handlers: args.handlers,
       });
@@ -4380,6 +4390,7 @@ function runConfigurationOf(record: JobRecord): RunConfiguration {
     ...(record.workingFolderPair?.minted === false
       ? { acceptedInvitation: true as const }
       : {}),
+    ...(record.exchangeFiles === null ? { quickExchange: true as const } : {}),
   };
 }
 

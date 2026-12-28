@@ -132,7 +132,7 @@ function launchFor(invitationReference: string): AcceptorLaunch {
     acceptorName: "Fixture Acceptor",
     rawRows: [],
     columns: [],
-    edits: { metadata: {} },
+    edits: { metadata: [] },
     inputSource: { kind: "workFile", name: "input.csv" },
   } as unknown as AcceptorLaunch;
 }

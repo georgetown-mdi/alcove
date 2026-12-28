@@ -77,6 +77,9 @@ export function acceptorServerJobConfig({
     inputSource,
     metadata: edits.metadata,
     standardization: edits.standardization,
+    ...(edits.allowedBlankColumns !== undefined
+      ? { allowedBlankColumns: edits.allowedBlankColumns }
+      : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(options !== undefined ? { options } : {}),
     ...(runDiagnostics !== undefined ? { runDiagnostics } : {}),

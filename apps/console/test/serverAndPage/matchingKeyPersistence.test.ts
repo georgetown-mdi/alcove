@@ -172,6 +172,44 @@ describe("the console's composed config states the choice", () => {
   });
 });
 
+describe("the columns that may be blank reach alcove.yaml and come back", () => {
+  const allowedBlankColumns = ["ssn, last four", "dob"];
+
+  test("the filedrop and sftp composers write allowed_blank_columns, and none without them", () => {
+    const written = (marks: { allowedBlankColumns?: Array<string> }) => [
+      parseYaml(composeConfigDocument(validIntent(marks), "/rendezvous")),
+      parseYaml(
+        composeSftpConfigDocument(
+          validSftpIntent(marks),
+          testSftpServerEntry(),
+        ),
+      ),
+    ];
+    for (const composed of written({ allowedBlankColumns }))
+      expect(composed).toMatchObject({
+        allowed_blank_columns: allowedBlankColumns,
+      });
+    for (const composed of written({}))
+      expect(composed).not.toHaveProperty("allowed_blank_columns");
+  });
+
+  test("an opened file's are what the steps start from", () => {
+    const opened = parseExchangeSpec({
+      connection: { channel: "filedrop", path: "/rendezvous" },
+      linkage_terms: terms,
+      allowed_blank_columns: allowedBlankColumns,
+    });
+    expect(
+      authoringStateFromDocument(disclosedDocument(opened)).allowedBlankColumns,
+    ).toEqual(allowedBlankColumns);
+    const { allowedBlankColumns: _dropped, ...without } = opened;
+    expect(
+      authoringStateFromDocument(disclosedDocument(without))
+        .allowedBlankColumns,
+    ).toBeUndefined();
+  });
+});
+
 describe("an opened configuration projects the choice to the console", () => {
   const opened = parseExchangeSpec({
     connection: { channel: "filedrop", path: "/rendezvous" },

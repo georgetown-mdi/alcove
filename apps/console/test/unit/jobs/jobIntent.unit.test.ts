@@ -845,6 +845,7 @@ describe("the edit an acceptance makes of the alcove.yaml alcove accept wrote", 
       standardization,
       includeOwnColumns: "all",
       includeMatchingKey: true,
+      allowedBlankColumns: ["ssn"],
       tokenMaxAgeDays: 7,
       allowedRelays: ["relay.example.org"],
       options: { peerTimeoutMs: 120_000 },
@@ -854,6 +855,7 @@ describe("the edit an acceptance makes of the alcove.yaml alcove accept wrote", 
         peerTimeoutMs: 120_000,
         includeOwnColumns: "all",
         includeMatchingKey: true,
+        allowedBlankColumns: ["ssn"],
         tokenMaxAgeDays: 7,
         allowedRelays: ["relay.example.org"],
       },
@@ -1750,6 +1752,46 @@ describe("the zero-setup arms admit the party's own field delimiter", () => {
         validZeroSetupIntent({ csvDelimiter: "||" }),
       ).success,
     ).toBe(false);
+  });
+});
+
+describe("the columns that may be blank", () => {
+  const admits = (allowedBlankColumns: unknown) => ({
+    exchange: jobExchangeIntentSchema.safeParse({
+      ...validIntent(),
+      allowedBlankColumns,
+    }).success,
+    quick: jobZeroSetupIntentSchema.safeParse({
+      ...validZeroSetupIntent(),
+      allowedBlankColumns,
+    }).success,
+  });
+
+  test("are admitted by any name a file can hold, up to the column cap", () => {
+    for (const columns of [
+      ["ssn, last four", '"ssn"', "--save", " ssn ", "line\nbreak"],
+      ["n".repeat(MAX_NAME_LENGTH)],
+      Array.from({ length: MAX_METADATA_COLUMNS }, (_, index) => `c${index}`),
+    ])
+      expect(admits(columns)).toEqual({ exchange: true, quick: true });
+  });
+
+  test("are refused past the caps, empty, or as anything but a list of names", () => {
+    for (const columns of [
+      ["n".repeat(MAX_NAME_LENGTH + 1)],
+      Array.from(
+        { length: MAX_METADATA_COLUMNS + 1 },
+        (_, index) => `c${index}`,
+      ),
+      [""],
+      "ssn",
+      [1],
+    ])
+      expect(admits(columns)).toEqual({ exchange: false, quick: false });
+  });
+
+  test("hold no NUL character on a quick exchange, whose command line cannot", () => {
+    expect(admits(["s\0n"])).toEqual({ exchange: true, quick: false });
   });
 });
 

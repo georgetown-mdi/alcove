@@ -23,6 +23,7 @@ import {
 } from "@alcove/connection/partnerAbortFrame";
 import {
   joinErrorCauseChain,
+  redactAndSanitizeForDisplay,
   sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
   sanitizeKeepingLineBreaks,
@@ -122,6 +123,7 @@ import { consoleTermsDifferenceContent } from "@console/consoleTermsDifference";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { isBrowserHostKeyMismatch } from "@psi/transport/browserSsh/browserHostKeyMismatch";
+import { isolatedColumnName } from "@components/ColumnName";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
 import { unsentColumnsCopy } from "@exchange/unsentColumnsCopy";
 
@@ -183,7 +185,10 @@ import {
 import { oneOffTurnKeyFailure } from "./oneOffTurnKey";
 import { timeOfDayLabel } from "./exchangeRun";
 
-import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
+import type {
+  BlankMatchingColumn,
+  FailureCause,
+} from "@alcove/failure-causes/failureCause";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 
 import type {
@@ -217,8 +222,8 @@ export interface RunFailure {
    * report, where this browser raised the failure itself and {@link message}
    * holds that account, and on the categories whose copy IS the report. */
   reportedCause?: string;
-  /** The columns of this party's file a run in this browser stopped on
-   * because they are blank ({@link useRunBlankColumns}). */
+  /** The columns of this party's file the run stopped on because they are
+   * blank ({@link useRunBlankColumns}). */
   blankColumns?: ReadonlyArray<BlankMatchingColumn>;
   /** How the parties' terms differ where that stopped a console run, shown
    * beside the alert's copy; absent on every other failure. */
@@ -451,6 +456,8 @@ export interface FailureContext extends RunConfiguration {
   channel?: Transport;
   /** The seat whose alert this is, which decides the recovery it names. */
   seat?: ExchangeSeat;
+  /** The columns of the run's input, on a page that shows them. */
+  inputColumns?: ReadonlyArray<string>;
   /** Whether this party's input read as a single column. */
   singleColumnInput?: boolean;
   /** Whether this side set a name for itself under the exchange-files card. */
@@ -460,9 +467,6 @@ export interface FailureContext extends RunConfiguration {
   /** Whether the run kept its exchange files, which turns the sweep's
    * deletion off. */
   retainFiles?: boolean;
-  /** Whether this is a console's quick exchange, which holds the inviter's
-   * seat with no invitation. */
-  quickExchange?: boolean;
   /** Whether this is the start page's account of a run it found, whose way on
    * is Discard rather than its screen's own controls. */
   onStartPage?: boolean;
@@ -880,7 +884,7 @@ type ResolvedFailureContext = Pick<FailureContext, OptionalFailureContext> &
   Required<Omit<FailureContext, OptionalFailureContext>>;
 
 type OptionalFailureContext =
-  "inputSource" | "channel" | keyof RunConfiguration;
+  "inputSource" | "inputColumns" | "channel" | keyof RunConfiguration;
 
 /** The alert of one family of failures, or undefined for a failure outside
  * it. */
@@ -1263,6 +1267,30 @@ function turnKeyContent(
     : undefined;
 }
 
+/** The blank columns a console run stopped on, by their names in
+ * `inputColumns`; undefined for another cause, or where one is not found
+ * there. The CLI and the console's server each escape a name they relay, so it
+ * arrives escaped twice. */
+function relayedBlankColumns(
+  cause: FailureCause | undefined,
+  inputColumns: ReadonlyArray<string> | undefined,
+): Array<BlankMatchingColumn> | undefined {
+  if (cause?.kind !== "matching-column-blank" || inputColumns === undefined)
+    return undefined;
+  const found = cause.columns.map(({ name, type }) =>
+    inputColumns
+      .filter(
+        (column) =>
+          redactAndSanitizeForDisplay(redactAndSanitizeForDisplay(column)) ===
+          name,
+      )
+      .map((column) => ({ name: column, type })),
+  );
+  return found.every((columns) => columns.length > 0)
+    ? found.flat()
+    : undefined;
+}
+
 /** A console run's terminal failure that the relayed event states as data: a
  * cancel, a terms change, a catalog cause, the older version, or the exit
  * code. */
@@ -1275,6 +1303,7 @@ function relayedTerminalContent(
     thisSideNamed,
     sweepExchangeFiles,
     retainFiles,
+    inputColumns,
     openedConfiguration,
     keptConfiguration,
     quickExchange,
@@ -1300,7 +1329,7 @@ function relayedTerminalContent(
       ...consoleTermsDifferenceContent(error.termsChange, error.failureCause, {
         seat,
         opened: openedConfiguration !== undefined,
-        quickExchange,
+        quickExchange: quickExchange === true,
         onStartPage,
       }),
       termsChange: error.termsChange,
@@ -1327,15 +1356,31 @@ function relayedTerminalContent(
   // catalog's sentence with the console's own remedy, and the CLI's steps about
   // the proxy beneath it. The rest of the CLI's report is left out, since its
   // remedy names a command-line flag this operator does not set.
+  const relayedCause =
+    error instanceof RelayedTerminalError ? error.failureCause : undefined;
+  const blankColumns = relayedBlankColumns(relayedCause, inputColumns);
   const causeCopy =
-    error instanceof RelayedTerminalError && error.failureCause !== undefined
-      ? consoleFailureForCause(error.failureCause, {
-          thisSideNamed,
-          deleteModeSweep: sweepExchangeFiles && !retainFiles,
-          seat,
-          openedConfiguration,
-          keptConfiguration,
-        })
+    relayedCause !== undefined
+      ? consoleFailureForCause(
+          blankColumns === undefined
+            ? relayedCause
+            : {
+                kind: "matching-column-blank",
+                columns: blankColumns.map(({ name, type }) => ({
+                  name: isolatedColumnName(name),
+                  type,
+                })),
+              },
+          {
+            thisSideNamed,
+            deleteModeSweep: sweepExchangeFiles && !retainFiles,
+            seat,
+            columnsShown: blankColumns !== undefined,
+            openedConfiguration,
+            keptConfiguration,
+            quickExchange,
+          },
+        )
       : undefined;
   if (
     causeCopy !== undefined &&
@@ -1366,9 +1411,14 @@ function relayedTerminalContent(
             // the exchange.
             cause.kind === "sftp-host-key-changed" ||
               cause.kind === "sftp-sign-in-refused" ||
-              cause.kind === "sftp-folder-missing"
+              cause.kind === "sftp-folder-missing" ||
+              // The columns are on the acceptor's columns step.
+              (blankColumns !== undefined &&
+                seat === "acceptor" &&
+                keptConfiguration !== true)
             ? { category: "config" as const }
             : { category }),
+      ...(blankColumns !== undefined ? { blankColumns } : {}),
       ...causeCopy,
       message: withProxyStepsBeneath(causeCopy.message, error),
       // A certificate the host does not trust is fixed outside the app, and a
@@ -1904,6 +1954,7 @@ function failureContentFor(
   error: unknown,
   {
     inputSource,
+    inputColumns,
     channel,
     seat = "inviter",
     singleColumnInput = false,
@@ -1912,12 +1963,13 @@ function failureContentFor(
     retainFiles = false,
     openedConfiguration,
     keptConfiguration,
-    quickExchange = false,
+    quickExchange,
     onStartPage = false,
   }: FailureContext = {},
 ): FailureContent {
   const context: ResolvedFailureContext = {
     inputSource,
+    inputColumns,
     channel,
     seat,
     singleColumnInput,

@@ -162,6 +162,7 @@ function maximalExchangeIntent(): JobSftpExchangeIntent {
     retentionDisposition: "Filed with the 2026 intake, kept seven years.",
     includeOwnColumns: "all",
     includeMatchingKey: true,
+    allowedBlankColumns: ["ssn, last four"],
     csvDelimiter: "|",
     tokenMaxAgeDays: 30,
   });
@@ -178,6 +179,7 @@ function maximalZeroSetupIntent(): JobZeroSetupSftpIntent {
     linkageStrategy: "single-pass",
     deduplicate: true,
     csvDelimiter: "|",
+    allowedBlankColumns: ["ssn, last four", "-ssn", '"ssn"'],
   });
 }
 
@@ -246,6 +248,7 @@ const EXCHANGE_INTENT_ROUTES: Record<
   retentionDisposition: { carries: "configKey", key: "retention_disposition" },
   includeOwnColumns: { carries: "configKey", key: "include_own_columns" },
   includeMatchingKey: { carries: "configKey", key: "include_matching_key" },
+  allowedBlankColumns: { carries: "configKey", key: "allowed_blank_columns" },
   csvDelimiter: { carries: "configKey", key: "csv_delimiter" },
   tokenMaxAgeDays: { carries: "configKey", key: "authentication" },
 };
@@ -296,6 +299,10 @@ const ZERO_SETUP_INTENT_ROUTES: Record<
   },
   deduplicate: { carries: "argvToken", token: "--deduplicate" },
   csvDelimiter: { carries: "argvToken", token: "--csv-delimiter=|" },
+  allowedBlankColumns: {
+    carries: "argvToken",
+    token: "--allow-blank-column=ssn, last four",
+  },
 };
 
 /** `intent`'s configuration as a mint hands it to `alcove invite`. */
@@ -411,6 +418,9 @@ describe("every authorable option graduates into the hand-off", () => {
       "--linkage-strategy=single-pass",
       "--deduplicate",
       "--csv-delimiter=|",
+      "--allow-blank-column=ssn, last four",
+      "--allow-blank-column=-ssn",
+      `--allow-blank-column=""ssn""`,
       "--log-file=exchange.log",
       "input.csv",
       "./",

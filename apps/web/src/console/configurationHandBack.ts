@@ -61,6 +61,9 @@ export interface OwnSettingsDrafts {
   includeOwnColumns: OwnColumnSelection | undefined;
   /** The matched-key choice, narrowed to the terms. */
   includeMatchingKey: boolean | undefined;
+  /** The columns marked "May be blank", those no key matches on included: a
+   * save leaves out no mark the file holds. */
+  allowedBlankColumns: Array<string> | undefined;
   receipts: Pick<
     ReceiptsDraft,
     "mode" | "retentionDisposition" | "maxAgeEnabled" | "maxAgeDays"
@@ -100,6 +103,7 @@ export function ownSettings(drafts: OwnSettingsDrafts): OwnSettings {
     ignoreFilesOlderThanMs: options.ignoreFilesOlderThanMs,
     csvDelimiter: drafts.csvDelimiter,
     includeMatchingKey: drafts.includeMatchingKey,
+    allowedBlankColumns: drafts.allowedBlankColumns,
     includeOwnColumns: drafts.includeOwnColumns,
     retentionDisposition: note === "" ? undefined : note,
     tokenMaxAgeDays:
@@ -125,6 +129,7 @@ export function openedOwnSettings(loaded: LoadedAuthoringState): OwnSettings {
       loaded.matchingKey ? true : undefined,
       loaded.linkageTerms,
     ).includeMatchingKey,
+    allowedBlankColumns: loaded.allowedBlankColumns,
     receipts: loaded.receipts,
   });
 }
@@ -152,6 +157,15 @@ export function ownSettingsHeld(drafts: OwnSettingsDrafts): boolean {
   );
 }
 
+/** Whether two values of one own setting state the same; a list does in any
+ * order. */
+function sameSetting(one: unknown, other: unknown): boolean {
+  if (!Array.isArray(one) || !Array.isArray(other)) return one === other;
+  return (
+    one.length === other.length && one.every((entry) => other.includes(entry))
+  );
+}
+
 /**
  * The own settings a save sends: each setting `current` states differently
  * from `baseline`, what the open or the last save filled in, as its value, or
@@ -163,7 +177,7 @@ export function changedOwnSettings(
 ): JobConfigurationSettings {
   const changed: Record<string, unknown> = {};
   for (const name of Object.keys(current) as Array<keyof OwnSettings>) {
-    if (current[name] === baseline[name]) continue;
+    if (sameSetting(current[name], baseline[name])) continue;
     changed[name] = current[name] ?? null;
   }
   return changed;
@@ -241,6 +255,15 @@ export function ownChoiceFields({
   };
 }
 
+/** The columns `draft` marks "May be blank", as a save states them: every
+ * mark, whether or not a key matches on its column. */
+function blankColumnsField(
+  draft: Pick<InviterEditor["draft"], "allowedBlankColumns">,
+): { allowedBlankColumns?: Array<string> } {
+  const { allowedBlankColumns } = draft;
+  return allowedBlankColumns === undefined ? {} : { allowedBlankColumns };
+}
+
 /**
  * `handBack` without its terms blocks: the save a plain Save of an opened
  * webrtc configuration sends, which leaves the file's terms as they are. The
@@ -272,8 +295,8 @@ export function handBackWithoutTerms(
  * invitation minted from these steps would put in a run's configuration, read
  * off the same draft -- the reviewed terms, the column metadata, the cleaning
  * reconciled to those terms, the own-column and matched-key choices narrowed
- * to them, the delimiter, and the receipt card's mode, identity location, and
- * retention note.
+ * to them, the columns that may be blank, the delimiter, and the receipt card's
+ * mode, identity location, and retention note.
  *
  * Pure, so the mapping is tested without the screen.
  */
@@ -299,6 +322,7 @@ export function configurationHandBack({
       stepsTerms: terms.linkageTerms,
       fileTerms: undefined,
     }),
+    ...blankColumnsField(editor.draft),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     signing: {
       mode: receipts.mode,
@@ -335,6 +359,7 @@ export function openedExchangeRun({
       stepsTerms: terms.linkageTerms,
       fileTerms: undefined,
     }),
+    ...blankColumnsField(editor.draft),
     rawRows: [],
     columns,
     continuesOpenedExchange: true,

@@ -35,6 +35,7 @@ import {
 } from "@alcove/untrusted-text/partnerOriginText";
 import {
   keepFirstPartyLineBreaks,
+  redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -989,39 +990,102 @@ describe("a console run that failed on a catalog cause", () => {
     );
   });
 
-  test("a blank matching column names the setting only where the run used an alcove.yaml", () => {
+  test("a blank matching column names the checkbox where the run's columns are in reach", () => {
     const [one, two] = SAMPLES["matching-column-blank"];
-    const correct = "Correct the input file, then try again.";
+    const message = (
+      cause: FailureCause,
+      context?: Parameters<typeof consoleFailureForCause>[1],
+    ) => consoleFailureForCause(cause, context)?.message;
+    const reopen =
+      "discard this run on the start page, choose Create an invitation " +
+      'there, and choose "Open configuration in my folder"';
+    const elsewhere = (cause: FailureCause, these: string, each: string) =>
+      `${failureCauseSentence(cause)} Correct the input file, then try again. ` +
+      `If ${these} may be blank, ${reopen}, then tick "May be blank" beside ` +
+      `${each} on the Matching & sharing step.`;
     expect(consoleFailureForCause(one)).toEqual({
       title: "A column used for matching is blank",
-      message: `${failureCauseSentence(one)} ${correct}`,
+      message: elsewhere(one, "this column", "it"),
+    });
+    expect(consoleFailureForCause(two, { keptConfiguration: true })).toEqual({
+      title: "Columns used for matching are blank",
+      message: elsewhere(two, "these columns", "each of them"),
     });
     expect(
-      consoleFailureForCause(two, {
+      message(one, {
+        keptConfiguration: true,
+        seat: "acceptor",
+        columnsShown: true,
+      }),
+    ).toBe(elsewhere(one, "this column", "it"));
+
+    expect(
+      consoleFailureForCause(one, {
         openedConfiguration: { keyStoreNamed: false },
+        columnsShown: true,
       }),
     ).toEqual({
-      title: "Columns used for matching are blank",
+      title: "A column used for matching is blank",
       message:
-        `${failureCauseSentence(two)} ${correct} If these columns may be ` +
-        "blank, start over and add them to allowed_blank_columns under " +
-        '"Other settings in alcove.yaml" on the Review & create step.',
+        `${failureCauseSentence(one)} Correct the input file, then try again. ` +
+        'If this column may be blank, start over, then tick "May be blank" ' +
+        "beside it on the Matching & sharing step.",
+      freshInvitationBesideRetry: true,
     });
-    const kept = (seat: "inviter" | "acceptor") =>
-      consoleFailureForCause(one, { keptConfiguration: true, seat })?.message;
-    expect(kept("inviter")).toBe(
-      `${failureCauseSentence(one)} ${correct} If this column may be blank, ` +
-        "discard this run on the start page, choose Create an invitation " +
-        'there, and choose "Open configuration in my folder", then add it ' +
-        'to allowed_blank_columns under "Other settings in alcove.yaml" on ' +
-        "the Review & create step.",
+    expect(message(two, { seat: "acceptor", columnsShown: true })).toBe(
+      `${failureCauseSentence(two)} Choose a corrected file, or tick ` +
+        '"May be blank" beside each column.',
     );
-    expect(kept("acceptor")).toBe(
-      `${failureCauseSentence(one)} ${correct} If this column may be blank, ` +
-        "add it to allowed_blank_columns in your working folder's " +
-        "alcove.yaml, then discard this run on the start page and accept " +
-        "the invitation again.",
+    expect(message(one, { quickExchange: true, columnsShown: true })).toBe(
+      `${failureCauseSentence(one)} Correct the input file, or tick ` +
+        '"May be blank" below, then try again.',
     );
+    expect(message(two, { quickExchange: true })).toBe(
+      `${failureCauseSentence(two)} Correct the input file, then run the ` +
+        "quick exchange again. If these columns may be blank, tick " +
+        '"May be blank" where that run stops.',
+    );
+  });
+
+  test("a relayed blank column is named as the input file has it", () => {
+    const relayedOver = (names: Array<string>) =>
+      relayedFromCli({
+        report: "A column is blank.",
+        cause: {
+          kind: "matching-column-blank",
+          columns: names.map((name) => ({
+            name: redactAndSanitizeForDisplay(name),
+            type: "ssn",
+          })),
+        },
+        exitCode: 64,
+      });
+    const odd = ["back\\slash", "S\u00f6zial\u200bnummer", '"ssn", last'];
+    const failure = failureFor("exchange", relayedOver(odd), {
+      quickExchange: true,
+      inputColumns: ["dob", ...odd],
+    });
+    expect(failure.blankColumns).toEqual(
+      odd.map((name) => ({ name, type: "ssn" })),
+    );
+    expect(failure.retry).toBe("offered");
+    expect(failure.message).toContain("back\\slash");
+    expect(failure.message).not.toContain("back\\\\slash");
+
+    // The acceptor's columns step holds the checkbox, so its alert leads there.
+    expect(
+      failureFor("exchange", relayedOver(["ssn"]), {
+        seat: "acceptor",
+        inputColumns: ["ssn"],
+      }),
+    ).toMatchObject({ category: "config", retry: "withheld" });
+
+    const unknown = failureFor("exchange", relayedOver(["ssn", "gone"]), {
+      quickExchange: true,
+      inputColumns: ["ssn"],
+    });
+    expect(unknown.blankColumns).toBeUndefined();
+    expect(unknown.message).toContain("where that run stops");
   });
 
   test("a last message the partner did not confirm takes no console remedy", () => {

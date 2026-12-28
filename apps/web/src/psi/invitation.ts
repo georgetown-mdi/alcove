@@ -225,6 +225,7 @@ export interface ConsoleInvitationMintRequest {
   standardization?: Standardization;
   includeOwnColumns?: OwnColumnSelection;
   includeMatchingKey?: true;
+  allowedBlankColumns?: Array<string>;
   lifetimeSeconds: number;
 }
 
@@ -578,6 +579,9 @@ export async function generateInvitation(
         : {}),
       ...(settings.includeMatchingKey !== undefined
         ? { includeMatchingKey: settings.includeMatchingKey }
+        : {}),
+      ...(settings.allowedBlankColumns !== undefined
+        ? { allowedBlankColumns: settings.allowedBlankColumns }
         : {}),
       lifetimeSeconds,
     });

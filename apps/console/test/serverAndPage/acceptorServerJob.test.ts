@@ -161,7 +161,7 @@ describe("acceptorServerJobConfig", () => {
             deduplicate: true,
             invitationReference: INVITATION_REFERENCE,
             acceptorName: "Accepting Org",
-            edits,
+            edits: { ...edits, allowedBlankColumns: ["last_name"] },
             inputSource: workFile,
             transport,
             csvDelimiter: ";",
@@ -178,6 +178,7 @@ describe("acceptorServerJobConfig", () => {
         metadata: editedMetadata,
         standardization: editedStandardization,
         csvDelimiter: ";",
+        allowedBlankColumns: ["last_name"],
       });
       for (const absent of [
         "linkageTerms",

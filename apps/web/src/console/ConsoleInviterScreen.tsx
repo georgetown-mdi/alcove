@@ -76,6 +76,7 @@ import {
   withRequiredRetain,
 } from "@exchange/exchangeFilesModel";
 import { useInviterSteps } from "@exchange/useInviterSteps";
+import { useRunBlankColumns } from "@exchange/useRunBlankColumns";
 
 import {
   consoleInvitationRequest,
@@ -445,7 +446,9 @@ export function ConsoleInviterScreen() {
     csvDelimiter,
     savesFile: false,
     runEnded: outputs !== undefined || failure !== undefined,
+    offersBlankColumns: true,
   });
+  const runBlankColumns = useRunBlankColumns(failure, acquired);
 
   // The operator authored an SFTP connection in-console (its credential-free
   // projection): hold it. The connection lives in console memory until it is cleared;
@@ -882,6 +885,9 @@ export function ConsoleInviterScreen() {
       openedTermsUnedited={openedTermsUnedited !== undefined}
       keysFromOpenedConfiguration={keysFromOpenedConfiguration(screenState)}
       coveragePendingLabel={CONSOLE_COVERAGE_PENDING_LABEL}
+      offersBlankColumns
+      runBlankColumns={runBlankColumns}
+      showsEveryBlankMark={loadedConfiguration !== undefined}
       keptTermsStep={
         keptTerms !== undefined ? (
           <KeptConfigurationTermsStep

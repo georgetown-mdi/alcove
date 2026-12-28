@@ -8,6 +8,7 @@ import {
 import {
   editorFromCsv,
   editorWithAlgorithm,
+  editorWithAllowedBlankColumns,
   editorWithIncludeMatchingKey,
   editorWithIncludeOwnColumns,
   editorWithLinkageStrategy,
@@ -89,6 +90,23 @@ describe("the hand-back the review step sends", () => {
     expect(plain.retentionDisposition).toBe("Keep a year");
     expect(plain.signing).toEqual({ mode: "none" });
     expect(jobConfigurationHandBackSchema.safeParse(plain).success).toBe(true);
+  });
+
+  test("states every column marked as one that may be blank, one no key matches on included", () => {
+    const editor = editorWithAllowedBlankColumns(
+      editorFromCsv("County Health", acquired()),
+      ["dob", "program_code", "gone"],
+    );
+    const full = configurationHandBack({
+      editor,
+      csvDelimiter: undefined,
+      receipts: RECEIPTS_DEFAULT,
+    });
+    expect(full.allowedBlankColumns).toEqual(["dob", "program_code", "gone"]);
+    expect(handBackWithoutTerms(full).allowedBlankColumns).toEqual(
+      full.allowedBlankColumns,
+    );
+    expect(jobConfigurationHandBackSchema.safeParse(full).success).toBe(true);
   });
 
   describe("own choices narrowed to the terms the file holds after the save", () => {

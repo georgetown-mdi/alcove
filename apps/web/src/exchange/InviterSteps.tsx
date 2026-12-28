@@ -123,6 +123,7 @@ export function InviterSteps({
   coveragePendingLabel,
   offersBlankColumns = false,
   runBlankColumns = [],
+  showsEveryBlankMark = false,
   keptTermsStep,
   demoNotice,
   fileStep,
@@ -162,8 +163,12 @@ export function InviterSteps({
   /** Whether the columns step offers "May be blank" beside a blank column. */
   offersBlankColumns?: boolean;
   /** The columns the last run over this file stopped on, listed where the
-   * page's own sweep failed. */
+   * page's own sweep failed, and where an opened configuration's own terms
+   * run. */
   runBlankColumns?: ReadonlyArray<BlankMatchingColumn>;
+  /** Whether the columns step shows every "May be blank" the draft holds, not
+   * only those of columns a key matches on. */
+  showsEveryBlankMark?: boolean;
   /** The step that shows the terms of a kept `alcove.yaml`, which an
    * invitation made here takes, in place of the steps that edit them. */
   keptTermsStep?: ReactNode;
@@ -201,6 +206,21 @@ export function InviterSteps({
     coverageRefusedColumns,
   } = coverage;
   const sealed = editor?.sealed === true;
+
+  // The keys an opened configuration's file states may not all stand in the
+  // draft, so a run of its own terms can stop over a column the draft's sweep
+  // does not list.
+  function blankColumnsListed(session: InviterEditor) {
+    if (ratesUnavailable && !openedTermsUnedited)
+      return draftStoppedColumns(session.draft, runBlankColumns);
+    const swept = draftBlankColumns(session, rates);
+    if (!openedTermsUnedited) return swept;
+    const listed = new Set(swept.map(({ name }) => name));
+    return [
+      ...swept,
+      ...runBlankColumns.filter(({ name }) => !listed.has(name)),
+    ];
+  }
   const saves = section === "save" && saveStep !== undefined;
 
   function applyEditor(next: InviterEditor) {
@@ -428,10 +448,11 @@ export function InviterSteps({
               }
               {...(offersBlankColumns && {
                 blankColumns: {
-                  blank: ratesUnavailable
-                    ? draftStoppedColumns(editor.draft, runBlankColumns)
-                    : draftBlankColumns(editor, rates),
-                  allowed: draftAllowedBlankColumns(editor.draft) ?? [],
+                  blank: blankColumnsListed(editor),
+                  allowed:
+                    (showsEveryBlankMark
+                      ? editor.draft.allowedBlankColumns
+                      : draftAllowedBlankColumns(editor.draft)) ?? [],
                   onAllowed: (column, allowed) =>
                     applyEditor(
                       editorWithBlankColumnAllowed(editor, column, allowed),

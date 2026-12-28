@@ -159,7 +159,7 @@ describe("the console's alert for terms that differ", () => {
     {
       run: "a quick exchange",
       termsChange: difference,
-      context: { quickExchange: true },
+      context: { quickExchange: true as const },
       step:
         "Start over, and both choose the same linkage strategy. A quick " +
         "exchange takes its other terms from each party's input file: a " +

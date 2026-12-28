@@ -30,6 +30,11 @@ import {
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 
 import {
+  BLANK_COLUMN_LABEL,
+  blankColumnsStep,
+  blankColumnsTitle,
+} from "@psi/blankColumns";
+import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
   HOST_KEY_MISMATCH_TITLE,
   NO_DIRECT_CONNECTION_TITLE,
@@ -92,7 +97,6 @@ import {
   moveOutOfWorkingFolderStep,
   upperFirst,
 } from "./consoleInvitationModel";
-import { OTHER_SETTINGS_HEADING } from "./otherSettingsModel";
 import { RELAY_CHECK_OPEN_LABEL } from "./relayCheckModel";
 
 import type {
@@ -123,6 +127,9 @@ interface ConsoleRunContext extends RunConfiguration {
   readonly deleteModeSweep?: boolean;
   /** The screen that ran the exchange; the inviter's where unset. */
   readonly seat?: ExchangeSeat;
+  /** The page that shows the failure holds the run's input columns, so its own
+   * controls for them are in reach. */
+  readonly columnsShown?: boolean;
 }
 
 const PICK_PINNED_IDENTITY = `copy its file into your secrets folder and choose it under '${SIGNING_IDENTITY_LOCATION_HEADING}'`;
@@ -320,34 +327,48 @@ const afterFileEdit = (
     ? openedStep
     : DISCARD_AND_OPEN_THE_CONFIGURATION;
 
-// The quick exchange has no setting that allows a blank column, and its run
-// states no alcove.yaml, as one over a file the console composed states none:
-// neither is told of the setting.
+// A quick exchange holds no alcove.yaml, so its own alert has the checkboxes
+// (DirectRunSection). A run of an invitation left an alcove.yaml in the working
+// folder, and opening it shows its columns.
 const consoleMatchingColumnBlank = (
   { columns }: FailureCauseOfKind<"matching-column-blank">,
-  { openedConfiguration, keptConfiguration, seat }: ConsoleRunContext,
+  {
+    openedConfiguration,
+    keptConfiguration,
+    quickExchange,
+    seat,
+    columnsShown = false,
+  }: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
-  const [title, these, them] =
+  const title = blankColumnsTitle(columns.length);
+  const [these, each] =
     columns.length === 1
-      ? ["A column used for matching is blank", "this column", "it"]
-      : ["Columns used for matching are blank", "these columns", "them"];
-  const correct = "Correct the input file, then try again.";
-  const ifAllowed = `${correct} If ${these} may be blank, `;
-  const inOtherSettings =
-    `add ${them} to allowed_blank_columns under "${OTHER_SETTINGS_HEADING}" ` +
-    "on the Review & create step.";
-  if (openedConfiguration !== undefined)
-    return { title, remedy: `${ifAllowed}start over and ${inOtherSettings}` };
-  if (keptConfiguration !== true) return { title, remedy: correct };
+      ? ["this column", "it"]
+      : ["these columns", "each of them"];
+  const tick = `tick "${BLANK_COLUMN_LABEL}"`;
+  if (quickExchange === true)
+    return {
+      title,
+      remedy: columnsShown
+        ? `Correct the input file, or ${tick} below, then try again.`
+        : "Correct the input file, then run the quick exchange again. If " +
+          `${these} may be blank, ${tick} where that run stops.`,
+    };
+  const reopensHere = columnsShown && openedConfiguration !== undefined;
+  if (
+    columnsShown &&
+    !reopensHere &&
+    seat === "acceptor" &&
+    keptConfiguration !== true
+  )
+    return { title, remedy: blankColumnsStep(columns.length) };
   return {
     title,
     remedy:
-      ifAllowed +
-      (seat === "acceptor"
-        ? `add ${them} to allowed_blank_columns ` +
-          `${IN_WORKING_FOLDER_CONFIGURATION}, then discard this run on the ` +
-          "start page and accept the invitation again."
-        : `${DISCARD_AND_OPEN_THE_CONFIGURATION}, then ${inOtherSettings}`),
+      `Correct the input file, then try again. If ${these} may be blank, ` +
+      (reopensHere ? "start over" : DISCARD_AND_OPEN_THE_CONFIGURATION) +
+      `, then ${tick} beside ${each} on the Matching & sharing step.`,
+    ...(reopensHere ? { freshInvitationBesideRetry: true as const } : {}),
   };
 };
 

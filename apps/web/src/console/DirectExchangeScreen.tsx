@@ -8,6 +8,7 @@ import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
 import { fetchSftpConnection } from "@psi/jobClient/serverJobExchangeDriver";
 
 import { signingKeyInUse } from "@psi/receiptsModel";
+import { withBlankColumnAllowed } from "@psi/blankColumns";
 
 import {
   RUN_DIAGNOSTICS_DEFAULT,
@@ -131,6 +132,10 @@ export function DirectExchangeScreen() {
   // declares its own, and neither run reads the other's.
   const [deduplicate, setDeduplicate] = useState(DIRECT_DEDUPLICATE_DEFAULT);
   const [affirmed, setAffirmed] = useState(false);
+  // Marked beside a run that stopped on a blank column, for the runs of the
+  // same file after it.
+  const [allowedBlankColumns, setAllowedBlankColumns] =
+    useState<Array<string>>();
   // The operator's file-handling choices for this run, authored beside the agreed
   // server (both parties settle these out of band, exactly as they settle the
   // server).
@@ -212,6 +217,8 @@ export function DirectExchangeScreen() {
     ...directLinkageStrategyIntentFields(linkageStrategy),
     ...directDeduplicateIntentFields(deduplicate),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    allowedBlankColumns,
+    inputColumns: consoleSource?.columns,
     options: withConnectionTuning(
       exchangeFilesOptions(withRequiredRetain(exchangeFiles, separateFolders)),
       connectionTuning,
@@ -241,6 +248,7 @@ export function DirectExchangeScreen() {
   function commitFile(profile: ProfiledJobInput) {
     if (!delimiterResolution.ok) return;
     setFile(directFileCommit(profile));
+    setAllowedBlankColumns(undefined);
     setAffirmed(false);
     if (directFileRefusal(profile) === undefined) goTo("server");
   }
@@ -250,6 +258,7 @@ export function DirectExchangeScreen() {
   // goes and the operator confirms the file the new choice reads.
   function voidCommittedFile() {
     setFile(DIRECT_NO_FILE);
+    setAllowedBlankColumns(undefined);
     setAffirmed(false);
   }
 
@@ -288,6 +297,7 @@ export function DirectExchangeScreen() {
   // Run would stay disabled.
   function startOver() {
     reset();
+    setAllowedBlankColumns(undefined);
     goTo("file");
   }
 
@@ -428,6 +438,14 @@ export function DirectExchangeScreen() {
             jobId={jobId}
             reattached={reattached}
             reattaching={reattaching}
+            {...(allowedBlankColumns !== undefined
+              ? { allowedBlankColumns }
+              : {})}
+            onBlankColumnAllowed={(column, allowed) =>
+              setAllowedBlankColumns((current) =>
+                withBlankColumnAllowed(current, column, allowed),
+              )
+            }
             onTryAgain={tryAgain}
             onStartOver={startOver}
             onAbandon={abandonRun}

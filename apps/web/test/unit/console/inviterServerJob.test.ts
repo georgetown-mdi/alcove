@@ -107,6 +107,16 @@ describe("inviterServerJobConfig includes the party's own field delimiter", () =
 });
 
 describe("inviterServerJobConfig", () => {
+  test("states the columns the mint allowed to be blank, and nothing where it allowed none", () => {
+    const allowing = inviterServerJobConfig({
+      minted: { ...minted, allowedBlankColumns: ["last_name"] },
+      inputSource: { kind: "inline", csv: inputCsv },
+      transport: { channel: "filedrop" },
+    });
+    expect(allowing.allowedBlankColumns).toEqual(["last_name"]);
+    expect(configFor()).not.toHaveProperty("allowedBlankColumns");
+  });
+
   test("states the inviter side", () => {
     expect(configFor().side).toBe("inviter");
   });

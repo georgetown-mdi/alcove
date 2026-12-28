@@ -40,13 +40,14 @@ export function useConsoleInviterExchange({
     options,
     driverFor: (minted) =>
       consoleInviterDriver({ ...settings, minted, onJobCreated: job.holdJob }),
-    eventsFor: (state) =>
+    eventsFor: (state, { columns }) =>
       job.eventsFor({
         ...state,
         channel,
         raiseFailure: (category, error, configuration) => {
           state.raiseFailure(category, error, {
             inputSource,
+            inputColumns: columns,
             sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
             ...configuration,
           });

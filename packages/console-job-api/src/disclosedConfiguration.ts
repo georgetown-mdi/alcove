@@ -138,6 +138,7 @@ export interface DisclosedExchangeDocument {
   standardization?: ExchangeSpec["standardization"];
   includeOwnColumns?: ExchangeSpec["includeOwnColumns"];
   includeMatchingKey?: boolean;
+  allowedBlankColumns?: ExchangeSpec["allowedBlankColumns"];
   csvDelimiter?: string;
   retentionDisposition?: string;
   signing?: DisclosedSigning;

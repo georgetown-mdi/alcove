@@ -312,6 +312,7 @@ const FILE_SYNC_VALUES: Required<
   ignoreFilesOlderThanMs: "infinite",
   csvDelimiter: ";",
   includeMatchingKey: true,
+  allowedBlankColumns: ["ssn, last four", " ssn "],
   includeOwnColumns: "all",
   retentionDisposition: "Destroyed after 30 days",
   tokenMaxAgeDays: 30,

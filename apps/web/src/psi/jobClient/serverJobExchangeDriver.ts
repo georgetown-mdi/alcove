@@ -180,6 +180,10 @@ export interface ServerJobExchangeDriverConfig {
    * the `matched_on_key` column -- the local `include_matching_key` key,
    * decided at the mint like {@link includeOwnColumns}. Absent is off. */
   includeMatchingKey?: true;
+  /** The columns of this party's input that may be blank in every row though
+   * the keys match on them -- the local `allowed_blank_columns` key. Local:
+   * nothing about it reaches the partner. Absent allows none. */
+  allowedBlankColumns?: Array<string>;
   /** The field delimiter this party's own input is read by and its own result
    * file written with -- core's local `csv_delimiter`. Local: the partner reads
    * their own file by their own choice, and nothing about this one crosses.
@@ -793,8 +797,12 @@ function jobStatusViewOf(body: unknown): JobStatusView {
 /** Read the `alcove.yaml` a run used off a create's or a status's body,
  * leaving out a field whose value it cannot read. */
 function runConfigurationOf(body: unknown): RunConfiguration {
-  const { openedConfiguration, keptConfiguration, acceptedInvitation } =
-    isRecord(body) ? body : {};
+  const {
+    openedConfiguration,
+    keptConfiguration,
+    acceptedInvitation,
+    quickExchange,
+  } = isRecord(body) ? body : {};
   return {
     ...(isRecord(openedConfiguration) &&
     typeof openedConfiguration.keyStoreNamed === "boolean"
@@ -808,6 +816,7 @@ function runConfigurationOf(body: unknown): RunConfiguration {
     ...(acceptedInvitation === true
       ? { acceptedInvitation: true as const }
       : {}),
+    ...(quickExchange === true ? { quickExchange: true as const } : {}),
   };
 }
 
@@ -1527,6 +1536,7 @@ export function intentFor(
     standardization,
     includeOwnColumns,
     includeMatchingKey,
+    allowedBlankColumns,
     csvDelimiter,
     options,
     mountedConfigurationOpened,
@@ -1544,6 +1554,7 @@ export function intentFor(
     ...(standardization !== undefined ? { standardization } : {}),
     ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
     ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(options !== undefined ? { options } : {}),
     ...(mountedConfigurationOpened !== undefined
@@ -1592,6 +1603,7 @@ export function acceptanceIntentFor(
     standardization,
     includeOwnColumns,
     includeMatchingKey,
+    allowedBlankColumns,
     csvDelimiter,
     options,
     runDiagnostics,
@@ -1607,6 +1619,7 @@ export function acceptanceIntentFor(
     ...(standardization !== undefined ? { standardization } : {}),
     ...(includeOwnColumns !== undefined ? { includeOwnColumns } : {}),
     ...(includeMatchingKey !== undefined ? { includeMatchingKey } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
     ...(options !== undefined ? { options } : {}),
     ...runDiagnostics,
@@ -1636,7 +1649,7 @@ export function acceptanceIntentFor(
  * `standardization`), because both parties infer terms from their
  * own files and there is no application-layer encryption to key. It supplies
  * only the channel, input source, tuning subset, and the zero-setup intent's
- * four optional bounded selectors. */
+ * optional bounded selectors. */
 export interface ServerJobZeroSetupDriverConfig {
   transport: ServerJobZeroSetupTransport;
   /** Where the console reads this party's input from ({@link JobInputSource}):
@@ -1662,6 +1675,9 @@ export interface ServerJobZeroSetupDriverConfig {
    * written with, forwarded to the CLI's `--csv-delimiter`; omitted for the
    * comma a run with no flag reads. */
   csvDelimiter?: string;
+  /** The columns that may be blank in every row, forwarded to the CLI's
+   * `--allow-blank-column`; omitted where there is none. */
+  allowedBlankColumns?: Array<string>;
   /** Invoked with the created job's id the moment `POST /api/jobs` resolves,
    * before the event stream opens -- the same strand-recovery call site the
    * exchange driver exposes. */
@@ -1680,6 +1696,7 @@ function zeroSetupIntentFor(
 ): JobZeroSetupIntent {
   const { transport, inputSource, options, identity } = config;
   const { linkageStrategy, deduplicate, csvDelimiter } = config;
+  const { allowedBlankColumns } = config;
   const shared = {
     mode: "zeroSetup" as const,
     ...(inputSource.kind === "inline"
@@ -1691,6 +1708,7 @@ function zeroSetupIntentFor(
     ...(linkageStrategy !== undefined ? { linkageStrategy } : {}),
     ...(deduplicate !== undefined ? { deduplicate } : {}),
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
+    ...(allowedBlankColumns !== undefined ? { allowedBlankColumns } : {}),
     eventStream: true,
   };
   return transport.channel === "sftp"

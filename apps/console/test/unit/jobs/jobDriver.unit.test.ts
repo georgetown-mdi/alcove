@@ -386,6 +386,23 @@ describe("spawnZeroSetupJob drives the literal $0 form", () => {
     expect(argv).not.toContain("--identity");
   });
 
+  test("forwards one --allow-blank-column token a column, inside a pair of quotes the CLI takes off", async () => {
+    const argv = await captureZeroSetupArgv({
+      workdir: scratchDir("zs-driver"),
+      connectionArgs: ["file:///srv/jobs/abc/rendezvous"],
+      eventStream: false,
+      allowedBlankColumns: ["ssn, last four", "--save", '"ssn"'],
+    });
+    expect(
+      argv.filter((token) => token.startsWith("--allow-blank-column")),
+    ).toEqual([
+      '--allow-blank-column="ssn, last four"',
+      '--allow-blank-column="--save"',
+      '--allow-blank-column=""ssn""',
+    ]);
+    expect(argv).not.toContain("--save");
+  });
+
   test.each(['"Agency A"', "''"])(
     "passes the quoted name %s inside a pair the CLI takes off",
     async (identity) => {

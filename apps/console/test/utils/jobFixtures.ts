@@ -727,6 +727,7 @@ export async function captureZeroSetupArgv(args: {
   linkageStrategy?: "cascade" | "single-pass";
   deduplicate?: boolean;
   csvDelimiter?: string;
+  allowedBlankColumns?: Array<string>;
   /** The run's diagnostic/recovery controls; defaults to neither, the shape
    * every caller predating them drives. */
   runControls?: CliRunControls;
@@ -756,6 +757,9 @@ export async function captureZeroSetupArgv(args: {
           : {}),
         ...(args.csvDelimiter !== undefined
           ? { csvDelimiter: args.csvDelimiter }
+          : {}),
+        ...(args.allowedBlankColumns !== undefined
+          ? { allowedBlankColumns: args.allowedBlankColumns }
           : {}),
         extraEnv: { STUB_ARGV_FILE: argvFile, STUB_EXIT_CODE: "0" },
         handlers: {

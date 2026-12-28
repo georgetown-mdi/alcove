@@ -1215,6 +1215,21 @@ describe("createServerJobExchangeDriver intent and cancellation", () => {
     ).toBeUndefined();
   });
 
+  test("states the columns that may be blank in the intent, and nothing where there are none", async () => {
+    const intentOf = async (config: ServerJobExchangeDriverConfig) => {
+      const { client, createdIntents } = scriptedClient([result(true)]);
+      await createServerJobExchangeDriver(config, client).run(
+        driverEvents(new AbortController().signal),
+      );
+      return createdIntents[0];
+    };
+    const config = driverConfig();
+    expect(
+      await intentOf({ ...config, allowedBlankColumns: ["ssn", "dob"] }),
+    ).toMatchObject({ allowedBlankColumns: ["ssn", "dob"] });
+    expect(await intentOf(config)).not.toHaveProperty("allowedBlankColumns");
+  });
+
   test("omits metadata and standardization when the config sets neither", async () => {
     const { client, createdIntents } = scriptedClient([result(true)]);
     const driver = createServerJobExchangeDriver(driverConfig(), client);
@@ -2408,6 +2423,21 @@ describe("createServerJobZeroSetupDriver intent", () => {
     ).toBeUndefined();
   });
 
+  test("states the columns that may be blank in the intent, and nothing where there are none", async () => {
+    const intentOf = async (config: ServerJobZeroSetupDriverConfig) => {
+      const { client, createdIntents } = scriptedClient([result(true)]);
+      await createServerJobZeroSetupDriver(config, client).run(
+        driverEvents(new AbortController().signal),
+      );
+      return createdIntents[0];
+    };
+    const config = zeroSetupConfig();
+    expect(
+      await intentOf({ ...config, allowedBlankColumns: ["ssn", "dob"] }),
+    ).toMatchObject({ allowedBlankColumns: ["ssn", "dob"] });
+    expect(await intentOf(config)).not.toHaveProperty("allowedBlankColumns");
+  });
+
   test("maps the console event stream onto the lifecycle (shared run body)", async () => {
     const { client } = scriptedClient([
       stages("prepare"),
@@ -2593,7 +2623,7 @@ describe("createFetchJobApiClient deleteJob and fetchJobStatus", () => {
       });
   });
 
-  test.each(["keptConfiguration", "acceptedInvitation"])(
+  test.each(["keptConfiguration", "acceptedInvitation", "quickExchange"])(
     "fetchJobStatus reads %s, and nothing from a value it cannot read",
     async (field) => {
       const statusOf = (value: unknown) =>
