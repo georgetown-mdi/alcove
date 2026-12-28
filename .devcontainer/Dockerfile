@@ -250,9 +250,9 @@ ARG ALCOVE_INFRA=0
 # Dependabot raises the version in the aws-cli stage of
 # scripts/tool-versions/Dockerfile; scripts/tool-versions.test.mjs holds
 # AWSCLI_VERSION to it.
-ARG AWSCLI_VERSION=2.44.2
-ARG AWSCLI_SHA256_AARCH64=cdd0573ef9b806a0509739f8bf4a500c6b754bfcebe72e3fe96c504e4634d56e
-ARG AWSCLI_SHA256_X86_64=42d4fca8d3bbab5de734bab00318ddda03d61a7f7dac6dfda7b683b704c1001d
+ARG AWSCLI_VERSION=2.44.6
+ARG AWSCLI_SHA256_AARCH64=3bcfe314760883f68a7791f9bdb1db6adc6f389f7f3c7fb5c2f0320e383983e6
+ARG AWSCLI_SHA256_X86_64=b708499fae77c88d3ba061ca06ac1b0391f2a743b5f23f1f727a78dff33b5b42
 
 USER root
 RUN set -eu; \
