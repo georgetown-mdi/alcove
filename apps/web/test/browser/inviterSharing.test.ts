@@ -329,6 +329,7 @@ describe("a common ID's name in the column table", () => {
     const input = page.getByLabelText(NAME_LABEL);
     await userEvent.fill(input, "");
     await expect.element(input).toHaveValue("");
+    await userEvent.tab();
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent("Enter a Common ID name.");

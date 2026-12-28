@@ -14,7 +14,6 @@ import {
   IconFileText,
   IconInfoCircle,
 } from "@tabler/icons-react";
-import { Dropzone } from "@mantine/dropzone";
 
 import { alertRoleFor } from "@theme";
 
@@ -47,6 +46,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { DisclosureSection } from "@components/DisclosureSection";
+import { FileDropzone } from "@components/FileDropzone";
 import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
@@ -76,6 +76,7 @@ import type {
   ExchangeRecord,
   VerificationKeys,
 } from "@alcove/core/records/exchangeRecord";
+import type { ReactNode, Ref } from "react";
 import type {
   SavedExchangePartnerValues,
   SignedRecordAnchors,
@@ -88,7 +89,6 @@ import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { FileRejection } from "@mantine/dropzone";
-import type { ReactNode } from "react";
 import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
 import type { StatusColour } from "@theme";
 
@@ -224,7 +224,7 @@ async function readAndParse<T>(
 /** A labelled dropzone for one .json or CSV input with a filename-convention
  * hint. Kept local rather than the inviter's YourFileSection, which holds a
  * name field and terms callout this page does not want. */
-function FileDropzone({
+function VerifyFileInput({
   kind,
   label,
   hint,
@@ -252,24 +252,19 @@ function FileDropzone({
       <Text size="xs" c="dimmed" mb={4}>
         {hint}
       </Text>
-      <Dropzone
-        className={styles.dropzone}
-        onDrop={(files) => {
+      <FileDropzone
+        label={label}
+        chosenName={chosenName}
+        prompt="Drag the file here, or select to browse"
+        maxMb={maxMb}
+        onFile={(file) => {
           setRejectionMessage(undefined);
-          const file = files.at(0);
-          if (file !== undefined) onFile(file);
+          onFile(file);
         }}
         onReject={handleReject}
         accept={[...accept]}
         maxSize={maxSize}
-        multiple={false}
-        aria-label={label}
-      >
-        <p>
-          <strong>Drag the file here, or select to browse</strong>
-        </p>
-        <p className={styles.dropzoneMax}>(Max file size: {maxMb} MB)</p>
-      </Dropzone>
+      />
       {rejectionMessage !== undefined && (
         <Text role="alert" c="error" size="sm" mt="xs">
           {rejectionMessage}
@@ -553,14 +548,16 @@ export function VerifyReceiptScreen() {
   const signedRecordReads = useRequestGeneration();
 
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const verdictRef = useRef<HTMLDivElement>(null);
+  // What the focus goes to once a run settles: the fault's alert, or the
+  // first verdict's title.
+  const outcomeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (
       verdict !== undefined ||
       signedVerdict !== undefined ||
       verifyError !== undefined
     )
-      verdictRef.current?.focus();
+      outcomeRef.current?.focus();
   }, [verdict, signedVerdict, verifyError]);
 
   // Every input event withdraws both verdicts and any fault alert, so nothing
@@ -698,12 +695,12 @@ export function VerifyReceiptScreen() {
   const csvDelimiter = delimiterResolution.ok
     ? delimiterResolution.delimiter
     : undefined;
+  const inputProblem =
+    ownProblem ??
+    pinProblem ??
+    (delimiterResolution.ok ? undefined : delimiterResolution.refusal);
   const canVerify =
-    (recordReady || signedReady) &&
-    ownProblem === undefined &&
-    pinProblem === undefined &&
-    delimiterResolution.ok &&
-    !verifying;
+    (recordReady || signedReady) && inputProblem === undefined && !verifying;
 
   async function runVerify() {
     if (!recordReady && !signedReady) return;
@@ -862,7 +859,7 @@ export function VerifyReceiptScreen() {
       </p>
 
       <Stack gap="lg" mt="md">
-        <FileDropzone
+        <VerifyFileInput
           kind="json"
           label="Exchange record"
           hint="The shareable record: alcove-record-<time>.json"
@@ -876,7 +873,7 @@ export function VerifyReceiptScreen() {
           />
         )}
 
-        <FileDropzone
+        <VerifyFileInput
           kind="json"
           label="Verification keys"
           hint="The private keys: alcove-record-<time>.keys.json"
@@ -890,7 +887,7 @@ export function VerifyReceiptScreen() {
           />
         )}
 
-        <FileDropzone
+        <VerifyFileInput
           kind="terms"
           label="Agreed terms"
           hint="Optional. Both parties' linkage terms, your copy or your partner's: alcove-record-<time>.terms.json"
@@ -913,19 +910,21 @@ export function VerifyReceiptScreen() {
           Verify
         </Button>
         <p className={styles.statusLine}>
-          {recordReady
-            ? "Ready to verify."
-            : signedReady
-              ? "Ready to verify the signed receipt."
-              : "Load the exchange record and its keys, or a signed receipt, to verify."}
+          {!recordReady && !signedReady
+            ? "Load the exchange record and its keys, or a signed receipt, to verify."
+            : (inputProblem ??
+              (recordReady
+                ? "Ready to verify."
+                : "Ready to verify the signed receipt."))}
         </p>
         {oneCsvStarvesRun && <OneCsvNotice />}
       </div>
 
-      {/* The verdict and any verify-time fault share one stable focus target. */}
-      <div ref={verdictRef} tabIndex={-1} data-testid="verdict">
+      <div data-testid="verdict">
         {verifyError !== undefined && (
           <Alert
+            ref={outcomeRef}
+            tabIndex={-1}
             role="alert"
             color="error"
             title="Verification could not run"
@@ -937,14 +936,10 @@ export function VerifyReceiptScreen() {
         )}
         {verdict !== undefined && (
           <Stack gap="sm" mt="md">
-            <Alert
-              color={TONE_COLOR[verdict.headline.tone]}
-              role={alertRoleFor(TONE_COLOR[verdict.headline.tone])}
-              icon={toneIcon(verdict.headline.tone)}
-              title={verdict.headline.title}
-            >
-              {verdict.headline.detail}
-            </Alert>
+            <VerdictHeadline
+              headline={verdict.headline}
+              focusRef={outcomeRef}
+            />
             <div className={styles.stateInset}>
               <p className={styles.stateLabel}>What was checked</p>
               <Stack gap="xs">
@@ -976,14 +971,10 @@ export function VerifyReceiptScreen() {
         )}
         {signedVerdict !== undefined && (
           <Stack gap="sm" mt="md">
-            <Alert
-              color={TONE_COLOR[signedVerdict.headline.tone]}
-              role={alertRoleFor(TONE_COLOR[signedVerdict.headline.tone])}
-              icon={toneIcon(signedVerdict.headline.tone)}
-              title={signedVerdict.headline.title}
-            >
-              {signedVerdict.headline.detail}
-            </Alert>
+            <VerdictHeadline
+              headline={signedVerdict.headline}
+              focusRef={verdict === undefined ? outcomeRef : undefined}
+            />
             <div className={styles.stateInset}>
               <p className={styles.stateLabel}>
                 What the signatures and certificates show
@@ -1034,14 +1025,14 @@ export function VerifyReceiptScreen() {
               Re-supply the input and result you kept to open the commitments.
               Supply them together, or neither.
             </Text>
-            <FileDropzone
+            <VerifyFileInput
               kind="csv"
               label="Your input CSV"
               hint="The input file you contributed to this exchange"
               chosenName={inputCsv?.name}
               onFile={(file) => onCsvFile(file, setInputCsv)}
             />
-            <FileDropzone
+            <VerifyFileInput
               kind="csv"
               label="Your result CSV"
               hint="The result file you retained from this exchange"
@@ -1092,7 +1083,7 @@ export function VerifyReceiptScreen() {
               certificate must be tied to a party you know by something outside
               the receipt. Enter one fingerprint for each party.
             </Text>
-            <FileDropzone
+            <VerifyFileInput
               kind="json"
               label="Signed receipt"
               hint="The receipt both parties signed: alcove-receipt-<time>.json"
@@ -1179,6 +1170,39 @@ function SignedPartySection({
         ))}
       </Stack>
     </div>
+  );
+}
+
+/**
+ * A verdict's headline. Given the ref the focus goes to, its title is spoken
+ * because it is focused, so the box around it is no live region; without one,
+ * the box speaks it.
+ */
+function VerdictHeadline({
+  headline: { tone, title, detail },
+  focusRef,
+}: {
+  headline: VerdictViewModel["headline"];
+  focusRef: Ref<HTMLSpanElement> | undefined;
+}) {
+  const color = TONE_COLOR[tone];
+  return (
+    <Alert
+      color={color}
+      role={focusRef !== undefined ? "none" : alertRoleFor(color)}
+      icon={toneIcon(tone)}
+      title={
+        focusRef !== undefined ? (
+          <span ref={focusRef} tabIndex={-1}>
+            {title}
+          </span>
+        ) : (
+          title
+        )
+      }
+    >
+      {detail}
+    </Alert>
   );
 }
 

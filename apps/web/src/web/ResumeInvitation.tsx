@@ -25,6 +25,7 @@ import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
+import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 
 import {
   clearPendingInvitation,
@@ -102,6 +103,11 @@ export function ResumeInvitationOffer({
     : undefined;
   const tokenProblem =
     turnKeyId === undefined ? undefined : turnProviderTokenProblem(turnToken);
+  // The line above the field asks for the token, so an empty one is no error.
+  const tokenError = useErrorAfterLeaving(
+    turnToken,
+    turnToken === "" ? undefined : tokenProblem,
+  );
 
   useEffect(() => {
     if (loadedIdentityName === undefined) return;
@@ -271,9 +277,13 @@ export function ResumeInvitationOffer({
             autoComplete="off"
             visibilityToggleFocusable
             value={turnToken}
-            error={turnToken === "" ? undefined : tokenProblem}
+            error={tokenError.error}
             mb="sm"
-            onChange={(event) => onTurnTokenChange(event.currentTarget.value)}
+            onBlur={tokenError.onLeave}
+            onChange={(event) => {
+              tokenError.onType();
+              onTurnTokenChange(event.currentTarget.value);
+            }}
           />
         </>
       )}

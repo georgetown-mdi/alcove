@@ -3,14 +3,21 @@ import { useEffect, useRef } from "react";
 import { Alert, Button, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
+import { focusIsOnCsvDelimiter } from "@components/CsvDelimiterField";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import styles from "@styles/app.module.css";
+
+import { useNarrowViewport } from "./narrowViewport";
 
 import type { AcquiredCsv } from "@psi/inviterEditor";
 import type { AlertContent } from "@components/csvIntake";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { ReactNode } from "react";
+
+/** Where the Customize controls are, as each layout shows them. */
+const CUSTOMIZE_WIDE = "use the Customize list in the This exchange panel";
+const CUSTOMIZE_NARROW = "open Customize at the top of this page";
 
 /**
  * Step 1 of the inviter spine: the inviter's name and file. Presentational --
@@ -58,9 +65,11 @@ export function YourFileSection({
   notice: AlertContent | undefined;
   onContinue: () => void;
 }) {
+  const narrow = useNarrowViewport();
   const alertRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (alert !== undefined) alertRef.current?.focus();
+    if (alert !== undefined && !focusIsOnCsvDelimiter())
+      alertRef.current?.focus();
   }, [alert]);
 
   // A delimiter the rule refuses reads nothing: the intake closes and Continue
@@ -117,8 +126,8 @@ export function YourFileSection({
           <p className={styles.calloutLead}>Using defaults</p>
           <p className={styles.small}>
             To change the data cleaning steps or matching keys, or to attach an
-            agreement, use the Customize list in the This exchange panel before
-            you create the invitation.
+            agreement, {narrow ? CUSTOMIZE_NARROW : CUSTOMIZE_WIDE} before you
+            create the invitation.
           </p>
         </div>
       )}

@@ -781,14 +781,25 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await reachConsent();
     const accept = page.getByRole("button", { name: "Accept and continue" });
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(
+        "Check the box above to consent before you continue.",
+      );
 
     // Consent alone is not enough.
     await userEvent.click(page.getByRole("checkbox"));
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(
+        "Enter your name or agency above to continue.",
+      );
 
     // A name completes the gate.
     await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
     await expect.element(accept).toBeEnabled();
+    expect(accept.element().hasAttribute("aria-describedby")).toBe(false);
 
     // Clearing consent re-disables it.
     await userEvent.click(page.getByRole("checkbox"));
@@ -806,9 +817,14 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     // still fix rather than showing up once the exchange is under way.
     await userEvent.fill(page.getByLabelText("Your name"), "County\tHealth");
     await expect
-      .element(page.getByText(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM))
-      .toBeInTheDocument();
+      .element(page.getByLabelText("Your name"))
+      .toHaveAccessibleDescription(
+        expect.stringContaining(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM),
+      );
     await expect.element(accept).toBeDisabled();
+    await expect
+      .element(accept)
+      .toHaveAccessibleDescription(ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM);
 
     // Correcting it clears the refusal and re-opens the gate.
     await userEvent.fill(page.getByLabelText("Your name"), "County Health");
@@ -1111,7 +1127,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
   test("a blocked file shows the exact block copy and disables Start exchange", async () => {
     await reachColumns("notes\nhello\n");
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Start exchange" }))
@@ -1175,7 +1193,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // one Select per missing type.
     await reachColumns("alpha,beta\nAlice,Smith\n");
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByText("Map a column to each missing field"))
@@ -1250,7 +1270,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       );
     }
     await expect
-      .element(page.getByText("This file cannot match yet"))
+      .element(
+        page.getByTestId("verdict").getByText("This file cannot match yet"),
+      )
       .toBeInTheDocument();
 
     // The SAME node, not a replacement: a remounted region is a fresh one whose
@@ -3990,6 +4012,7 @@ describe("WebAcceptorScreen: the review's Allowed relays", () => {
     const refusal = () => page.getByText(/^Line 1: enter /);
 
     await setRelays("turn:partner.example.net");
+    await userEvent.tab();
     await expect.element(refusal()).toBeInTheDocument();
     await expect.element(refusal()).not.toHaveAttribute("role", "alert");
     await expect.element(allowedField()).toBeEnabled();

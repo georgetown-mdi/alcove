@@ -20,6 +20,7 @@ import { NewTabLink } from "@components/NewTabLink";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import { defaultRelayBuild } from "@utils/clientConfig";
 import styles from "@styles/app.module.css";
+import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
 
 import { CONNECTION_SETTINGS_GUIDE_URL } from "@exchange/userGuide";
@@ -113,6 +114,14 @@ export function RelayFields({
 }) {
   const [open, setOpen] = useState(false);
   const errorProps = errorsAnnounced ? { errorProps: { role: "alert" } } : {};
+  const waits = { waits: !errorsAnnounced };
+  const turn = useErrorAfterLeaving(text.turn, errors.turn, waits);
+  const stun = useErrorAfterLeaving(text.stun, errors.stun, waits);
+  const websocket = useErrorAfterLeaving(
+    text.websocket,
+    errors.websocket,
+    waits,
+  );
   const { fieldRef, actionRef, focusFieldNext, focusActionNext } =
     useOpenCloseFocus<HTMLTextAreaElement>();
   const refused =
@@ -131,9 +140,13 @@ export function RelayFields({
           autosize
           minRows={2}
           value={text.turn}
-          error={errors.turn}
+          error={turn.error}
           {...errorProps}
-          onChange={(event) => onChange({ turn: event.currentTarget.value })}
+          onBlur={turn.onLeave}
+          onChange={(event) => {
+            turn.onType();
+            onChange({ turn: event.currentTarget.value });
+          }}
         />
         <Textarea
           label={RELAY_URL_FIELD_LABELS.stun}
@@ -141,19 +154,25 @@ export function RelayFields({
           autosize
           minRows={2}
           value={text.stun}
-          error={errors.stun}
+          error={stun.error}
           {...errorProps}
-          onChange={(event) => onChange({ stun: event.currentTarget.value })}
+          onBlur={stun.onLeave}
+          onChange={(event) => {
+            stun.onType();
+            onChange({ stun: event.currentTarget.value });
+          }}
         />
         <TextInput
           label={WEBSOCKET_RELAY_URL_LABEL}
           description={WEBSOCKET_RELAY_FIELD_DESCRIPTION}
           value={text.websocket}
-          error={errors.websocket}
+          error={websocket.error}
           {...errorProps}
-          onChange={(event) =>
-            onChange({ websocket: event.currentTarget.value })
-          }
+          onBlur={websocket.onLeave}
+          onChange={(event) => {
+            websocket.onType();
+            onChange({ websocket: event.currentTarget.value });
+          }}
         />
         <Group gap="sm">
           <Button
@@ -228,6 +247,10 @@ export function ExchangeConnectionSettings({
   build?: () => DefaultRelayBuild;
 }) {
   const [offersSwitch] = useState(() => build().kind === "opt-in");
+  // It starts filled in, so an empty one was emptied.
+  const server = useErrorAfterLeaving(text.server, errors.server, {
+    emptied: true,
+  });
   return (
     <Box mt="md">
       <h2 className={styles.eyebrow}>Connection settings</h2>
@@ -238,10 +261,12 @@ export function ExchangeConnectionSettings({
             description={SERVER_FIELD_DESCRIPTION}
             value={text.server}
             readOnly={fixed}
-            error={errors.server}
-            onChange={(event) =>
-              onChange({ server: event.currentTarget.value })
-            }
+            error={server.error}
+            onBlur={server.onLeave}
+            onChange={(event) => {
+              server.onType();
+              onChange({ server: event.currentTarget.value });
+            }}
           />
         )}
         <p className={styles.small}>{RELAY_INTRO}</p>

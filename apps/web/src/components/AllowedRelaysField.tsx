@@ -13,6 +13,7 @@ import {
 
 import { NewTabLink } from "./NewTabLink";
 import { SettingSummaryLine } from "./SettingSummaryLine";
+import { useErrorAfterLeaving } from "./useErrorAfterLeaving";
 import { useOpenCloseFocus } from "./useOpenCloseFocus";
 
 import type { MantineSpacing } from "@mantine/core";
@@ -59,8 +60,9 @@ export function AllowedRelaysField({
   guideUrl: string;
   /** The space above the field, as the fields beside it set theirs. */
   mt?: MantineSpacing;
-  /** The error follows typing, so it is not announced as an alert; the field
-   * still names it to assistive technology through its description. */
+  /** The error follows typing, so a new one waits until the field is left
+   * (`useErrorAfterLeaving`) and none is announced as an alert; the field still
+   * names it to assistive technology through its description. */
   liveError?: boolean;
 }) {
   const [open, setOpen] = useState(error !== undefined);
@@ -69,6 +71,9 @@ export function AllowedRelaysField({
   const { fieldRef, actionRef, focusFieldNext, focusActionNext } =
     useOpenCloseFocus<HTMLTextAreaElement>();
 
+  const shown = useErrorAfterLeaving(value, error, {
+    waits: liveError === true,
+  });
   const lines = parseExchangeAllowedRelayLines(value);
   const entries = lines.ok ? lines.entries : undefined;
   const noRelay = allowsNoRelay && lines.ok && entries === undefined;
@@ -95,9 +100,13 @@ export function AllowedRelaysField({
           autosize
           minRows={2}
           value={value}
-          error={error}
+          error={shown.error}
           {...(liveError === true ? {} : { errorProps: { role: "alert" } })}
-          onChange={(event) => onChange(event.currentTarget.value)}
+          onBlur={shown.onLeave}
+          onChange={(event) => {
+            shown.onType();
+            onChange(event.currentTarget.value);
+          }}
         />
         {noRelay && (
           <Text size="sm" mt="xs">

@@ -74,6 +74,7 @@ export function HostedSftpConnectionFields({
         {...(locatorFixed && { description: FROM_INVITATION_DESCRIPTION })}
         value={locatorFixed ? sanitizeForDisplay(values.host) : values.host}
         error={errors.host}
+        liveError
         readOnly={fixed || locatorFixed}
         onChange={(host) => onChange({ host })}
         onPastedAddress={(pasted) => onChange(hostedSftpPasted(pasted))}
@@ -82,6 +83,7 @@ export function HostedSftpConnectionFields({
         {...(locatorFixed && { description: FROM_INVITATION_DESCRIPTION })}
         value={locatorFixed && values.port === "" ? "22" : values.port}
         error={errors.port}
+        liveError
         readOnly={fixed || locatorFixed}
         onChange={(port) => onChange({ port })}
       />
@@ -99,6 +101,7 @@ export function HostedSftpConnectionFields({
           }
           value={locatorFixed ? sanitizeForDisplay(values.path) : values.path}
           error={errors.path}
+          liveError
           readOnly={fixed || locatorFixed}
           onChange={(path) => onChange({ path })}
         />
@@ -121,6 +124,7 @@ export function HostedSftpConnectionFields({
         <SplitDirectoryField
           value={values.outboundPath}
           error={errors.outboundPath}
+          liveError
           fixed={fixed}
           onChange={(outboundPath) => onChange({ outboundPath })}
         />
@@ -128,6 +132,7 @@ export function HostedSftpConnectionFields({
       <SftpUsernameField
         value={values.username}
         error={errors.username}
+        liveError
         readOnly={fixed}
         onChange={(username) => onChange({ username })}
       />
@@ -145,6 +150,7 @@ export function HostedSftpConnectionFields({
         description={SERVER_FINGERPRINT_DESCRIPTION}
         value={values.hostKeyFingerprint}
         error={errors.hostKeyFingerprint}
+        liveError
         readOnly={fixed}
         onChange={(hostKeyFingerprint) => onChange({ hostKeyFingerprint })}
       />

@@ -104,7 +104,9 @@ describe.each(deployments)(
           // click alone gates itself -- the chooser opens only once the handler
           // is attached, so its opening IS hydration, and the file is applied
           // exactly once, after it.
-          const dropzone = page.getByLabel("Your data file");
+          const dropzone = page
+            .locator(".mantine-Dropzone-root")
+            .filter({ has: page.getByLabel("Your data file") });
           let chooser: FileChooser | undefined;
           try {
             await vi.waitFor(

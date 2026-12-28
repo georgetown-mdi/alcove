@@ -2,7 +2,6 @@ import { useMemo, useReducer, useState } from "react";
 
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
   runNeedsTurnToken,
@@ -30,6 +29,7 @@ import {
 import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { acceptOffersAllowedRelays } from "@exchange/acceptorScreenModel";
 import { acceptorRetryAllowed } from "@exchange/useAcceptorExchange";
+import { fileReadFailureMessage } from "@exchange/fileReadFailure";
 import { offersSignedReceipts } from "@exchange/partnerSignsOfferModel";
 import { readHeldSigningKeys } from "@exchange/heldSigningKeys";
 import { samplePartnerFile } from "@exchange/sampleData";
@@ -309,7 +309,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
         type: "parse-failed",
         alert: {
           title: "Could not read your file",
-          message: sanitizeErrorForDisplay(outcome.error),
+          message: fileReadFailureMessage(outcome.error),
         },
       });
     dispatch({ type: "parse-finished" });

@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import { Anchor, Text } from "@mantine/core";
-import { Dropzone } from "@mantine/dropzone";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
@@ -9,6 +8,7 @@ import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
+import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
@@ -66,30 +66,24 @@ export function DroppedFileIntake({
       <CsvDelimiterField
         choice={delimiter}
         onChange={onDelimiterChange}
-        disabled={reading}
         note={CSV_DELIMITER_LOCAL_NOTICE}
       />
-      <Dropzone
-        className={styles.dropzone}
+      <FileDropzone
+        label="Your data file"
+        chosenName={acquired?.fileName}
+        prompt="Drag your CSV here, or select to browse"
+        maxMb={maxMb}
         disabled={!delimiterUsable}
-        onDrop={(files) => {
+        onFile={(file) => {
           setRejectionMessage(undefined);
-          const file = files.at(0);
-          if (file !== undefined) onFile(file);
+          onFile(file);
         }}
         onReject={handleReject}
         accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
         maxSize={MAX_CSV_FILE_BYTES}
-        multiple={false}
         loading={reading}
-        aria-label="Your data file"
         mt="md"
-      >
-        <p>
-          <strong>Drag your CSV here, or select to browse</strong>
-        </p>
-        <p className={styles.dropzoneMax}>(Max file size: {maxMb} MB)</p>
-      </Dropzone>
+      />
       {rejectionMessage !== undefined && (
         <Text role="alert" c="error" size="sm" mt="xs">
           {rejectionMessage}

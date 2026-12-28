@@ -39,6 +39,10 @@ import { ATTACH_AGREEMENT_DESCRIPTION } from "@exchange/AgreementTab";
 import { WebLobby } from "@web/WebLobby";
 
 import {
+  SAVED_INVITATION_KEPT,
+  SAVED_INVITATION_REPLACED,
+} from "@web/webInviterScreenModel";
+import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
   UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
@@ -2406,6 +2410,38 @@ describe("inviter screen", () => {
     await expect.element(continueButton).toBeDisabled();
   });
 
+  test("changing the separator reads the file again and leaves the focus on it", async () => {
+    app.render(createElement(InviterScreen));
+    await userEvent.upload(
+      page.getByLabelText("Your data file"),
+      new File(["first_name,last_name,dob\nAnn,Lee,01/02/1990\n"], "a.csv", {
+        type: "text/csv",
+      }),
+    );
+    await expect
+      .element(page.getByLabelText("Your data file, chosen: a.csv"))
+      .toBeInTheDocument();
+    const separator = page.getByRole("combobox", {
+      name: "How your file separates fields",
+    });
+    (separator.element() as HTMLElement).focus();
+
+    // Read by a character it does not use, the file is one column that matches
+    // nothing: the alert says so without taking the focus.
+    for (const choice of ["|", ","]) {
+      await separator.selectOptions(choice);
+      expect(document.activeElement).toBe(separator.element());
+      if (choice === "|")
+        await expect.element(page.getByRole("alert")).toBeInTheDocument();
+      else
+        await expect
+          .element(page.getByLabelText("Your data file, chosen: a.csv"))
+          .toBeInTheDocument();
+      expect(document.activeElement).toBe(separator.element());
+      expect(separator.element().hasAttribute("disabled")).toBe(false);
+    }
+  });
+
   test("the first rows of a file leave the page while another is read", async () => {
     app.render(createElement(InviterScreen));
     await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
@@ -3377,17 +3413,55 @@ describe("inviter screen", () => {
         path: "/exchanges/alcove",
       });
 
-      // Back to Review & create preserves state (terms stay sealed), and the
-      // saved artifacts survive the round trip.
+      // Back on Review & create the terms take changes again, and the step
+      // says what one does to the invitation saved from them.
       await page
         .getByRole("button", { name: /Back to Review & create/ })
         .click();
       await expect
         .element(page.getByRole("heading", { level: 1 }))
         .toMatchTextContent("Review & create");
+      expect(page.getByText("Terms finalized").query()).toBeNull();
       await expect
-        .element(page.getByText("Terms finalized"))
+        .element(page.getByText(SAVED_INVITATION_KEPT))
         .toBeInTheDocument();
+
+      // Looking alone keeps the saved file.
+      await page.getByRole("button", { name: /^Your file/ }).click();
+      await page.getByRole("button", { name: "Continue to matching" }).click();
+      await page.getByRole("button", { name: "Continue to review" }).click();
+      await expect
+        .element(page.getByText(SAVED_INVITATION_KEPT))
+        .toBeInTheDocument();
+
+      // Another way of running is taken, and the saved invitation goes with it.
+      const sharedFolder = page.getByRole("radio", {
+        name: "Over a shared folder, run by the command-line tool",
+      });
+      await sharedFolder.click();
+      await expect.element(sharedFolder).toBeChecked();
+      await expect
+        .element(
+          page.getByRole("status").filter({
+            hasText: SAVED_INVITATION_REPLACED,
+          }),
+        )
+        .toBeInTheDocument();
+      await page.getByRole("button", { name: "Create invitation" }).click();
+      expect(page.getByText("Saved to your downloads").query()).toBeNull();
+      await userEvent.fill(
+        page.getByLabelText("Shared folder"),
+        "/exchanges/shared",
+      );
+      await save.click();
+      await vi.waitFor(() => {
+        const files = downloads.captured.filter((entry) =>
+          entry.fileName.endsWith(".yaml"),
+        );
+        expect(files).toHaveLength(2);
+        expect(files[1].text).toContain("channel: filedrop");
+        expect(files[1].text).toContain("/exchanges/shared");
+      });
     } finally {
       downloads.restore();
     }
@@ -3581,6 +3655,24 @@ describe("exchange screen at a narrow viewport", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Matching & sharing");
   }
+
+  test("Your file says where the Customize list is on this screen", async () => {
+    await page.viewport(400, 800);
+    app.render(createElement(InviterScreen));
+    await userEvent.upload(page.getByLabelText("Your data file"), SAMPLE_CSV);
+    const defaults = page.getByText(/^To change the data cleaning steps/);
+    await expect
+      .element(defaults)
+      .toMatchTextContent("open Customize at the top of this page");
+    await expect
+      .element(page.getByRole("button", { name: "Customize" }))
+      .toBeVisible();
+
+    await page.viewport(1280, 800);
+    await expect
+      .element(defaults)
+      .toMatchTextContent("use the Customize list in the This exchange panel");
+  });
 
   test("the spine compresses to a step strip naming the current position", async () => {
     await reachMatchingSharingNarrow();
@@ -4141,8 +4233,19 @@ describe("a hosted SFTP invite run in this tab", () => {
     await expect.element(create).toBeEnabled();
 
     await page.getByRole("button", { name: "Use separate folders" }).click();
-    await expect.element(missing).toBeVisible();
     await expect.element(create).toBeDisabled();
+    await expect
+      .element(
+        page.getByRole("paragraph").filter({
+          hasText:
+            "Enter the folder you write to above to create the invitation.",
+        }),
+      )
+      .toBeVisible();
+    expect(missing.query()).toBeNull();
+    await page.getByLabelText("Folder you write to").click();
+    await userEvent.tab();
+    await expect.element(missing).toBeVisible();
     await expect.element(keep()).toBeChecked();
     await expect.element(keep()).toBeDisabled();
 
@@ -4291,9 +4394,16 @@ describe("a hosted SFTP invite run in this tab", () => {
 
       const save = page.getByRole("button", { name: "Save exchange file" });
       await expect
-        .element(page.getByText("Enter a port number between 1 and 65535."))
-        .toBeVisible();
+        .element(page.getByLabelText("Port"))
+        .toHaveAccessibleDescription(
+          expect.stringContaining("Enter a port number between 1 and 65535."),
+        );
       await expect.element(save).toBeDisabled();
+      await expect
+        .element(save)
+        .toHaveAccessibleDescription(
+          "Enter a port number between 1 and 65535.",
+        );
       await userEvent.fill(page.getByLabelText("Port"), "2222");
       await expect
         .element(

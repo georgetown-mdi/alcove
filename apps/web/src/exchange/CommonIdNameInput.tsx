@@ -1,6 +1,7 @@
 import { TextInput } from "@mantine/core";
 
 import { ColumnName } from "@components/ColumnName";
+import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
@@ -16,6 +17,10 @@ export function CommonIdNameInput({
   field: CommonIdField;
   onChange: (typed: string) => void;
 }) {
+  // It starts filled in, so an empty one was emptied.
+  const name = useErrorAfterLeaving(field.typed, field.problem, {
+    emptied: true,
+  });
   return (
     <TextInput
       label={
@@ -26,9 +31,13 @@ export function CommonIdNameInput({
       description='Your partner sees this name beside "Common ID" in the terms.'
       value={field.typed}
       maxLength={MAX_NAME_LENGTH}
-      error={field.problem}
+      error={name.error}
       errorProps={{ role: "alert" }}
-      onChange={(event) => onChange(event.currentTarget.value)}
+      onBlur={name.onLeave}
+      onChange={(event) => {
+        name.onType();
+        onChange(event.currentTarget.value);
+      }}
     />
   );
 }

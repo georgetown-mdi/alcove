@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Alert, Button, Stack, TextInput } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
@@ -12,6 +14,7 @@ import {
   SftpUsernameField,
 } from "@components/SftpServerFields";
 import styles from "@styles/app.module.css";
+import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 
 import {
   credentialAlertCopy,
@@ -70,6 +73,11 @@ export function SaveExchangeSection({
   onBack: () => void;
 }) {
   const error = saveExchangeError(transport, fields);
+  const sharedFolder = useErrorAfterLeaving(
+    fields.sharedDirectory,
+    error?.field === "sharedDirectory" ? error.message : undefined,
+  );
+  const heldReasonId = useId();
   const separateFolders = fields.outboundDirectory !== undefined;
   const update = (change: Partial<SaveExchangeFields>): void =>
     onFields({ ...fields, ...change });
@@ -87,6 +95,7 @@ export function SaveExchangeSection({
             required
             value={fields.host}
             error={error?.field === "host" ? error.message : undefined}
+            liveError
             onChange={(host) => update({ host })}
             onPastedAddress={(pasted) =>
               onFields(saveFieldsPasted(fields, pasted))
@@ -95,6 +104,7 @@ export function SaveExchangeSection({
           <SftpPortField
             value={fields.port}
             error={error?.field === "port" ? error.message : undefined}
+            liveError
             onChange={(port) => update({ port })}
           />
           <SftpFolderField
@@ -104,6 +114,7 @@ export function SaveExchangeSection({
             error={
               error?.field === "remoteDirectory" ? error.message : undefined
             }
+            liveError
             onChange={(remoteDirectory) => update({ remoteDirectory })}
           />
           {fields.outboundDirectory !== undefined && (
@@ -113,6 +124,7 @@ export function SaveExchangeSection({
               error={
                 error?.field === "outboundDirectory" ? error.message : undefined
               }
+              liveError
               onChange={(outboundDirectory) => update({ outboundDirectory })}
             />
           )}
@@ -127,6 +139,7 @@ export function SaveExchangeSection({
             error={
               error?.field === "hostKeyFingerprint" ? error.message : undefined
             }
+            liveError
             onChange={(hostKeyFingerprint) => update({ hostKeyFingerprint })}
           />
         </Stack>
@@ -136,11 +149,13 @@ export function SaveExchangeSection({
           required
           classNames={{ input: styles.mono }}
           value={fields.sharedDirectory}
-          error={error?.field === "sharedDirectory" ? error.message : undefined}
+          error={sharedFolder.error}
           errorProps={{ role: "alert" }}
-          onChange={(event) =>
-            onFields({ ...fields, sharedDirectory: event.currentTarget.value })
-          }
+          onBlur={sharedFolder.onLeave}
+          onChange={(event) => {
+            sharedFolder.onType();
+            onFields({ ...fields, sharedDirectory: event.currentTarget.value });
+          }}
           mt="md"
         />
       )}
@@ -171,9 +186,15 @@ export function SaveExchangeSection({
           onClick={onSave}
           loading={saving}
           disabled={error !== undefined}
+          aria-describedby={error === undefined ? undefined : heldReasonId}
         >
           Save exchange file
         </Button>
+        {error !== undefined && (
+          <p id={heldReasonId} className={styles.statusLine}>
+            {error.message}
+          </p>
+        )}
       </div>
 
       {alert !== undefined && (

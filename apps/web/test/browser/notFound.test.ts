@@ -27,6 +27,14 @@ afterEach(() => {
 });
 
 describe("NotFound", () => {
+  test("names the page in the window's title, and gives the title back on leaving", async () => {
+    document.title = "Alcove - encrypted matching and sharing";
+    app.render(createElement(NotFound));
+    await expect.poll(() => document.title).toBe("Page not found - Alcove");
+    app.unmount();
+    expect(document.title).toBe("Alcove - encrypted matching and sharing");
+  });
+
   test("'Start over' renders as a link to the home route", async () => {
     app.render(createElement(NotFound));
 

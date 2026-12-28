@@ -587,6 +587,7 @@ describe("console acceptor of a webrtc invitation", () => {
       );
 
     await userEvent.fill(allowedField(), "turn:partner.example.net");
+    await userEvent.tab();
     const refusal = page.getByText(/^Line 1: enter /);
     await expect.element(refusal).toBeInTheDocument();
     await page

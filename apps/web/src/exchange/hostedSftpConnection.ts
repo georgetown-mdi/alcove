@@ -206,12 +206,14 @@ export function hostedSftpCreateHeld(
   const correct = "Correct the SFTP connection above to create the invitation.";
   if (values.host.trim() === "")
     return "Enter the SFTP server address above to create the invitation.";
-  if (
-    errors.host !== undefined ||
-    errors.port !== undefined ||
-    errors.path !== undefined ||
-    errors.outboundPath !== undefined
-  )
+  if (errors.host !== undefined || errors.port !== undefined) return correct;
+  if (values.outboundPath !== undefined) {
+    if (values.path.trim() === "")
+      return "Enter the folder your partner writes to above to create the invitation.";
+    if (values.outboundPath.trim() === "")
+      return "Enter the folder you write to above to create the invitation.";
+  }
+  if (errors.path !== undefined || errors.outboundPath !== undefined)
     return correct;
   if (errors.username !== undefined)
     return "Enter the username above to create the invitation.";

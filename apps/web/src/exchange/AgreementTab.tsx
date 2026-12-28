@@ -8,6 +8,7 @@ import {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import styles from "@styles/app.module.css";
+import { useErrorAfterLeaving } from "@components/useErrorAfterLeaving";
 
 import type {
   AdvancedValidation,
@@ -68,6 +69,18 @@ export function AgreementTab({
     if (agreement?.expirationDateIncomplete === true)
       set({ expirationDateIncomplete: false });
   }, []);
+  const reference = useErrorAfterLeaving(
+    agreement?.reference ?? "",
+    validation.errors.legalReference,
+  );
+  const purpose = useErrorAfterLeaving(
+    agreement?.purpose ?? "",
+    validation.errors.legalPurpose,
+  );
+  const expiration = useErrorAfterLeaving(
+    agreement?.expirationDate ?? "",
+    validation.errors.legalExpiration,
+  );
   const referenceRef = useRef<HTMLInputElement>(null);
   const wasAttached = useRef(agreement !== undefined);
   useEffect(() => {
@@ -100,9 +113,13 @@ export function AgreementTab({
             placeholder="MOU-2025-0042"
             value={agreement.reference}
             maxLength={MAX_NAME_LENGTH}
-            error={validation.errors.legalReference}
+            error={reference.error}
             errorProps={{ role: "alert" }}
-            onChange={(event) => set({ reference: event.currentTarget.value })}
+            onBlur={reference.onLeave}
+            onChange={(event) => {
+              reference.onType();
+              set({ reference: event.currentTarget.value });
+            }}
             mt="md"
           />
           <TextInput
@@ -110,9 +127,13 @@ export function AgreementTab({
             placeholder="Program evaluation"
             value={agreement.purpose}
             maxLength={MAX_TEXT_LENGTH}
-            error={validation.errors.legalPurpose}
+            error={purpose.error}
             errorProps={{ role: "alert" }}
-            onChange={(event) => set({ purpose: event.currentTarget.value })}
+            onBlur={purpose.onLeave}
+            onChange={(event) => {
+              purpose.onType();
+              set({ purpose: event.currentTarget.value });
+            }}
             mt="md"
           />
           <TextInput
@@ -120,10 +141,16 @@ export function AgreementTab({
             label="Expiration date"
             placeholder="YYYY-MM-DD"
             value={agreement.expirationDate}
-            error={validation.errors.legalExpiration}
+            error={expiration.error}
             errorProps={{ role: "alert" }}
-            onChange={readExpiration}
-            onBlur={readExpiration}
+            onChange={(event) => {
+              expiration.onType();
+              readExpiration(event);
+            }}
+            onBlur={(event) => {
+              expiration.onLeave();
+              readExpiration(event);
+            }}
             mt="md"
             maw={220}
           />

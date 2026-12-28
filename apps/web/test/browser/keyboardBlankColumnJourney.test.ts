@@ -113,8 +113,7 @@ async function chooseFile(csv = CSV): Promise<void> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
-  const fileInput = document.activeElement?.querySelector('input[type="file"]');
-  expect(fileInput).not.toBeNull();
+  const fileInput = document.activeElement;
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File([csv], "clients.csv", { type: "text/csv" }),
@@ -436,7 +435,7 @@ test("invite: starting over after a stopped run keeps the file and offers the ch
   await activate(control("button", /^Start over/));
 
   await expectHeadingFocused(/Review/);
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await toggle(mayBeBlank);
   await expect.element(checkbox()).toBeChecked();
@@ -457,7 +456,7 @@ test("invite: a stopped run's column is listed only while a key turned on reads 
   await expectHeadingFocused(/Review/);
 
   await toggleSsnKeys();
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   expect(checkbox().query()).toBeNull();
   expect(page.getByText(PROBLEM).query()).toBeNull();
@@ -465,7 +464,7 @@ test("invite: a stopped run's column is listed only while a key turned on reads 
   await activate(control("button", "Continue to review & create"));
   await expectHeadingFocused(/Review/);
   await toggleSsnKeys();
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await expect.element(checkbox()).not.toBeChecked();
   await toggle(mayBeBlank);

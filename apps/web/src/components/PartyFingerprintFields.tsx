@@ -2,6 +2,8 @@ import { Text, TextInput } from "@mantine/core";
 
 import styles from "@styles/app.module.css";
 
+import { useErrorAfterLeaving } from "./useErrorAfterLeaving";
+
 import type { ReactNode } from "react";
 
 /** The label of the first fingerprint box on both Verify pages. */
@@ -26,6 +28,34 @@ export interface PartyFingerprintField {
   problem?: string;
 }
 
+function FingerprintBox({
+  label,
+  field,
+  disabled,
+}: {
+  label: string;
+  field: PartyFingerprintField;
+  disabled: boolean;
+}) {
+  const problem = useErrorAfterLeaving(field.value, field.problem);
+  return (
+    <TextInput
+      label={label}
+      description={field.description}
+      classNames={{ input: styles.mono }}
+      value={field.value}
+      error={problem.error}
+      errorProps={{ role: "alert" }}
+      disabled={disabled}
+      onBlur={problem.onLeave}
+      onChange={(event) => {
+        problem.onType();
+        field.onChange(event.currentTarget.value);
+      }}
+    />
+  );
+}
+
 /**
  * The two fingerprint boxes a signed receipt is checked with, one for each
  * party. `beforeOwn` and `beforePartner` are controls that fill in for the
@@ -44,25 +74,21 @@ export function PartyFingerprintFields({
   beforeOwn?: ReactNode;
   beforePartner?: ReactNode;
 }) {
-  const box = (label: string, field: PartyFingerprintField) => (
-    <TextInput
-      label={label}
-      description={field.description}
-      classNames={{ input: styles.mono }}
-      value={field.value}
-      error={field.problem}
-      errorProps={{ role: "alert" }}
-      disabled={disabled}
-      onChange={(event) => field.onChange(event.currentTarget.value)}
-    />
-  );
   return (
     <>
       <Text size="sm">{FINGERPRINT_SOURCE_NOTE}</Text>
       {beforeOwn}
-      {box(OWN_FINGERPRINT_LABEL, own)}
+      <FingerprintBox
+        label={OWN_FINGERPRINT_LABEL}
+        field={own}
+        disabled={disabled}
+      />
       {beforePartner}
-      {box(PARTNER_FINGERPRINT_LABEL, partner)}
+      <FingerprintBox
+        label={PARTNER_FINGERPRINT_LABEL}
+        field={partner}
+        disabled={disabled}
+      />
     </>
   );
 }

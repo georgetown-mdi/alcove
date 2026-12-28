@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { Alert, Button, Checkbox, Text, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
@@ -5,6 +7,7 @@ import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
+import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 import styles from "@styles/app.module.css";
 
 import { LegalAgreementFieldset } from "./LegalAgreementFieldset";
@@ -84,6 +87,18 @@ export function AcceptorConsentStep({
   fileMissingText: string;
 }) {
   const legalAgreement = acceptorLegalAgreementDisplay(invitation.terms);
+  const delimiter = resolveCsvDelimiter(delimiterChoice);
+  // Each thing the gate reads, in the order the step asks for it.
+  const heldReason = pairRefused
+    ? "Go back to the terms and resolve the duplicate-matching settings to continue."
+    : ready || parsing
+      ? undefined
+      : !consented
+        ? "Check the box above to consent before you continue."
+        : statedName === undefined && name.trim() === ""
+          ? "Enter your name or agency above to continue."
+          : (nameError ?? (delimiter.ok ? undefined : delimiter.refusal));
+  const heldReasonId = useId();
   return (
     <>
       <p className={styles.eyebrow}>Step 2 of 3</p>
@@ -157,16 +172,19 @@ export function AcceptorConsentStep({
         </Alert>
       )}
       <div className={styles.workFoot}>
-        <Button disabled={!ready || parsing || pairRefused} onClick={onAccept}>
+        <Button
+          disabled={!ready || parsing || pairRefused}
+          aria-describedby={heldReason === undefined ? undefined : heldReasonId}
+          onClick={onAccept}
+        >
           Accept and continue
         </Button>
-        {/* The pair refusal re-read here, since browser history can
+        {/* The pair refusal is among them, since browser history can
             restore this step past the review step's own disabled
             Continue: the control that clears it is back on the terms. */}
-        {pairRefused && (
-          <Text size="sm" c="dimmed" mt="xs">
-            Go back to the terms and resolve the duplicate-matching settings to
-            continue.
+        {heldReason !== undefined && (
+          <Text id={heldReasonId} size="sm" c="dimmed" mt="xs">
+            {heldReason}
           </Text>
         )}
       </div>

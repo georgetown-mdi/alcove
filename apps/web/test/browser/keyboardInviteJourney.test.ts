@@ -73,8 +73,7 @@ async function inviteByKeyboard(): Promise<CapturedLifecycle> {
   await tabTo(
     (focused) => focused.getAttribute("aria-label") === "Your data file",
   );
-  const fileInput = document.activeElement?.querySelector('input[type="file"]');
-  expect(fileInput).not.toBeNull();
+  const fileInput = document.activeElement;
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File(

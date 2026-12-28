@@ -5530,7 +5530,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       .toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: /Matching keys/ }))
-      .toHaveTextContent(`Matching keys${FILE_KEYS.length} keys`);
+      .toHaveTextContent(`Matching keys ${FILE_KEYS.length} keys`);
     expect(app.container.textContent).toContain(`1. ${FILE_KEYS[0].name}`);
     expect(app.container.textContent).not.toContain("No keys");
   });
@@ -5625,7 +5625,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
       await continueToReview();
       await expect
         .element(page.getByRole("button", { name: /Matching keys/ }))
-        .toHaveTextContent(`Matching keys${FILE_KEYS.length} keys`);
+        .toHaveTextContent(`Matching keys ${FILE_KEYS.length} keys`);
       await start().click();
       answer.status = status;
       answer.body = body;
@@ -5641,7 +5641,7 @@ describe("an opened configuration over an input no built-in key covers", () => {
         .not.toBeNull();
       await expect
         .element(page.getByRole("button", { name: /Matching keys/ }))
-        .toHaveTextContent("Matching keys0 keys");
+        .toHaveTextContent("Matching keys 0 keys");
       expect(app.container.textContent).not.toContain(FILE_KEYS[0].name);
       expect(mintHarness.mints).toBe(0);
     },

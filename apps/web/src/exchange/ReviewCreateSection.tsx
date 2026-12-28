@@ -4,8 +4,10 @@ import { Button, NativeSelect, Radio, VisuallyHidden } from "@mantine/core";
 
 import { buildAdvancedTerms } from "@psi/authoring/advancedInvite";
 
+import { SpokenSpace } from "@components/SpokenSpace";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useOnlineStatus } from "@components/useOnlineStatus";
+import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
 import { LIFETIME_CHOICES, expiryLabel } from "@psi/formatting";
 import { answersRows, inviterCreateStatus } from "@psi/inviterModel";
@@ -47,7 +49,7 @@ export interface ReviewCreateStep {
 /** The create gates each app states for itself. */
 export type ReviewCreateGates = Omit<
   InviterCreateGates,
-  "offlineBlocked" | "problemCount"
+  "offlineBlocked" | "problemCount" | "firstProblem"
 >;
 
 /**
@@ -82,6 +84,7 @@ export function ReviewCreateSection({
   onReset,
   onCreate,
   onNavigate,
+  notice,
   transport,
   available,
   chooserCopy,
@@ -95,6 +98,9 @@ export function ReviewCreateSection({
   continuesOpenedExchange = false,
   openedTerms,
 }: ReviewCreateStep & {
+  /** What the step says first, spoken where it changes while the step is
+   * shown. */
+  notice?: string | undefined;
   /** The transport the exchange runs over. */
   transport: Transport;
   available: AvailableTransports;
@@ -148,19 +154,32 @@ export function ReviewCreateSection({
   const offlineBlocked =
     !online && transportRunMode(available, transport) !== "save-file";
   const createStatus = inviterCreateStatus(
-    { ...gates, offlineBlocked, problemCount: problems.length },
+    {
+      ...gates,
+      offlineBlocked,
+      problemCount: problems.length,
+      firstProblem: problems[0]?.message,
+    },
     continuesOpenedExchange ? "start" : "create",
   );
   // A mint already under way is the one hold with nothing to say: the button
   // holds it as its own loading state.
   const canCreate = createStatus.ready && !minting;
-  // Voiced when the create gate flips either way; deferred so a blocked state
-  // present when the section mounts still announces.
-  const readiness = useDeferredAnnouncement(createStatus.announcement);
+  // Voiced when the create gate flips either way, and not at each half-typed
+  // value; deferred so a blocked state present when the section mounts still
+  // announces.
+  const readiness = useDeferredAnnouncement(
+    useSettledAfterTyping(createStatus.announcement),
+  );
   return (
     <>
       <p className={styles.eyebrow}>Step 3 of 3</p>
       <h1 tabIndex={-1}>Review &amp; create</h1>
+      {notice !== undefined && (
+        <div className={styles.callout} role="status">
+          <p>{notice}</p>
+        </div>
+      )}
       {makesInvitation && (
         <>
           <NativeSelect
@@ -322,8 +341,8 @@ export function ReviewCreateSection({
                           }
                         >
                           Change
+                          <SpokenSpace />
                           <span className={styles.visuallyHidden}>
-                            {" "}
                             {row.label.toLowerCase()}
                           </span>
                         </button>

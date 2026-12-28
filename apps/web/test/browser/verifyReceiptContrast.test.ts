@@ -147,7 +147,7 @@ async function mountVerifyScreen(scheme: "light" | "dark"): Promise<void> {
  * card. A disclosure panel's inputs enter the DOM a commit after it opens, so
  * the input is polled for. */
 async function uploadTo(label: string, chosen: File): Promise<void> {
-  const selector = `[aria-label="${label}"] input[type="file"]`;
+  const selector = `input[type="file"][aria-label^="${label}"]`;
   await expect.poll(() => document.querySelector(selector)).not.toBeNull();
   const input = document.querySelector(selector);
   if (input === null) throw new Error(`the '${label}' input left the DOM`);

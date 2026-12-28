@@ -181,7 +181,7 @@ test("console invite: the blank column holds Create until it may be blank, and t
     .element(page.getByRole("button", { name: "Create invitation" }))
     .toBeDisabled();
 
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await toggle(mayBeBlank());
   await expect.element(checkbox()).toBeChecked();
@@ -227,7 +227,7 @@ test("console opened configuration: a stopped run leads back to the checkbox, an
 
   await activate(control("button", /^Start over/));
   await expectHeadingFocused(/Review/);
-  await activate(control("button", "Matching & sharing"));
+  await activate(control("button", "Matching & sharing, completed"));
   await expectHeadingFocused("Matching & sharing");
   await toggle(mayBeBlank());
   await activate(control("button", "Continue to review & create"));

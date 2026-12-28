@@ -25,6 +25,7 @@ import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanit
 import { DisclosureSection } from "@components/DisclosureSection";
 import { NewTabNote } from "@components/NewTabLink";
 import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
+import { SpokenSpace } from "@components/SpokenSpace";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
@@ -224,7 +225,12 @@ export function CopyRow({
   return (
     <div className={styles.copyRow}>
       <span className={styles.copyLabel}>{label}</span>
-      {hint !== undefined && <span className={styles.copyHint}>{hint}</span>}
+      {hint !== undefined && (
+        <>
+          <SpokenSpace />
+          <span className={styles.copyHint}>{hint}</span>
+        </>
+      )}
       <div className={styles.copyBox}>
         <div
           className={`${styles.codeBlock} ${styles.mono} ${styles.copyPreview}`}
@@ -365,6 +371,34 @@ export function completionOutcome(
   }
 }
 
+/** The label of what a finished run leaves in place of a result withheld by the
+ * terms, and the words a count-only run states its count in. */
+const RESULTS_WITHHELD = "Results withheld by the terms";
+const RECORDS_IN_COMMON = "records in common.";
+
+/** What the screen shows of a completed run, as one line to speak. */
+export function completionLine(outputs: RunOutputs): string {
+  const outcome = completionOutcome(outputs);
+  const headline = [
+    "Exchange complete",
+    ...(outcome === undefined
+      ? []
+      : [
+          outcome.count === undefined
+            ? outcome.label
+            : `${formatCount(outcome.count)} ${outcome.label}`,
+        ]),
+  ].join(" - ");
+  switch (outputs.kind) {
+    case "counted":
+      return `${headline}. ${formatCount(outputs.intersectionCount)} ${RECORDS_IN_COMMON}`;
+    case "withheld":
+      return `${headline}. ${RESULTS_WITHHELD}.`;
+    case "matched":
+      return headline;
+  }
+}
+
 /**
  * How the entity closure grouped this run's result, as the sentence the panel
  * states, or `undefined` where the run reported no grouping to state.
@@ -472,7 +506,7 @@ export function DonePanel({
 function WithheldResultInset() {
   return (
     <div className={styles.stateInset}>
-      <p className={styles.stateLabel}>Results withheld by the terms</p>
+      <p className={styles.stateLabel}>{RESULTS_WITHHELD}</p>
       <p className={styles.small} style={{ margin: 0 }}>
         Your records contributed to the match. By the agreed terms, you receive
         no result table, so there is nothing to download here.
@@ -517,10 +551,10 @@ function CountOnlyResultInset({
     <div className={styles.stateInset}>
       <p className={styles.stateLabel}>Count only</p>
       <p className={styles.small} style={{ margin: 0 }}>
-        <span className={styles.mono}>{formatCount(count)}</span> records in
-        common. This exchange reported the size of the overlap and nothing else
-        - no records were matched to each other and no columns were shared - so
-        there is no result table to download.
+        <span className={styles.mono}>{formatCount(count)}</span>{" "}
+        {RECORDS_IN_COMMON} This exchange reported the size of the overlap and
+        nothing else - no records were matched to each other and no columns were
+        shared - so there is no result table to download.
       </p>
       {countReportedByPartner && (
         <p className={styles.small} style={{ marginBottom: 0 }}>

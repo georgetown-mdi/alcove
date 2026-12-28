@@ -4186,9 +4186,7 @@ describe("console inviter reads the working folder's alcove.yaml again on return
     app.render(createElement(ConsoleInviterScreen));
     await reachRunOverUncoveredInput();
     expect(page.getByText(COMMON_ID_NEEDS_KEY_MESSAGE).query()).toBeNull();
-    await page
-      .getByRole("button", { name: "Matching & sharing", exact: true })
-      .click();
+    await page.getByRole("button", { name: /^Matching & sharing\b/ }).click();
     await expect
       .element(
         page.getByText(

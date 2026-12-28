@@ -207,6 +207,7 @@ describe("an address pasted into the server field", () => {
     await userEvent.fill(host, "s");
     await expect.element(refusal).not.toBeInTheDocument();
     await userEvent.clear(host);
+    await userEvent.tab();
     await expect
       .element(page.getByText("Enter the SFTP server address."))
       .toBeVisible();

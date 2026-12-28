@@ -475,6 +475,13 @@ export function currentStageLabel(run: ExchangeRun): string {
   return run.visits[run.visits.length - 1].label;
 }
 
+/** The number of the matching key the run is on; undefined outside the stage
+ * that matches records key by key. */
+export function matchingKeyNumber(run: ExchangeRun): number | undefined {
+  const key = KEY_STAGE_ID.exec(run.stageId);
+  return key === null ? undefined : Number(key[1]);
+}
+
 /** The status panel's live PSI line as of `now`: the step running and about
  * how long it has left. Undefined when no operation is running, and on a
  * console-conducted run until the step has a time left, which leaves the stage

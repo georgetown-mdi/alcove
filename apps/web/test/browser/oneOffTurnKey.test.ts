@@ -215,6 +215,8 @@ async function setTurnKey(token = TOKEN) {
 async function setKeyLeftOut(token = "") {
   await button("Set a Cloudflare TURN key").click();
   await userEvent.fill(keyIdField(), KEY_ID);
+  await userEvent.tab();
+  await userEvent.tab();
   await expect
     .element(page.getByText("Enter the API token of this TURN key."))
     .toBeInTheDocument();

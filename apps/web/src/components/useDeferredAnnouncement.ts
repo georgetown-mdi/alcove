@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+/** How long a message already present on mount waits: a screen reader has then
+ * met the empty region and the heading the host focuses. */
+const ARRIVAL_DELAY_MS = 250;
 
 /**
- * Defer a polite live-region message by one commit so a value already present on
- * MOUNT is still announced. A live region populated on its first render is
- * treated by assistive tech as initial page content and is NOT voiced; returning
- * "" first and the real `message` after the mount commit makes it the empty ->
- * non-empty transition screen readers do announce.
+ * Defer a polite live-region message so a value already present on MOUNT is
+ * still announced. A live region that arrives with its text is treated by
+ * assistive tech as page content and is NOT voiced, and so is one filled in the
+ * commit after its mount; returning "" for {@link ARRIVAL_DELAY_MS} and then the
+ * real `message` makes it the empty -> non-empty transition screen readers do
+ * announce. A later change is returned at once.
  *
  * The caller renders the returned string in a visually-hidden POLITE region; the
  * VISIBLE UI for the same condition is rendered separately and immediately.
@@ -14,8 +19,17 @@ import { useEffect, useState } from "react";
  */
 export function useDeferredAnnouncement(message: string): string {
   const [announced, setAnnounced] = useState("");
+  const arrived = useRef(false);
   useEffect(() => {
-    setAnnounced(message);
+    if (arrived.current) {
+      setAnnounced(message);
+      return;
+    }
+    const timer = setTimeout(() => {
+      arrived.current = true;
+      setAnnounced(message);
+    }, ARRIVAL_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [message]);
   return announced;
 }

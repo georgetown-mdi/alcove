@@ -3,7 +3,6 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 import { firstRowsOf } from "@alcove/csv/file";
 import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { generateInvitation, mintedInvitation } from "@psi/invitation";
 import {
@@ -89,6 +88,7 @@ import { HOSTED_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { InviterSteps } from "@exchange/InviterSteps";
 import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
 import { YourFileSection } from "@exchange/YourFileSection";
+import { fileReadFailureMessage } from "@exchange/fileReadFailure";
 import { mintPlanFor } from "@exchange/mintPlan";
 import { turnTokenSave } from "@exchange/oneOffTurnKey";
 import { useHostedSftpRun } from "@exchange/hostedSftpRun";
@@ -106,6 +106,8 @@ import {
   arrivedForRecurringSetup,
 } from "./recurringSetup";
 import {
+  SAVED_INVITATION_KEPT,
+  SAVED_INVITATION_REPLACED,
   WEB_INVITER_SCREEN_INITIAL,
   webInviterScreenReducer,
 } from "./webInviterScreenModel";
@@ -221,7 +223,9 @@ export function WebInviterScreen() {
     sanitizedNotice,
     saveAlert,
     saveFields,
+    saveTerms,
     savedExchange,
+    savedReplaced,
     saving,
     section,
     sftpSaveFilePreferred,
@@ -389,7 +393,7 @@ export function WebInviterScreen() {
     state: screenState,
     dispatch,
     csvDelimiter,
-    savesFile: isCliTransport(transport),
+    savesFile: isCliTransport(transport) && saveTerms !== undefined,
     fileSaved: savedExchange !== undefined,
     demoActive,
     offersBlankColumns: true,
@@ -621,7 +625,7 @@ export function WebInviterScreen() {
         type: "read-discarded",
         alert: {
           title: "The file could not be read",
-          message: sanitizeErrorForDisplay(outcome.error),
+          message: fileReadFailureMessage(outcome.error),
         },
       });
     dispatch({ type: "read-finished" });
@@ -804,6 +808,7 @@ export function WebInviterScreen() {
       triggerBlobDownload(fileName, yaml, "application/yaml");
       dispatch({
         type: "exchange-file-saved",
+        terms: saveTerms,
         saved: { invitation: minted, fileName },
       });
     } catch (error) {
@@ -892,6 +897,13 @@ export function WebInviterScreen() {
           <WebReviewCreateSection
             {...step}
             onCreate={() => void create()}
+            notice={
+              savedExchange !== undefined
+                ? SAVED_INVITATION_KEPT
+                : savedReplaced
+                  ? SAVED_INVITATION_REPLACED
+                  : undefined
+            }
             sftpSaveFilePreferred={sftpSaveFilePreferred}
             exchangeFiles={exchangeFiles}
             separateFolders={separateFolders}
@@ -1086,7 +1098,7 @@ export function WebInviterScreen() {
           />
         ) : undefined
       }
-      savedExchange={savedExchange}
+      savedExchange={section === "save" ? savedExchange : undefined}
       dialog={hostKeyDialog}
     />
   );

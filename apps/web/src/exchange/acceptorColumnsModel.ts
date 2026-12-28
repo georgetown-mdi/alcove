@@ -314,8 +314,7 @@ type AcceptorVerdictKind = "blocked" | "partial" | "allClear";
 
 /**
  * The verdict view-model: which alert to render, its exact visible title, and the
- * deferred announcement string (worded distinctly from the visible title, per the
- * announcement contract). The dead-key count is included here too, since it is
+ * deferred announcement string. The dead-key count is included here too, since it is
  * derived from the same satisfiability assessment.
  */
 export interface AcceptorVerdictViewModel {
@@ -326,8 +325,9 @@ export interface AcceptorVerdictViewModel {
   satisfiableKeyCount: number;
   /** The total number of adopted linkage keys. */
   totalKeys: number;
-  /** The spoken announcement for the deferred polite region, distinct from the
-   * visible title. Always non-empty (one of the three states always holds). */
+  /** The spoken announcement for the deferred polite region: a blocked file's
+   * opens with the visible title. Always non-empty (one of the three states
+   * always holds). */
   announcement: string;
   /** Shape-satisfiable keys whose declared cleaning can never produce a value (a
    * self-defeating rule in the adopted terms). A count only -- never the
@@ -386,7 +386,7 @@ export function acceptorVerdict(
       ? `${satisfiable} of ${totalKeys} keys can match`
       : `All ${totalKeys} keys can match`;
   const announcement = blocked
-    ? "No agreed linkage key can be satisfied by your columns yet."
+    ? `${title}. No agreed linkage key can be satisfied by your columns yet.`
     : partial
       ? `${satisfiable} of ${totalKeys} linkage keys can be satisfied by your columns.`
       : `All ${totalKeys} linkage keys can be satisfied by your columns.`;
