@@ -299,7 +299,7 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     captureAdapterLog(adapter);
     installClient(adapter, client);
 
-    const hostVerifier = vi.fn(() => true);
+    const hostVerifier = () => true;
     await adapter.connect({
       host: "h",
       username: "u",
@@ -313,19 +313,15 @@ describe("ephemeral session mode (connection-per-poll)", () => {
     // The re-dial passed ssh2 the identical connect options as the first dial
     // (host, credentials, and the enforcing host-key verifier), minus the
     // alcove-specific maxReconnectAttempts connect() strips -- no re-prompt, no
-    // freshly-built options. Each dial passes the verifier inside a watch of its
-    // own, so that one is compared by calling it.
+    // freshly-built options.
     expect(connect).toHaveBeenCalledTimes(2);
-    for (const [dialed] of connect.mock.calls) {
-      expect(dialed).toEqual({
-        host: "h",
-        username: "u",
-        password: "pw",
-        hostVerifier: expect.any(Function),
-      });
-      dialed.hostVerifier(Buffer.alloc(0), () => {});
-    }
-    expect(hostVerifier).toHaveBeenCalledTimes(2);
+    expect(connect.mock.calls[1][0]).toEqual(connect.mock.calls[0][0]);
+    expect(connect.mock.calls[1][0]).toMatchObject({
+      host: "h",
+      username: "u",
+      password: "pw",
+      hostVerifier,
+    });
     expect(state.live).toBe(true);
   });
 

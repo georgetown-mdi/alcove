@@ -1962,12 +1962,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       throw unboundedSubsystemOpenError();
     }
     const socketBeforeDial = internals.client?._sock;
-    const dialEnding = watchDialEnding(internals.client, connectOptions);
+    const dialEnding = watchDialEnding(internals.client);
     try {
-      await Promise.race([
-        this.client.connect(dialEnding.options),
-        watch.expired,
-      ]);
+      await Promise.race([this.client.connect(connectOptions), watch.expired]);
     } catch (error: unknown) {
       // Read before the close below, which can bring a later event.
       this.lastDialEnding = dialEnding.ending();

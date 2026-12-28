@@ -49,7 +49,7 @@ test.each<[string, Event[], DialEnding | undefined]>([
 ])("%s", (_, events, expected) => {
   const client = new EventEmitter();
   client.on("error", () => {});
-  const watch = watchDialEnding(client, {});
+  const watch = watchDialEnding(client);
   for (const event of events)
     if (typeof event === "string") client.emit(event);
     else client.emit("error", Object.assign(new Error("any words"), event));
@@ -59,30 +59,4 @@ test.each<[string, Event[], DialEnding | undefined]>([
     [],
   );
   expect(client.listenerCount("error")).toBe(1);
-});
-
-test.each([true, false])(
-  "a host-key verdict of %s reaches ssh2 and decides the ending",
-  (permitted) => {
-    const watch = watchDialEnding(new EventEmitter(), {
-      hostVerifier: (_key: Buffer, verify: (permitted: boolean) => void) =>
-        verify(permitted),
-    });
-    const verdicts: boolean[] = [];
-    expect(
-      watch.options.hostVerifier(Buffer.alloc(0), (verdict) =>
-        verdicts.push(verdict),
-      ),
-    ).toBeUndefined();
-    expect(verdicts).toEqual([permitted]);
-    expect(watch.ending()).toBe(permitted ? undefined : "host-key-refused");
-  },
-);
-
-test("a verdict a verifier returns is read as well", () => {
-  const watch = watchDialEnding(new EventEmitter(), {
-    hostVerifier: () => false,
-  });
-  expect(watch.options.hostVerifier()).toBe(false);
-  expect(watch.ending()).toBe("host-key-refused");
 });

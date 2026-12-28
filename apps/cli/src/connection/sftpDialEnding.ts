@@ -7,13 +7,11 @@
 /**
  * Why a dial ended, by this side's own evidence:
  *
- * - `host-key-refused`: the dial's host-key verifier refused the server's key.
  * - `sign-in-refused`: the key exchange completed, so the server had proved a
  *   key the verifier accepted, and ssh2 then ran out of sign-in methods.
  * - `connect-timed-out`: ssh2's connect timer, `readyTimeout`, ended the dial.
  */
-export type DialEnding =
-  "host-key-refused" | "sign-in-refused" | "connect-timed-out";
+export type DialEnding = "sign-in-refused" | "connect-timed-out";
 
 /** The ssh2 `Client` members a dial is watched through. */
 interface DialEndingTarget {
@@ -27,15 +25,8 @@ interface DialEndingTarget {
   ): void;
 }
 
-type HostVerifier = (
-  keyBlob: Buffer,
-  verify: (permitted: boolean) => void,
-) => unknown;
-
 /** One watched dial. */
-export interface DialEndingWatch<O> {
-  /** The connect options to dial with, whose verifier reports to this watch. */
-  readonly options: O;
+export interface DialEndingWatch {
   /** The ending read so far; undefined for one this side cannot vouch for. */
   ending(): DialEnding | undefined;
   /** Required on every path: the `Client` outlives the dial. */
@@ -43,15 +34,13 @@ export interface DialEndingWatch<O> {
 }
 
 /**
- * Watch the dial about to be made on `client` with `options`. Only the first
- * `error` is read, the one ssh2-sftp-client rejects the dial with.
+ * Watch the dial about to be made on `client`. Only the first `error` is read,
+ * the one ssh2-sftp-client rejects the dial with.
  */
-export function watchDialEnding<O extends object>(
+export function watchDialEnding(
   client: DialEndingTarget | undefined,
-  options: O,
-): DialEndingWatch<O> {
+): DialEndingWatch {
   let ending: DialEnding | undefined;
-  let hostKeyRefused = false;
   let keyExchanged = false;
   let signedIn = false;
   const onHandshake = (): void => {
@@ -79,31 +68,8 @@ export function watchDialEnding<O extends object>(
   client?.once?.("ready", onReady);
   client?.once?.("error", onError);
 
-  const { hostVerifier } = options as { hostVerifier?: unknown };
-  const watched =
-    typeof hostVerifier === "function"
-      ? {
-          ...options,
-          hostVerifier: (
-            keyBlob: Buffer,
-            verify: (permitted: boolean) => void,
-          ): unknown => {
-            const verdict = (hostVerifier as HostVerifier)(
-              keyBlob,
-              (permitted) => {
-                if (!permitted) hostKeyRefused = true;
-                verify(permitted);
-              },
-            );
-            if (verdict === false) hostKeyRefused = true;
-            return verdict;
-          },
-        }
-      : options;
-
   return {
-    options: watched,
-    ending: () => (hostKeyRefused ? "host-key-refused" : ending),
+    ending: () => ending,
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
       client?.removeListener?.("ready", onReady);
