@@ -273,12 +273,34 @@ test("a token that may not ask for its capabilities fails the write permission a
   expect(writesToSecret(server)).toEqual([]);
 });
 
+const KEY_LOST_STEP =
+  "If you cannot, have the secret's current version deleted in Vault, then " +
+  "run 'alcove exchange --invitation INVITATION' with a new invitation from " +
+  "your partner, which writes the key to the secret.";
+
 test.each([
-  ["is malformed", '{"sharedSecret":"not-a-secret-value"}'],
-  ["is not JSON", ".alcove.key"],
+  {
+    what: "is malformed",
+    stored: '{"sharedSecret":"not-a-secret-value"}',
+    fact: (location: string) =>
+      `the key stored in ${location} is not a key file this version of ` +
+      "Alcove can read.",
+    step:
+      "Repair the key in the secret's key_file field (do not put an older " +
+      "copy in its place)",
+  },
+  {
+    what: "is not JSON",
+    stored: "not-a-secret-value",
+    fact: (location: string) =>
+      `the key_file field of ${location} is not JSON.`,
+    step:
+      "Store the key file's contents in the secret's key_file field, as " +
+      "key_file=@.alcove.key",
+  },
 ])(
-  "a secret whose key %s fails the read with the step to repair it",
-  async (_what, stored) => {
+  "a secret whose key $what fails the read with a run's steps",
+  async ({ stored, fact, step }) => {
     const server = fakeVault();
     server.seed(stored);
 
@@ -286,15 +308,18 @@ test.each([
 
     const read = checkOf(report, "read");
     expect(read?.status).toBe("fail");
-    expect(read?.summary).toBe(
-      `the key stored in ${locationOf(server)} is not a key file this version ` +
-        "of Alcove can read.",
-    );
+    expect(read?.summary).toBe(fact(locationOf(server)));
     expect(read?.meaning).toBe("a run has no key to start from.");
     expect(read?.action).toBe(
-      "Repair the key in the secret's key_file field (do not put an older " +
-        "copy in its place), then run this check again.",
+      `${step}, then run this check again. ${KEY_LOST_STEP}`,
     );
+    const runFailure = await storeOn(server)
+      .load()
+      .then(
+        () => "",
+        (err: Error) => err.message,
+      );
+    expect(runFailure).toContain(`${step}. ${KEY_LOST_STEP}`);
     expect(JSON.stringify(report)).not.toContain("not-a-secret");
     expect(checkOf(report, "write_permission")?.status).toBe("ok");
   },

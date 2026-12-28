@@ -14,6 +14,7 @@ import { serializeKeyFile } from "@alcove/core/config/keyFile";
 import { UsageError } from "@alcove/errors/errors";
 import { describe, expect, test, vi } from "vitest";
 
+import { keyFileWriteFailure } from "../../src/failureRemedy";
 import {
   KeyStoreWriteConflictError,
   keyStoreFailureOf,
@@ -358,6 +359,13 @@ const NOT_A_KEY_FILE =
   "deleted in Vault, then run 'alcove exchange --invitation INVITATION' with " +
   "a new invitation from your partner, which writes the key to the secret.";
 
+const NOT_JSON =
+  `the key_file field of ${LOCATION} is not JSON. Store the key file's ` +
+  "contents in the secret's key_file field, as key_file=@.alcove.key. If you " +
+  "cannot, have the secret's current version deleted in Vault, then run " +
+  "'alcove exchange --invitation INVITATION' with a new invitation from your " +
+  "partner, which writes the key to the secret.";
+
 test.each([
   ["a shared secret of the wrong form", { sharedSecret: `${SECRET_A}?` }],
   ["no shared secret", { expires: "2099-01-01T00:00:00.000Z" }],
@@ -367,6 +375,7 @@ test.each([
   ],
   ["a malformed expiry", { sharedSecret: SECRET_A, expires: SECRET_B }],
   ["text that is not JSON", `{"sharedSecret": ${SECRET_A}`],
+  ["the key file's path, its @ left out,", ".alcove.key"],
 ])(
   "read failure: a stored key with %s is reported as a key file is, with nothing read from it",
   async (_what, stored) => {
@@ -375,11 +384,15 @@ test.each([
     const err = await failureOf(() => storeOn(server).store.load());
     expect(err).toBeInstanceOf(UsageError);
     expect(exitCodeForError(err)).toBe(64);
-    expect(err.message).toBe(NOT_A_KEY_FILE);
+    const [cause, message] =
+      typeof stored === "string"
+        ? ["stored-key-not-json", NOT_JSON]
+        : ["stored-key-malformed", NOT_A_KEY_FILE];
+    expect(err.message).toBe(message);
     expect(err.cause).toBeUndefined();
     expect(keyStoreFailureOf(err)).toEqual({
-      cause: "stored-key-malformed",
-      happened: NOT_A_KEY_FILE.slice(0, NOT_A_KEY_FILE.indexOf(". Repair")),
+      cause,
+      happened: message.slice(0, message.search(/\. (Repair|Store)/)),
     });
     // Eight characters of either secret are a part of it.
     const shown = [
@@ -388,6 +401,30 @@ test.each([
     ].join("\n");
     for (const letter of ["A", "B"])
       expect(shown).not.toContain(letter.repeat(8));
+  },
+);
+
+test.each([
+  ["malformed", '{"sharedSecret":"not-a-secret-value"}'],
+  ["not JSON", ".alcove.key"],
+])(
+  "a stored key found %s by a write during a run is to be repaired, not replaced by the older key file",
+  async (_what, stored) => {
+    const server = fakeVault();
+    server.seed(serializeKeyFile({ sharedSecret: SECRET_A }));
+    const { store } = storeOn(server);
+    await store.open();
+    server.seed(stored);
+    const failure = await failureOf(() =>
+      store.markRotationInFlight(SECRET_A, Date.now()),
+    );
+    const { message } = keyFileWriteFailure("rotation-mark", store, failure);
+    expect(message).toContain(
+      "repair the key in the secret's key_file field (do not put an older " +
+        "copy in its place) and run the exchange again.",
+    );
+    expect(message).not.toContain("key_file=@");
+    expect(message).not.toContain("not-a-secret-value");
   },
 );
 

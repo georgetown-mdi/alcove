@@ -1,3 +1,4 @@
+import { ZodError } from "zod";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import {
   KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE,
@@ -35,9 +36,7 @@ import type { KeyStore } from "./keyStore";
 import {
   KeyStoreWriteConflictError,
   markKeyStoreFailure,
-  sentenceStart,
-  vaultStep,
-  VAULT_KEY_LOST_STEP,
+  vaultRunSteps,
   type KeyStoreFailureCause,
 } from "./keyStoreWords";
 import { resolveAtSignRef } from "./util/atSignRefs";
@@ -177,37 +176,40 @@ function field(value: unknown, ...path: string[]): unknown {
 
 /**
  * The refusal of the key stored in the secret at `location`, in the words used
- * of a key file. It states nothing read from the secret, and holds no cause.
+ * of a key file, from `refused`, the read of it that failed. It states nothing
+ * read from the secret, and holds no cause.
  */
 function storedKeyError(
   location: string,
-  problem: "malformed" | "newer",
+  refused: Exclude<ReturnType<typeof readKeyDocument>, { keyFile: KeyFile }>,
 ): UsageError {
-  if (problem === "newer")
+  if (refused.problem === "newer")
     return vaultFailure(
       UsageError,
       "stored-key-newer",
       `the key stored in ${location} ${KEY_FORMAT_NEWER_FACT}`,
     );
-  const cause = "stored-key-malformed";
-  const happened = `the key stored in ${location} ${KEY_MALFORMED_FACT}`;
-  return markKeyStoreFailure(
-    new UsageError(
-      `${happened}. ${vaultStep(cause)}. ${sentenceStart(VAULT_KEY_LOST_STEP)}.`,
-    ),
-    cause,
-    happened,
-  );
+  return refused.failure instanceof ZodError
+    ? vaultFailure(
+        UsageError,
+        "stored-key-malformed",
+        `the key stored in ${location} ${KEY_MALFORMED_FACT}`,
+      )
+    : vaultFailure(
+        UsageError,
+        "stored-key-not-json",
+        `the ${VAULT_KEY_FILE_FIELD} field of ${location} is not JSON`,
+      );
 }
 
-/** A failure of `cause`: what `happened`, then the step for that cause. */
+/** A failure of `cause`: what `happened`, then a run's steps for that cause. */
 function vaultFailure<E extends Error>(
   make: new (message: string) => E,
   cause: KeyStoreFailureCause,
   happened: string,
 ): E {
   return markKeyStoreFailure(
-    new make(`${happened}. ${vaultStep(cause)}.`),
+    new make(`${happened}. ${vaultRunSteps(cause)}`),
     cause,
     happened,
   );
@@ -391,7 +393,7 @@ export function vaultKeyStore(
       document,
       messageWithOperatorText`key stored in ${operatorSuppliedText(location)}`,
     );
-    if (!("keyFile" in stored)) throw storedKeyError(location, stored.problem);
+    if (!("keyFile" in stored)) throw storedKeyError(location, stored);
     return { keyFile: stored.keyFile, version: storedVersion };
   }
 

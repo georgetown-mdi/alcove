@@ -32,8 +32,10 @@ import { SET_KEY_STORE_COMMAND } from "../keyStoreOptions";
 import {
   keyStoreFailureOf,
   locationBesideFailure,
+  STORE_KEY_FILE_STEP,
   vaultSecretForNewKeyStep,
   vaultStep,
+  type KeyStoreFailureCause,
 } from "../keyStoreWords";
 import {
   addLoggingOptions,
@@ -71,6 +73,27 @@ function leftInPlace(
   return keepOperatorSuppliedText(new make(message.text), message);
 }
 
+/**
+ * The step for a store failure of `cause` during the move. The key file being
+ * moved holds the key, so it replaces a key in the secret that cannot be read;
+ * once it has, the command finds the two the same and finishes. A newer
+ * version can compare a key it wrote with the key file, and this one cannot.
+ */
+function moveStep(cause: KeyStoreFailureCause): string {
+  switch (cause) {
+    case "stored-key-newer":
+      return (
+        "Run this command again with the newer version of Alcove that wrote " +
+        "the key in the secret."
+      );
+    case "stored-key-not-json":
+    case "stored-key-malformed":
+      return `${STORE_KEY_FILE_STEP}, then run this command again.`;
+    default:
+      return `${vaultStep(cause)}, then run this command again.`;
+  }
+}
+
 /** {@link leftInPlace} for a failed write or read of the store. */
 function storeFailure(
   err: unknown,
@@ -86,7 +109,7 @@ function storeFailure(
   const step =
     failure === undefined
       ? "Fix that, then run this command again."
-      : `${vaultStep(failure.cause)}, then run this command again.`;
+      : moveStep(failure.cause);
   return leftInPlace(
     err instanceof UsageError ? UsageError : Error,
     happened,

@@ -29,6 +29,7 @@ import { referencesNameOneFile } from "@alcove/party-files/configFilePaths";
 
 import type { KeyStore } from "./keyStore";
 import {
+  secretContentsFailureOf,
   VAULT_SECRET_FOR_NEW_KEY,
   vaultSecretForNewKeyStep,
 } from "./keyStoreWords";
@@ -278,15 +279,21 @@ export interface KeptKeyStoreConfiguration {
 }
 
 /**
- * The step for a secret already holding a key. With no `kept` configuration
- * naming the secret, the key may be another exchange's, so the delete is
- * offered on a condition.
+ * The step for a secret already holding a key, readable or not, or, where
+ * `holdsOther`, something else. With no `kept` configuration naming the
+ * secret, what it holds may be in use elsewhere, so the delete is offered on
+ * a condition.
  */
 function heldKeyStep(
   kept: KeptKeyStoreConfiguration | undefined,
+  holdsOther = false,
 ): MessageWithOperatorText {
   if (kept === undefined)
-    return messageWithOperatorText`Change --vault-path to ${VAULT_SECRET_FOR_NEW_KEY}, or, if no other exchange uses the key this secret holds, have this secret's current version deleted in Vault. Then run the command again.`;
+    return messageWithOperatorText`Change --vault-path to ${VAULT_SECRET_FOR_NEW_KEY}, or, if ${
+      holdsOther
+        ? "nothing else uses this secret"
+        : "no other exchange uses the key this secret holds"
+    }, have this secret's current version deleted in Vault. Then run the command again.`;
   const flagsStep = kept.vaultFlagsGiven
     ? " If you change key_store.path, leave out the Vault flags, or change " +
       "--vault-path to match."
@@ -301,7 +308,8 @@ function heldKeyStep(
  * writing an exchange's first key there: a store the Vault flags name, or
  * the one the `kept` configuration names.
  *
- * @throws {UsageError} where the secret already holds a key, writing nothing.
+ * @throws {UsageError} where the secret already holds a key, or anything else a
+ *   run cannot read as one, writing nothing.
  */
 export async function openEmptyKeyStore(
   config: KeyStoreConfig,
@@ -311,7 +319,17 @@ export async function openEmptyKeyStore(
     kept === undefined
       ? vaultKeyStore(config)
       : configFileVaultKeyStore(config, kept.configFile);
-  await store.open();
+  try {
+    await store.open();
+  } catch (err) {
+    const failure = secretContentsFailureOf(err);
+    if (failure === undefined) throw err;
+    const message = messageWithOperatorText`${failure.happened}, so nothing was written. ${heldKeyStep(
+      kept,
+      failure.cause === "stored-contents",
+    )}`;
+    throw keepOperatorSuppliedText(new UsageError(message.text), message);
+  }
   if (store.startingContents() === undefined) return store;
   const message = messageWithOperatorText`${operatorSuppliedText(
     store.location,
