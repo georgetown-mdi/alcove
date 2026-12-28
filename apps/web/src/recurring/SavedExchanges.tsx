@@ -1193,6 +1193,20 @@ function importOutcomeSpoken(outcome: ImportOutcome): string {
   }
 }
 
+/** Why nothing was imported. An error speaks for itself, and the control's
+ * status region speaks any other ({@link importOutcomeSpoken}). */
+function ImportFailure({ failure }: { failure: ImportFailureAlert }) {
+  const shown = { title: failure.title, children: failure.reason, mb: "sm" };
+  switch (failure.color) {
+    case "error":
+      return <Alert {...shown} color="error" role="alert" />;
+    case "warn":
+      return <Alert {...shown} color="warn" role="presentation" />;
+    case "info":
+      return <Alert {...shown} color="info" role="presentation" />;
+  }
+}
+
 /** The alerts an import control shows under its lead: the grant notice with its
  * button onward, the question a possible copy of a listed exchange asks, and the
  * refusal. */
@@ -1314,16 +1328,7 @@ function ImportOutcomeAlerts({
           </Button>
         </Alert>
       )}
-      {failure !== undefined && (
-        <Alert
-          color={failure.color}
-          role={failure.color === "error" ? "alert" : "presentation"}
-          title={failure.title}
-          mb="sm"
-        >
-          {failure.reason}
-        </Alert>
-      )}
+      {failure !== undefined && <ImportFailure failure={failure} />}
     </>
   );
 }

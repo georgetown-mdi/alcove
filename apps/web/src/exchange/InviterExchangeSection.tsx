@@ -446,25 +446,29 @@ function LimitedReachAlert({
       <VisuallyHidden role="status" data-testid="limited-reach-announcement">
         {announcement}
       </VisuallyHidden>
-      <Alert
-        color={partnerAcceptsByCli ? "info" : "warn"}
-        icon={
-          partnerAcceptsByCli ? (
-            <IconInfoCircle aria-hidden />
-          ) : (
-            <IconAlertTriangle aria-hidden />
-          )
-        }
-        title={title}
-        role="presentation"
-        mb="md"
-      >
-        {partnerAcceptsByCli
-          ? `The link opens only on ${where}.`
-          : reach === "thisComputer"
+      {partnerAcceptsByCli ? (
+        <Alert
+          color="info"
+          icon={<IconInfoCircle aria-hidden />}
+          title={title}
+          role="presentation"
+          mb="md"
+        >
+          {`The link opens only on ${where}.`}
+        </Alert>
+      ) : (
+        <Alert
+          color="warn"
+          icon={<IconAlertTriangle aria-hidden />}
+          title={title}
+          role="presentation"
+          mb="md"
+        >
+          {reach === "thisComputer"
             ? "This page runs on your own device, so a partner on another device cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
             : "This page runs on an address only your network reaches, so a partner outside it cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."}
-      </Alert>
+        </Alert>
+      )}
     </>
   );
 }

@@ -1617,7 +1617,7 @@ describe("console strand recovery panel run warnings", () => {
     // The one line spoken of the finished run has its warnings in it.
     await expect
       .poll(() => status.heard().join("\n"), { timeout: 5000 })
-      .toMatch(/has finished\. The exchange reported warnings \(2\)\.$/m);
+      .toMatch(/has finished\. The exchange reported 2 warnings\.$/m);
     status.stop();
   });
 

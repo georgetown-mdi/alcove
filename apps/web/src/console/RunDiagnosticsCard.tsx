@@ -156,7 +156,7 @@ export function RunDiagnosticsCard({
 
         {problems.length > 0 && (
           <Alert
-            role="presentation"
+            role="alert"
             color="error"
             icon={<IconAlertTriangle aria-hidden />}
             title="This run cannot start yet"

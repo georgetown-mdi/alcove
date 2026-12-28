@@ -109,9 +109,17 @@ test("clearing the exchange's files speaks what is deleted, before it is confirm
   );
   await openDisclosure(new RegExp(RUN_DIAGNOSTICS_HEADING));
   listening = listenForStatus();
+  let atAlert: string | undefined;
+  const alertShown = new MutationObserver(() => {
+    if (app.container.querySelector('[role="alert"]') !== null)
+      atAlert ??= heard().join("\n");
+  });
+  alertShown.observe(app.container, { childList: true, subtree: true });
   await page.getByRole("checkbox", { name: SWEEP_CONTROL_LABEL }).click();
   await expectHeard(SWEEP_CONFIRMATION_NOTICE);
-  expect(page.getByRole("alert").query()).toBeNull();
+  alertShown.disconnect();
+  // The alert would cut the warning off if it came after it.
+  expect(atAlert).not.toContain(SWEEP_CONFIRMATION_NOTICE);
 });
 
 test("each file-handling choice that asks something of the user speaks the title of its notice", async () => {

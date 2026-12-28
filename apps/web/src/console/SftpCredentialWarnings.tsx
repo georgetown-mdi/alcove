@@ -17,7 +17,8 @@ const CREDENTIAL_WARNING_TITLE = "Credential file location";
  * card keeps this mounted while the form is open, so the save is a change in a
  * region the page already has. `saved` is the connection just saved, undefined
  * before and once the form opens again. `refusal` is why the card's run cannot
- * use the connection it shows, just saved or saved before.
+ * use a connection saved before the card was shown: the alert that comes with a
+ * save speaks for itself, and one the page arrives with does not.
  */
 export function SavedConnectionAnnouncement({
   saved,

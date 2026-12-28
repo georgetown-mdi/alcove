@@ -124,7 +124,7 @@ describe("completionLine", () => {
       `${plain}. The exchange reported a warning.`,
     );
     expect(completionLine(counted(2), 2)).toBe(
-      `${completionLine(counted(2), 0)} The exchange reported warnings (2).`,
+      `${completionLine(counted(2), 0)} The exchange reported 2 warnings.`,
     );
   });
 });
