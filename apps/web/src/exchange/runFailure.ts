@@ -1053,10 +1053,13 @@ function lostWriteContent(
   // is the whole of what the operator has to act on.
   const consoleReported = error instanceof RelayedTerminalError;
   // The CLI's next step for a results file it could not write repeats
-  // `doNotRepeat`.
+  // `doNotRepeat`. The sentence is composed here from the cause, whose folder
+  // crosses as typed, where the report's copy of it is escaped at each sink.
   const cause =
     consoleReported && error.failureCause?.kind === "result-file-not-written"
-      ? relayedReport(error)
+      ? [failureCauseSentence(error.failureCause), causeChainReport(error)]
+          .filter((part) => part !== "")
+          .join(CAUSE_CHAIN_SEPARATOR)
       : sanitizedFailureMessage(error);
   return {
     category,

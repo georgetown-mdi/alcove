@@ -981,7 +981,8 @@ function relayedTermsChange(
  * An `error` event's `cause` (docs/spec/CLI_EVENTS.md), rebuilt by @alcove/failure-causes's
  * `failureCauseFromUntrusted` from the facts its kind holds, then by the
  * contract's `failureCauseStreamField`, which escapes its path or host again
- * at this boundary. Undefined -- the field dropped -- where the kind is not on
+ * at this boundary, save a path only this party chooses, which it renders as
+ * typed. Undefined -- the field dropped -- where the kind is not on
  * the allowlist or a fact is not the type and value the catalog declares.
  */
 function relayedFailureCause(value: unknown): FailureCause | undefined {

@@ -32,6 +32,7 @@ import {
   restoreDirectoryWrites,
 } from "../directoryWriteAccess";
 import { pathAsDisplayed } from "../platformPaths";
+import { setPlatform } from "../stubPlatform";
 import { loadCliPsiBackend } from "../../src/psiBackend";
 
 // Shared state readable inside the vi.mock factory despite ESM hoisting.
@@ -2100,7 +2101,8 @@ test("a result file that could not be written fails with the persistence-loss ex
   // boundary with 73 rather than the 69 a transport fault gets, and the terminal
   // event's `output` category names the finer distinction for a reader of fd 3,
   // with the cause and the step.
-  const folderA = path.join(tmpDir, "out-a");
+  // A backslash in the folder's path on every platform.
+  const folderA = path.join(tmpDir, "out\\a");
   fs.mkdirSync(resultFilePath(folderA, sampleRecord.createdAt), {
     recursive: true,
   });
@@ -2158,7 +2160,7 @@ test("a result file that could not be written fails with the persistence-loss ex
   expect(terminal.nextStep).toContain("do not run this exchange again");
   expect(terminal.nextStep).toContain(folderA);
   expect(terminal.message).toContain(
-    "The results file could not be written in the folder",
+    `The results file could not be written in the folder ${folderA}.`,
   );
 }, 20_000);
 
@@ -7164,9 +7166,14 @@ describe("undeclared columns of a run whose configuration has no metadata block"
     );
   });
 
-  test.each(["'", "\\"])(
-    "name in words a delimiter whose argument the sink's escape changes: %s",
-    (csvDelimiter) => {
+  test.each([
+    ["linux", "'"],
+    ["linux", "\\"],
+    ["win32", "\\"],
+  ] as const)(
+    "on %s, name in words a delimiter whose argument the sink's escape changes: %s",
+    (platform, csvDelimiter) => {
+      onTestFinished(setPlatform(platform));
       const notice = undeclaredColumnsNotice(
         { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
         { path: "alcove.yaml", csvDelimiter },
@@ -7182,6 +7189,23 @@ describe("undeclared columns of a run whose configuration has no metadata block"
       ).toContain(step);
     },
   );
+
+  test("on Windows, give the command for a single quote, which the sink's escape leaves alone", () => {
+    onTestFinished(setPlatform("win32"));
+    const notice = undeclaredColumnsNotice(
+      { metadata: [], metadataInferred: true, undeclaredColumns: ["notes"] },
+      { path: "alcove.yaml", csvDelimiter: "'" },
+    );
+    const step =
+      "To send one, run alcove init --config-file=columns.yaml " +
+      '--csv-delimiter="\'" INPUT_FILE, copy the metadata block of ';
+    expect(notice).toContain(step);
+    expect(
+      sanitizeForDisplay(notice ?? "", {
+        maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+      }),
+    ).toContain(step);
+  });
 
   test("keep the record identifier's own sentence after it", () => {
     const notice = undeclaredColumnsNotice(

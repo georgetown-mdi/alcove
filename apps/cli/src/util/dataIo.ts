@@ -22,6 +22,7 @@ import { replaceControlsInResultCell } from "@alcove/untrusted-text/sanitizeForD
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { missingDrive, noDriveSentences } from "../missingDrive";
+import { sentenceWithOwnPath } from "../ownPathSentence";
 import { InputNotFoundError, withExitCode } from "./exit";
 import { writePromptLine } from "./prompt";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
@@ -488,8 +489,12 @@ function resultFileNotWritten(output: string, error: unknown): Error {
     kind: "result-file-not-written",
     path: redactPrivateKeyMaterial(path.dirname(pathForSystem(output))),
   } as const;
+  const message = sentenceWithOwnPath(cause);
   return markFailureCause(
-    new Error(failureCauseSentence(cause), { cause: error }),
+    keepOperatorSuppliedText(
+      new Error(message.text, { cause: error }),
+      message,
+    ),
     cause,
   );
 }

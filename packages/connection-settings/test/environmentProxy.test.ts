@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -202,6 +210,33 @@ test("http and ws connections go through the proxy HTTP_PROXY names", async () =
   ]);
   expect(proxyFailureSteps()).toEqual([]);
 });
+
+// Windows reads one variable under either spelling, so both are set alike here.
+test.each([
+  ["win32", "HTTP_PROXY"],
+  ["linux", "http_proxy"],
+] as const)(
+  "on %s, a proxy both spellings give is named by %s",
+  async (platform, named) => {
+    const real = Object.getOwnPropertyDescriptor(process, "platform")!;
+    onTestFinished(() => {
+      Object.defineProperty(process, "platform", real);
+    });
+    Object.defineProperty(process, "platform", { ...real, value: platform });
+    proxy = await startConnectProxy({ refuse: true });
+    const url = `http://${proxy.address}`;
+    const notices = useProxy({ HTTP_PROXY: url, http_proxy: url });
+
+    await fetch("http://peers.invalid/");
+
+    expect(notices.map(({ text }) => text)).toEqual([
+      expect.stringContaining(`${proxy.address}, which ${named} names`),
+    ]);
+    expect(proxyFailureSteps()).toEqual([
+      expect.stringContaining(`${proxy.address}, which ${named} names`),
+    ]);
+  },
+);
 
 // A name only the proxy reaches: a connection to it fails where it is dialed
 // directly.

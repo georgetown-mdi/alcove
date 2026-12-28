@@ -64,7 +64,31 @@ describe("the stream field", () => {
     });
   });
 
-  it("escapes and bounds a key file's path, and keeps its problem", () => {
+  it.each([
+    { kind: "key-file-unusable", problem: "missing" },
+    { kind: "result-file-not-written" },
+  ] as const)(
+    "states the path of a $kind cause as typed, however often it is relayed",
+    (facts) => {
+      const relayedTwice = (path: string) => {
+        const once = failureCauseStreamField({ ...facts, path })!;
+        expect(failureCauseStreamField(once)).toEqual(once);
+        return (once as { path: string }).path;
+      };
+      const typed = "C:\\Users\\Jos\u00e9\\exchange";
+      expect(relayedTwice(typed)).toBe(typed);
+      expect(relayedTwice("/a\u001b[2Jb\nc\u2028d")).toBe(
+        "/a<1b>[2Jb<0a>c<2028>d",
+      );
+      const deep = relayedTwice("\\d".repeat(FAILURE_CAUSE_PATH_MAX_LENGTH));
+      expect(deep.length).toBeLessThanOrEqual(
+        FAILURE_CAUSE_PATH_MAX_LENGTH + 40,
+      );
+      expect(deep.startsWith("\\d\\d")).toBe(true);
+    },
+  );
+
+  it("renders and bounds a key file's path, and keeps its problem", () => {
     const field = failureCauseStreamField({
       kind: "key-file-unusable",
       path: `/data/\u001b[2J${"k".repeat(FAILURE_CAUSE_PATH_MAX_LENGTH)}`,
@@ -218,12 +242,7 @@ describe("the stream field", () => {
       "path",
       { kind: "sftp-folder-missing", path: "/exchange/\u001b[2Jcounty" },
     ],
-    [
-      "folder",
-      { kind: "result-file-not-written", path: "/work/\u001b[2Jresults" },
-    ],
-  ] as const)("escapes the %s of a cause that states one", (named, cause) => {
-    const field = named === "folder" ? "path" : named;
+  ] as const)("escapes the %s of a cause that states one", (field, cause) => {
     const raw = (cause as unknown as Record<string, string>)[field];
     expect(failureCauseStreamField(cause)).toEqual({
       ...cause,

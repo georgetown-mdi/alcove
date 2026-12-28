@@ -669,6 +669,44 @@ describe("a console run that failed on a catalog cause", () => {
     expect(failure.reportedCause).not.toMatch(/again|agree on/);
   });
 
+  // The event as the command-line tool writes it on Windows, to the page.
+  test("a Windows path of this party's own is shown as typed", () => {
+    const folder = "C:\\work\\results";
+    const lost = {
+      kind: "result-file-not-written",
+      path: folder,
+    } as const;
+    const failure = failureFor(
+      "output",
+      relayedFromCli({
+        report: `${failureCauseSentence(lost)}\ncaused by: ENOSPC`,
+        cause: failureCauseStreamField(lost),
+        exitCode: 73,
+      }),
+      { channel: "filedrop" },
+    );
+    expect(failure.reportedCause).toBe(
+      `${failureCauseSentence(lost)}\ncaused by: ENOSPC`,
+    );
+
+    const missing = {
+      kind: "key-file-unusable",
+      path: "C:\\work\\.alcove.key",
+      problem: "missing",
+    } as const;
+    expect(
+      failureFor(
+        "exchange",
+        relayedFromCli({
+          report: failureCauseSentence(missing),
+          cause: failureCauseStreamField(missing),
+          exitCode: 64,
+        }),
+        { channel: "filedrop" },
+      ).message,
+    ).toContain(failureCauseSentence(missing));
+  });
+
   test("any other lost write keeps the command-line tool's next step in the report", () => {
     const failure = failureFor(
       "output",

@@ -6,7 +6,11 @@ import {
   FAILURE_CAUSE_PATH_MAX_LENGTH,
   INVALID_TERM_MAX_LENGTH,
 } from "@alcove/failure-causes/failureCause";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndRenderOperatorSuppliedText,
+  redactAndSanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   FailureCause,
   FailureCauseKind,
@@ -33,6 +37,18 @@ type SinglePassPartySizeField = Extract<
  */
 export function toStreamCount(value: number): number {
   return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
+}
+
+/**
+ * A path only this party chooses, as it was typed: a program can open it, and a
+ * page shows a Windows path with single backslashes. Control characters and
+ * line separators are replaced, and a second pass changes nothing more in a path
+ * within the cap.
+ */
+function ownPathField(path: string): string {
+  return redactAndRenderOperatorSuppliedText(operatorSuppliedText(path), {
+    maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+  });
 }
 
 function relayRegistrarFailureFields(
@@ -201,8 +217,9 @@ function matchesFailureFields(
 
 /**
  * The stream field for each cause kind: the kind's facts copied one by one, so
- * nothing beyond them widens the line, a path or host escaped as the stream's
- * other free text is, and a wait or age floored to a whole count. Total over
+ * nothing beyond them widens the line, a path or host a partner can choose
+ * escaped as the stream's other free text is, a path only this party chooses as
+ * typed, and a wait or age floored to a whole count. Total over
  * `FailureCauseKind`, so a cause the catalog adds fails to compile here until
  * it has a row.
  */
@@ -281,9 +298,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           stage: cause.stage,
         },
   "key-file-unusable": (cause) => {
-    const path = redactAndSanitizeForDisplay(cause.path, {
-      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-    });
+    const path = ownPathField(cause.path);
     return cause.problem === "unreadable"
       ? {
           kind: "key-file-unusable",
@@ -471,9 +486,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
       : { kind: "result-not-delivered", failure: cause.failure },
   "result-file-not-written": ({ path }) => ({
     kind: "result-file-not-written",
-    path: redactAndSanitizeForDisplay(path, {
-      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-    }),
+    path: ownPathField(path),
   }),
   // The term is a configuration key the CLI read off its own schema; a value
   // outside the validator's pattern still reaches the stream escaped and cut.
