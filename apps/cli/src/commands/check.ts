@@ -109,7 +109,8 @@ import {
 } from "../keyFilePreflight";
 import { classifyKeyPath } from "../keyPathClassification";
 import { fileKeyStore } from "../keyStore";
-import { keyFileStep } from "../keyStoreWords";
+import { keyFileStep, sentenceStart } from "../keyStoreWords";
+import { missingDrive, noDriveFact, noDriveStep } from "../missingDrive";
 import {
   askRelays,
   RELAY_CHECK_ROLE_REQUIRED,
@@ -1288,6 +1289,21 @@ function commandOverGivenFiles(
   return `${command}${words.join("") || "."}`;
 }
 
+/**
+ * The drive this session does not have that holds the folder `remedy` would
+ * mount. A cause a check's time limit can give is not asked about: the drive
+ * test is synchronous, and what did not answer would block it.
+ */
+function missingDriveToMount(
+  remedy: CheckRemedy,
+  cause: CheckCauseKind,
+): string | undefined {
+  if (remedy.kind !== "mountFolder") return undefined;
+  if (cause === "folderUnreachable" || cause === "fileUnreadable")
+    return undefined;
+  return missingDrive(remedy.folder);
+}
+
 /** The path, url, reason, or refusal a problem's cause is shown with. */
 function shownCause(
   cause: CheckProblem["cause"],
@@ -1502,20 +1518,24 @@ export function problemsReport(
   );
   for (const found of problems) {
     const { setting, cause, remedy } = found;
+    const drive = missingDriveToMount(remedy, cause.kind);
+    const happened = causeText(setting, cause.kind)(shownCause(cause, relays));
     lines.push(
-      `  ${sanitizeForDisplay(setting)}: ${causeText(
-        setting,
-        cause.kind,
-      )(shownCause(cause, relays))}`,
-      `    To fix, ${remedyText(
-        remedy,
-        setting,
-        cause,
-        configFile,
-        given,
-        relays?.otherKeyHeld?.has(found) === true,
-        newInvitation,
-      )}`,
+      `  ${sanitizeForDisplay(setting)}: ${happened}` +
+        (drive === undefined ? "" : ` ${sentenceStart(noDriveFact(drive))}`),
+      `    To fix, ${
+        drive === undefined
+          ? remedyText(
+              remedy,
+              setting,
+              cause,
+              configFile,
+              given,
+              relays?.otherKeyHeld?.has(found) === true,
+              newInvitation,
+            )
+          : noDriveStep(cause.kind === "folderMissing" ? "folder" : "file")
+      }`,
     );
     if (replacesIdentity(remedy, cause.kind))
       lines.push(`    ${FORCE_MAKES_A_NEW_KEY}`);

@@ -70,7 +70,7 @@ import {
 import { redactAndRenderOperatorSuppliedText } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";
 
-import { folderSourceOf } from "./connection/folderSources";
+import { FILE_URL_SOURCE, folderSourceOf } from "./connection/folderSources";
 import { PEER_ANSWER_READ_MAX_BYTES } from "./connection/sftpPeerIdentification";
 import {
   lengthenInactivityWait,
@@ -93,6 +93,7 @@ import {
   vaultSecretForNewKeyStep,
   type KeyStoreKind,
 } from "./keyStoreWords";
+import { missingDrive, noDriveFact, noDriveStep } from "./missingDrive";
 import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
 
 /**
@@ -595,10 +596,18 @@ export const CLI_FAILURE_REMEDIES: {
     | undefined;
 } = {
   "partner-never-arrived": partnerNeverArrived,
-  "folder-missing": ({ code }, { folderSource }) =>
-    code === "ENOENT"
-      ? `Create or mount the folder, or correct ${folderSource ?? "its path"}, then run again.`
-      : `Correct ${folderSource ?? "the path"} so it names a folder, then run again.`,
+  "folder-missing": ({ path: folder, code }, { folderSource }) => {
+    if (code !== "ENOENT")
+      return `Correct ${folderSource ?? "the path"} so it names a folder, then run again.`;
+    const drive = missingDrive(folder);
+    if (drive === undefined)
+      return `Create or mount the folder, or correct ${folderSource ?? "its path"}, then run again.`;
+    const step = noDriveStep(
+      folderSource === FILE_URL_SOURCE ? "url" : "folder",
+      folderSource ?? "the folder's path",
+    );
+    return `${sentenceStart(noDriveFact(drive))} ${sentenceStart(step)} Then run again.`;
+  },
   "relay-registrar-unreachable": (cause) => {
     switch (cause.failure) {
       case "no-connection":

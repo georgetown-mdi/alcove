@@ -3937,6 +3937,7 @@ async function runAcceptedExchange(
     csvDelimiter: ready.dataSpec.csvDelimiter,
     sweepExchangeFiles: exchangeOnly.sweepExchangeFiles,
     forceRetainSweep: exchangeOnly.forceRetainSweep,
+    outboundPathFlag: options.outboundPath,
     // The inviter may have waited since it made the invitation. An age the
     // operator set still applies.
     meetLonePartnerOfAnyAge:

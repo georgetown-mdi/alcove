@@ -50,6 +50,10 @@ import type {
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 
 import { saveConfig } from "../../src/config";
+import {
+  FILE_URL_SOURCE,
+  OUTBOUND_PATH_FLAG_SOURCE,
+} from "../../src/connection/folderSources";
 import { checkFiledropDirectory } from "../../src/connection/localFSClient";
 import { observePeerAnswer } from "../../src/connection/sftpPeerIdentification";
 import { brokerLocationFromConnection } from "../../src/connection/webrtc/weriftPeer";
@@ -3132,6 +3136,51 @@ describe("runOnlineBootstrap", () => {
       }
     },
   );
+
+  test("records no source for a folder pair taken from the invitation", async () => {
+    vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    try {
+      await runOnlineBootstrap({
+        ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+        connection: {
+          channel: "filedrop",
+          inboundPath: "/tmp/alcove-from-partner",
+          outboundPath: "/tmp/alcove-to-partner",
+        },
+      }).catch(() => undefined);
+      const runtime = vi.mocked(runProtocol).mock.lastCall?.[0].fileSyncRuntime;
+      expect(runtime).toBeDefined();
+      expect(runtime?.folderSources).toBeUndefined();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("records what named each shared folder, the URL and --outbound-path", async () => {
+    vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    try {
+      await runOnlineBootstrap({
+        ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+        connection: {
+          channel: "filedrop",
+          inboundPath: "/tmp/alcove-from-partner",
+          outboundPath: "/tmp/alcove-to-partner",
+        },
+        outboundPathFlag: "/tmp/alcove-to-partner",
+      }).catch(() => undefined);
+      expect([
+        ...(vi.mocked(runProtocol).mock.lastCall?.[0].fileSyncRuntime
+          ?.folderSources ?? []),
+      ]).toEqual([
+        ["/tmp/alcove-from-partner", FILE_URL_SOURCE],
+        ["/tmp/alcove-to-partner", OUTBOUND_PATH_FLAG_SOURCE],
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   test("saves into the store it is given rather than the key file", async () => {
     vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
