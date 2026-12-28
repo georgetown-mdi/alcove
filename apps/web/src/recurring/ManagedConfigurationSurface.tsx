@@ -14,11 +14,6 @@ import { maxAgeCadenceNote } from "@exchange/manageOfferModel";
 import styles from "@styles/app.module.css";
 
 import {
-  CLI_BUILT_IN_STUN_URI,
-  invitationRegistrarExportLine,
-  managedConfigurationExportState,
-} from "./managedCronExportModel";
-import {
   LocalFieldsSaveFoot,
   LocalLabelField,
   MaxAgeFields,
@@ -26,6 +21,7 @@ import {
 import {
   SIDE_LABELS,
   connectionRows,
+  documentRelayRows,
   linkageTermsRows,
 } from "./managedDetailModel";
 import {
@@ -35,6 +31,11 @@ import {
   heldSettingsNotice,
   sftpCredentialNote,
 } from "./managedConfigurationModel";
+import {
+  invitationRegistrarExportLine,
+  managedConfigurationExportState,
+  stunExportLine,
+} from "./managedCronExportModel";
 import { ConfigRowItem } from "./ManagedExchangeDetail";
 import { DeleteExchangeButton } from "./SavedExchanges";
 import { LocalDocumentFields } from "./LocalDocumentFields";
@@ -142,6 +143,9 @@ function ConfigurationRows({ record }: { record: ManagedExchangeRecord }) {
         </div>
       )}
       {connectionRows(record.exchangeFile).map((row) => (
+        <ConfigRowItem key={row.label} row={row} />
+      ))}
+      {documentRelayRows(record.exchangeFile).map((row) => (
         <ConfigRowItem key={row.label} row={row} />
       ))}
       {linkageTermsRows(record.exchangeFile).map((row) => (
@@ -253,9 +257,7 @@ function ConfigurationExportPanel({
       )}
       {record.exchangeFile.connection.channel === "webrtc" && (
         <p className={`${styles.small} ${styles.sub}`}>
-          This exchange names no STUN server, so every run uses the built-in
-          default ({CLI_BUILT_IN_STUN_URI}) to discover the public address of
-          the machine it runs on.
+          {stunExportLine(composed.connection, configFile.fileName)}
         </p>
       )}
       {invitationRegistrarLine !== undefined && (

@@ -14,13 +14,15 @@ import {
   CRON_EXPORT_KEY_FILE_NAME,
   SFTP_PRIVATE_KEY_PLACEHOLDER,
 } from "@psi/managed/managedCronExport";
-import { RELAY_URL_FIELD_LABELS } from "@psi/transport/ownRelaySetting";
+import { defaultRelayBuild } from "@utils/clientConfig";
+import { defaultRelayUrlsLeftOut } from "@psi/managed/managedDefaultRelayExport";
 
 import {
   HELD_RUNS,
   relayUrlHoldMessage,
 } from "./managedConnectionSettingsModel";
 
+import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedRunHold } from "@psi/managed/managedRunHold";
 
@@ -40,15 +42,42 @@ export type HeldRecord = Pick<
   | "label"
   | "schedule"
   | "ownRelay"
-  | "relayRegistrar"
   | "defaultRelayOn"
   | "sftpRelayUrl"
   | "workingDirectoryHandle"
+  | "exchangeFile"
+  | "relayRegistrar"
 >;
+
+/** The urls of `record`'s own relay that its export leaves out of the file. */
+function ownUrlsNotInTheFiles(
+  record: HeldRecord,
+  build: () => DefaultRelayBuild,
+): Array<string> {
+  const { connection } = record.exchangeFile;
+  if (connection.channel !== "webrtc") return [];
+  const { turn, websocket } = defaultRelayUrlsLeftOut(
+    record,
+    connection,
+    build,
+  );
+  const { ownRelay } = record;
+  return [
+    ...(turn !== undefined && (ownRelay?.turn ?? []).includes(turn)
+      ? ["its TURN server url for this site's relay server"]
+      : []),
+    ...(websocket !== undefined && ownRelay?.websocket === websocket
+      ? ["its WebSocket relay url for this site's relay server"]
+      : []),
+  ];
+}
 
 /** What `record` holds that its two command-line files do not, so an import of
  * them after the exchange is removed starts without it. */
-function notInTheFiles(record: HeldRecord): Array<string> {
+function notInTheFiles(
+  record: HeldRecord,
+  build: () => DefaultRelayBuild,
+): Array<string> {
   const { ownRelay } = record;
   return [
     ...(record.label !== "" ? ["its label"] : []),
@@ -56,22 +85,20 @@ function notInTheFiles(record: HeldRecord): Array<string> {
     ...(record.workingDirectoryHandle !== undefined
       ? ["its working folder"]
       : []),
-    ...((ownRelay?.turn.length ?? 0) > 0 && record.relayRegistrar === undefined
-      ? [`its ${RELAY_URL_FIELD_LABELS.turn}`]
-      : []),
-    ...((ownRelay?.stun.length ?? 0) > 0
-      ? [`its ${RELAY_URL_FIELD_LABELS.stun}`]
-      : []),
-    ...(ownRelay?.websocket !== undefined ? ["its WebSocket relay url"] : []),
     ...(ownRelay?.provider !== undefined ? ["its Cloudflare API token"] : []),
+    ...ownUrlsNotInTheFiles(record, build),
     ...(record.defaultRelayOn === true
       ? ["its use of this site's relay server"]
       : []),
   ];
 }
 
-function correctTheFile(keyPlaceholder: boolean, record: HeldRecord): string {
-  const lost = notInTheFiles(record);
+function correctTheFile(
+  keyPlaceholder: boolean,
+  record: HeldRecord,
+  build: () => DefaultRelayBuild,
+): string {
+  const lost = notInTheFiles(record, build);
   return (
     "Export it for the command line, and correct that in the alcove.yaml. " +
     (keyPlaceholder
@@ -96,6 +123,7 @@ function correctTheFile(keyPlaceholder: boolean, record: HeldRecord): string {
 export function runHoldMessage(
   hold: ManagedRunHold,
   record: HeldRecord,
+  build: () => DefaultRelayBuild = defaultRelayBuild,
 ): string {
   switch (hold.setting) {
     case "coordination-server": {
@@ -116,7 +144,7 @@ export function runHoldMessage(
       );
       return (
         `${problems.join(" ")} ${HELD_RUNS} until you correct it. ` +
-        correctTheFile(hold.keyPlaceholder, record)
+        correctTheFile(hold.keyPlaceholder, record, build)
       );
     }
     default:

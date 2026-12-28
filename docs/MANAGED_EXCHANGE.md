@@ -106,6 +106,8 @@ and the controls those of [Allowed relays](WEB_APP.md#allowed-relays).
 The list starts from the Allowed relays set on the review of the invitation you
 accepted or created. A backup holds it, the command-line export writes it as
 `connection.allowed_relays`, and an imported configuration keeps it as written.
+An import that replaces or completes a saved exchange and sets no list keeps
+the saved one.
 An empty list allows no relay server, so the runs connect without one, and the
 page says so. **Remove**, then saving, deletes the list, so the runs use every
 relay they list.
@@ -986,8 +988,6 @@ Removing the exchange and importing its two files loses what the files do not
 hold. Note these first, and set them again after the import:
 
 - the label, the schedule, and the working folder
-- your own STUN and WebSocket relay urls, and your own TURN urls, which the
-  files hold only for an exchange enrolled at a relay registrar
 - the API token of a Cloudflare TURN key, and whether the exchange uses this
   site's relay server
 - the SFTP sign-in key: this browser makes a new one, whose line on the
@@ -1056,8 +1056,8 @@ it runnable. Over SFTP, the two meet in the exchange folder and their key
 exchange fails, unless the partner kept the earlier secret. Importing the newer
 backup here asks about the older copy: choose to replace it, and it takes the
 backup's secret and terms in place, keeping its run history and accounting of
-disclosures. Where the backup does not list the columns you receive, the list
-stored here is kept.
+disclosures. Where the backup does not list the columns you receive, or sets no
+Allowed relays, the list stored here is kept.
 
 Both downloads, the backup and the [command-line
 files](#exporting-to-the-command-line), stay available while a run of the
@@ -1141,16 +1141,28 @@ Two things are not in the files:
 - **The accounting of disclosures**, which stays in this browser. The backup
   panel says so once for both downloads.
 
-A recurring web exchange's configuration names no STUN server. In the browser
-its runs use the STUN servers its Connection settings or its invitation name,
-or the default where neither names one; on the command line
-they use the STUN servers the exported `invitation_relay` names, or the default
-where it names none, which then learn the scheduling machine's address instead
-of this browser's. The command line warns about the default on every run only
-where the configuration lists no `turn` server either, or `allowed_relays` leaves
-out every one. Name a `stun` server in the exported `alcove.yaml` to replace the
-default ([STUN, and what it
-discloses](CLI.md#stun-and-what-it-discloses)).
+`alcove.yaml` holds the TURN, STUN and WebSocket relay addresses of the
+exchange's Connection settings, and the relay your partner's invitation named,
+so a command-line run uses the same ones. Of the TURN and the STUN servers it
+lists, it uses only the first ([the stated
+limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). No relay
+credential is in the file: each run makes its own from the shared secret. An address that may hold a
+credential stops the export, naming the setting to correct.
+
+This site's own relay is the exception. A command-line run can use it only where
+your partner's invitation names it with its registrar, or the exchange is
+enrolled there under Relay registration. Otherwise `alcove.yaml` leaves it out,
+even where the Connection settings name it, and the panel says so where runs
+here use it: for a relay on the command line, set one of your own under
+Connection settings and download the files again.
+
+A run on the command line contacts the STUN servers from the scheduling machine,
+which then learn that machine's address instead of this browser's. Where neither
+the Connection settings nor the invitation names a STUN server, a run uses the
+default. The command line warns about the default on every run only where the
+configuration lists no `turn` server either, or `allowed_relays` leaves out every
+one. Name a STUN server under Connection settings to replace the default ([STUN,
+and what it discloses](CLI.md#stun-and-what-it-discloses)).
 
 The two files are the command line's working copy, not a backup: every run there
 rewrites `alcove.key`. Downloading them does not change the exchange's backup
@@ -1292,7 +1304,14 @@ copy that falls behind can no longer connect to your partner. The pair import:
   You can complete or replace that copy with the files, keeping its run
   history, schedule, and accounting of disclosures as one entry; keep it; or
   add the files as a new exchange. Where the files do not list the columns you
-  receive, completing or replacing keeps the list stored here.
+  receive, completing or replacing keeps the list stored here, and the same
+  goes for the Allowed relays: runs here then do not use a relay from the files
+  that the kept list leaves out, and the import names each one. Replacing takes
+  the files' TURN, STUN and WebSocket relay addresses, and keeps the copy's own
+  for each kind the files name none of. Where the copy's Connection settings
+  name this site's own relay and its export leaves that out of `alcove.yaml`,
+  replacing keeps it, unless the file already names 8 TURN addresses. Where the
+  export writes it and you took it out of the file, replacing removes it.
 
 The secret is kept only in this browser's stored copy of the exchange. The
 import marks the exchange as restored, and it shows as needing a backup until
@@ -1315,9 +1334,24 @@ What the import accepts:
   runs ([When a setting holds the runs](#when-a-setting-holds-the-runs)), and a
   run is refused on one in the agreed terms.
 - **A connection this app can hold.** A webrtc connection may hold a rendezvous
-  address and its `allowed_relays`; a TURN credential or a PeerJS server key
-  is refused by field name. A filedrop or sftp
-  connection is held whole.
+  address, its `allowed_relays`, its `options`, which runs here do not use, and
+  the relay addresses in `turn`, `stun` and `websocket_relay`. A PeerJS server
+  key is refused by field name. A filedrop or sftp connection is held whole.
+- **Relay addresses, without a credential.** With the key file, they become the
+  exchange's Connection settings, and the import lists each one, the
+  `relay_registrar` the exchange registers its relay key at, and the addresses
+  the file gives under `invitation_relay` as your partner's, so check that you
+  know them: they decide which servers see the exchange's traffic and
+  connection details. Imported alone, they stay in the configuration, its page
+  shows them, and it exports them back. A `turn` entry with a `username` or
+  `credential` is refused: this app makes a relay's sign-in from the shared
+  secret, so a relay that takes only a fixed one cannot be used here. Also
+  refused are more than 8 addresses of one kind, an address that may hold a
+  credential, and an address no run can use, those under `invitation_relay`
+  included, each named by its setting and place.
+- **A Cloudflare TURN key**, by its key id, with the key file only. Its API token
+  is not imported: enter it under Connection settings. The import says so where
+  it leaves out a key the command line would not use.
 - **A `signing` block, unchanged.** The mode, `identity_file`, and
   `partner_fingerprint` are kept exactly as written, with no editor here; this
   browser opens no file they name.

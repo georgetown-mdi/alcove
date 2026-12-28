@@ -15,6 +15,7 @@ import styles from "@styles/app.module.css";
 
 import {
   RUN_IN_FLIGHT_EXPORT_NOTE,
+  defaultRelayLeftOutNote,
   identityFileExportNote,
   invitationRegistrarExportLine,
   managedCronExportPanelState,
@@ -57,6 +58,10 @@ export function ManagedCronExportPanel({
   const invitationRegistrarLine =
     state.kind === "exportable"
       ? invitationRegistrarExportLine(state.composed.connection)
+      : undefined;
+  const defaultRelayNote =
+    state.kind === "exportable"
+      ? defaultRelayLeftOutNote(state.composed)
       : undefined;
   const sftpNote = sftpPlaceholderExportNote(record);
   const turnTokenNote = turnProviderTokenExportNote(record);
@@ -182,6 +187,7 @@ export function ManagedCronExportPanel({
                   state.composed.config.fileName,
                 )}
               </li>
+              {defaultRelayNote !== undefined && <li>{defaultRelayNote}</li>}
               {invitationRegistrarLine !== undefined && (
                 <li>{invitationRegistrarLine}</li>
               )}

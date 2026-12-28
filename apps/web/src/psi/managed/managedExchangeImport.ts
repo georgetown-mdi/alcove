@@ -333,6 +333,9 @@ export interface ManagedImportResult {
   /** On a pair import, the names of the fields its key file holds that the
    * import did not read ({@link readManagedCommandLinePairImport}). */
   unreadKeyFileFields?: Array<string>;
+  /** Set where a command-line pair's configuration names a provider's TURN
+   * key that the import dropped, since the command line would not use it. */
+  unusedTurnProvider?: true;
 }
 
 /** The grants the artifact's source held that the imported record does not, which is
@@ -687,17 +690,21 @@ export async function importManagedCommandLinePair(
           options.signingIdentity,
           deps.readSigningIdentity ?? getSigningIdentity,
         );
-  const { record: imported, unreadKeyFileFields } =
-    readManagedCommandLinePairImport(
-      configurationSource,
-      keySource,
-      signer,
-      options.sftp,
-    );
+  const {
+    record: imported,
+    unreadKeyFileFields,
+    unusedTurnProvider,
+  } = readManagedCommandLinePairImport(
+    configurationSource,
+    keySource,
+    signer,
+    options.sftp,
+  );
   const landed = (record: ManagedExchangeRecord): ManagedImportResult => ({
     record,
     missingGrants: [],
     ...(unreadKeyFileFields.length > 0 ? { unreadKeyFileFields } : {}),
+    ...(unusedTurnProvider ? { unusedTurnProvider } : {}),
   });
   const at = deps.now().toISOString();
   const reconciled = await deps.reconcile(imported, at, options);

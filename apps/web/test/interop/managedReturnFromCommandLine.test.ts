@@ -41,7 +41,9 @@ import type { CliRun } from "@alcove/testkit/cliParty";
  *
  * A record this app runs is a webrtc exchange, which needs a signaling server
  * this suite does not stand up, so the exported file's connection is replaced
- * with a shared folder's for the run and put back after it.
+ * with a shared folder's for the run and put back after it. The relay settings
+ * of such a file are read by the command line's own `check` and `config show`,
+ * which contact no server.
  */
 
 const OWN_CSV =
@@ -204,4 +206,82 @@ describe("a saved exchange brought back after a command-line run", () => {
       expect(await listManagedExchanges()).toEqual([saved]);
     },
   );
+});
+
+describe("a saved exchange with its own relay settings", () => {
+  const ownRelay = {
+    turn: ["turns:relay.example.org:443?transport=tcp"],
+    stun: ["stun:stun.example.org:3478"],
+    websocket: "wss://relay.example.org/relay",
+  };
+  const connection = [
+    WEBRTC_CONNECTION,
+    "  turn:",
+    `    - url: ${ownRelay.turn[0]}`,
+    "  stun:",
+    `    - ${ownRelay.stun[0]}`,
+    `  websocket_relay: ${ownRelay.websocket}`,
+    "  options:",
+    "    peer_timeout_ms: 120000",
+  ].join("\n");
+
+  test("exports a file the command line reads them from, and imports it back with the same ones", async () => {
+    await cli(
+      ["invite", "--identity", "Agency A", "input.csv"],
+      setupDir,
+      "invite",
+    );
+    const setupConfig = path.join(setupDir, "alcove.yaml");
+    fillInConnection(setupConfig, connection);
+    const { record: saved } = await importManagedCommandLinePair(
+      readFileSync(setupConfig, "utf8"),
+      readFileSync(path.join(setupDir, ".alcove.key"), "utf8"),
+    );
+    expect(saved.ownRelay).toEqual(ownRelay);
+
+    const exported = composeManagedCronExport(
+      runnableManagedExchangeOrRefuse(saved),
+    );
+    const configPath = path.join(exportDir, exported.config.fileName);
+    const keyPath = path.join(exportDir, exported.key.fileName);
+    writeFileSync(configPath, exported.config.text);
+    writeFileSync(keyPath, exported.key.text, { mode: 0o600 });
+
+    await cli(
+      ["check", "--key-file", exported.key.fileName],
+      exportDir,
+      "check",
+    );
+    const shown = await cli(
+      ["config", "show", "--json"],
+      exportDir,
+      "config show",
+    );
+    const shownSettings = new Map(
+      (
+        JSON.parse(shown.output) as {
+          settings: Array<{ key: string; value?: unknown }>;
+        }
+      ).settings.map(({ key, value }) => [key, value]),
+    );
+    expect(shownSettings.get("connection.turn[0].url")).toBe(ownRelay.turn[0]);
+    expect(shownSettings.get("connection.stun")).toEqual(ownRelay.stun);
+    expect(shownSettings.get("connection.websocket_relay")).toBe(
+      ownRelay.websocket,
+    );
+    expect(shownSettings.get("connection.options.peer_timeout_ms")).toBe(
+      120_000,
+    );
+
+    vi.stubGlobal("indexedDB", createFakeIndexedDb().factory);
+    const { record: returned } = await importManagedCommandLinePair(
+      readFileSync(configPath, "utf8"),
+      readFileSync(keyPath, "utf8"),
+    );
+    expect(returned.ownRelay).toEqual(ownRelay);
+    expect(returned.exchangeFile).toEqual(saved.exchangeFile);
+    expect(returned.exchangeFile.connection).toMatchObject({
+      options: { peerTimeoutMs: 120_000 },
+    });
+  });
 });

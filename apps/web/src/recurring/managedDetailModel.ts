@@ -21,7 +21,13 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
+import { turnServerEntries } from "@alcove/connection-settings/connection";
 
+import {
+  MAX_RELAY_URL_LENGTH,
+  RELAY_URL_FIELD_LABELS,
+  WEBSOCKET_RELAY_URL_LABEL,
+} from "@psi/transport/ownRelaySetting";
 import {
   OVERSIZED_INPUT_CLAUSE,
   TERMS_MAY_BE_DISCLOSED,
@@ -56,6 +62,7 @@ import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
+import type { RelayUrls } from "@psi/transport/ownRelaySetting";
 import type { RepeatedMissCoordination } from "./scheduleSurfacingModel";
 
 /** The operator-facing name for each side of the partnership. */
@@ -231,6 +238,49 @@ export function connectionRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
     rows.push(...folderRows(connection), ...keptFilesRows(connection.options));
   }
   return rows;
+}
+
+/** Upper bound on a relay url as shown. Each character of a url of at most
+ * {@link MAX_RELAY_URL_LENGTH} shows as at most the six of `\uXXXX`, so none
+ * is cut, and the end of its host, which says whose relay it is, is shown. */
+const RELAY_URL_MAX_DISPLAY_LENGTH = 6 * MAX_RELAY_URL_LENGTH;
+
+/** A relay's or a registrar's url, escaped and never cut. */
+export function relayUrlForDisplay(url: string): Displayable {
+  return sanitizeForDisplay(url, { maxLength: RELAY_URL_MAX_DISPLAY_LENGTH });
+}
+
+/** A relay's TURN, STUN, and WebSocket relay urls as rows labeled as the
+ * Connection settings fields are, one for each kind it names. */
+export function relayUrlRows(relay: RelayUrls): Array<ConfigRow> {
+  const lists: ReadonlyArray<[string, ReadonlyArray<string>]> = [
+    [RELAY_URL_FIELD_LABELS.turn, relay.turn ?? []],
+    [RELAY_URL_FIELD_LABELS.stun, relay.stun ?? []],
+    [
+      WEBSOCKET_RELAY_URL_LABEL,
+      relay.websocket === undefined ? [] : [relay.websocket],
+    ],
+  ];
+  return lists
+    .filter(([, urls]) => urls.length > 0)
+    .map(([label, urls]) => ({
+      label,
+      values: urls.map(relayUrlForDisplay),
+    }));
+}
+
+/** The relay urls a document's own `turn`, `stun`, and `websocket_relay`
+ * name, for a configuration-only exchange: a command-line run uses them. */
+export function documentRelayRows(
+  exchangeFile: ExchangeSpec,
+): Array<ConfigRow> {
+  const { connection } = exchangeFile;
+  if (connection.channel !== "webrtc") return [];
+  return relayUrlRows({
+    turn: turnServerEntries(connection.turn).map(({ url }) => url),
+    stun: connection.stun,
+    websocket: connection.websocketRelay,
+  });
 }
 
 /** The partner fingerprint the exchange's runs check, for the configuration

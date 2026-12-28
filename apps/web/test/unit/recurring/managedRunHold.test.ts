@@ -121,12 +121,13 @@ describe("what the notice says the command-line files leave out", () => {
         turn: ["turns:relay.example.org:443"],
         stun: ["stun:stun.example.org:3478"],
       },
+      defaultRelayOn: true,
     });
     const hold = managedRunHold(stored);
 
     expect(hold !== undefined && runHoldMessage(hold, stored)).toContain(
-      "to note first and set again after the import: its label, its TURN " +
-        "server urls, its STUN server urls. Or set up",
+      "to note first and set again after the import: its label, its use of " +
+        "this site's relay server. Or set up",
     );
   });
 
@@ -149,14 +150,63 @@ describe("what the notice says the command-line files leave out", () => {
     );
   });
 
+  const siteTurn = "turns:turn.site.example.org:443?transport=tcp";
+  const siteWebsocket = "wss://relay.site.example.org/";
+  const siteRegistrar = "https://registrar.site.example.org";
+  const siteRelay = () => ({
+    kind: "opt-in" as const,
+    relay: {
+      turnUrl: siteTurn,
+      websocketUrl: siteWebsocket,
+      registrarUrl: siteRegistrar,
+    },
+  });
+  const atSite = {
+    ...held,
+    label: "",
+    ownRelay: { turn: [siteTurn], stun: [], websocket: siteWebsocket },
+  };
+
+  test("names the exchange's own urls of this site's relay that the export leaves out", () => {
+    const stored = record(atSite);
+    const hold = managedRunHold(stored);
+    const files = composeManagedCronExport(
+      runnableManagedExchangeOrRefuse(stored),
+      siteRelay,
+    );
+
+    expect(files.config.text).not.toContain(siteTurn);
+    expect(files.config.text).not.toContain(siteWebsocket);
+    expect(
+      hold !== undefined && runHoldMessage(hold, stored, siteRelay),
+    ).toContain(
+      "to note first and set again after the import: its TURN server url for " +
+        "this site's relay server, its WebSocket relay url for this site's " +
+        "relay server. Or set up",
+    );
+  });
+
+  test("names none of them where the export writes them", () => {
+    const stored = record({
+      ...atSite,
+      relayRegistrar: { url: siteRegistrar, exchangeId: "riverbend-q3" },
+    });
+    const hold = managedRunHold(stored);
+
+    expect(
+      hold !== undefined && runHoldMessage(hold, stored, siteRelay),
+    ).toContain("alcove.yaml and alcove.key together. Or set up");
+  });
+
   test("agrees with what the import of the files starts without", () => {
+    const ownRelay = {
+      turn: ["turns:relay.example.org:443"],
+      stun: ["stun:stun.example.org:3478"],
+      websocket: "wss://relay.example.org/relay",
+    };
     const stored = record({
       ...held,
-      ownRelay: {
-        turn: ["turns:relay.example.org:443"],
-        stun: ["stun:stun.example.org:3478"],
-        websocket: "wss://relay.example.org/relay",
-      },
+      ownRelay,
       defaultRelayOn: true,
       schedule: {
         anchor: "2026-01-06T14:00:00.000Z",
@@ -170,8 +220,9 @@ describe("what the notice says the command-line files leave out", () => {
     const imported = correctedInTheFile(stored, "start: 0", "start: 1");
 
     expect(imported).toMatchObject({ label: "" });
-    for (const field of ["schedule", "ownRelay", "defaultRelayOn"] as const)
+    for (const field of ["schedule", "defaultRelayOn"] as const)
       expect(imported[field]).toBeUndefined();
+    expect(imported.ownRelay).toEqual(ownRelay);
   });
 });
 

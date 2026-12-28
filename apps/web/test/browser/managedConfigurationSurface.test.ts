@@ -168,6 +168,37 @@ describe("the surface of an imported configuration", () => {
   });
 });
 
+describe("the relay addresses of a configuration imported alone", () => {
+  test("are shown, and the export names their STUN server", async () => {
+    const base = configurationOnly();
+    if (base.exchangeFile.connection.channel !== "webrtc")
+      throw new Error("expected webrtc");
+    const created = await createManagedExchange({
+      ...base,
+      exchangeFile: {
+        ...base.exchangeFile,
+        connection: {
+          ...base.exchangeFile.connection,
+          turn: [{ url: "turns:relay.example.org:443" }],
+          stun: ["stun:stun.example.org:3478"],
+          websocketRelay: "wss://relay.example.org/relay",
+        },
+      },
+    });
+
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    await expect
+      .element(page.getByText("turns:relay.example.org:443"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("wss://relay.example.org/relay"))
+      .toBeInTheDocument();
+    expect(app.container.textContent).toContain("stun:stun.example.org:3478");
+    expect(app.container.textContent).not.toContain("stun.l.google.com");
+  });
+});
+
 describe("the export's line naming the invitation relay's registrar", () => {
   const REGISTRAR_LINE = "A command-line run of this exchange registers at";
 

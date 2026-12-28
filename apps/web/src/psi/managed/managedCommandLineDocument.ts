@@ -7,7 +7,8 @@
  * The rule is an allowlist measured off the app's own composition rather than a
  * list restated here: the connection may hold what a credential-free locator on
  * its own channel expands to ({@link connectionFromLocator}), on webrtc with
- * the allowed relays the record composer adds beside it, and the document
+ * the allowed relays the record composer adds beside it and the `options`
+ * block, which no run here reads, and the document
  * only the top-level fields the record composer produces
  * ({@link composeManagedExchangeFile}), plus the `authentication` block the
  * export injects from the local max-age policy and the parts this app holds
@@ -58,6 +59,7 @@ import type {
   ConnectionConfig,
   HttpAuth,
   SFTPConnectionConfig,
+  WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
 import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -206,12 +208,14 @@ function withHeldFields(
 /**
  * What a configuration on each channel holds. On webrtc, the connection the
  * record composer writes ({@link composeManagedExchangeFile}): the locator's
- * expansion and the allowed relays beside it.
+ * expansion and the allowed relays beside it, and an imported file's
+ * `options`.
  */
 const HELD_CONNECTION_FIELDS: Record<LocatorChannel, HeldConnectionFields> = {
-  webrtc: composedConnectionFields(
-    "webrtc",
-    WIDEST_COMPOSED_DOCUMENT.connection,
+  webrtc: withHeldFields(
+    composedConnectionFields("webrtc", WIDEST_COMPOSED_DOCUMENT.connection),
+    ["options"] satisfies ReadonlyArray<keyof WebRTCConnectionConfig>,
+    [],
   ),
   sftp: withHeldFields(
     credentialFreeLocatorFields("sftp"),
@@ -264,6 +268,48 @@ export function relayListsNotHeld(
 
 const INVITATION_RELAY_FIELD = "invitation_relay";
 
+/** Which of a webrtc connection's own `turn` and `stun` lists hold no
+ * credential and name no file: urls alone, none {@link relayListsNotHeld}
+ * names. */
+function credentialFreeRelayLists(
+  connection: WebRTCConnectionConfig,
+): Array<"turn" | "stun"> {
+  const turn = connection.turn ?? [];
+  const refusedLists = relayListsNotHeld({
+    turn: turnServerEntries(turn).map(({ url }) => url),
+    stun: connection.stun,
+  });
+  const urlsAlone = turn.every(
+    (entry) =>
+      !isTurnProviderEntry(entry) &&
+      entry.username === undefined &&
+      entry.credential === undefined,
+  );
+  return (["turn", "stun"] as const).filter(
+    (kind) => !refusedLists.includes(kind) && (kind === "stun" || urlsAlone),
+  );
+}
+
+/**
+ * {@link connectionFieldsNotHeld} for the connection of a configuration-only
+ * record: it has no own relay setting, so its document keeps the file's own
+ * `turn`, `stun`, and `websocket_relay`, the lists where they hold no
+ * credential.
+ */
+export function configurationOnlyConnectionFieldsNotHeld(
+  connection: ConnectionConfig,
+): Array<string> {
+  if (connection.channel !== "webrtc")
+    return connectionFieldsNotHeld(connection);
+  const held = new Set<string>([
+    ...credentialFreeRelayLists(connection),
+    "websocket_relay",
+  ]);
+  return connectionFieldsNotHeld(connection).filter(
+    (field) => !held.has(field),
+  );
+}
+
 /**
  * {@link connectionFieldsNotHeld} for the connection of a backup: the exchange
  * file's own `stun` and `turn` lists are held where no `turn` entry states a
@@ -276,23 +322,10 @@ export function backupConnectionFieldsNotHeld(
 ): Array<string> {
   if (connection.channel !== "webrtc")
     return connectionFieldsNotHeld(connection);
-  const turn = connection.turn ?? [];
-  const refusedLists = relayListsNotHeld({
-    turn: turnServerEntries(turn).map(({ url }) => url),
-    stun: connection.stun,
-  });
-  const held = new Set(["role"]);
-  if (!refusedLists.includes("stun")) held.add("stun");
-  if (
-    !refusedLists.includes("turn") &&
-    turn.every(
-      (entry) =>
-        !isTurnProviderEntry(entry) &&
-        entry.username === undefined &&
-        entry.credential === undefined,
-    )
-  )
-    held.add("turn");
+  const held = new Set<string>([
+    "role",
+    ...credentialFreeRelayLists(connection),
+  ]);
   return [
     ...connectionFieldsNotHeld(connection).filter((field) => !held.has(field)),
     ...relayListsNotHeld(connection.invitationRelay).map(
@@ -549,17 +582,35 @@ export function storedCredentialRefusal(
   );
 }
 
-function relayUrlBackupRefusal(
+function relayUrlRefusal(
   kinds: ReadonlyArray<"turn" | "stun">,
   where: string,
+  refused: "backed up" | "exported for the command line",
   remedy: string,
 ): string {
   const lists = kinds.map((kind) => kind.toUpperCase()).join(" and ");
   return (
-    `This exchange cannot be backed up: a url in the ${lists} server urls ` +
+    `This exchange cannot be ${refused}: a url in the ${lists} server urls ` +
     `${where} names a user, sets a query other than transport, or holds ` +
     "another = sign, where a credential may be, and this app does not store " +
     `one. ${remedy}`
+  );
+}
+
+/** Why an exchange whose own relay setting holds a url a credential may be
+ * written in leaves this browser in no file, or undefined where none does. */
+export function ownRelayRefusal(
+  ownRelay: ManagedExchangeRecord["ownRelay"],
+  refused: "backed up" | "exported for the command line",
+): string | undefined {
+  const lists = relayListsNotHeld(ownRelay);
+  if (lists.length === 0) return undefined;
+  return relayUrlRefusal(
+    lists,
+    "under Connection settings",
+    refused,
+    "Correct it under Connection settings and save, then " +
+      (refused === "backed up" ? "back up again." : "export again."),
   );
 }
 
@@ -575,13 +626,8 @@ export function backupRefusal({
   const literal = literalCredentialFields(connection);
   if (literal.length > 0)
     return storedCredentialRefusal(literal, "backed up", true);
-  const ownLists = relayListsNotHeld(ownRelay);
-  if (ownLists.length > 0)
-    return relayUrlBackupRefusal(
-      ownLists,
-      "under Connection settings",
-      "Correct it under Connection settings and save, then back up again.",
-    );
+  const own = ownRelayRefusal(ownRelay, "backed up");
+  if (own !== undefined) return own;
   const invitationLists =
     connection.channel === "webrtc"
       ? relayListsNotHeld(connection.invitationRelay)
@@ -599,9 +645,10 @@ export function backupRefusal({
       "partner, leaving that out."
     );
   if (invitationLists.length > 0)
-    return relayUrlBackupRefusal(
+    return relayUrlRefusal(
       invitationLists,
       "in your partner's invitation",
+      "backed up",
       "Ask your partner for a new invitation, and accept it.",
     );
   return undefined;

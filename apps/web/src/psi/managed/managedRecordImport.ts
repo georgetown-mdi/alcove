@@ -3,6 +3,11 @@
  * configuration-only record, and replacing a saved copy.
  */
 
+import { defaultRelayBuild } from "@utils/clientConfig";
+
+import { MAX_RELAY_URLS, namesARelay } from "../transport/ownRelaySetting";
+import { defaultRelayOffered } from "../transport/defaultRelay";
+
 import {
   NO_DEFAULT_RELAY_REFUSAL,
   lastRunSchema,
@@ -17,31 +22,59 @@ import {
   raisedStandingCondition,
   recentRunsOf,
 } from "./managedRecordLastRun";
+import { defaultRelayUrlsLeftOut } from "./managedDefaultRelayExport";
 
+import type {
+  DefaultRelayBuild,
+  DefaultRelaySetting,
+} from "@utils/clientConfig";
 import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 
+/** `imported`, a webrtc connection, with the stored allowed relays, an empty
+ * list included, where it states none. */
+function connectionKeepingAllowedRelays(
+  stored: ConnectionConfig,
+  imported: ConnectionConfig,
+): ConnectionConfig {
+  if (
+    stored.channel !== "webrtc" ||
+    imported.channel !== "webrtc" ||
+    stored.allowedRelays === undefined ||
+    imported.allowedRelays !== undefined
+  )
+    return imported;
+  return { ...imported, allowedRelays: stored.allowedRelays };
+}
+
 /**
  * The document an import lays over a stored one: the imported document, keeping
- * the stored `payload.receive`, an empty list included, where the import leaves
- * it unset. An unset list would let the next run take whatever columns the
- * partner sends.
+ * the stored `payload.receive` and `connection.allowed_relays`, an empty list
+ * included, where the import leaves either unset. An unset list limits nothing:
+ * the next run would take whatever columns the partner sends, or use every
+ * relay it lists.
  */
-function importedDocumentKeepingReceive(
+function importedDocumentKeepingLimits(
   stored: ExchangeSpec,
   imported: ExchangeSpec,
 ): ExchangeSpec {
+  const connection = connectionKeepingAllowedRelays(
+    stored.connection,
+    imported.connection,
+  );
   const receive = stored.linkageTerms.payload?.receive;
   const terms = imported.linkageTerms;
   if (receive === undefined || terms.payload?.receive !== undefined)
-    return imported;
+    return { ...imported, connection };
   return {
     ...imported,
+    connection,
     linkageTerms: { ...terms, payload: { ...terms.payload, receive } },
   };
 }
@@ -52,8 +85,8 @@ function importedDocumentKeepingReceive(
  * document, `side`, max-age policy, key pair, signing identity, relay
  * registrar, own relays, pending registration, rotation history, and SFTP
  * relay come from the pair, an absent policy clearing the stored one.
- * The `id`, label, and standing condition stay as stored, as does a
- * `payload.receive` the pair's document leaves unset. A
+ * The `id`, label, and standing condition stay as stored, as do a
+ * `payload.receive` and allowed relays the pair's document leaves unset. A
  * configuration-only record holds no schedule, run bookkeeping, rotation
  * marker, registrar, or folder grant, so the result holds only what the pair
  * states of those. The inputs are not mutated.
@@ -71,7 +104,7 @@ export function applyManagedExchangeCommandLinePair(
     );
   const next: ManagedExchangeRecord = {
     ...stored,
-    exchangeFile: importedDocumentKeepingReceive(
+    exchangeFile: importedDocumentKeepingLimits(
       stored.exchangeFile,
       imported.exchangeFile,
     ),
@@ -97,20 +130,78 @@ export function applyManagedExchangeCommandLinePair(
  * `alcove.yaml` with its `.alcove.key`. */
 export type ManagedImportSource = "backup" | "command-line";
 
-/** The own relays a pair import leaves: a pair names only TURN urls and a
- * provider's TURN key, so the stored STUN and WebSocket relay urls stay
- * beside them. */
-function ownRelayAfterPairImport(
-  stored: OwnRelay | undefined,
-  imported: OwnRelay | undefined,
-): OwnRelay | undefined {
-  if (imported === undefined) return stored;
-  const { provider: _storedProvider, ...kept } = stored ?? { stun: [] };
+/** `imported`, the pair's TURN urls, with `defaultTurnUrl` at its place in
+ * `stored` where `stored` holds it and the pair does not, unless `imported`
+ * already holds {@link MAX_RELAY_URLS}. */
+function keepingDefaultTurnUrl(
+  stored: ReadonlyArray<string>,
+  imported: ReadonlyArray<string>,
+  defaultTurnUrl: string | undefined,
+): ReadonlyArray<string> {
+  if (defaultTurnUrl === undefined || imported.length >= MAX_RELAY_URLS)
+    return imported;
+  const at = stored.indexOf(defaultTurnUrl);
+  if (at === -1 || imported.includes(defaultTurnUrl)) return imported;
+  return [...imported.slice(0, at), defaultTurnUrl, ...imported.slice(at)];
+}
+
+/** `relay` less every url of this build's default relay that the export
+ * writes, those not in `leftOut`: a pair naming none of them had it deleted
+ * from the file. */
+function withoutExportedDefaultUrls(
+  relay: OwnRelay,
+  leftOut: { turn?: string; websocket?: string },
+  offered: DefaultRelaySetting | undefined,
+): OwnRelay {
+  if (offered === undefined) return relay;
+  const { websocket, ...rest } = relay;
+  const websocketExported =
+    websocket === offered.websocketUrl && websocket !== leftOut.websocket;
   return {
-    ...kept,
-    turn: imported.turn,
-    ...(imported.provider !== undefined && { provider: imported.provider }),
+    ...rest,
+    turn: relay.turn.filter(
+      (url) => url !== offered.turnUrl || url === leftOut.turn,
+    ),
+    stun: relay.stun.filter((url) => url !== offered.stunUrl),
+    ...(websocket !== undefined && !websocketExported && { websocket }),
   };
+}
+
+const NO_RELAY_NAMED: OwnRelay = { turn: [], stun: [] };
+
+/** The own relays a pair import leaves `stored`: the pair's TURN servers (its
+ * TURN urls and a provider's TURN key), its STUN urls, and its WebSocket relay
+ * each take the place of the stored ones, which stay where the pair names
+ * none of that kind. A url of this build's default relay stays only where the
+ * export of `stored` leaves it out of the file
+ * ({@link defaultRelayUrlsLeftOut}), its TURN url also beside the pair's
+ * ({@link keepingDefaultTurnUrl}). */
+function ownRelayAfterPairImport(
+  stored: ManagedExchangeRecord,
+  imported: OwnRelay | undefined,
+  build: () => DefaultRelayBuild,
+): OwnRelay | undefined {
+  const { connection } = stored.exchangeFile;
+  if (stored.ownRelay === undefined || connection.channel !== "webrtc")
+    return imported;
+  const leftOut = defaultRelayUrlsLeftOut(stored, connection, build);
+  const kept = withoutExportedDefaultUrls(
+    stored.ownRelay,
+    leftOut,
+    defaultRelayOffered(build),
+  );
+  const named = imported ?? NO_RELAY_NAMED;
+  const { provider, turn } =
+    named.turn.length > 0 || named.provider !== undefined ? named : kept;
+  const stun = named.stun.length > 0 ? named.stun : kept.stun;
+  const websocket = named.websocket ?? kept.websocket;
+  const relay: OwnRelay = {
+    turn: keepingDefaultTurnUrl(kept.turn, turn, leftOut.turn),
+    stun,
+    ...(websocket !== undefined && { websocket }),
+    ...(provider !== undefined && { provider }),
+  };
+  return namesARelay(relay) ? relay : undefined;
 }
 
 /**
@@ -121,15 +212,17 @@ function ownRelayAfterPairImport(
  *   relay registration, rotation history, signing identity, and SFTP relay,
  *   each absent where the import states none, and from a backup also its
  *   schedule, its own relays, and its use of this site's relay server.
- * - From `stored`: a `payload.receive` the imported document leaves unset,
+ * - From `stored`: a `payload.receive` and allowed relays the imported
+ *   document leaves unset,
  *   and the `id`, label, working-folder grant, held app update,
  *   and default relay refusal, and from a pair
  *   import also the schedule and the use of this site's relay server, which a
  *   pair has no field for.
  * - Merged: `lastRun` is the newer of the two, and the run list holds both
- *   copies' entries, newest first. A pair import's own relays are the TURN
- *   urls and provider TURN key the pair names beside `stored`'s STUN and WebSocket relay urls, or
- *   `stored`'s where the pair names none ({@link ownRelayAfterPairImport}).
+ *   copies' entries, newest first. A pair import's own relays are the
+ *   pair's, with `stored`'s of each kind the pair names none of, less the
+ *   urls of `build`'s default relay that `stored`'s export writes
+ *   ({@link ownRelayAfterPairImport}).
  * - Across a channel change: a pair on another channel than `stored`'s keeps
  *   none of `stored`'s own relays, use of this site's relay server, or
  *   default relay refusal, which belong to webrtc only. Every other field the record holds on
@@ -147,6 +240,7 @@ export function applyManagedExchangeImportReplace(
   stored: ManagedExchangeRecord,
   imported: RunnableManagedExchangeRecord,
   source: ManagedImportSource,
+  build: () => DefaultRelayBuild = defaultRelayBuild,
 ): RunnableManagedExchangeRecord {
   const schedule = source === "backup" ? imported.schedule : stored.schedule;
   const sameChannel =
@@ -155,10 +249,9 @@ export function applyManagedExchangeImportReplace(
   const ownRelay =
     source === "backup"
       ? imported.ownRelay
-      : ownRelayAfterPairImport(
-          sameChannel ? stored.ownRelay : undefined,
-          imported.ownRelay,
-        );
+      : sameChannel
+        ? ownRelayAfterPairImport(stored, imported.ownRelay, build)
+        : imported.ownRelay;
   const defaultRelayOn =
     source === "backup" || !sameChannel
       ? imported.defaultRelayOn
@@ -169,7 +262,7 @@ export function applyManagedExchangeImportReplace(
     schemaVersion: stored.schemaVersion,
     id: stored.id,
     label: stored.label,
-    exchangeFile: importedDocumentKeepingReceive(
+    exchangeFile: importedDocumentKeepingLimits(
       stored.exchangeFile,
       imported.exchangeFile,
     ),

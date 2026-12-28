@@ -4252,6 +4252,89 @@ describe("the columns this party receives across an import", () => {
   });
 });
 
+describe("the allowed relays across an import", () => {
+  const stored = ["relay.example.org"];
+  const stated = ["other.example.org:443"];
+
+  function withAllowedRelays(
+    allowedRelays: Array<string> | undefined,
+    overrides: Partial<NewManagedExchange> = {},
+  ): ManagedExchangeRecord {
+    return buildManagedExchangeRecord({
+      ...newExchange(overrides),
+      exchangeFile: composeManagedExchangeFile({
+        connection: webrtcLocator,
+        linkageTerms,
+        ...(allowedRelays !== undefined && { allowedRelays }),
+      }),
+    });
+  }
+
+  test.each<
+    [
+      string,
+      (
+        kept: Array<string> | undefined,
+        imported: RunnableManagedExchangeRecord,
+      ) => RunnableManagedExchangeRecord,
+    ]
+  >([
+    [
+      "a backup replacing a saved copy",
+      (kept, imported) =>
+        applyManagedExchangeImportReplace(
+          withAllowedRelays(kept),
+          imported,
+          "backup",
+        ),
+    ],
+    [
+      "a pair replacing a saved copy",
+      (kept, imported) =>
+        applyManagedExchangeImportReplace(
+          withAllowedRelays(kept),
+          imported,
+          "command-line",
+        ),
+    ],
+    [
+      "a pair completing a configuration",
+      (kept, imported) =>
+        applyManagedExchangeCommandLinePair(
+          withAllowedRelays(kept, { sharedSecret: undefined }),
+          imported,
+        ),
+    ],
+  ])(
+    "%s keeps the stored list unless the import states one",
+    (_name, apply) => {
+      const listAfter = (
+        kept: Array<string> | undefined,
+        imported: Array<string> | undefined,
+      ) =>
+        apply(
+          kept,
+          runnableManagedExchangeOrRefuse(withAllowedRelays(imported)),
+        ).exchangeFile.connection;
+
+      expect(listAfter(stored, undefined)).toHaveProperty(
+        "allowedRelays",
+        stored,
+      );
+      expect(listAfter([], undefined)).toHaveProperty("allowedRelays", []);
+      for (const list of [stated, []])
+        expect(listAfter(stored, list)).toHaveProperty("allowedRelays", list);
+      expect(listAfter(undefined, stated)).toHaveProperty(
+        "allowedRelays",
+        stated,
+      );
+      expect(listAfter(undefined, undefined)).not.toHaveProperty(
+        "allowedRelays",
+      );
+    },
+  );
+});
+
 describe("applyManagedExchangeImportReplace", () => {
   const otherSchedule: ManagedExchangeSchedule = {
     ...schedule,

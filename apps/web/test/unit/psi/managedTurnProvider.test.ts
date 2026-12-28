@@ -56,7 +56,7 @@ import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { managedReinviteOwnRelay } from "@psi/managed/managedReinviteDriver";
-import { readManagedCommandLinePair } from "@psi/managed/managedCommandLineImport";
+import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
 import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { runHistoryEntries } from "@recurring/managedDetailModel";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -1040,13 +1040,15 @@ describe("a pair import of a configuration naming a provider key beside a TURN u
   test("imports the key id where the provider entry comes first, the one the command line mints from", () => {
     const { configuration, key } = exportedPair();
 
-    const imported = readManagedCommandLinePair(configuration, key);
+    const { record: imported, unusedTurnProvider } =
+      readManagedCommandLinePairImport(configuration, key);
 
     expect(imported.ownRelay).toEqual({
       turn: [OWN_TURN],
       stun: [],
       provider: PROVIDER,
     });
+    expect(unusedTurnProvider).toBe(false);
   });
 
   test("imports no key id where an allowed TURN url comes before the provider entry, so the command line never mints", () => {
@@ -1056,9 +1058,11 @@ describe("a pair import of a configuration naming a provider key beside a TURN u
     };
     document.connection.turn.reverse();
 
-    const imported = readManagedCommandLinePair(stringifyYaml(document), key);
+    const { record: imported, unusedTurnProvider } =
+      readManagedCommandLinePairImport(stringifyYaml(document), key);
 
     expect(imported.ownRelay).toEqual({ turn: [OWN_TURN], stun: [] });
     expect(imported.exchangeFile.connection).not.toHaveProperty("turn");
+    expect(unusedTurnProvider).toBe(true);
   });
 });

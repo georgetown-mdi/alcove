@@ -8,11 +8,14 @@ import {
   generateSharedSecret,
   hasMintedTurnEntry,
 } from "@alcove/connection-settings/connection";
+import {
+  runEnrollsAtInvitationRegistrar,
+  selectRunRelay,
+} from "@alcove/core/relayCredential";
 import { KeyFileSchema } from "@alcove/core/config/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
-import { selectRunRelay } from "@alcove/core/relayCredential";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
 
 import { ZodError } from "zod";
@@ -41,7 +44,10 @@ import {
   webrtcLocatorFromEndpoint,
 } from "@exchange/manageOfferModel";
 import { MANAGED_RELAY_REENROLLMENT_STEP } from "@psi/managed/managedFailureCopy";
+import { MAX_RELAY_URLS } from "@psi/transport/ownRelaySetting";
+import { applyManagedExchangeImportReplace } from "@psi/managed/managedRecordImport";
 import { importManagedExchangeArtifact } from "@psi/managed/managedExchangeArtifact";
+import { readManagedCommandLinePair } from "@psi/managed/managedCommandLineImport";
 
 import type {
   ExchangeLocator,
@@ -51,8 +57,10 @@ import type {
   ManagedExchangeSide,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { DefaultRelayBuild } from "@utils/clientConfig";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
@@ -903,7 +911,7 @@ describe("the relay key registration", () => {
     expect(selectRunRelay(connection).turn).toEqual([
       { source: "own", url: OWN_TURN },
     ]);
-    expect(connection.stun).toBeUndefined();
+    expect(connection.stun).toEqual(["stun:stun.example.org:3478"]);
     expect(composeManagedCronExport(record).config.text).toContain(
       "relay_registrar:\n    url: https://relay.example.org:8443",
     );
@@ -988,9 +996,9 @@ describe("the relay key registration", () => {
     }
   });
 
-  test("a record naming no registrar writes no TURN url, whatever its own relays", () => {
+  test("a record naming no registrar writes its TURN url and no registrar", () => {
     const connection = exportedConfig(managedRecord(ownTurn));
-    expect(connection.turn).toBeUndefined();
+    expect(connection.turn).toEqual([{ url: OWN_TURN }]);
     expect(connection.relayRegistrar).toBeUndefined();
   });
 
@@ -1084,6 +1092,359 @@ describe("the relay key registration", () => {
         ),
       ).toThrow("but this exchange names no TURN url");
     });
+  });
+});
+
+describe("the exchange's own relay settings", () => {
+  const OWN_TURN = "turns:relay.example.org:443?transport=tcp";
+  const OWN_STUN = "stun:stun.example.org:3478";
+  const OWN_WEBSOCKET = "wss://relay.example.org/relay";
+  const DEFAULT_TURN = "turns:turn.site.example.org:443?transport=tcp";
+  const DEFAULT_WEBSOCKET = "wss://relay.site.example.org/";
+  const DEFAULT_REGISTRAR = "https://registrar.site.example.org";
+
+  const DEFAULT_STUN = "stun:turn.site.example.org:3478";
+
+  function siteRelay(
+    kind: "on" | "opt-in",
+    stunUrl?: string,
+  ): () => DefaultRelayBuild {
+    return () => ({
+      kind,
+      relay: {
+        turnUrl: DEFAULT_TURN,
+        websocketUrl: DEFAULT_WEBSOCKET,
+        registrarUrl: DEFAULT_REGISTRAR,
+        ...(stunUrl !== undefined && { stunUrl }),
+      },
+    });
+  }
+
+  function exported(
+    record: RunnableManagedExchangeRecord,
+    build?: () => DefaultRelayBuild,
+  ) {
+    const composed = composeManagedCronExport(record, build);
+    const { connection } = parseExchangeSpec(
+      parseSensitiveYaml(composed.config.text, "exported alcove.yaml"),
+    );
+    if (connection.channel !== "webrtc") throw new Error("expected webrtc");
+    return { connection, leavesOut: composed.leavesOutDefaultRelay };
+  }
+
+  function invitedBy(relay: {
+    turn?: Array<string>;
+    stun?: Array<string>;
+    registrar?: string;
+  }): Pick<NewManagedExchange, "exchangeFile" | "side"> {
+    return {
+      side: "acceptor",
+      exchangeFile: composeManagedExchangeFile({
+        connection: { ...webrtcLocator, relay },
+        linkageTerms,
+      }),
+    };
+  }
+
+  test("are written before the invitation's, the provider's key first and no credential", () => {
+    const invitation = {
+      turn: ["turns:partner.example.org:443"],
+      stun: ["stun:partner.example.org:3478"],
+    };
+    const { connection } = exported(
+      managedRecord({
+        ...invitedBy(invitation),
+        ownRelay: {
+          turn: [OWN_TURN],
+          stun: [OWN_STUN],
+          websocket: OWN_WEBSOCKET,
+          provider: { provider: "cloudflare", keyId: "key-1" },
+        },
+      }),
+    );
+    expect(connection.turn).toEqual([
+      {
+        provider: "cloudflare",
+        keyId: "key-1",
+        apiToken: "@./cloudflare-api-token.txt",
+      },
+      { url: OWN_TURN },
+    ]);
+    expect(connection.stun).toEqual([OWN_STUN]);
+    expect(connection.websocketRelay).toBe(OWN_WEBSOCKET);
+    expect(connection.invitationRelay).toEqual(invitation);
+    const run = selectRunRelay(connection);
+    expect(run.turn?.[0]).toEqual({ source: "own", url: OWN_TURN });
+    expect(run.stun?.[0]).toBe(OWN_STUN);
+  });
+
+  test("a url a credential may be written in is refused, and never repeated", () => {
+    const record = managedRecord({
+      ownRelay: { turn: ["turn:pw=hidden.example.org:3478"], stun: [] },
+    });
+    expect(() => composeManagedCronExport(record)).toThrow(
+      /^This exchange cannot be exported for the command line: a url in the TURN server urls under Connection settings (?!.*hidden).* Correct it under Connection settings and save, then export again\.$/,
+    );
+  });
+
+  test("an imported file's options are written back", () => {
+    const base = newExchange();
+    if (base.exchangeFile.connection.channel !== "webrtc")
+      throw new Error("expected webrtc");
+    const options = { peerTimeoutMs: 120_000 };
+    const { connection } = exported(
+      managedRecord({
+        exchangeFile: {
+          ...base.exchangeFile,
+          connection: { ...base.exchangeFile.connection, options },
+        },
+      }),
+    );
+    expect(connection.options).toEqual(options);
+  });
+
+  test.each<[string, "on" | "opt-in", Partial<NewManagedExchange>, boolean]>([
+    ["the build turns it on", "on", {}, true],
+    ["the exchange turns it on", "opt-in", { defaultRelayOn: true }, true],
+    ["the exchange leaves it off", "opt-in", {}, false],
+  ])(
+    "this site's relay stays out of the file where %s, and the export says whether a run here uses it",
+    (_case, kind, overrides, leavesOut) => {
+      const { connection, leavesOut: said } = exported(
+        managedRecord(overrides),
+        siteRelay(kind),
+      );
+      expect(connection).not.toHaveProperty("turn");
+      expect(connection).not.toHaveProperty("websocketRelay");
+      expect(said).toBe(leavesOut);
+    },
+  );
+
+  test("the allowed relays that leave this site's relay out of a run here leave nothing to say", () => {
+    const { leavesOut } = exported(
+      managedRecord({
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          allowedRelays: ["relay.example.org"],
+        }),
+      }),
+      siteRelay("on"),
+    );
+    expect(leavesOut).toBe(false);
+  });
+
+  test("this site's relay entered as the exchange's own is left out, since a command-line run cannot enroll there", () => {
+    const { connection, leavesOut } = exported(
+      managedRecord({
+        ownRelay: {
+          turn: [DEFAULT_TURN, OWN_TURN],
+          stun: [],
+          websocket: DEFAULT_WEBSOCKET,
+        },
+      }),
+      siteRelay("opt-in"),
+    );
+    expect(connection.turn).toEqual([{ url: OWN_TURN }]);
+    expect(connection).not.toHaveProperty("websocketRelay");
+    expect(leavesOut).toBe(true);
+  });
+
+  test.each<[string, string, Array<string>, boolean]>([
+    ["this site's", DEFAULT_REGISTRAR, [DEFAULT_TURN, OWN_TURN], false],
+    ["another", "https://registrar.example.org", [OWN_TURN], true],
+  ])(
+    "with a key registered at %s registrar, this site's TURN url is written only for this site's",
+    (_case, url, written, leftOut) => {
+      const { connection, leavesOut } = exported(
+        managedRecord({
+          relayRegistrar: { url, exchangeId: "riverbend-q3" },
+          ownRelay: { turn: [DEFAULT_TURN, OWN_TURN], stun: [] },
+        }),
+        siteRelay("opt-in"),
+      );
+      expect(connection.turn).toEqual(written.map((own) => ({ url: own })));
+      expect(leavesOut).toBe(leftOut);
+    },
+  );
+
+  test.each<[string, Array<string>]>([
+    ["first", [DEFAULT_TURN, OWN_TURN]],
+    ["last", [OWN_TURN, DEFAULT_TURN]],
+  ])(
+    "a pair exported and imported back unedited keeps this site's relay, listed %s",
+    (_case, turn) => {
+      const stored = managedRecord({
+        ownRelay: { turn, stun: [], websocket: DEFAULT_WEBSOCKET },
+      });
+      const files = composeManagedCronExport(stored, siteRelay("opt-in"));
+      expect(files.config.text).not.toContain(DEFAULT_TURN);
+
+      const replaced = applyManagedExchangeImportReplace(
+        stored,
+        readManagedCommandLinePair(files.config.text, files.key.text),
+        "command-line",
+        siteRelay("opt-in"),
+      );
+
+      expect(replaced.ownRelay).toEqual(stored.ownRelay);
+    },
+  );
+
+  test("this site's WebSocket relay url, named without its TURN url, is left out and said so, since runs here use it", () => {
+    const { connection, leavesOut } = exported(
+      managedRecord({
+        ownRelay: {
+          turn: [OWN_TURN],
+          stun: [],
+          websocket: DEFAULT_WEBSOCKET,
+        },
+      }),
+      siteRelay("opt-in"),
+    );
+    expect(connection).not.toHaveProperty("websocketRelay");
+    expect(leavesOut).toBe(true);
+  });
+
+  test.each<[string, Partial<NewManagedExchange>]>([
+    [
+      "both its urls are named and the allowed relays leave them out",
+      {
+        exchangeFile: composeManagedExchangeFile({
+          connection: webrtcLocator,
+          linkageTerms,
+          allowedRelays: ["relay.example.org"],
+        }),
+        ownRelay: {
+          turn: [DEFAULT_TURN, OWN_TURN],
+          stun: [],
+          websocket: DEFAULT_WEBSOCKET,
+        },
+      },
+    ],
+  ])(
+    "this site's relay is left out where no run here uses it either: %s",
+    (_case, fields) => {
+      const { connection, leavesOut } = exported(
+        managedRecord({
+          relayRegistrar: {
+            url: "https://registrar.example.org",
+            exchangeId: "riverbend-q3",
+          },
+          ...fields,
+        }),
+        siteRelay("opt-in"),
+      );
+      expect(connection.turn).toEqual([{ url: OWN_TURN }]);
+      expect(connection).not.toHaveProperty("websocketRelay");
+      expect(leavesOut).toBe(false);
+    },
+  );
+
+  test("a key registered at another registrar is refused where this site's is the only TURN url, naming both ways past it", () => {
+    const record = managedRecord({
+      relayRegistrar: {
+        url: "https://registrar.example.org",
+        exchangeId: "riverbend-q3",
+      },
+      ownRelay: { turn: [DEFAULT_TURN], stun: [] },
+    });
+    expect(() => composeManagedCronExport(record, siteRelay("opt-in"))).toThrow(
+      "names no TURN url to write there. Add your relay's TURN url under " +
+        "Connection settings on this exchange's page, or stop registering " +
+        "under Relay registration, then export again.",
+    );
+  });
+
+  test.each<[string, OwnRelay, OwnRelay | undefined, OwnRelay | undefined]>([
+    [
+      "its urls beside others",
+      {
+        turn: [DEFAULT_TURN, OWN_TURN],
+        stun: [DEFAULT_STUN, OWN_STUN],
+        websocket: DEFAULT_WEBSOCKET,
+      },
+      { turn: [OWN_TURN], stun: [OWN_STUN] },
+      { turn: [OWN_TURN], stun: [OWN_STUN] },
+    ],
+    [
+      "the only urls",
+      {
+        turn: [DEFAULT_TURN],
+        stun: [DEFAULT_STUN],
+        websocket: DEFAULT_WEBSOCKET,
+      },
+      undefined,
+      undefined,
+    ],
+    [
+      "its urls, the others kept with every kind the file names none of",
+      {
+        turn: [OWN_TURN, DEFAULT_TURN],
+        stun: [OWN_STUN],
+        websocket: DEFAULT_WEBSOCKET,
+      },
+      undefined,
+      { turn: [OWN_TURN], stun: [OWN_STUN] },
+    ],
+  ])(
+    "this site's relay, written to the file and deleted there, goes on a replace: %s",
+    (_case, ownRelay, named, expected) => {
+      const build = siteRelay("opt-in", DEFAULT_STUN);
+      const stored = managedRecord({
+        relayRegistrar: { url: DEFAULT_REGISTRAR, exchangeId: "riverbend-q3" },
+        ownRelay,
+      });
+      const written = composeManagedCronExport(stored, build).config.text;
+      expect(written).toContain(DEFAULT_TURN);
+      expect(written).toContain(DEFAULT_WEBSOCKET);
+
+      expect(
+        applyManagedExchangeImportReplace(
+          stored,
+          managedRecord({ ownRelay: named }),
+          "command-line",
+          build,
+        ).ownRelay,
+      ).toEqual(expected);
+    },
+  );
+
+  test("a pair naming as many TURN urls as one list takes leaves this site's out", () => {
+    const named = Array.from(
+      { length: MAX_RELAY_URLS },
+      (_, index) => `turn:relay-${index}.example.org`,
+    );
+    const stored = managedRecord({
+      ownRelay: { turn: [DEFAULT_TURN, OWN_TURN], stun: [] },
+    });
+    const files = composeManagedCronExport(
+      managedRecord({ ownRelay: { turn: named, stun: [] } }),
+      siteRelay("opt-in"),
+    );
+
+    const replaced = applyManagedExchangeImportReplace(
+      stored,
+      readManagedCommandLinePair(files.config.text, files.key.text),
+      "command-line",
+      siteRelay("opt-in"),
+    );
+
+    expect(replaced.ownRelay?.turn).toEqual(named);
+  });
+
+  test("this site's relay stays where the invitation names it with its registrar", () => {
+    const relay = { turn: [DEFAULT_TURN], registrar: DEFAULT_REGISTRAR };
+    const { connection } = exported(
+      managedRecord({
+        ...invitedBy(relay),
+        ownRelay: { turn: [DEFAULT_TURN], stun: [] },
+      }),
+      siteRelay("opt-in"),
+    );
+    expect(connection.turn).toEqual([{ url: DEFAULT_TURN }]);
+    expect(connection.invitationRelay).toEqual(relay);
+    expect(runEnrollsAtInvitationRegistrar(connection)).toBe(true);
   });
 });
 
