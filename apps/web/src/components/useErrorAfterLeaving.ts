@@ -61,8 +61,8 @@ export function useErrorAfterLeaving(
 /**
  * Runs a callback at once, or while a mouse button is held, after the click its
  * release makes. A drag ends without a release, and the page is not told of
- * every release, as where a context menu takes it, so the next key or mouse
- * press ends the one before.
+ * every release, as where a context menu takes it, so the next key press or the
+ * release of the next mouse press ends the one before.
  */
 function useAfterMousePress(): (callback: () => void) => void {
   const pressed = useRef(false);
@@ -77,7 +77,6 @@ function useAfterMousePress(): (callback: () => void) => void {
         setTimeout(() => callbacks.forEach((callback) => callback()));
     };
     const press = () => {
-      release();
       pressed.current = true;
     };
     window.addEventListener("mousedown", press, true);

@@ -208,9 +208,18 @@ describe("a mouse press whose release the page never sees", () => {
   const pressWithoutRelease = (target: Element) =>
     target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
 
+  const pressAndRelease = async () => {
+    pressWithoutRelease(document.body);
+    await flushPendingUpdates();
+    expect(invalid(page.getByRole("textbox", { name: "Shared folder" }))).toBe(
+      false,
+    );
+    document.body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  };
+
   test.each([
     ["key press", () => userEvent.keyboard("{Shift}")],
-    ["mouse press", () => Promise.resolve(pressWithoutRelease(document.body))],
+    ["whole mouse press", pressAndRelease],
   ])("holds an error back only until the next %s", async (_name, next) => {
     app.render(createElement(SavePage, { transport: "filedrop" }));
     const folder = page.getByRole("textbox", { name: "Shared folder" });
