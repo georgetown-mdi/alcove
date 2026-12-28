@@ -764,7 +764,11 @@ describe("applying a partner's terms update", () => {
       page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
     );
     await expect
-      .element(page.getByText("Columns your partner now sends you"))
+      .element(
+        page.getByText(
+          "Columns your partner sends you that your terms do not list",
+        ),
+      )
       .toBeInTheDocument();
     await expect.element(page.getByText("county")).toBeInTheDocument();
     await userEvent.click(
@@ -860,7 +864,11 @@ describe("applying a partner's terms update", () => {
       .element(page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL }))
       .not.toBeInTheDocument();
     await expect
-      .element(page.getByText("Columns your partner now sends you"))
+      .element(
+        page.getByText(
+          "Columns your partner sends you that your terms do not list",
+        ),
+      )
       .not.toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }))
@@ -884,7 +892,11 @@ describe("applying a partner's terms update", () => {
     const wrapped = `${(CLI_TERMS_UPDATE.match(/.{1,76}/g) ?? []).join("\n")}\n`;
     await chooseFile(new File([wrapped], "terms-update.txt"));
     await expect
-      .element(page.getByText("Columns your partner now sends you"))
+      .element(
+        page.getByText(
+          "Columns your partner sends you that your terms do not list",
+        ),
+      )
       .toBeInTheDocument();
     await expect.element(page.getByText("county")).toBeInTheDocument();
     await userEvent.click(

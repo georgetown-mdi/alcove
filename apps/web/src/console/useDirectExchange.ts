@@ -218,6 +218,7 @@ export function useDirectExchange({
           inputSource,
           channel,
           seat: "inviter",
+          quickExchange: true,
           thisSideNamed: options?.peerId !== undefined,
           sweepExchangeFiles: runDiagnostics?.sweepExchangeFiles === true,
           retainFiles: options?.retainFiles === true,

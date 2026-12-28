@@ -39,7 +39,6 @@ import { meetingPointFromSecret } from "./managedMeetingPoint";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { OlderVersionSide } from "@alcove/errors/errors";
-import type { TermsDifferenceRefusedBy } from "@alcove/core/protocolSetup";
 
 import type {
   ManagedExchangeRecord,
@@ -432,26 +431,6 @@ export function reinviteIfRunsKeepFailing(
       : "re-invite your partner.")
   );
 }
-
-/** The title of the one-shot exchange's alert for a refusal over a difference
- * in the linkage terms. */
-export const TERMS_DIFFERENCE_TITLE =
-  "Your linkage terms differ from your partner's";
-
-/** What happened in a refusal over a difference in the linkage terms, from
- * the side of the party that refused and of the party whose run its abort
- * ended. */
-export const TERMS_DIFFERENCE_PROBLEM: Record<
-  TermsDifferenceRefusedBy,
-  string
-> = {
-  "this-party":
-    "Your partner's linkage terms differ from yours, so this exchange " +
-    "stopped before any linkage key or payload was sent.",
-  partner:
-    "Your partner stopped this exchange because your linkage terms differ " +
-    "from theirs, before any linkage key or payload was sent.",
-};
 
 /** The title over a run whose partner sent nothing during matching for as long
  * as the run waits; shared by the one-shot exchange and the console. */

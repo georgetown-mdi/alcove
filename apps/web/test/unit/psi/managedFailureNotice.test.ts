@@ -62,10 +62,10 @@ const TIERS: Record<
   "terms-change": [
     RUN_AGAIN,
     ["failed", "missed"],
-    "Your partner's linkage terms changed and the change was declined, " +
-      "so this exchange is unchanged. Open this app and run it again to " +
-      "see the change, then accept or decline it. Scheduled runs stop " +
-      "until you accept it or your partner returns to the agreed terms.",
+    "Your partner's linkage terms and yours differ, and theirs were " +
+      "declined, so this exchange is unchanged. Open this app and run it " +
+      "again to accept their terms, or send them a terms update with " +
+      "yours. Runs stop until one of you applies the other's.",
   ],
   "turn-provider-credential": [
     FIX_HERE,
@@ -97,8 +97,8 @@ const TIERS: Record<
   "partner-refused-terms": [
     ASK_PARTNER,
     ["failed", "missed"],
-    "Your partner's run refused your linkage terms, which differ from " +
-      "theirs. Agree on the terms with your partner, then open this app " +
+    "Your partner's linkage terms and yours differ, so your partner's " +
+      "run stopped. Agree on the terms with your partner, then open this app " +
       "to send yours or apply theirs. " +
       "Later runs stop the same way until this is settled.",
   ],

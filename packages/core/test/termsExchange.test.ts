@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   exchangeTerms,
+  partnerRefusedTermsDelta,
   probeProtocolVersion,
   resolveRole,
   PROTOCOL_VERSION_MISMATCH_MESSAGE,
@@ -990,7 +991,9 @@ test("responder rejects a message 1 that omits the record count", async () => {
   // The responder aborts (msg 2) with a parse-failure reason; drain it.
   const abort = await connA.receive();
   expect(abort).toMatchObject({ decision: "abort" });
-  await expect(responder).rejects.toThrow("linkage terms are incompatible");
+  await expect(responder).rejects.toThrow(
+    "linkage terms are incompatible: partner linkage terms failed to parse",
+  );
   await expect(responder).rejects.toBeInstanceOf(ProtocolRefusalError);
 });
 
@@ -1140,7 +1143,9 @@ test("responder rejects a message 1 that omits the receive ceiling", async () =>
   });
   const abort = await connA.receive();
   expect(abort).toMatchObject({ decision: "abort" });
-  await expect(responder).rejects.toThrow("linkage terms are incompatible");
+  await expect(responder).rejects.toThrow(
+    "linkage terms are incompatible: partner linkage terms failed to parse",
+  );
 });
 
 // --- Incompatible terms ------------------------------------------------------
@@ -1268,7 +1273,9 @@ test("exchangeTerms responder: rejects (does not hang) when abort send fails on 
     effectiveKeyCount: 1,
     protocolVersion: PROTOCOL_VERSION,
   });
-  await expect(responder).rejects.toThrow("linkage terms are incompatible");
+  await expect(responder).rejects.toThrow(
+    "Your partner's linkage terms and yours differ",
+  );
 });
 
 // --- Partner fragments composed around first-party copy -----------------------
@@ -1364,7 +1371,7 @@ test("a field one party declares and the other does not is named on both sides",
     sanitizeErrorForDisplay((settled as PromiseRejectedResult).reason);
 
   expect(rendered(b)).toBe(
-    "linkage terms are incompatible: " +
+    "Your partner's linkage terms and yours differ: " +
       'linkage fields do not match: only your partner declares "ssn"; ' +
       'linkage keys do not match: only your partner declares "SSN"',
   );
@@ -1404,7 +1411,7 @@ async function columnMismatchRenders(
 test("a marker in a partner column name leaves the diagnostic it names", async () => {
   const { initiator, responder } = await columnMismatchRenders(BEGIN_MARKER);
   expect(responder).toBe(
-    "linkage terms are incompatible: payload mismatch: your receive columns " +
+    "Your partner's linkage terms and yours differ: payload mismatch: your receive columns " +
       `["${REDACTION}"] do not match your partner's send columns []`,
   );
   expect(initiator).toBe(
@@ -1417,7 +1424,7 @@ test("a marker in a partner column name leaves the diagnostic it names", async (
 test("a plain partner column name displays as its own text", async () => {
   const { initiator, responder } = await columnMismatchRenders("email");
   expect(responder).toBe(
-    `linkage terms are incompatible: payload mismatch: your receive columns ["email"] do not match your partner's send columns []`,
+    `Your partner's linkage terms and yours differ: payload mismatch: your receive columns ["email"] do not match your partner's send columns []`,
   );
   expect(initiator).toBe(
     "Your partner stopped the exchange because the linkage terms differ: " +
@@ -1429,7 +1436,7 @@ test("a plain partner column name displays as its own text", async () => {
 
 const PARTNER_REFUSED =
   "Your partner stopped the exchange because the linkage terms differ: ";
-const REFUSED = "linkage terms are incompatible: ";
+const REFUSED = "Your partner's linkage terms and yours differ: ";
 
 /** Each party's rendered failure: the initiator's first. */
 function bothRenders(settled: PromiseSettledResult<unknown>[]): string[] {
@@ -1713,7 +1720,7 @@ test("neither the partner's abort nor a terms refusal is the partner's protocol 
 /** The initiator's error for a responder abort giving `abortReasons`. */
 async function initiatorErrorForAbort(
   abortReasons: string[],
-  partnerTerms: LinkageTerms = termsB,
+  partnerTerms: unknown = termsB,
 ): Promise<unknown> {
   const [connA, connB] = makeConnections();
   const initiator = exchangeTerms(connA, "initiator", termsA, 100);
@@ -1727,18 +1734,58 @@ async function initiatorErrorForAbort(
   return initiator.catch((err: unknown) => err);
 }
 
-test("an abort stating the partner did not accept this party's changed terms is the partner's terms refusal", async () => {
-  const refusal = await initiatorErrorForAbort([
-    "the operator declined the terms",
-    TERMS_CHANGE_NOT_ACCEPTED_REASON,
-  ]);
+test("a partner that did not take this party's terms refuses over the terms that differ, not over a change", async () => {
+  const refusal = await initiatorErrorForAbort(
+    ["the operator declined the terms", TERMS_CHANGE_NOT_ACCEPTED_REASON],
+    { ...termsB, linkageStrategy: "single-pass" },
+  );
   expect(refusal).toBeInstanceOf(ProtocolRefusalError);
   expect(termsDifferenceRefusedBy(refusal)).toBe("partner");
   expect(sanitizeErrorForDisplay(refusal)).toBe(
-    "Your partner stopped the exchange at the linkage terms\n" +
-      "caused by: 1. reason your partner gave: the operator declined the terms\n" +
-      `2. reason your partner gave: ${TERMS_CHANGE_NOT_ACCEPTED_REASON}`,
+    "Your partner stopped the exchange because the linkage terms differ: " +
+      'linkage strategy mismatch: yours is "cascade", your partner\'s is "single-pass"\n' +
+      "caused by: 1. reason your partner gave: the operator declined the terms",
   );
+  expect(partnerRefusedTermsDelta(refusal)).toEqual({
+    received: undefined,
+    sent: undefined,
+    partnerDeduplicate: undefined,
+    otherTerms: [
+      'linkage strategy mismatch: yours is "cascade", your partner\'s is "single-pass"',
+    ],
+  });
+});
+
+test("a partner that did not take terms this party's comparison finds alike refuses over deduplicate", async () => {
+  const refusal = await initiatorErrorForAbort([
+    TERMS_CHANGE_NOT_ACCEPTED_REASON,
+  ]);
+  const difference =
+    "deduplicate mismatch: your partner expects yours to be true, yours is false";
+  expect(sanitizeErrorForDisplay(refusal)).toBe(
+    `Your partner stopped the exchange because the linkage terms differ: ${difference}`,
+  );
+  expect(partnerRefusedTermsDelta(refusal)).toMatchObject({
+    otherTerms: [difference],
+  });
+});
+
+test("a partner that did not take terms and whose own cannot be read names none", async () => {
+  const refusal = await initiatorErrorForAbort(
+    [TERMS_CHANGE_NOT_ACCEPTED_REASON],
+    { unreadable: true },
+  );
+  expect(termsDifferenceRefusedBy(refusal)).toBe("partner");
+  expect(sanitizeErrorForDisplay(refusal)).toBe(
+    "Your partner stopped the exchange because the linkage terms differ",
+  );
+  expect(partnerRefusedTermsDelta(refusal)).toBeUndefined();
+});
+
+test("an abort over no term records no difference in the terms", async () => {
+  const refusal = await initiatorErrorForAbort(["the operator declined"]);
+  expect(termsDifferenceRefusedBy(refusal)).toBeUndefined();
+  expect(partnerRefusedTermsDelta(refusal)).toBeUndefined();
 });
 
 test("a partner that did not take terms leaving out a column it asks for is refused over the column", async () => {
@@ -1752,6 +1799,12 @@ test("a partner that did not take terms leaving out a column it asks for is refu
     columns: ["email"],
     onlyDifference: true,
     sendsUnaskedColumns: false,
+  });
+  expect(partnerRefusedTermsDelta(refusal)).toEqual({
+    received: undefined,
+    sent: { added: [], removed: ["email"] },
+    partnerDeduplicate: undefined,
+    otherTerms: [],
   });
   const shown = sanitizeErrorForDisplay(refusal);
   expect(shown).toMatch(

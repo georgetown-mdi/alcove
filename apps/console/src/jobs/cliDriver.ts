@@ -940,6 +940,8 @@ function relayedTermsChange(
     return undefined;
   const source = value as Record<string, unknown>;
   if (typeof source.proposalWritten !== "boolean") return undefined;
+  const { firstRun } = source;
+  if (firstRun !== undefined && typeof firstRun !== "boolean") return undefined;
   const otherTerms = relayedNames(
     source.otherTerms,
     WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -947,6 +949,7 @@ function relayedTermsChange(
   if (otherTerms === undefined) return undefined;
   const out: Record<string, unknown> = {
     proposalWritten: source.proposalWritten,
+    ...(firstRun === undefined ? {} : { firstRun }),
     otherTerms,
   };
   for (const direction of ["received", "sent"] as const) {

@@ -419,6 +419,7 @@ export function RecoveredExchangePanel({
           setFailure(
             failureFor(category, error, {
               ...configuration,
+              onStartPage: true,
               seat:
                 configuration.acceptedInvitation === true
                   ? "acceptor"

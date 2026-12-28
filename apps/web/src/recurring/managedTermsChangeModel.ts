@@ -1,15 +1,15 @@
 import { ManagedExchangeSecretChangedError } from "@psi/managed/managedExchangeStore";
 import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedTermsProposal";
+import { TERMS_DIFFER } from "@alcove/failure-causes/termsDifference";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 
 /** The title over the question an attended run asks, and over the kept
  * proposal a scheduled run left. */
-export const TERMS_CHANGE_QUESTION_TITLE =
-  "Your partner's linkage terms changed";
+export const TERMS_CHANGE_QUESTION_TITLE = TERMS_DIFFER;
 
-/** The label of the control that takes the partner's changed terms on. */
+/** The label of the control that takes the partner's terms on. */
 export const ACCEPT_TERMS_CHANGE_LABEL = "Accept";
 
 /** The label of the control that declines them. */
@@ -50,8 +50,8 @@ export function termsChangeQuestionText(
 
 const TERMS_PROPOSAL_TEXT =
   "A scheduled run stopped because your partner's terms differ, as shown " +
-  "below. Apply them and run again, or Decline; runs stop until your " +
-  "partner returns to the agreed terms.";
+  "below. Apply them and run again, or Decline and send your partner a terms " +
+  "update with yours. Runs stop until one of you applies the other's.";
 
 /**
  * What the kept proposal's panel says above the change, naming the
@@ -72,18 +72,18 @@ export function termsProposalText(
 export function termsProposalFailureText(error: unknown): string {
   if (error instanceof ManagedExchangeSecretChangedError)
     return (
-      "This exchange ran, or a fresh invitation was made, while the change " +
-      "was being applied, so the exchange was not changed. Reload the page " +
+      "This exchange ran, or a fresh invitation was made, while their terms " +
+      "were being applied, so the exchange was not changed. Reload the page " +
       "to see what is waiting."
     );
   if (error instanceof ManagedTermsProposalNotStoredError)
     return (
-      "This change was already applied, declined, or replaced by a newer " +
-      "one, and the exchange was not changed. Reload the page to see what " +
+      "These terms were already applied, declined, or replaced by newer " +
+      "ones, and the exchange was not changed. Reload the page to see what " +
       "is waiting."
     );
   return (
-    "The change could not be saved to this exchange, and the exchange was " +
+    "Their terms could not be saved to this exchange, and the exchange was " +
     "not changed. Reload the page and try again, or re-invite your partner."
   );
 }

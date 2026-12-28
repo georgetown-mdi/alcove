@@ -35,7 +35,7 @@ const CONSOLE_WRITTEN_FILES: Readonly<Record<string, string>> = {
   [SIGNING_IDENTITY_FILE_NAME]:
     "your signing key file, which holds the private key that signs your receipts",
   [TERMS_PROPOSAL_FILE_NAME]:
-    "alcove.proposed-terms, your partner's proposed terms change, which a run left beside alcove.yaml",
+    "alcove.proposed-terms, your partner's linkage terms, which a run left beside alcove.yaml",
 };
 
 /** The names of the console's own files in the working folder: the

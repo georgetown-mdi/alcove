@@ -6,7 +6,7 @@ import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
 
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
-/** One labelled part of a partner terms change, ready to render. */
+/** One labelled part of a difference in the terms, ready to render. */
 export interface TermsChangeViewSection {
   /** Fixed text, sentence-cased. */
   label: string;
@@ -20,9 +20,9 @@ function sentenceCased(label: string): string {
 }
 
 /**
- * How the web app shows a partner terms change: core's sections
- * (`termsDeltaSections`), in the command line's order and under the labels it
- * uses on any run but a first one. `delta` holds partner-chosen names and diagnostics; `escaped` says
+ * How the web app shows how a partner's terms differ from this party's: core's
+ * sections (`termsDeltaSections`), in the command line's order and under its
+ * labels. `delta` holds partner-chosen names and diagnostics; `escaped` says
  * whether they arrived already escaped -- a console run's, which the CLI and
  * the relay escaped -- or raw from this browser's own run, which are escaped
  * here as the command line escapes them.
@@ -45,9 +45,7 @@ export function termsChangeView(
       case "partnerDeduplicate":
         return {
           label: sentenceCased(section.label),
-          entries: [
-            `${String(section.expected)} -> ${String(section.presented)}`,
-          ],
+          entries: [section.value],
         };
       case "otherTerms":
         return {

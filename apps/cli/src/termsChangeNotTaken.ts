@@ -1,7 +1,7 @@
 /**
- * The partner terms change a run ended on without taking it on, recorded on
- * the error it ended with so the event stream can state it
- * (`buildErrorEvent`, `./eventStream`).
+ * The difference in linkage terms a run ended on, recorded on the error it
+ * ended with so the event stream can state it (`buildErrorEvent`,
+ * `./eventStream`).
  */
 
 import { causeChainSome } from "@alcove/errors/errors";
@@ -10,7 +10,10 @@ import {
   annotationKey,
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
-import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
+import {
+  partnerRefusedTermsDelta,
+  TermsChangeRefusedError,
+} from "@alcove/core/protocolSetup";
 import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
 
 /**
@@ -35,21 +38,25 @@ export function recordTermsChangeNotTaken(
 }
 
 /**
- * The terms change `error` ended its run on, read off the first link of its
+ * The terms difference `error` ended its run on, read off the first link of its
  * cause chain that states one: a refusal {@link recordTermsChangeNotTaken}
- * marked, or core's `TermsChangeRefusedError`, which wrote no proposal.
- * Undefined for any other failure.
+ * marked, core's `TermsChangeRefusedError`, or the partner's refusal of this
+ * party's terms (core's `partnerRefusedTermsDelta`); neither of the last two
+ * wrote a proposal. Undefined for any other failure.
  */
 export function termsChangeNotTakenOf(
   error: unknown,
 ): TermsChangeNotTaken | undefined {
   let found: TermsChangeNotTaken | undefined;
   causeChainSome(error, (link) => {
-    found =
-      annotationOf(link, TERMS_CHANGE_NOT_TAKEN, { ownOnly: true }) ??
-      (link instanceof TermsChangeRefusedError
-        ? { delta: link.delta, proposalWritten: false }
-        : undefined);
+    found = annotationOf(link, TERMS_CHANGE_NOT_TAKEN, { ownOnly: true });
+    if (found === undefined) {
+      const delta =
+        link instanceof TermsChangeRefusedError
+          ? link.delta
+          : partnerRefusedTermsDelta(link);
+      if (delta !== undefined) found = { delta, proposalWritten: false };
+    }
     return found !== undefined;
   });
   return found;

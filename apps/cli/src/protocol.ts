@@ -128,6 +128,7 @@ import {
   markUnsentColumnsAskedFor,
   type UnsentColumnsContext,
 } from "./termsRefusalRemedy";
+import { markTermsStanding } from "./termsStanding";
 import { SSH2SFTPClientAdapter } from "./connection/ssh2SftpAdapter";
 import { dialedBrokerAuthority } from "./connection/webrtc/brokerClient";
 import { openWebRtcWithRelayFallback } from "./connection/webrtc/relayFallback";
@@ -2838,6 +2839,14 @@ export async function runProtocol(
       );
     if (unsentColumnsContext !== undefined)
       markUnsentColumnsAskedFor(err, unsentColumnsContext, prepared);
+    // A quick exchange keeps no partnership, and an online setup is the first
+    // use of its invitation's secret.
+    const termsStanding =
+      auth === null || onlineSetup !== undefined
+        ? "first-run"
+        : unsentColumnsContext?.standing;
+    if (termsStanding !== undefined && typeof err === "object" && err !== null)
+      markTermsStanding(err, termsStanding);
 
     // Walks the `cause` chain for a PeerAbortError, so the echo gate below
     // still recognizes one even behind a future wrap. That a later

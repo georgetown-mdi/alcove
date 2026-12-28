@@ -16,6 +16,10 @@ import {
   failureCauseSentence,
   formatWaitDuration,
 } from "@alcove/failure-causes/failureCause";
+import {
+  TERMS_DIFFER,
+  TERMS_DIFFER_PLAN,
+} from "@alcove/failure-causes/termsDifference";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
@@ -196,6 +200,11 @@ interface FailureKind {
     now: number,
   ) => ManagedFailureText;
 }
+
+/** How a party with a saved exchange has its partner apply its terms. */
+const SEND_YOUR_TERMS_STEP =
+  "To have your partner apply yours, choose Make a terms update under Change " +
+  "terms on this exchange's page and send it to them.";
 
 /** A clause that completes "stopped because", as a sentence of its own. */
 export function sentence(clause: string): string {
@@ -761,34 +770,30 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     describe: (_record, local) =>
       local?.termsProposal !== undefined
         ? {
-            cause:
-              "Your partner's linkage terms changed, and this run did not " +
-              "take them on.",
+            cause: `${TERMS_DIFFER}, and this run did not take theirs on.`,
             step:
-              "Apply or decline the change on this exchange's page. Runs stop " +
-              "until you apply the change or your partner returns to the " +
-              "agreed terms.",
+              `${TERMS_DIFFER_PLAN} Apply or decline theirs on this ` +
+              `exchange's page. ${SEND_YOUR_TERMS_STEP}`,
             notification: {
               step:
-                "Open this app and apply or decline the change. Runs stop " +
-                "until you apply it or your partner returns to the agreed " +
-                "terms.",
+                "Open this app to apply their terms, or send them a terms " +
+                "update with yours. Runs stop until one of you applies the " +
+                "other's.",
             },
             recurs: false,
           }
         : {
             cause:
-              "Your partner's linkage terms changed and the change was " +
-              "declined, so this exchange is unchanged.",
+              `${TERMS_DIFFER}, and theirs were declined, so this exchange ` +
+              "is unchanged.",
             step:
-              "Run it again to see the change, then accept or decline it. " +
-              "Scheduled runs stop until you accept it or your partner " +
-              "returns to the agreed terms.",
+              `${TERMS_DIFFER_PLAN} To apply theirs, run it again and accept ` +
+              `them. ${SEND_YOUR_TERMS_STEP}`,
             notification: {
               step:
-                "Open this app and run it again to see the change, then " +
-                "accept or decline it. Scheduled runs stop until you accept " +
-                "it or your partner returns to the agreed terms.",
+                "Open this app and run it again to accept their terms, or " +
+                "send them a terms update with yours. Runs stop until one of " +
+                "you applies the other's.",
             },
             group: "run-again",
             recurs: false,
@@ -837,13 +842,10 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     sent: "no-key-or-payload",
     notified: "after-either",
     describe: () => ({
-      cause:
-        "Your partner's run refused your linkage terms, which differ from " +
-        "theirs.",
+      cause: `${TERMS_DIFFER}, so your partner's run stopped.`,
       step:
-        "Agree on the linkage terms with your partner: choose Make a terms " +
-        "update under Change terms on this exchange's page to send yours, or " +
-        "apply theirs, then run again.",
+        `${TERMS_DIFFER_PLAN} ${SEND_YOUR_TERMS_STEP} To apply theirs, ask ` +
+        "them for one and apply it there.",
       notification: {
         step:
           "Agree on the terms with your partner, then open this app to send " +

@@ -35,7 +35,6 @@ import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
 import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
-import { quoteTermsValue } from "@alcove/linkage-terms/compatibilityMessage";
 
 import {
   BrowserSftpFileHandlingMismatchError,
@@ -101,6 +100,11 @@ import {
   consoleFailureForCause,
   consoleSweptHandshakeTimeout,
 } from "@console/consoleFailureCause";
+import {
+  TERMS_DIFFER,
+  TERMS_DIFFER_PLAN,
+  TERMS_DIFFER_STOPPED,
+} from "@alcove/failure-causes/termsDifference";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
 import { InvitationExpiresBeforeSignInError } from "@exchange/hostedSftpRun";
@@ -108,10 +112,12 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "@console/filedropRendezvousChoice";
 import { browserSftpSignInRecovery } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { consoleJobColumnRefusalAlert } from "@psi/columnNames";
+import { consoleTermsDifferenceContent } from "@console/consoleTermsDifference";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { hasRecoveryHint } from "@psi/authenticateExchange";
 import { isBrowserHostKeyMismatch } from "@psi/transport/browserSsh/browserHostKeyMismatch";
 import { quickExchangeSftpRefusalCopy } from "@console/quickExchangeSftpRefusal";
+import { unsentColumnsCopy } from "@exchange/unsentColumnsCopy";
 
 import {
   COORDINATION_SERVER_CONNECTION_FAILED_TITLE,
@@ -151,8 +157,6 @@ import {
   PARTNER_SET_TOO_LARGE_PROBLEM,
   PARTNER_SET_TOO_LARGE_REMEDY,
   PARTNER_SET_TOO_LARGE_TITLE,
-  TERMS_DIFFERENCE_PROBLEM,
-  TERMS_DIFFERENCE_TITLE,
   earlierAttemptFileCopy,
   otherRunFilesCopy,
   partnerFileTooOldCopy,
@@ -174,7 +178,6 @@ import { oneOffTurnKeyFailure } from "./oneOffTurnKey";
 import { timeOfDayLabel } from "./exchangeRun";
 
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { TermsRefusalUnsentColumns } from "@alcove/core/protocolSetup";
 
 import type {
   JobInputSource,
@@ -207,8 +210,8 @@ export interface RunFailure {
    * report, where this browser raised the failure itself and {@link message}
    * holds that account, and on the categories whose copy IS the report. */
   reportedCause?: string;
-  /** The partner terms change a console run stopped on, shown beside the
-   * alert's copy; absent on every other failure. */
+  /** How the parties' terms differ where that stopped a console run, shown
+   * beside the alert's copy; absent on every other failure. */
   termsChange?: RelayedTermsChange;
   /** The pin and the presented fingerprint of a console run that refused a
    * partner certificate other than the pin, which the alert's trust control
@@ -447,6 +450,12 @@ export interface FailureContext extends RunConfiguration {
   /** Whether the run kept its exchange files, which turns the sweep's
    * deletion off. */
   retainFiles?: boolean;
+  /** Whether this is a console's quick exchange, which holds the inviter's
+   * seat with no invitation. */
+  quickExchange?: boolean;
+  /** Whether this is the start page's account of a run it found, whose way on
+   * is Discard rather than its screen's own controls. */
+  onStartPage?: boolean;
 }
 
 /** @internal */
@@ -606,60 +615,19 @@ function partnerRefusalCopy(
 }
 
 /**
- * The next step for a refusal over a difference in the linkage terms, by
- * seat: the inviter sends a fresh invitation with the agreed terms, and the
- * acceptor asks for one. Each names the control its seat's alert offers.
+ * How each seat does its part of the plan for terms that differ
+ * (`TERMS_DIFFER_PLAN`): the inviter sends a fresh invitation with the agreed
+ * terms, and the acceptor asks for one. Each names the control its seat's
+ * alert offers.
  */
-const TERMS_DIFFERENCE_REMEDY: Record<ExchangeSeat, string> = {
+const TERMS_DIFFERENCE_STEP: Record<ExchangeSeat, string> = {
   inviter:
-    "Agree on the terms with your partner, then choose Start over with a fresh " +
-    "invitation and send your partner the new invitation.",
+    "Choose Start over with a fresh invitation, and send your partner an " +
+    "invitation with the terms you agree on.",
   acceptor:
     "Ask your partner for a new invitation with the terms you agree on, " +
     "then choose Start over with a fresh invitation to accept it.",
 };
-
-/** The most unsent columns an alert names; the rest are counted. */
-const UNSENT_COLUMNS_NAMED_MAX = 5;
-
-/**
- * The acceptor's alert where its partner stopped the exchange over `columns`
- * alone, which the partner's terms ask for and the marks on the columns step
- * do not send. The partner's side has stopped too: one on the command line or
- * with a saved exchange starts again on the same invitation, and one that made
- * the invitation in the web app for a single exchange has to make another. The
- * names are the partner's text, escaped here.
- */
-function unsentColumnsContent({
-  columns,
-  sendsUnaskedColumns,
-}: TermsRefusalUnsentColumns): Pick<FailureContent, "title" | "message"> {
-  const one = columns.length === 1;
-  const pronoun = one ? "it" : "them";
-  const remaining = columns.length - UNSENT_COLUMNS_NAMED_MAX;
-  const names =
-    columns
-      .slice(0, UNSENT_COLUMNS_NAMED_MAX)
-      .map((name) => sanitizeForDisplay(quoteTermsValue(name)))
-      .join(", ") + (remaining > 0 ? `, and ${remaining} more` : "");
-  return {
-    title: `Your partner asked for ${one ? "a column" : "columns"} you do not send`,
-    message:
-      `Your partner asked for ${names}, and your column settings do not send ` +
-      `${pronoun}, so your partner stopped this exchange before any linkage ` +
-      `key or payload was sent. To send ${pronoun}, choose Back to your ` +
-      `columns, set ${pronoun} to be sent to your partner, ask your partner ` +
-      `to start their side again, and start the exchange. If your file does not have ${pronoun}, choose a file ` +
-      "that does. " +
-      (sendsUnaskedColumns
-        ? "You also send a column your partner did not ask for: the columns " +
-          "step names it, so set it not to be sent. "
-        : "") +
-      "If your partner made the invitation in the web app for a single " +
-      "exchange, that invitation cannot run again: ask for a new one, accept " +
-      `it, and set the ${one ? "column" : "columns"} to be sent there.`,
-  };
-}
 
 /**
  * The next step where only a fresh invitation can run, by seat: sent by the
@@ -1170,19 +1138,27 @@ function browserRunRefusalContent(
   // terms refuse identically however many times it runs. Where the difference
   // is only columns this party does not send, the acceptor changes that on the
   // columns step.
-  const refusedBy = termsDifferenceRefusedBy(error);
   const unsent = termsRefusalUnsentColumns(error);
   if (seat === "acceptor" && unsent?.onlyDifference === true)
     return {
       category: "config",
-      ...unsentColumnsContent(unsent),
+      ...unsentColumnsCopy({
+        columns: unsent.columns,
+        sendsUnaskedColumns: unsent.sendsUnaskedColumns,
+        reachColumns: "choose Back to your columns",
+        invitationMayBeSpent: true,
+        escape: (name) => sanitizeForDisplay(name),
+      }),
       invitationMayResolve: true,
     };
-  if (refusedBy !== undefined && !(error instanceof RelayedTerminalError))
+  if (
+    termsDifferenceRefusedBy(error) !== undefined &&
+    !(error instanceof RelayedTerminalError)
+  )
     return {
       category: "config",
-      title: TERMS_DIFFERENCE_TITLE,
-      message: `${TERMS_DIFFERENCE_PROBLEM[refusedBy]} ${TERMS_DIFFERENCE_REMEDY[seat]}`,
+      title: TERMS_DIFFER,
+      message: `${TERMS_DIFFER_STOPPED} ${TERMS_DIFFER_PLAN} ${TERMS_DIFFERENCE_STEP[seat]}`,
       settingsCannotResolve: true,
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
@@ -1274,6 +1250,8 @@ function relayedTerminalContent(
     retainFiles,
     openedConfiguration,
     keptConfiguration,
+    quickExchange,
+    onStartPage,
   }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (error instanceof RelayedTerminalError && error.cancelled)
@@ -1284,15 +1262,20 @@ function relayedTerminalContent(
         "This exchange was cancelled before it finished. Run it again when " +
         "you are ready.",
     };
-  // A run the partner's changed linkage terms stopped before any key moved.
-  // The console's own account (the relay replaced the CLI's, which names
-  // container paths), with the change beside it. Classified `config` whatever
-  // the event said: a retry meets the same terms and refuses the same way.
+  // A run the parties' terms stopped before any key moved, whichever party
+  // refused: the console's own account, with the differences beside it, in
+  // place of the CLI's, which names its own commands. Classified `config`
+  // whatever the event said: a retry meets the same terms and stops the same
+  // way.
   if (error instanceof RelayedTerminalError && error.termsChange !== undefined)
     return {
       category: "config",
-      title: "Your partner's linkage terms changed",
-      message: sanitizedFailureMessage(error),
+      ...consoleTermsDifferenceContent(error.termsChange, error.failureCause, {
+        seat,
+        opened: openedConfiguration !== undefined,
+        quickExchange,
+        onStartPage,
+      }),
       termsChange: error.termsChange,
     };
   // A swept run's handshake timeout has a likelier reason than the wait, which
@@ -1902,6 +1885,8 @@ function failureContentFor(
     retainFiles = false,
     openedConfiguration,
     keptConfiguration,
+    quickExchange = false,
+    onStartPage = false,
   }: FailureContext = {},
 ): FailureContent {
   const context: ResolvedFailureContext = {
@@ -1914,6 +1899,8 @@ function failureContentFor(
     retainFiles,
     openedConfiguration,
     keptConfiguration,
+    quickExchange,
+    onStartPage,
   };
   for (const familyContent of FAILURE_FAMILIES) {
     const content = familyContent(category, error, context);

@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
 
+import { TERMS_DIFFER } from "@alcove/failure-causes/termsDifference";
 import { failureFor } from "@exchange/runFailure";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -128,7 +129,7 @@ describe("a partner that stopped over a column the acceptor does not send", () =
       acceptor,
     );
     expect(failure).toMatchObject({
-      title: "Your linkage terms differ from your partner's",
+      title: TERMS_DIFFER,
       settingsCannotResolve: true,
     });
   });
@@ -142,56 +143,39 @@ describe("a terms refusal at each seat", () => {
         `algorithm mismatch: yours is "psi", your partner's is "psi-c"`,
     );
     expect(failureFor("exchange", responder).reportedCause).toBe(
-      "linkage terms are incompatible: " +
+      "Your partner's linkage terms and yours differ: " +
         `algorithm mismatch: yours is "psi-c", your partner's is "psi"`,
     );
   });
 
-  const REFUSED =
-    "Your partner's linkage terms differ from yours, so this exchange " +
-    "stopped before any linkage key or payload was sent.";
-  const PARTNER_REFUSED =
-    "Your partner stopped this exchange because your linkage terms differ " +
-    "from theirs, before any linkage key or payload was sent.";
+  const PLAN =
+    "Your partner's linkage terms and yours differ, so the exchange stopped " +
+    "before any linkage key or payload was sent. One of you applies the " +
+    "other's terms, or you both agree on new ones, then you both run the " +
+    "exchange again.";
   const INVITER_STEP =
-    "Agree on the terms with your partner, then choose Start over with a fresh " +
-    "invitation and send your partner the new invitation.";
+    "Choose Start over with a fresh invitation, and send your partner an " +
+    "invitation with the terms you agree on.";
   const ACCEPTOR_STEP =
     "Ask your partner for a new invitation with the terms you agree on, " +
     "then choose Start over with a fresh invitation to accept it.";
 
   test.each([
-    {
-      seat: "inviter",
-      side: "responder",
-      message: `${REFUSED} ${INVITER_STEP}`,
-    },
-    {
-      seat: "inviter",
-      side: "initiator",
-      message: `${PARTNER_REFUSED} ${INVITER_STEP}`,
-    },
-    {
-      seat: "acceptor",
-      side: "responder",
-      message: `${REFUSED} ${ACCEPTOR_STEP}`,
-    },
-    {
-      seat: "acceptor",
-      side: "initiator",
-      message: `${PARTNER_REFUSED} ${ACCEPTOR_STEP}`,
-    },
+    { seat: "inviter", side: "responder", step: INVITER_STEP },
+    { seat: "inviter", side: "initiator", step: INVITER_STEP },
+    { seat: "acceptor", side: "responder", step: ACCEPTOR_STEP },
+    { seat: "acceptor", side: "initiator", step: ACCEPTOR_STEP },
   ] as const)(
-    "the $seat seat's alert ends with its next step ($side)",
-    async ({ seat, side, message }) => {
+    "the $seat seat's alert gives the shared plan, then its next step ($side)",
+    async ({ seat, side, step }) => {
       const failure = failureFor("exchange", (await bothFailures())[side], {
         channel: "browser",
         seat,
       });
       expect(failure).toMatchObject({
         category: "config",
-        title: "Your linkage terms differ from your partner's",
-        message,
+        title: TERMS_DIFFER,
+        message: `${PLAN} ${step}`,
         settingsCannotResolve: true,
         retry: "withheld",
       });

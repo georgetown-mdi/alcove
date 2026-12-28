@@ -355,10 +355,10 @@ export const CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE =
   "again: that replaces the settings on these steps with what the file " +
   "holds.";
 
-/** The message reaching the operator when a partner's terms change is being
+/** The message reaching the operator when the partner's terms are being
  * applied to the file. */
 export const CONFIGURATION_TERMS_APPLY_MESSAGE =
-  "A partner's terms change is being applied to the alcove.yaml in your " +
+  "Your partner's linkage terms are being applied to the alcove.yaml in your " +
   "working folder, so your changes were not saved. When it finishes, open " +
   "alcove.yaml again and redo your changes.";
 

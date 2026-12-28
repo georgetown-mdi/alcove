@@ -305,7 +305,7 @@ const warningStartingWith = (
 const renderForRoute = ({ route, message }: RoutedDiagnostic): string =>
   route === "errors"
     ? sanitizeErrorForDisplay(
-        new Error(`linkage terms are incompatible: ${message}`),
+        new Error(`Your partner's linkage terms and yours differ: ${message}`),
       )
     : redactAndSanitizeForDisplay(message, {
         maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,

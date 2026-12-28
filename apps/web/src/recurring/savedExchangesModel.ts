@@ -202,7 +202,7 @@ export function relayRegistrationPendingLine(
  * here; the unexplained tier displays as "needs you to check with your partner", the
  * plain lead without the checklist. `at` is the last run's phrased instant;
  * `entry` is what the last run recorded beside its outcome;
- * `termsProposalStored` is whether a terms change waits on this
+ * `termsProposalStored` is whether the partner's terms wait on this
  * device for the operator's decision; `reach` is what the storage and
  * partner-storage tiers' next run can do; `signs` is whether the exchange
  * signs its receipts; `trust` is where the exchange stands on a partner
@@ -237,8 +237,8 @@ function tierStatus(
       return `Last run stopped: ${tooLargeFailureClause(entry)} (${at}); split your input`;
     case "terms-change":
       return termsProposalStored
-        ? `Your partner's terms changed (${at}); apply or decline the change`
-        : `Your partner's terms changed (${at}); the change was declined, run again to review it`;
+        ? `Your partner's terms and yours differ (${at}); apply or decline theirs`
+        : `Your partner's terms and yours differ (${at}); you declined theirs, run again to review them`;
     case "partner-set-too-large":
       return `Last run stopped: your partner's set is too large for this browser (${at}); use the command-line application`;
     case "partner-refused-set":
@@ -246,7 +246,7 @@ function tierStatus(
     case "partner-storage":
       return `Last run stopped: your partner could not save the new secret (${at}); ${partnerStorageClause(reach.partner)}`;
     case "partner-refused-terms":
-      return `Last run stopped: your partner's run refused your linkage terms (${at}); agree on the terms through a terms update`;
+      return `Last run stopped: your partner's terms and yours differ (${at}); agree on the terms through a terms update`;
     case "partner-refused-certificate":
       return signs
         ? `Last run stopped: your partner has a different fingerprint for you (${at}); ask your partner to check your fingerprint with you and trust it`

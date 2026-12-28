@@ -995,7 +995,7 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     { failureKind: "too-large", failure: /too large to send/ },
     { failureKind: "partner-set-too-large", failure: /partner's set/ },
     { failureKind: "partner-refused-set", failure: /refused to send/ },
-    { failureKind: "terms-change", failure: /terms changed/ },
+    { failureKind: "terms-change", failure: /terms and yours differ/ },
     { failureKind: "cancelled", failure: /you stopped the run/ },
   ] as const)("names a $failureKind failure", ({ failureKind, failure }) => {
     const lastRun: ManagedExchangeLastRun = {

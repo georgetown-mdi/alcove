@@ -36,7 +36,6 @@ import type {
   PartnerBoundTerms,
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
-import type { TermsStanding } from "@alcove/core/termsDeltaDisplay";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import { shownPath, shownWholePath } from "@alcove/party-files/commandLine";
 import { withCommandBlockToCopy } from "@alcove/errors/commandsToCopy";
@@ -74,7 +73,6 @@ import {
   displayTermsDelta,
   termsProposalPath,
 } from "../termsChange";
-import { termsStandingOf } from "../termsStanding";
 import { resolveAtSignRefs } from "../util/atSignRefs";
 import { runOrExit } from "../util/exit";
 import { assertNoUnknownOptions, singleValue } from "../util/flags";
@@ -445,20 +443,18 @@ function changeList(changes: UpdateChanges): {
 
 /**
  * State what the update changes in the configuration ({@link changeList}),
- * ahead of the terms it adopts, the columns worded for `standing`.
+ * ahead of the terms it adopts.
  */
 function displayChanges(
   emit: ConsentSurfaceSink,
   configPath: string,
   changes: UpdateChanges,
-  standing: TermsStanding,
 ): void {
   const { delta, stated } = changeList(changes);
   displayTermsDelta(
     emit,
     `Changes this update makes to ${shownPath(configPath)}:`,
     delta,
-    standing,
   );
   for (const line of stated) emit(`  ${line}`);
 }
@@ -593,12 +589,7 @@ export async function handler(argv: Arguments): Promise<void> {
         log,
         toPromptStream: !consentToTerms,
       });
-      displayChanges(
-        consentSurface,
-        configPath,
-        changes,
-        await termsStandingOf(key),
-      );
+      displayChanges(consentSurface, configPath, changes);
       displayInvitation({
         token: update,
         ownOutboundSend:

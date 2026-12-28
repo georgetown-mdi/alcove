@@ -18,7 +18,7 @@ import type { TermsChange } from "@alcove/core/protocolSetup";
 
 /**
  * The question an attended run asks at the terms exchange when the partner's
- * terms changed: the change, and Accept or Decline. Closing the dialog any
+ * terms differ: the differences, and Accept or Decline. Closing the dialog any
  * other way declines, so the run never waits on a question nobody sees. The
  * partner's names arrive raw from this browser's own run and are escaped
  * where they are shown.
@@ -58,7 +58,7 @@ export function TermsChangeQuestion({
 }
 
 /**
- * The partner terms change a scheduled run refused and kept, with Apply and
+ * The partner's terms a scheduled run refused and kept, with Apply and
  * Decline, offered whether or not a run is in flight.
  */
 export function TermsProposalPanel({

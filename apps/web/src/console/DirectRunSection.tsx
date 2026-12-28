@@ -6,6 +6,7 @@ import {
   SERVER_JOB_KEEP_OPEN_BODY,
 } from "@exchange/RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "@exchange/RunSectionTail";
+import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { awaitingPartner } from "@exchange/exchangeRun";
 
 import { useConsoleRunParts } from "./useConsoleRunParts";
@@ -110,6 +111,9 @@ export function DirectRunSection({
       {failure !== undefined && (
         <FailureAlert failure={failure}>
           {lostRunSteps}
+          {failure.termsChange !== undefined && (
+            <TermsChangeDelta delta={failure.termsChange.delta} escaped />
+          )}
           {retryable && (
             <FailureRecoveryButton
               label="Try again"

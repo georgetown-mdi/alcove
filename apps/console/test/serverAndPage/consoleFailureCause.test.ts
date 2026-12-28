@@ -689,7 +689,9 @@ describe("a console run that failed on a catalog cause", () => {
         },
       };
       const failure = failureFor("config", error);
-      expect(failure.title).toBe("Your partner's linkage terms changed");
+      expect(failure.title).toBe(
+        "Your partner's linkage terms and yours differ",
+      );
       expect(failure.termsChange).toBe(error.termsChange);
     },
   );

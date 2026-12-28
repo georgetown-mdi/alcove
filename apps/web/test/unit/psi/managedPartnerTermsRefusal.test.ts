@@ -3,9 +3,10 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { exchangeTerms } from "@alcove/core/protocolSetup";
 
 import {
-  TERMS_DIFFERENCE_PROBLEM,
-  TERMS_DIFFERENCE_TITLE,
-} from "@psi/managed/managedFailureCopy";
+  TERMS_DIFFER,
+  TERMS_DIFFER_PLAN,
+  TERMS_DIFFER_STOPPED,
+} from "@alcove/failure-causes/termsDifference";
 import {
   benignRerunOutcome,
   rerunFailureLastRun,
@@ -118,11 +119,13 @@ const stamped: ManagedExchangeLastRun = {
 };
 
 const MESSAGE =
-  "Your partner's run refused your linkage terms, which differ from theirs. " +
-  "No linkage key or payload was sent. Later runs stop the same way until " +
-  "this is settled. Agree " +
-  "on the linkage terms with your partner: choose Make a terms update under Change terms on this " +
-  "exchange's page to send yours, or apply theirs, then run again.";
+  "Your partner's linkage terms and yours differ, so your partner's run " +
+  "stopped. No linkage key or payload was sent. Later runs stop the same way " +
+  "until this is settled. One of you applies the other's terms, or you both " +
+  "agree on new ones, then you both run the exchange again. To have your " +
+  "partner apply yours, choose Make a terms update under Change terms on " +
+  "this exchange's page and send it to them. To apply theirs, ask them for " +
+  "one and apply it there.";
 
 describe("a managed exchange whose partner refused its linkage terms", () => {
   test("records the partner's refusal as its own kind, whatever the phase", async () => {
@@ -150,9 +153,7 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
     expect(benignRerunOutcome(notAccepted, false)).toBe(
       "partner-refused-terms",
     );
-    expect(failureFor("exchange", notAccepted).title).toBe(
-      TERMS_DIFFERENCE_TITLE,
-    );
+    expect(failureFor("exchange", notAccepted).title).toBe(TERMS_DIFFER);
   });
 
   test("this party's own refusal keeps the terms-change kind", async () => {
@@ -195,10 +196,12 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
   test("the one-shot alert states the same refusal in its own words", async () => {
     const { partner } = await bothRefusals();
     const oneShot = failureFor("exchange", partner);
-    expect(oneShot.title).toBe(TERMS_DIFFERENCE_TITLE);
-    expect(oneShot.message.startsWith(TERMS_DIFFERENCE_PROBLEM.partner)).toBe(
-      true,
-    );
+    expect(oneShot.title).toBe(TERMS_DIFFER);
+    expect(
+      oneShot.message.startsWith(
+        `${TERMS_DIFFER_STOPPED} ${TERMS_DIFFER_PLAN}`,
+      ),
+    ).toBe(true);
   });
 
   test("an unattended run's notification, list row, and history name the state", () => {
@@ -215,13 +218,13 @@ describe("a managed exchange whose partner refused its linkage terms", () => {
     });
     expect(notice?.kind).toBe("partner-refused-terms");
     expect(notice?.body).toBe(
-      `${stored.label}: Your partner's run refused your linkage terms, which ` +
-        "differ from theirs. Agree on the terms with your partner, then open " +
+      `${stored.label}: Your partner's linkage terms and yours differ, so ` +
+        "your partner's run stopped. Agree on the terms with your partner, then open " +
         "this app to send yours or apply theirs. Later runs stop the same way " +
         "until this is settled.",
     );
     expect(savedExchangeRow(stored, undefined, NOW).status).toMatch(
-      /^Last run stopped: your partner's run refused your linkage terms \(.*\); agree on the terms through a terms update$/,
+      /^Last run stopped: your partner's terms and yours differ \(.*\); agree on the terms through a terms update$/,
     );
     const [entry] = runHistoryEntries({
       exchangeFile: stored.exchangeFile,

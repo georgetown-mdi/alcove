@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   compareTerms,
+  partnerRefusedTermKinds,
   termsAdoptingPartnerTerms,
 } from "../src/linkageTermsNegotiation.ts";
 import { termsDeltaSections } from "../src/termsDeltaDisplay.ts";
@@ -35,47 +36,6 @@ describe("termsDeltaSections", () => {
     expect(sections).toEqual([
       {
         kind: "columns",
-        label: "columns your partner now sends you",
-        columns: ["county"],
-      },
-      {
-        kind: "columns",
-        label: "columns your partner no longer sends you",
-        columns: ["notes"],
-      },
-      {
-        kind: "columns",
-        label:
-          "columns you no longer send your partner (your partner decides on these)",
-        columns: ["zip"],
-      },
-      {
-        kind: "partnerDeduplicate",
-        label: "your partner's deduplicate",
-        expected: false,
-        presented: true,
-      },
-      {
-        kind: "otherTerms",
-        label: "other terms that differ",
-        differences: ["algorithm mismatch: local psi, partner psi-c"],
-      },
-    ]);
-  });
-
-  test("on a first run no column is said to have changed", () => {
-    expect(
-      termsDeltaSections(
-        {
-          ...NO_CHANGE,
-          received: { added: ["county"], removed: ["notes"] },
-          sent: { added: ["zip"], removed: ["phone"] },
-        },
-        "first-run",
-      ),
-    ).toEqual([
-      {
-        kind: "columns",
         label: "columns your partner sends you that your terms do not list",
         columns: ["county"],
       },
@@ -87,14 +47,18 @@ describe("termsDeltaSections", () => {
       {
         kind: "columns",
         label:
-          "columns your partner asks for that you do not send (your partner decides on these)",
-        columns: ["phone"],
-      },
-      {
-        kind: "columns",
-        label:
           "columns you send that your partner's terms do not list (your partner decides on these)",
         columns: ["zip"],
+      },
+      {
+        kind: "partnerDeduplicate",
+        label: "your partner's deduplicate",
+        value: "true (you expect false)",
+      },
+      {
+        kind: "otherTerms",
+        label: "other terms that differ",
+        differences: ["algorithm mismatch: local psi, partner psi-c"],
       },
     ]);
   });
@@ -127,12 +91,13 @@ const withPayload = (payload: Payload): LinkageTerms => ({
 const namesOf = (list: ReadonlyArray<{ name: string }> | undefined) =>
   (list ?? []).map(({ name }) => name);
 
-const NOW_SEND =
-  "columns you now send your partner (your partner decides on these)";
-const NO_LONGER_SEND =
-  "columns you no longer send your partner (your partner decides on these)";
-const NOW_SENDS_YOU = "columns your partner now sends you";
-const NO_LONGER_SENDS_YOU = "columns your partner no longer sends you";
+const ASKED_FOR_NOT_SENT =
+  "columns your partner asks for that you do not send (your partner decides on these)";
+const SENT_UNLISTED =
+  "columns you send that your partner's terms do not list (your partner decides on these)";
+const SENT_TO_YOU_UNLISTED =
+  "columns your partner sends you that your terms do not list";
+const NOT_SENT_TO_YOU = "columns your partner does not send you";
 
 const columnSection = (
   sections: TermsDeltaSection[],
@@ -165,34 +130,34 @@ describe("termsDeltaSections against adopting the partner's terms", () => {
       to.filter((name) => !from.includes(name));
     const nonEmpty = (names: string[]) =>
       names.length > 0 ? names : undefined;
-    expect(columnSection(sections, NOW_SEND)).toEqual(
+    expect(columnSection(sections, ASKED_FOR_NOT_SENT)).toEqual(
       nonEmpty(gained(before.send, after.send)),
     );
-    expect(columnSection(sections, NO_LONGER_SEND)).toEqual(
+    expect(columnSection(sections, SENT_UNLISTED)).toEqual(
       nonEmpty(gained(after.send, before.send)),
     );
-    expect(columnSection(sections, NOW_SENDS_YOU)).toEqual(
+    expect(columnSection(sections, SENT_TO_YOU_UNLISTED)).toEqual(
       nonEmpty(gained(before.receive, after.receive)),
     );
-    expect(columnSection(sections, NO_LONGER_SENDS_YOU)).toEqual(
+    expect(columnSection(sections, NOT_SENT_TO_YOU)).toEqual(
       nonEmpty(gained(after.receive, before.receive)),
     );
   };
 
-  test("a column the partner's terms now receive is one this party now sends", () => {
+  test("a column only the partner's terms receive is one it asks for", () => {
     const local = withPayload({ send: columns("a") });
     const partner = withPayload({ receive: columns("a", "x") });
     expect(sectionsFor(local, partner)).toEqual([
-      { kind: "columns", label: NOW_SEND, columns: ["x"] },
+      { kind: "columns", label: ASKED_FOR_NOT_SENT, columns: ["x"] },
     ]);
     expectLabelsMatchAdoption(local, partner);
   });
 
-  test("a column the partner's terms no longer receive is one this party no longer sends", () => {
+  test("a column the partner's terms do not receive is one this party sends beyond them", () => {
     const local = withPayload({ send: columns("a") });
     const partner = withPayload({ receive: [] });
     expect(sectionsFor(local, partner)).toEqual([
-      { kind: "columns", label: NO_LONGER_SEND, columns: ["a"] },
+      { kind: "columns", label: SENT_UNLISTED, columns: ["a"] },
     ]);
     expectLabelsMatchAdoption(local, partner);
   });
@@ -248,25 +213,25 @@ describe("termsDeltaSections against adopting the partner's terms", () => {
     expectLabelsMatchAdoption(local, partner);
   });
 
-  test("a column the partner's terms now send is one the partner now sends this party", () => {
+  test("a column only the partner's terms send is one this party's do not list", () => {
     const local = withPayload({ receive: columns("a") });
     const partner = withPayload({ send: columns("a", "x") });
     expect(sectionsFor(local, partner)).toEqual([
-      { kind: "columns", label: NOW_SENDS_YOU, columns: ["x"] },
+      { kind: "columns", label: SENT_TO_YOU_UNLISTED, columns: ["x"] },
     ]);
     expectLabelsMatchAdoption(local, partner);
   });
 
-  test("a column the partner's terms no longer send is one the partner no longer sends this party", () => {
+  test("a column the partner's terms do not send is one it does not send this party", () => {
     const local = withPayload({ receive: columns("a", "x") });
     const partner = withPayload({ send: columns("a") });
     expect(sectionsFor(local, partner)).toEqual([
-      { kind: "columns", label: NO_LONGER_SENDS_YOU, columns: ["x"] },
+      { kind: "columns", label: NOT_SENT_TO_YOU, columns: ["x"] },
     ]);
     expectLabelsMatchAdoption(local, partner);
   });
 
-  test("both directions changing at once each read as adopting does", () => {
+  test("both directions differing at once each read as adopting does", () => {
     const local = withPayload({
       send: columns("a", "b"),
       receive: columns("c", "d"),
@@ -276,17 +241,17 @@ describe("termsDeltaSections against adopting the partner's terms", () => {
       receive: columns("a", "f"),
     });
     expect(sectionsFor(local, partner)).toEqual([
-      { kind: "columns", label: NOW_SENDS_YOU, columns: ["e"] },
-      { kind: "columns", label: NO_LONGER_SENDS_YOU, columns: ["d"] },
-      { kind: "columns", label: NOW_SEND, columns: ["f"] },
-      { kind: "columns", label: NO_LONGER_SEND, columns: ["b"] },
+      { kind: "columns", label: SENT_TO_YOU_UNLISTED, columns: ["e"] },
+      { kind: "columns", label: NOT_SENT_TO_YOU, columns: ["d"] },
+      { kind: "columns", label: ASKED_FOR_NOT_SENT, columns: ["f"] },
+      { kind: "columns", label: SENT_UNLISTED, columns: ["b"] },
     ]);
     expectLabelsMatchAdoption(local, partner);
   });
 });
 
 describe("termsDeltaSections for terms other than payload columns", () => {
-  test("the partner's deduplicate shows the value held to, then the value its terms state", () => {
+  test("the partner's deduplicate shows the value its terms state beside the value held to", () => {
     const sections = termsDeltaSections(
       compareTerms(
         baseTerms,
@@ -300,8 +265,7 @@ describe("termsDeltaSections for terms other than payload columns", () => {
       {
         kind: "partnerDeduplicate",
         label: "your partner's deduplicate",
-        expected: false,
-        presented: true,
+        value: "true (you expect false)",
       },
     ]);
   });
@@ -342,5 +306,37 @@ describe("termsDeltaSections for terms other than payload columns", () => {
       expect.stringMatching(/^linkage fields do not match.*differently/),
       expect.stringMatching(/^linkage keys do not match.*differently/),
     ]);
+  });
+});
+
+describe("partnerRefusedTermKinds", () => {
+  const difference = { kind: "linkage-strategy", message: "m" } as const;
+  const alike = {
+    delta: NO_CHANGE,
+    warnings: [],
+    receivedMessage: undefined,
+    sentMessage: undefined,
+    partnerDeduplicateMessage: undefined,
+    otherTermDifferences: [],
+  };
+
+  test("names every other term once, then the columns this party sends", () => {
+    expect(
+      partnerRefusedTermKinds({
+        ...alike,
+        sentMessage: "payload mismatch",
+        otherTermDifferences: [difference, difference],
+      }),
+    ).toEqual(["linkage-strategy", "payload"]);
+  });
+
+  test("names the deduplicate where this party's comparison finds nothing the partner can have refused", () => {
+    expect(partnerRefusedTermKinds(alike)).toEqual(["deduplicate"]);
+    expect(
+      partnerRefusedTermKinds({
+        ...alike,
+        receivedMessage: "payload mismatch",
+      }),
+    ).toEqual(["deduplicate"]);
   });
 });

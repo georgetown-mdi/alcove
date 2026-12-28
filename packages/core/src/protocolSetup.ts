@@ -17,7 +17,9 @@ import {
   compareTerms,
   localLinkageKeysDifferingFrom,
   partnerRefusalDifferences,
+  partnerRefusedTermKinds,
   refusedTermKinds,
+  termsDeltaIsEmpty,
   TERMS_DIFFERENCE_KINDS,
   termsAdoptingPartnerTerms,
   termsDifferenceReason,
@@ -66,6 +68,7 @@ import {
   ProtocolRefusalError,
 } from "@alcove/errors/errors";
 import type { OlderVersionSide } from "@alcove/errors/errors";
+import { TERMS_DIFFER } from "@alcove/failure-causes/termsDifference";
 import {
   annotate,
   annotationKey,
@@ -237,14 +240,13 @@ const termsMessage = z.object({
  * A terms-exchange abort's reasons as decoded: each reason equal to a
  * {@link termsDifferenceReason} as the term it names, and every other reason
  * as partner-chosen text. `changeNotAccepted` is whether one reason equals
- * {@link TERMS_CHANGE_NOT_ACCEPTED_REASON}; that reason stays in `others` and
- * is left out of `othersBesideNotAccepted`.
+ * {@link TERMS_CHANGE_NOT_ACCEPTED_REASON}, which `others` leaves out: it tells
+ * the reader that they changed the terms, which the sender does not know.
  */
 interface PartnerAbortReasons {
   differingTerms: TermsDifferenceKind[];
   changeNotAccepted: boolean;
   others: PartnerOriginTextList;
-  othersBesideNotAccepted: PartnerOriginTextList;
 }
 
 const TERMS_DIFFERENCE_BY_REASON: ReadonlyMap<string, TermsDifferenceKind> =
@@ -255,18 +257,20 @@ const TERMS_DIFFERENCE_BY_REASON: ReadonlyMap<string, TermsDifferenceKind> =
 function partnerAbortReasons(reasons: string[]): PartnerAbortReasons {
   const differingTerms: TermsDifferenceKind[] = [];
   const others: string[] = [];
+  let changeNotAccepted = false;
   for (const reason of reasons) {
+    if (reason === TERMS_CHANGE_NOT_ACCEPTED_REASON) {
+      changeNotAccepted = true;
+      continue;
+    }
     const kind = TERMS_DIFFERENCE_BY_REASON.get(reason);
     if (kind === undefined) others.push(reason);
     else if (!differingTerms.includes(kind)) differingTerms.push(kind);
   }
   return {
     differingTerms,
-    changeNotAccepted: reasons.includes(TERMS_CHANGE_NOT_ACCEPTED_REASON),
+    changeNotAccepted,
     others: partnerOriginTextList(others),
-    othersBesideNotAccepted: partnerOriginTextList(
-      others.filter((reason) => reason !== TERMS_CHANGE_NOT_ACCEPTED_REASON),
-    ),
   };
 }
 
@@ -356,10 +360,11 @@ const PARTNER_ABORT_REASON_LABEL = "reason your partner gave: ";
  * terms this party sent the partner, and `partnerTerms` the partner's, where
  * this party has them.
  *
- * A partner that did not take this party's terms on, and whose own terms
- * receive a column this party does not send, has refused over that column
- * whether or not this party's terms ever changed. The error then names the
- * terms that differ, in place of the partner's reason, which says they did.
+ * A partner that did not take this party's terms on sends a reason naming no
+ * term, so the error names the ones this party's own comparison finds, in place
+ * of that reason. Where the comparison finds none, the term is the
+ * `deduplicate` the partner holds this party to, the one term that comparison
+ * does not reach.
  */
 const partnerAbortError = (
   reasons: PartnerAbortReasons | undefined,
@@ -372,49 +377,73 @@ const partnerAbortError = (
     partnerTerms === undefined
       ? undefined
       : compareTerms(presented, partnerTerms);
-  const unsentColumns = comparison?.delta.sent?.removed ?? [];
-  const namesUnsentColumns =
-    reasons.changeNotAccepted && unsentColumns.length > 0;
   const differingTerms = [
     ...new Set<TermsDifferenceKind>([
       ...reasons.differingTerms,
-      ...(namesUnsentColumns
-        ? [
-            ...comparison!.otherTermDifferences.map(({ kind }) => kind),
-            "payload" as const,
-          ]
+      ...(reasons.changeNotAccepted && comparison !== undefined
+        ? partnerRefusedTermKinds(comparison)
         : []),
     ]),
   ];
+  const overTerms = differingTerms.length > 0 || reasons.changeNotAccepted;
   const message =
-    differingTerms.length === 0
-      ? PARTNER_ABORT_MESSAGE
-      : `${PARTNER_TERMS_REFUSAL_MESSAGE}: ${partnerRefusalDifferences(
+    differingTerms.length > 0
+      ? `${PARTNER_TERMS_REFUSAL_MESSAGE}: ${partnerRefusalDifferences(
           differingTerms,
           presented,
           partnerTerms,
-        ).join("; ")}`;
+        ).join("; ")}`
+      : overTerms
+        ? PARTNER_TERMS_REFUSAL_MESSAGE
+        : PARTNER_ABORT_MESSAGE;
   const { cause } = errorWithPartnerCauseLinks(
     message,
     PARTNER_ABORT_REASON_LABEL,
-    namesUnsentColumns ? reasons.othersBesideNotAccepted : reasons.others,
+    reasons.others,
   );
   const error = new ProtocolRefusalError(
     message,
     cause === undefined ? undefined : { cause },
   );
-  if (differingTerms.length === 0 && !reasons.changeNotAccepted) return error;
+  if (!overTerms) return error;
   markTermsDifferenceRefusal(error, "partner");
-  if (partnerTerms !== undefined)
-    markDifferingLocalKeys(error, presented, partnerTerms);
+  if (partnerTerms === undefined || comparison === undefined) return error;
+  markDifferingLocalKeys(error, presented, partnerTerms);
+  const delta: TermsDelta = {
+    ...comparison.delta,
+    otherTerms: partnerRefusalDifferences(
+      differingTerms.filter((kind) => kind !== "payload"),
+      presented,
+      partnerTerms,
+    ),
+  };
+  if (!termsDeltaIsEmpty(delta))
+    annotate(error, PARTNER_REFUSED_TERMS_DELTA, delta);
+  const unsentColumns = comparison.delta.sent?.removed ?? [];
   if (differingTerms.includes("payload") && unsentColumns.length > 0)
     annotate(error, TERMS_REFUSAL_UNSENT_COLUMNS, {
       columns: unsentColumns,
       onlyDifference: differingTerms.length === 1,
-      sendsUnaskedColumns: (comparison?.delta.sent?.added.length ?? 0) > 0,
+      sendsUnaskedColumns: (comparison.delta.sent?.added.length ?? 0) > 0,
     });
   return error;
 };
+
+const PARTNER_REFUSED_TERMS_DELTA = annotationKey<TermsDelta>(
+  "partner refused terms delta",
+);
+
+/**
+ * How the two parties' terms differ, recorded on the partner's refusal over
+ * them where this party held both terms documents, read off `error` itself;
+ * `undefined` for any other failure. The `deduplicate` the partner holds this
+ * party to is among `otherTerms`. The names and values are raw.
+ */
+export function partnerRefusedTermsDelta(
+  error: unknown,
+): TermsDelta | undefined {
+  return annotationOf(error, PARTNER_REFUSED_TERMS_DELTA, { ownOnly: true });
+}
 
 /**
  * Which party stopped the exchange over a difference in the linkage terms:
@@ -524,7 +553,7 @@ export class TermsChangeRefusedError extends ProtocolRefusalError {
 
 /**
  * The abort reason a party sends when it does not take on the partner's
- * changed terms. A fixed literal: the frame is a disclosure to the partner.
+ * terms. A fixed literal: the frame is a disclosure to the partner.
  */
 export const TERMS_CHANGE_NOT_ACCEPTED_REASON =
   "the partner has not accepted your changed linkage terms";
@@ -933,7 +962,7 @@ async function settleTermsChange(params: {
     throw markDifferingLocalKeys(
       markTermsDifferenceRefusal(
         new TermsChangeRefusedError(
-          `linkage terms are incompatible: ${refusalsOf(comparison).join("; ")}`,
+          `${TERMS_DIFFER}: ${refusalsOf(comparison).join("; ")}`,
           comparison.delta,
         ),
         "this-party",

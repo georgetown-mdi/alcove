@@ -629,6 +629,7 @@ import {
   describeExchangeOutcome,
   zeroMatchWarning,
 } from "../../src/exchangeOutcome";
+import { CONFIGURED_TERMS_PLAN } from "../../src/termsRefusalRemedy";
 import { termsChangeHandler } from "../../src/termsChange";
 import { LocalFSClient } from "../../src/connection/localFSClient";
 import {
@@ -7723,7 +7724,7 @@ test("runProtocol after rotation prints no retry line beneath a terms-change ref
   const lines = rendered.split("\n");
   expect(lines).toHaveLength(3);
   expect(lines[1]).toBe(
-    "To fix, review and apply them, then run the exchange again:",
+    `${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:`,
   );
   expect(lines[2]).toMatch(
     /^ {2}alcove terms apply --config-file=\S+\.yaml"? --key-file=\S+\.key"? "?@\S+\.proposed-terms"?$/,
@@ -8266,7 +8267,7 @@ test("runProtocol states the command that applies a terms proposal in the signal
     ).toContain(
       "error in flight when SIGINT arrived: " +
         `${failureCauseSentence(cause)}\n` +
-        "To fix, review and apply them, then run the exchange again:\n" +
+        `${CONFIGURED_TERMS_PLAN} To apply theirs, review and apply them:\n` +
         `  ${command}`,
     );
   } finally {
