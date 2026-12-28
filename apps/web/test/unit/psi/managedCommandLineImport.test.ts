@@ -638,26 +638,20 @@ describe("accepting a configuration on a channel this app does not run", () => {
 
 describe("refusing what this app cannot hold", () => {
   test("a credential-bearing connection names the fields, never their values", () => {
-    const credential = "turn-credential-not-in-any-message";
+    const credential = "peerjs-key-not-in-any-message";
     const message = refusal(
       configText(
         commandLineDocument({
           connection: {
             ...connectionFromLocator(webrtcLocator),
             role: "inviter",
-            turn: [
-              {
-                url: "turn:relay.example.org:3478",
-                username: "operator",
-                credential,
-              },
-            ],
+            server: { host: "signaling.example.org", key: credential },
           },
         }),
       ),
     );
 
-    expect(message).toContain("turn");
+    expect(message).toContain("server.key");
     expect(message).not.toContain(credential);
   });
 

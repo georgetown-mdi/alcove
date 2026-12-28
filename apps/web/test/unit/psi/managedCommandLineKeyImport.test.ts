@@ -22,9 +22,11 @@ import {
   ManagedKeyFileRefusedError,
   ManagedPairSigningRefusedError,
   readManagedCommandLineConfiguration,
+  readManagedCommandLineConfigurationImport,
   readManagedCommandLineKeyFile,
   readManagedCommandLineKeyFileFields,
   readManagedCommandLinePair,
+  readManagedCommandLinePairImport,
 } from "@psi/managed/managedCommandLineImport";
 import {
   ManagedImportAlreadyHeldError,
@@ -32,6 +34,7 @@ import {
   ManagedImportChosenCopyError,
   ManagedImportStoredCopyError,
   importManagedCommandLinePair,
+  importManagedExchangeFile,
   managedInstallFields,
 } from "@psi/managed/managedExchangeImport";
 import {
@@ -63,12 +66,15 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type {
+  ManagedImportDeps,
+  ManagedPairImportDeps,
+} from "@psi/managed/managedExchangeImport";
+import type {
   ManagedPairReconcileOutcome,
   ManagedReplaceOutcome,
 } from "@psi/managed/managedExchangeStore";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
-import type { ManagedPairImportDeps } from "@psi/managed/managedExchangeImport";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // The key leg of the command-line import: an alcove.yaml read with the
@@ -97,6 +103,17 @@ function newExchange(
     ...overrides,
   };
 }
+
+const unreached = () =>
+  Promise.reject(new Error("a configuration import reached the backup leg"));
+
+/** The backup leg's boundaries, which a configuration import calls none of. */
+const UNREACHED_BACKUP_DEPS: Omit<ManagedImportDeps, "install"> = {
+  reconcile: unreached,
+  replace: unreached,
+  markImported: unreached,
+  now: () => new Date("2026-07-14T12:00:00.000Z"),
+};
 
 /** The two files the app's own command-line export writes for a record. */
 function exportedPair(overrides: Partial<NewManagedExchange> = {}): {
@@ -1397,21 +1414,25 @@ describe("the relay key registration across the command-line files", () => {
     expect(result).not.toHaveProperty("unreadKeyFileFields");
   });
 
-  test("the configuration alone naming a registrar is refused, naming both ways past it", () => {
+  test("the configuration alone leaves out the registrar, says so, and imports the rest", async () => {
     const { configuration } = exportedPair({
       relayRegistrar: REGISTRAR,
       ownRelay,
     });
-    const error = thrownBy(() =>
-      readManagedCommandLineConfiguration(configuration),
+    const deps = recordingDeps();
+    const { record, settingsLeftOut } = await importManagedExchangeFile(
+      configuration,
+      { ...UNREACHED_BACKUP_DEPS, install: deps.install },
     );
-    expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
-    expect((error as Error).message).toBe(
-      "This configuration registers its relay key at a relay registrar " +
-        "(connection.relay_registrar), which this app does only for an " +
-        "exchange it runs. Choose the key file beside it as well to run " +
-        "the exchange here, or remove connection.relay_registrar and " +
-        "connection.turn and import it again.",
+    expect(settingsLeftOut).toEqual([
+      { kind: "relay-registrar-without-key-file" },
+    ]);
+    expect(record).not.toHaveProperty("relayRegistrar");
+    const { connection } = record.exchangeFile;
+    expect(connection).not.toHaveProperty("relayRegistrar");
+    expect(connection).toHaveProperty("turn", [{ url: OWN_TURN }]);
+    expect(composeManagedCronExportConfig(record).config.text).not.toContain(
+      "relay_registrar",
     );
   });
 
@@ -1438,31 +1459,74 @@ describe("the relay key registration across the command-line files", () => {
     );
   });
 
-  test("a TURN entry stating a credential beside the registrar is refused, naming turn", () => {
+  test("a TURN entry with a fixed sign-in is left out by its place, and the rest imports", async () => {
     const { configuration, key } = exportedPair({
       relayRegistrar: REGISTRAR,
       ownRelay,
     });
-    const credential = "turn-credential-not-in-any-message";
+    const credential = "turn-credential-not-stored";
     const edited = configuration.replace(
       `  turn:\n    - url: ${OWN_TURN}\n`,
       `  turn:\n    - url: ${OWN_TURN}\n` +
-        "    - url: turn:relay.example.org:3478\n" +
-        "      username: operator\n" +
+        '    - url: "turn:fixed.example.org,turn:fixed.example.org:443"\n' +
+        "      username: fixed-operator\n" +
         `      credential: ${credential}\n`,
     );
     expect(edited).not.toBe(configuration);
-    const error = thrownBy(() => readManagedCommandLinePair(edited, key));
-    expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
-    expect((error as Error).message).toBe(
-      "This configuration's relay settings cannot be imported as written. " +
-        "connection.turn holds a username or credential. This app does not " +
-        "store either, and makes a relay's sign-in from the exchange's " +
-        "shared secret, so a relay that takes only a fixed username and " +
-        "credential cannot be used here. Remove username and credential from " +
-        "the entry, or remove the entry. Then import it again.",
+    const deps = recordingDeps();
+    const pair = await importManagedCommandLinePair(edited, key, deps);
+    expect(pair.record.ownRelay).toEqual(ownRelay);
+    expect(pair.record.relayRegistrar).toEqual(REGISTRAR);
+    const alone = await importManagedExchangeFile(edited, {
+      ...UNREACHED_BACKUP_DEPS,
+      install: deps.install,
+    });
+    expect(alone.record.exchangeFile.connection).toHaveProperty("turn", [
+      { url: OWN_TURN },
+    ]);
+
+    const fixed = { kind: "turn-fixed-sign-in", entry: 2 };
+    expect(pair.settingsLeftOut).toEqual([fixed]);
+    expect(alone.settingsLeftOut).toEqual([
+      fixed,
+      { kind: "relay-registrar-without-key-file" },
+    ]);
+    for (const text of [credential, "fixed-operator", "fixed.example.org"])
+      expect(JSON.stringify([pair, alone])).not.toContain(text);
+  });
+
+  test("a url refused beside a fixed sign-in is named by its place in the file", () => {
+    const { configuration, key } = exportedPair();
+    const source = configuration.replace(
+      "connection:\n",
+      "connection:\n  turn:\n" +
+        "    - {url: 'turn:pw=hidden.example.org', username: u, credential: hidden-too}\n" +
+        "    - url: turn:b.example.org:70000\n",
     );
-    expect(errorText(error)).not.toContain(credential);
+    const error = thrownBy(() => readManagedCommandLinePair(source, key));
+    expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
+    expect((error as Error).message).toMatch(
+      /^This configuration's relay settings cannot be imported as written\. In connection\.turn, counting each url: url 2: the turn url names a port/,
+    );
+    expect(errorText(error)).not.toContain("hidden");
+  });
+
+  test("a provider key behind only a fixed sign-in is imported", () => {
+    const { configuration, key } = exportedPair();
+    const source = configuration.replace(
+      "connection:\n",
+      "connection:\n  turn:\n" +
+        "    - {url: 'turn:a.example.org', username: u, credential: c}\n" +
+        "    - {provider: cloudflare, key_id: key-1, api_token: token-1}\n",
+    );
+    const read = readManagedCommandLinePairImport(source, key);
+    expect(read.record.ownRelay).toEqual({
+      turn: [],
+      stun: [],
+      provider: { provider: "cloudflare", keyId: "key-1" },
+    });
+    expect(read.unusedTurnProvider).toBe(false);
+    expect(JSON.stringify(read)).not.toContain("token-1");
   });
 });
 
@@ -1597,15 +1661,6 @@ describe("the exchange's own relay settings across the command-line files", () =
       "connection.invitation_relay.turn",
       "s1.example.org",
     ],
-    [
-      "two provider keys",
-      "  turn:\n" +
-        "    - {provider: cloudflare, key_id: k1, api_token: '@./t'}\n".repeat(
-          2,
-        ),
-      "connection.turn names more than one Cloudflare TURN key",
-      "k1",
-    ],
   ])(
     "%s is refused with or without the key file, by its setting and never its text",
     (_case, lines, says, unsaid) => {
@@ -1623,7 +1678,44 @@ describe("the exchange's own relay settings across the command-line files", () =
     },
   );
 
-  test("a provider key without the key file is refused, naming both ways past it", () => {
+  const TWO_PROVIDER_KEYS =
+    "  turn:\n" +
+    "    - {provider: cloudflare, key_id: k1, api_token: token-1}\n" +
+    "    - url: turn:own.example.org\n" +
+    "    - {provider: cloudflare, key_id: k2, api_token: '@./t'}\n";
+
+  test("two provider keys are refused with the key file", () => {
+    const { configuration, key } = exportedPair();
+    const error = thrownBy(() =>
+      readManagedCommandLinePair(
+        withConnectionLines(configuration, TWO_PROVIDER_KEYS),
+        key,
+      ),
+    );
+    expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
+    expect((error as Error).message).toContain(
+      "connection.turn names more than one Cloudflare TURN key",
+    );
+    expect((error as Error).message).not.toContain("k1");
+  });
+
+  test("a provider key without the key file is left out by its place, and the rest imports", () => {
+    const { configuration } = exportedPair();
+    const read = readManagedCommandLineConfigurationImport(
+      withConnectionLines(configuration, TWO_PROVIDER_KEYS),
+    );
+    expect(read.settingsLeftOut).toEqual([
+      { kind: "turn-provider-without-key-file", entry: 1 },
+      { kind: "turn-provider-without-key-file", entry: 3 },
+    ]);
+    expect(read.record.exchangeFile.connection).toHaveProperty("turn", [
+      { url: "turn:own.example.org" },
+    ]);
+    for (const text of ["k1", "k2", "token-1"])
+      expect(JSON.stringify(read)).not.toContain(text);
+  });
+
+  test("a configuration whose one TURN entry is left out states no turn", () => {
     const { configuration } = exportedPair({
       ownRelay: {
         turn: [],
@@ -1631,10 +1723,48 @@ describe("the exchange's own relay settings across the command-line files", () =
         provider: { provider: "cloudflare", keyId: "key-1" },
       },
     });
-    expect(() => readManagedCommandLineConfiguration(configuration)).toThrow(
-      "Choose the key file beside it as well to run the exchange here, or " +
-        "remove that entry and import it again.",
-    );
+    expect(
+      readManagedCommandLineConfiguration(configuration).exchangeFile
+        .connection,
+    ).not.toHaveProperty("turn");
+  });
+
+  test("a replace returns the kinds of relay and the partner fingerprint the stored exchange kept", async () => {
+    const pin = `${"P".repeat(42)}A`;
+    const stored = exportedPair({
+      ownRelay,
+      exchangeFile: {
+        ...newExchange().exchangeFile,
+        signing: { mode: "none", partnerFingerprint: pin },
+      },
+    }).record;
+    const replace = async (overrides: Partial<NewManagedExchange>) => {
+      const { configuration, key, record } = exportedPair(overrides);
+      const replaced = applyManagedExchangeImportReplace(
+        stored,
+        record,
+        "command-line",
+      );
+      return importManagedCommandLinePair(
+        configuration,
+        key,
+        recordingDeps(
+          { kind: "replace", id: stored.id, sharedSecret: STORED_SECRET },
+          { kind: "replaced", record: replaced },
+        ),
+        { into: stored.id },
+      );
+    };
+    expect(
+      (
+        await replace({
+          ownRelay: { turn: [], stun: ["stun:new.example.org"] },
+        })
+      ).kept,
+    ).toEqual({ relayKinds: ["turn", "websocket"], partnerFingerprint: pin });
+    expect(
+      await replace({ ownRelay, exchangeFile: stored.exchangeFile }),
+    ).not.toHaveProperty("kept");
   });
 
   test.each([

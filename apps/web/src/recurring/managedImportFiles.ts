@@ -23,8 +23,14 @@ import { providerTurnMintsUnder } from "@psi/transport/providerTurn";
 import { relayUrlForDisplay, relayUrlRows } from "./managedDetailModel";
 import { heldSettingsSentence } from "./managedConfigurationModel";
 
+import type {
+  ManagedKeptFromStored,
+  OwnRelayKind,
+} from "@psi/managed/managedRecordImport";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedImportGrantNotice } from "./managedImportGrantNotice";
+import type { ManagedSettingLeftOut } from "@psi/managed/managedCommandLineImport";
+import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 
 /** The file extension that marks a chosen file as the key file. */
 const KEY_FILE_EXTENSION = ".key";
@@ -106,6 +112,48 @@ export interface PairImportDropped {
   /** Whether the configuration names a Cloudflare TURN key that was not
    * imported, since the command line would not use it. */
   turnProvider?: true;
+  /** The settings left out because this app cannot use them. */
+  settings?: ReadonlyArray<ManagedSettingLeftOut>;
+}
+
+/** A left-out setting as the file spells it, and why it was left out; never a
+ * value the file states. */
+function settingLeftOutPhrase(setting: ManagedSettingLeftOut): string {
+  switch (setting.kind) {
+    case "turn-fixed-sign-in":
+      return `entry ${setting.entry} in connection.turn (it has a fixed username and credential)`;
+    case "turn-provider-without-key-file":
+      return `entry ${setting.entry} in connection.turn (a Cloudflare TURN key is imported only with the key file)`;
+    case "relay-registrar-without-key-file":
+      return "connection.relay_registrar (it is imported only with the key file)";
+  }
+}
+
+/** The line naming the settings an import left out, or `undefined` where it
+ * left out none. */
+function settingsLeftOutSentence(
+  settings: ReadonlyArray<ManagedSettingLeftOut>,
+): string | undefined {
+  if (settings.length === 0) return undefined;
+  const one = settings.length === 1;
+  return (
+    `This app cannot use ${one ? "this setting" : "these settings"}, so ` +
+    `${one ? "it was" : "they were"} not imported: ` +
+    `${settings.map(settingLeftOutPhrase).join(", ")}. An alcove.yaml ` +
+    `downloaded here leaves ${one ? "it" : "them"} out, so add ` +
+    `${one ? "it" : "them"} back before you run that file.`
+  );
+}
+
+/** The notice an `alcove.yaml` imported alone shows where the import left out
+ * settings, or `undefined` where it left out none. */
+export function configurationImportedNotice(
+  settingsLeftOut: ReadonlyArray<ManagedSettingLeftOut> = [],
+): ManagedImportGrantNotice | undefined {
+  const lead = settingsLeftOutSentence(settingsLeftOut);
+  return lead === undefined
+    ? undefined
+    : { title: "Imported without every setting", lead, consequences: [] };
 }
 
 const UNUSED_TURN_PROVIDER_SENTENCE =
@@ -113,24 +161,63 @@ const UNUSED_TURN_PROVIDER_SENTENCE =
   "use, because another TURN server comes first or allowed_relays leaves it " +
   "out. It was not imported.";
 
-/** The line naming the relay addresses the landed exchange's runs here use of
- * its own, each escaped, or `undefined` where it has none. */
-function ownRelaySentence(record: ManagedExchangeRecord): string | undefined {
-  const { ownRelay } = record;
-  if (ownRelay === undefined) return undefined;
-  const settings = [
-    ...relayUrlRows(ownRelay).map(
-      ({ label, values = [] }) => `${label}: ${values.join(", ")}`,
-    ),
-    ...(ownRelay.provider !== undefined
-      ? [`Cloudflare TURN key: ${sanitizeForDisplay(ownRelay.provider.keyId)}`]
+/** The settings of `relay` of the kinds `includes` admits, each labeled as the
+ * Connection settings label it and escaped. */
+function ownRelaySettings(
+  { turn, stun, websocket, provider }: OwnRelay,
+  includes: (kind: OwnRelayKind) => boolean,
+): Array<string> {
+  return [
+    ...relayUrlRows({
+      ...(includes("turn") && { turn }),
+      ...(includes("stun") && { stun }),
+      ...(includes("websocket") && { websocket }),
+    }).map(({ label, values = [] }) => `${label}: ${values.join(", ")}`),
+    ...(includes("turn") && provider !== undefined
+      ? [`Cloudflare TURN key: ${sanitizeForDisplay(provider.keyId)}`]
       : []),
   ];
-  return (
+}
+
+/** The line naming the relay addresses the landed exchange's runs here use of
+ * its own, those of `keptKinds` as kept from before the import, each escaped,
+ * or `undefined` where it has none. */
+function ownRelaySentence(
+  { ownRelay }: ManagedExchangeRecord,
+  keptKinds: ReadonlyArray<OwnRelayKind>,
+): string | undefined {
+  if (ownRelay === undefined) return undefined;
+  const fromFiles = ownRelaySettings(
+    ownRelay,
+    (kind) => !keptKinds.includes(kind),
+  );
+  const kept = ownRelaySettings(ownRelay, (kind) => keptKinds.includes(kind));
+  return [
     "This exchange's settings here name these relays, which you can " +
-    `change under Connection settings on its page. ${settings.join("; ")}.`
+      "change under Connection settings on its page.",
+    ...(fromFiles.length > 0 ? [`${fromFiles.join("; ")}.`] : []),
+    ...(kept.length > 0
+      ? [
+          "The files name none of the following that this app can use, so " +
+            `this exchange keeps what it had. ${kept.join("; ")}.`,
+        ]
+      : []),
+  ].join(" ");
+}
+
+/** The line naming the partner fingerprint the landed exchange kept from
+ * before the import, or `undefined` where it kept none. */
+function keptPartnerFingerprintSentence({
+  partnerFingerprint,
+}: ManagedKeptFromStored): string | undefined {
+  if (partnerFingerprint === undefined) return undefined;
+  return (
+    "The files do not name your partner's fingerprint, so this exchange " +
+    `keeps the one it had: ${sanitizeForDisplay(partnerFingerprint)}.`
   );
 }
+
+const NOTHING_KEPT: ManagedKeptFromStored = { relayKinds: [] };
 
 /** The line naming the registrar the landed exchange registers its own relay's
  * key at, escaped, or `undefined` where it registers at none. */
@@ -204,21 +291,25 @@ function relaysLeftOutSentence({
 }
 
 /** The notice a landed pair import shows: {@link PAIR_IMPORTED_NOTICE}, and a
- * line each for the identity it signs with, its own relay addresses, the
+ * line each for the identity it signs with, the partner fingerprint it kept,
+ * its own relay addresses, those it kept among them, the
  * registrar it registers at, the addresses of its partner's invitation, those
  * its allowed relays leave out, the settings the imported document states that
  * this app keeps unchanged without a control, and what it did not keep. */
 export function pairImportedNotice(
   record: ManagedExchangeRecord,
   dropped: PairImportDropped = {},
+  kept: ManagedKeptFromStored = NOTHING_KEPT,
 ): ManagedImportGrantNotice {
   const lines = [
     pairSigningIdentitySentence(record),
-    ownRelaySentence(record),
+    keptPartnerFingerprintSentence(kept),
+    ownRelaySentence(record, kept.relayKinds),
     relayRegistrarSentence(record),
     invitationRelaySentence(record),
     relaysLeftOutSentence(record),
     heldSettingsSentence(record),
+    settingsLeftOutSentence(dropped.settings ?? []),
     dropped.turnProvider === true ? UNUSED_TURN_PROVIDER_SENTENCE : undefined,
     unreadKeyFileFieldsSentence(dropped.keyFileFields ?? []),
   ].filter((line) => line !== undefined);

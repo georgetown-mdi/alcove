@@ -37,7 +37,7 @@
  *   read for that one policy and dropped.
  * - A webrtc `connection.relay_registrar` becomes the record's
  *   `relayRegistrar`, on a pair import only: a configuration-only record
- *   registers nothing, so a file naming one without its key file is refused.
+ *   registers nothing, so it is left out of a file imported alone, and named.
  * - A webrtc connection's `turn`, `stun`, and `websocket_relay` become the
  *   record's own relay, on a pair import only. A configuration-only record
  *   holds no own relay, so they stay in its document, and its export writes
@@ -63,8 +63,9 @@
  * a credential-free locator on webrtc, with its allowed relays and
  * `options`, and on filedrop, and the
  * whole connection on sftp, of which a run here reads the server and the
- * `options`, `peer_id` among them. A relay's credential is refused in any
- * form ({@link refuseRelaySettings}). An sftp credential is held as an `@path`
+ * `options`, `peer_id` among them. A `turn` entry with a fixed sign-in is left
+ * out and named ({@link relaySettingsUsedHere}), and a relay url that may hold
+ * a credential is refused. An sftp credential is held as an `@path`
  * reference and refused as a literal value. A shared secret in the file is
  * refused on the same terms: a secret comes in only from the key file, which
  * the configuration's schema parse never sees.
@@ -81,6 +82,7 @@ import {
   MAX_RELAY_LOCATOR_URLS,
   isTurnProviderEntry,
   relayUrlMayHoldCredential,
+  turnEntryWrittenIndexes,
   turnServerEntries,
 } from "@alcove/connection-settings/connection";
 import {
@@ -129,6 +131,7 @@ import type {
   ConnectionConfig,
   RelayRegistrar,
   SFTPConnectionConfig,
+  TurnEntry,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
 import type {
@@ -378,6 +381,75 @@ function withoutLocalConnectionFields(
   return rest;
 }
 
+/** A relay setting a configuration states that this app cannot use, which an
+ * import leaves out. It holds no value the file states: `entry` is the 1-based
+ * place in the file's `connection.turn`. */
+export type ManagedSettingLeftOut =
+  | { kind: "turn-fixed-sign-in"; entry: number }
+  | { kind: "turn-provider-without-key-file"; entry: number }
+  | { kind: "relay-registrar-without-key-file" };
+
+/** A connection without the relay settings this app cannot use, and what was
+ * taken out of it. */
+interface RelaySettingsUsedHere {
+  connection: ConnectionConfig;
+  settingsLeftOut: Array<ManagedSettingLeftOut>;
+}
+
+/** Whether a `turn` entry signs in with a username and credential of its own. */
+function hasFixedSignIn(entry: TurnEntry): boolean {
+  return (
+    !isTurnProviderEntry(entry) &&
+    (entry.username !== undefined || entry.credential !== undefined)
+  );
+}
+
+/**
+ * `connection` without each `turn` entry that has a fixed sign-in, since a run
+ * here makes a relay's sign-in from the shared secret, and, where the file is
+ * imported `alone`, without its provider entries and relay registrar, which
+ * only a record that runs here holds. `raw` is the document as the file holds
+ * it, which a left-out entry's place is counted in.
+ */
+function relaySettingsUsedHere(
+  connection: ConnectionConfig,
+  raw: unknown,
+  alone: boolean,
+): RelaySettingsUsedHere {
+  if (connection.channel !== "webrtc")
+    return { connection, settingsLeftOut: [] };
+  const { turn = [], relayRegistrar, ...rest } = connection;
+  const written = documentValueAt(raw, ["connection", "turn"]);
+  const writtenIndexes = turnEntryWrittenIndexes(
+    Array.isArray(written) ? written : [],
+  );
+  const kept: Array<TurnEntry> = [];
+  const leftOut = new Map<number, ManagedSettingLeftOut>();
+  turn.forEach((turnEntry, index) => {
+    const entry = (writtenIndexes[index] ?? index) + 1;
+    if (hasFixedSignIn(turnEntry))
+      leftOut.set(entry, { kind: "turn-fixed-sign-in", entry });
+    else if (alone && isTurnProviderEntry(turnEntry))
+      leftOut.set(entry, { kind: "turn-provider-without-key-file", entry });
+    else kept.push(turnEntry);
+  });
+  const registrarLeftOut = alone && relayRegistrar !== undefined;
+  return {
+    connection: {
+      ...rest,
+      ...(kept.length > 0 && { turn: kept }),
+      ...(relayRegistrar !== undefined &&
+        !registrarLeftOut && { relayRegistrar }),
+    },
+    settingsLeftOut: [
+      ...leftOut.values(),
+      ...(registrarLeftOut
+        ? [{ kind: "relay-registrar-without-key-file" } as const]
+        : []),
+    ],
+  };
+}
+
 /** A list of relay urls a configuration names: the setting as the file spells
  * it, and how many urls it takes. */
 interface RelayUrlList {
@@ -388,7 +460,9 @@ interface RelayUrlList {
 }
 
 /** The TURN and STUN url lists of the file's own relays and of its partner's
- * invitation. */
+ * invitation. The url of a `turn` entry an import leaves out
+ * ({@link hasFixedSignIn}) is blank, so it is not judged and the others keep
+ * their places. */
 function relayUrlLists({
   turn,
   stun = [],
@@ -398,7 +472,9 @@ function relayUrlLists({
     {
       setting: "connection.turn",
       kind: "turn",
-      urls: turnServerEntries(turn).map(({ url }) => url),
+      urls: turnServerEntries(turn).map((entry) =>
+        hasFixedSignIn(entry) ? "" : entry.url,
+      ),
       limit: MAX_RELAY_URLS,
     },
     {
@@ -416,29 +492,19 @@ function relayUrlLists({
   ];
 }
 
-/** What the connection's relay settings hold that this app does not keep, one
- * sentence each: a credential, a second provider key, a url a credential may
- * be written in, and what a save of the Connection settings refuses. A url is
- * named by its place, never by its text. */
+/** What the connection's relay settings hold that refuses the file, one
+ * sentence each: a second provider key, unless the file is imported `alone`
+ * and none is kept, a url a credential may be written in, and what a save of
+ * the Connection settings refuses. A url is named by its place, never by its
+ * text. */
 function relaySettingProblems(
   connection: WebRTCConnectionConfig,
+  alone: boolean,
 ): Array<string> {
   const turn = connection.turn ?? [];
   const lists = relayUrlLists(connection);
   return [
-    ...(turnServerEntries(turn).some(
-      ({ username, credential }) =>
-        username !== undefined || credential !== undefined,
-    )
-      ? [
-          "connection.turn holds a username or credential. This app does not " +
-            "store either, and makes a relay's sign-in from the exchange's " +
-            "shared secret, so a relay that takes only a fixed username and " +
-            "credential cannot be used here. Remove username and credential " +
-            "from the entry, or remove the entry.",
-        ]
-      : []),
-    ...(turn.filter(isTurnProviderEntry).length > 1
+    ...(!alone && turn.filter(isTurnProviderEntry).length > 1
       ? [
           "connection.turn names more than one Cloudflare TURN key, and this " +
             "app keeps one. Leave one.",
@@ -471,9 +537,12 @@ function relaySettingProblems(
  *
  * @throws {ManagedConfigurationRefusedError} naming each problem.
  */
-function refuseRelaySettings(connection: ConnectionConfig): void {
+function refuseRelaySettings(
+  connection: ConnectionConfig,
+  alone: boolean,
+): void {
   if (connection.channel !== "webrtc") return;
-  const problems = relaySettingProblems(connection);
+  const problems = relaySettingProblems(connection, alone);
   if (problems.length > 0)
     throw new ManagedConfigurationRefusedError(
       "This configuration's relay settings cannot be imported as written. " +
@@ -494,8 +563,8 @@ interface ImportedOwnRelay {
  * The record's own relay: the document's TURN, STUN, and WebSocket relay
  * urls, and a provider's TURN key, named by its id alone, its API token
  * dropped. A provider entry the command line would not mint from, as core's
- * `providerTurnEntryToMint` judges it for the same configuration, is not
- * kept.
+ * `providerTurnEntryToMint` judges it for the same configuration without the
+ * entries {@link relaySettingsUsedHere} takes out, is not kept.
  */
 function importedOwnRelay(connection: ConnectionConfig): ImportedOwnRelay {
   if (connection.channel !== "webrtc") return { unusedTurnProvider: false };
@@ -669,20 +738,29 @@ export function refuseOwnRelayNotHeld(ownRelay: OwnRelay | undefined): void {
  * where this app cannot hold it. Holds no secret; one is added only from a key
  * file read on its own terms ({@link readManagedCommandLineKeyFile}). With
  * `alone`, no key file came with it, and the relay addresses it names stay in
- * its document.
+ * its document. The relay settings this app cannot use are left out and
+ * returned ({@link relaySettingsUsedHere}).
  */
 function commandLineExchange(
   source: string,
   alone: boolean,
-): { fields: NewManagedExchange; unusedTurnProvider: boolean } {
+): {
+  fields: NewManagedExchange;
+  unusedTurnProvider: boolean;
+  settingsLeftOut: Array<ManagedSettingLeftOut>;
+} {
   const raw = parseSensitiveYaml(source, "command-line exchange configuration");
   const document = importedDocument(raw);
-  const connection = importedConnection(document, raw, "command line");
-  refuseRelaySettings(connection);
+  const stated = importedConnection(document, raw, "command line");
+  refuseRelaySettings(stated, alone);
+  const { connection, settingsLeftOut } = relaySettingsUsedHere(
+    stated,
+    raw,
+    alone,
+  );
   const side = importedSide(connection);
   const tokenMaxAgeDays = importedTokenMaxAgeDays(document);
   const relayRegistrar = importedRelayRegistrar(connection);
-  if (alone) refuseConnectionOfRunsHere(connection);
   const { ownRelay, unusedTurnProvider } = alone
     ? { unusedTurnProvider: false }
     : importedOwnRelay(connection);
@@ -698,32 +776,8 @@ function commandLineExchange(
       ...(ownRelay !== undefined ? { ownRelay } : {}),
     },
     unusedTurnProvider,
+    settingsLeftOut,
   };
-}
-
-/**
- * Refuse a configuration imported alone that names what only a record that
- * runs here holds: a relay registrar, or a provider's TURN key.
- *
- * @throws {ManagedConfigurationRefusedError}
- */
-function refuseConnectionOfRunsHere(connection: ConnectionConfig): void {
-  if (connection.channel !== "webrtc") return;
-  if (connection.relayRegistrar !== undefined)
-    throw new ManagedConfigurationRefusedError(
-      "This configuration registers its relay key at a relay registrar " +
-        "(connection.relay_registrar), which this app does only for an " +
-        "exchange it runs. Choose the key file beside it as well to run " +
-        "the exchange here, or remove connection.relay_registrar and " +
-        "connection.turn and import it again.",
-    );
-  if ((connection.turn ?? []).some(isTurnProviderEntry))
-    throw new ManagedConfigurationRefusedError(
-      "This configuration names a Cloudflare TURN key (provider: cloudflare " +
-        "in connection.turn), which this app keeps only for an exchange it " +
-        "runs. Choose the key file beside it as well to run the exchange " +
-        "here, or remove that entry and import it again.",
-    );
 }
 
 /**
@@ -737,16 +791,32 @@ function refuseConnectionOfRunsHere(connection: ConnectionConfig): void {
  * @throws {UsageError} if the bytes are not parseable YAML.
  * @throws {ManagedConfigurationRefusedError} if the document is not a valid
  *   exchange file, or is one this app cannot hold (a field outside what it
- *   composes, a secret, a webrtc connection naming no role, relay settings
- *   {@link refuseRelaySettings} refuses, or a relay registrar or a provider's
- *   TURN key, which only a record that runs here holds).
+ *   composes, a secret, a webrtc connection naming no role, or relay settings
+ *   {@link refuseRelaySettings} refuses).
  * @throws {ZodError} if the record built from the document is not a valid
  *   record.
  */
 export function readManagedCommandLineConfiguration(
   source: string,
 ): ManagedExchangeRecord {
-  return buildManagedExchangeRecord(commandLineExchange(source, true).fields);
+  return readManagedCommandLineConfigurationImport(source).record;
+}
+
+/** A command-line `alcove.yaml` read on its own
+ * ({@link readManagedCommandLineConfiguration}). */
+export interface ManagedCommandLineConfigurationRead {
+  record: ManagedExchangeRecord;
+  /** The settings the read left out because this app cannot use them. */
+  settingsLeftOut: Array<ManagedSettingLeftOut>;
+}
+
+/** {@link readManagedCommandLineConfiguration}, also returning the settings it
+ * left out, so the import can name them. Throws what that function throws. */
+export function readManagedCommandLineConfigurationImport(
+  source: string,
+): ManagedCommandLineConfigurationRead {
+  const { fields, settingsLeftOut } = commandLineExchange(source, true);
+  return { record: buildManagedExchangeRecord(fields), settingsLeftOut };
 }
 
 /** The browser signing identity the operator chose for a command-line pair
@@ -1166,10 +1236,12 @@ export interface ManagedCommandLinePairRead {
   /** Whether the configuration names a provider's TURN key that the command
    * line would not use, which the read dropped. */
   unusedTurnProvider: boolean;
+  /** The settings the read left out because this app cannot use them. */
+  settingsLeftOut: Array<ManagedSettingLeftOut>;
 }
 
 /** {@link readManagedCommandLinePair}, also returning the key-file fields it
- * did not read, so the import can name them. An SFTP pair this browser can
+ * did not read and the settings it left out, so the import can name them. An SFTP pair this browser can
  * run ({@link refusePairSftpNotRun}) runs with `sftp`'s relay and side
  * ({@link pairSftpFields}). Throws what that function throws, and
  * {@link ManagedImportSftpRelayNeededError} on sftp with no `sftp`. */
@@ -1179,7 +1251,7 @@ export function readManagedCommandLinePairImport(
   signer?: ManagedPairSigner,
   sftp?: ManagedPairSftpAnswer,
 ): ManagedCommandLinePairRead {
-  const { fields, unusedTurnProvider } = commandLineExchange(
+  const { fields, unusedTurnProvider, settingsLeftOut } = commandLineExchange(
     configurationSource,
     false,
   );
@@ -1233,5 +1305,6 @@ export function readManagedCommandLinePairImport(
     record,
     unreadKeyFileFields: unreadFieldNames,
     unusedTurnProvider,
+    settingsLeftOut,
   };
 }

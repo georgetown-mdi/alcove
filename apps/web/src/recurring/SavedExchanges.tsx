@@ -69,6 +69,7 @@ import {
   savedExchangesFailedCauses,
 } from "./savedExchangesRecovery";
 import {
+  configurationImportedNotice,
   managedImportFileChoice,
   pairImportedNotice,
 } from "./managedImportFiles";
@@ -775,7 +776,9 @@ const KEY_FILE_CHOOSER_NOTE =
  * what they have to choose again, and the notice is only read where it is
  * shown. A pair import stops the same way to say the exchange now runs
  * here and to name the settings it keeps without a control
- * ({@link pairImportedNotice}). An import with nothing to say goes
+ * ({@link pairImportedNotice}), and an `alcove.yaml` imported alone to name the
+ * settings it left out ({@link configurationImportedNotice}). An import with
+ * nothing to say goes
  * straight through. */
 function ImportExchangeFile() {
   const {
@@ -973,6 +976,8 @@ function useImportFile(): {
           missingGrants,
           unreadKeyFileFields,
           unusedTurnProvider,
+          settingsLeftOut,
+          kept,
         } =
           keySource === undefined
             ? await importManagedExchangeFile(source, undefined, backupAnswer)
@@ -984,11 +989,17 @@ function useImportFile(): {
               );
         const notice =
           keySource === undefined
-            ? managedImportGrantNotice(missingGrants)
-            : pairImportedNotice(record, {
-                keyFileFields: unreadKeyFileFields,
-                turnProvider: unusedTurnProvider,
-              });
+            ? (managedImportGrantNotice(missingGrants) ??
+              configurationImportedNotice(settingsLeftOut))
+            : pairImportedNotice(
+                record,
+                {
+                  keyFileFields: unreadKeyFileFields,
+                  turnProvider: unusedTurnProvider,
+                  settings: settingsLeftOut,
+                },
+                kept,
+              );
         if (notice !== undefined) {
           setOutcome({ kind: "grant-notice", id: record.id, notice });
           return;

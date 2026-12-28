@@ -4335,6 +4335,107 @@ describe("the allowed relays across an import", () => {
   );
 });
 
+describe("the partner certificate fingerprint across an import", () => {
+  type Signing = ManagedExchangeRecord["exchangeFile"]["signing"];
+
+  function withSigning(
+    signing: Signing,
+    overrides: Partial<NewManagedExchange> = {},
+  ): ManagedExchangeRecord {
+    return buildManagedExchangeRecord({
+      ...newExchange(overrides),
+      exchangeFile: composeManagedExchangeFile({
+        connection: webrtcLocator,
+        linkageTerms,
+        ...(signing !== undefined && { signing }),
+      }),
+      ...(signing?.mode === "certificate" &&
+        !("sharedSecret" in overrides) && {
+          signingIdentity: {
+            kind: "browser",
+            fingerprint: `${"S".repeat(42)}A`,
+          },
+        }),
+    });
+  }
+
+  test.each<[string, (stored: Signing, imported: Signing) => Signing]>([
+    ...(["backup", "command-line"] as const).map(
+      (source): [string, (stored: Signing, imported: Signing) => Signing] => [
+        `a ${source} import replacing a saved copy`,
+        (stored, imported) =>
+          applyManagedExchangeImportReplace(
+            withSigning(stored),
+            runnableManagedExchangeOrRefuse(withSigning(imported)),
+            source,
+          ).exchangeFile.signing,
+      ],
+    ),
+    [
+      "a pair completing a configuration",
+      (stored, imported) =>
+        applyManagedExchangeCommandLinePair(
+          withSigning(stored, { sharedSecret: undefined }),
+          runnableManagedExchangeOrRefuse(withSigning(imported)),
+        ).exchangeFile.signing,
+    ],
+  ])(
+    "%s keeps the stored one only where the import names none",
+    (_name, signingAfter) => {
+      const stored: Signing = {
+        mode: "certificate",
+        partnerFingerprint: OTHER_FINGERPRINT,
+      };
+      expect(signingAfter(stored, { mode: "certificate" })).toEqual(stored);
+      expect(
+        signingAfter(stored, {
+          mode: "certificate",
+          partnerFingerprint: PARTNER_FINGERPRINT,
+        }),
+      ).toEqual({
+        mode: "certificate",
+        partnerFingerprint: PARTNER_FINGERPRINT,
+      });
+      expect(
+        signingAfter(
+          { mode: "none", partnerFingerprint: OTHER_FINGERPRINT },
+          {
+            mode: "certificate",
+          },
+        ),
+      ).toEqual(stored);
+      expect(signingAfter({ mode: "certificate" }, undefined)).toBeUndefined();
+    },
+  );
+
+  test("files that sign nothing still sign nothing, and state every other field of their block", () => {
+    const stored = withSigning({
+      mode: "certificate",
+      partnerFingerprint: OTHER_FINGERPRINT,
+    });
+    const replacedWith = (signing: Signing) =>
+      applyManagedExchangeImportReplace(
+        stored,
+        runnableManagedExchangeOrRefuse(withSigning(signing)),
+        "command-line",
+      );
+    expect(replacedWith(undefined)).toMatchObject({
+      exchangeFile: {
+        signing: { mode: "none", partnerFingerprint: OTHER_FINGERPRINT },
+      },
+      signingIdentity: { kind: "none" },
+    });
+    expect(
+      replacedWith({ mode: "none", identityFile: "./own.json" }).exchangeFile
+        .signing,
+    ).toEqual({
+      mode: "none",
+      identityFile: "./own.json",
+      partnerFingerprint: OTHER_FINGERPRINT,
+    });
+  });
+});
+
 describe("applyManagedExchangeImportReplace", () => {
   const otherSchedule: ManagedExchangeSchedule = {
     ...schedule,

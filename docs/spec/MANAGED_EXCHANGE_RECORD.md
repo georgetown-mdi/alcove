@@ -441,8 +441,9 @@ the operator answers (`decideCommandLinePairTarget`,
   policy, key pair, signing identity, relay registrar, pending registration,
   own relays, SFTP relay, and `rotationHistory` are laid over the
   configuration-only record, an absent policy clearing the stored one, and the
-  `id`, label, and standing condition are kept, as is a `payload.receive` the
-  pair leaves unset ([Replacing a saved
+  `id`, label, and standing condition are kept, as are a `payload.receive`, a
+  webrtc connection's `allowed_relays`, and a partner pin the pair leaves unset
+  ([Replacing a saved
   copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy))
   (`applyManagedExchangeCommandLinePair`). A configuration-only record holds no
   schedule, run bookkeeping, rotation marker, or folder grant, so the completed

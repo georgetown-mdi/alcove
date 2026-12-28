@@ -412,12 +412,21 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   `relayRegistrationPendingSince`, and a fresh install keeps all three.
 - **Relay settings an import refuses** (`refuseRelaySettings`,
   `apps/web/src/psi/managed/managedCommandLineImport.ts`), with or without the
-  key file: a `turn` entry stating a `username` or `credential`, more than one
-  provider entry, more TURN or STUN urls than `ownRelay` holds, and a url that a
+  key file: more than one provider entry, which refuses only a file imported
+  with its key file, more TURN or STUN urls than `ownRelay` holds, and a url that a
   credential may be written in or a Connection settings save refuses. The `turn`
   and `stun` urls of the file's `invitation_relay` are held to the same url
   checks, and to the count an invitation takes (`MAX_RELAY_LOCATOR_URLS`). The
   refusal names each setting, and a url by its place, never by its text.
+- **Relay settings an import leaves out** (`relaySettingsUsedHere`, the same
+  file), importing the rest: each `turn` entry stating a `username` or
+  `credential`, since a run here makes a relay's sign-in from the shared
+  secret, and, from an `alcove.yaml` chosen alone, `relay_registrar` and each
+  provider entry, since a configuration-only record registers nothing and holds
+  neither. The import's notice names each by its setting and, for a `turn`
+  entry, its place in the file's list, and says what it was, never its url, key
+  id, username, credential, or token; none of those is stored. The refusals above
+  do not judge the url of an entry left out, and count its place.
 - **An `alcove.yaml` chosen alone** keeps `turn`, `stun` and `websocket_relay` in
   its document, since a configuration-only record holds no `ownRelay`. Its page
   lists them and its export writes them back. Completing it with its key file
@@ -429,17 +438,14 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   save the token in. The pair import reads one
   `turn` entry naming a provider into `ownRelay`'s `provider`, its `key_id`
   and never its `api_token`, with or without a registrar, refuses a
-  configuration naming two, and writes no token, so the imported exchange's
+  pair whose configuration names two, and writes no token, so the imported exchange's
   first run fails naming the setting where the token is entered
   ([RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)).
   A provider entry the command line would not mint from, one after a `turn`
   url the allowed relays keep or one whose host they leave out
   (`providerTurnEntryToMint`), is dropped, its key id is not imported, and the
-  import notice says so.
-- **An `alcove.yaml` chosen alone naming a registrar or a provider key is
-  refused**: a configuration-only record registers nothing and holds neither. The
-  refusal names choosing the key file too, or removing
-  `connection.relay_registrar` and `connection.turn`, or the provider entry.
+  import notice says so. This is judged without the entries the import leaves
+  out, so a provider entry after only those is imported.
 
 ## Export artifact
 
@@ -934,10 +940,11 @@ The replaced record holds:
   history, `signingIdentity`, and `sftpRelayUrl`, each absent, or for
   `signingIdentity` the none form, where the import states none; from a backup
   also its schedule, `ownRelay`, and `defaultRelayOn`.
-- **Kept from the stored document**: `payload.receive`, and a webrtc
-  connection's `allowed_relays`, `[]` included, each where the stored document
+- **Kept from the stored document**: `payload.receive`, a webrtc
+  connection's `allowed_relays`, `[]` included, and the partner pin
+  (`signing.partner_fingerprint`), each where the stored document
   states it and the imported one leaves it unset. A pair completing a
-  configuration-only record keeps both too. A relay the import brings that the
+  configuration-only record keeps all three too. A relay the import brings that the
   kept `allowed_relays` do not name is left out of the runs here.
 - **From the stored record**: the `id`, the label, the working-folder grant,
   `heldAppUpdate`, and `defaultRelayRefusal`, which the artifact never holds;
@@ -947,7 +954,9 @@ The replaced record holds:
   tie, and the run list holds both records' entries newest first, an entry the
   two share once, at most `MAX_RECENT_RUNS`. From a pair import, `ownRelay` is
   the pair's TURN servers (its TURN urls and provider key together), STUN urls
-  and WebSocket relay url, each kind the pair names none of kept as stored.
+  and WebSocket relay url, each kind the pair names none of kept as stored. A
+  `turn` entry [left out of the import](#what-the-exports-write) names none. The
+  notice of the landed pair names each address of a kind it kept as kept.
   A stored url of this build's default relay that the pair does not name stays
   only where the export of the stored record leaves it out of the file
   (`defaultRelayUrlsLeftOut`): the TURN url at its stored place, unless the
@@ -1021,7 +1030,32 @@ The same holds for a run's rotation in that window, and the question's
 statement of which copy is newer is read when the question is shown, so it can
 name a copy newer that a rotation has since moved past.
 
-Stated limit: the replaced record takes the import's `signing` block and signing identity whole, so on an exchange that signs, a replace clears the partner pin or puts the import's pin in its place, and a pair import leaves the exchange signing with the identity chosen at the import, or signing nothing where the configuration signs nothing. The next run of an exchange left with no pin adopts the certificate the partner presents, as a first run does.
+**The partner pin is kept where the import states none.** Everything else about
+signing is the import's:
+
+- **Whether the exchange signs, and with which identity.** An import whose
+  document has no `signing` block, or one in mode `none`, leaves the exchange
+  signing nothing, holding the stored pin in a block of mode `none` as [signing
+  off](MANAGED_EXCHANGE_RECORD.md#the-configuration-only-record) leaves it. A
+  pair in `certificate` mode signs with the identity chosen at the import.
+- **A pin the import states** takes the stored one's place, whatever the mode.
+- **What is shown.** The notice of a landed pair names the fingerprint it kept.
+
+The pin is kept on the operator's answer alone: every write into a stored record
+follows the question of [Recognizing a stored exchange without a secret
+match](#recognizing-a-stored-exchange-without-a-secret-match), which offers
+adding a separate exchange as a new one, and an import whose secret a stored
+record holds is refused. No check shows that the two secrets come from one
+invitation, since the rotation histories need not reach back to one both hold.
+Where the operator replaces a copy of another exchange, the kept pin admits no
+certificate the import would not: the next signed run stops at the terms
+exchange on a partner certificate other than the pinned one, before any linkage
+key or payload is sent, and shows both fingerprints
+([MANAGED_EXCHANGE_RUNS.md](MANAGED_EXCHANGE_RUNS.md)).
+
+Stated limit: where neither the stored record nor the import states a pin, the
+next signed run adopts the certificate the partner presents, as a first run
+does.
 
 ## See also
 

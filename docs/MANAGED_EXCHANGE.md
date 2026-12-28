@@ -1270,8 +1270,7 @@ copy that falls behind can no longer connect to your partner. The pair import:
   showing what the file holds. A key file recording an unconfirmed relay key
   registration imports, and the first run here tries it again where the
   `alcove.yaml` names the registrar (see [When your relay runs a
-  registrar](#when-your-relay-runs-a-registrar)). An `alcove.yaml` naming a
-  registrar imports only with its key file.
+  registrar](#when-your-relay-runs-a-registrar)).
 - **Takes only an exchange this browser runs.** A filedrop configuration is
   refused with its key file, and so is an sftp one whose server is not a
   plain address; import the `alcove.yaml` on its own to edit it here. A `signing` block with `mode: none` asks for no
@@ -1306,9 +1305,12 @@ copy that falls behind can no longer connect to your partner. The pair import:
   add the files as a new exchange. Where the files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
   goes for the Allowed relays: runs here then do not use a relay from the files
-  that the kept list leaves out, and the import names each one. Replacing takes
+  that the kept list leaves out, and the import names each one. Where the files
+  do not name your partner's fingerprint, the one stored here is kept too, and
+  the import names it; signed runs check your partner's certificate against it.
+  Replacing takes
   the files' TURN, STUN and WebSocket relay addresses, and keeps the copy's own
-  for each kind the files name none of. Where the copy's Connection settings
+  for each kind the files name none of, which the import names. Where the copy's Connection settings
   name this site's own relay and its export leaves that out of `alcove.yaml`,
   replacing keeps it, unless the file already names 8 TURN addresses. Where the
   export writes it and you took it out of the file, replacing removes it.
@@ -1343,12 +1345,15 @@ What the import accepts:
   the file gives under `invitation_relay` as your partner's, so check that you
   know them: they decide which servers see the exchange's traffic and
   connection details. Imported alone, they stay in the configuration, its page
-  shows them, and it exports them back. A `turn` entry with a `username` or
-  `credential` is refused: this app makes a relay's sign-in from the shared
-  secret, so a relay that takes only a fixed one cannot be used here. Also
-  refused are more than 8 addresses of one kind, an address that may hold a
+  shows them, and it exports them back. Refused are more than 8 addresses of one kind, an address that may hold a
   credential, and an address no run can use, those under `invitation_relay`
   included, each named by its setting and place.
+- **The rest of a file with relay settings this app cannot use.** The import
+  leaves these out and names each one: a `turn` entry with a `username` and
+  `credential`, since this app makes a relay's sign-in from the shared secret,
+  and, where the file is imported alone, its `relay_registrar` and any
+  Cloudflare TURN key. The `alcove.yaml` you export here is without them, so
+  add them back before you run it on the command line.
 - **A Cloudflare TURN key**, by its key id, with the key file only. Its API token
   is not imported: enter it under Connection settings. The import says so where
   it leaves out a key the command line would not use.
