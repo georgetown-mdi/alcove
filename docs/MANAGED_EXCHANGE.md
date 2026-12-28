@@ -978,7 +978,7 @@ the list name the setting:
 - **A setting this app does not edit**, such as the SFTP host or username or a
   cleaning step of your own. Export the exchange for the command line, correct
   the setting in the `alcove.yaml`, remove the exchange here, and import the
-  `alcove.yaml` and `.alcove.key` together. Or set up the exchange again with
+  `alcove.yaml` and `alcove.key` together. Or set up the exchange again with
   your partner. For an SFTP exchange that signs in with this browser's key, also
   write `@` and a key file's path at `private_key` before the import.
 
@@ -1081,14 +1081,19 @@ collapsed **Run this from the command line** panel beside the backup panel. It
 downloads two files for `alcove exchange` to run under the host's own scheduler:
 
 - `alcove.yaml`: the agreed terms and the connection settings, with no secret.
-- `.alcove.key`: the exchange's shared secret, in plain text, under the key
+- `alcove.key`: the exchange's shared secret, in plain text, under the key
   file's custody rules ([Key file
   security](SECURITY_DESIGN.md#key-file-security)).
 
-Saved into one folder, the two are what the command the panel shows opens, at
-their default paths. It reads `input.csv`, appends to `exchange.log`, and writes
-each run's result into the folder under that run's time stamp; on an exchange
-with an agreed schedule it waits for the partner (`--peer-timeout`) as long as
+Saved into one folder, the two are what the command the panel shows opens. The
+command names the key file (`--key-file=alcove.key`), since the command line's
+default is `.alcove.key` and some browsers drop a leading dot from a
+download's name. Give the same option to any other command you run there, such
+as `alcove check`.
+
+The command reads `input.csv`, appends to `exchange.log`, and writes each run's
+result into the folder under that run's time stamp; on an exchange with an
+agreed schedule it waits for the partner (`--peer-timeout`) as long as
 the agreed window. The panel shows the command as the console's hand-off does
 ([Graduating to a scheduled run](CONSOLE.md#graduating-to-a-scheduled-run)): run
 from Alcove's published image over the folder, with each path the configuration
@@ -1109,7 +1114,7 @@ running it elsewhere, and, on an exchange scheduled here, to turn the schedule
 here off;
 otherwise whichever copy runs second fails to connect ([Desync detection and
 recovery](#desync-detection-and-recovery)). Importing the newer `alcove.yaml`
-and `.alcove.key` brings the current secret back, replacing the copy here in
+and `alcove.key` brings the current secret back, replacing the copy here in
 place ([Bringing a command-line configuration
 back](#bringing-a-command-line-configuration-back)).
 
@@ -1147,7 +1152,7 @@ default ([STUN, and what it
 discloses](CLI.md#stun-and-what-it-discloses)).
 
 The two files are the command line's working copy, not a backup: every run there
-rewrites `.alcove.key`. Downloading them does not change the exchange's backup
+rewrites `alcove.key`. Downloading them does not change the exchange's backup
 state.
 
 #### Editing the scheduled lines
@@ -1216,7 +1221,7 @@ registration](spec/MANAGED_EXCHANGE_CUSTODY.md#the-pending-relay-registration)).
 The enrollment travels with the exchange: a backup holds the registrar and any
 pending registration. The command-line export writes the registrar and the TURN
 urls it registers for into `alcove.yaml`, and a pending registration into
-`.alcove.key`, which the first command-line run tries again before it dials; the
+`alcove.key`, which the first command-line run tries again before it dials; the
 export is refused while a fresh invitation's registration is pending. It writes
 the relay your partner's invitation named as named, the site's [default
 relay](DEPLOYMENT.md#the-default-relay) and its registrar included, and a
@@ -1236,7 +1241,8 @@ flow](#eviction-recovery-is-the-import-flow)).
 
 **To run the exchange in this browser, choose its `.alcove.key` too**, in the
 same pick as the `alcove.yaml`. The file chooser may hide it until hidden files
-are shown, since its name starts with a dot. The pair lands as an exchange that
+are shown, since its name starts with a dot; one exported from this browser is
+`alcove.key`, which is not hidden. The pair lands as an exchange that
 runs here, and the import names each setting of the file it keeps with no
 control here, `metadata` and `standardization` among them, in the file's own
 snake_case. Before the first run here, stop the scheduled command-line run of
@@ -1278,10 +1284,11 @@ copy that falls behind can no longer connect to your partner. The pair import:
   this browser already holds the key file's secret, nothing is imported and the
   refusal names the exchange.
 - **Asks about an exchange you already have.** Where an exchange in the list has
-  the same terms and side, the import stops and names it. You can complete or
-  replace that copy with the files, keeping its run history, schedule, and
-  accounting of disclosures as one entry; keep it; or add the files as a new
-  exchange.
+  the same terms and side, the import stops and names it. The columns you
+  receive count only where both state them, since a first run fills them in.
+  You can complete or replace that copy with the files, keeping its run
+  history, schedule, and accounting of disclosures as one entry; keep it; or
+  add the files as a new exchange.
 
 The secret is kept only in this browser's stored copy of the exchange. The
 import marks the exchange as restored, and it shows as needing a backup until

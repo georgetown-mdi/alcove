@@ -635,7 +635,7 @@ decision on a partner's changed terms. The three:
       backup in the folder for the operator to delete. A removal the folder
       refuses goes to the diagnostic log, and the new backup still counts.
   - **The command-line export marks nothing.** What it writes is the CLI's own
-    `alcove.yaml` and `.alcove.key`. The import takes that pair back ([Importing
+    `alcove.yaml` and key file, the latter named `alcove.key`. The import takes that pair back ([Importing
     the key file beside a configuration](MANAGED_EXCHANGE_RECORD.md#importing-the-key-file-beside-a-configuration)),
     so the files can restore the secret, and the export still stamps no marker: the
     marker attests a file nothing rewrites, and the key file is the command line's
@@ -848,7 +848,12 @@ record's is named, and the import installs nothing into or beside them until
 the operator answers.** The agreed terms are the part of the linkage terms a
 partner refuses an exchange over when its copy differs -- every field but this
 party's own `identity` and the terms' `date` (`partnerBoundTerms`,
-`@alcove/core`) -- compared in canonical form. A record with no `side` matches
+`@alcove/core`) -- compared in canonical form. `payload.receive` is compared
+only where both records state it: a run fills an unset list with whatever
+columns the partner sends, none included ([An unset
+`payload.receive`](EXCHANGE_FILE.md#an-unset-payloadreceive-is-filled-on-the-first-run)),
+so an unset list matches any list, and two stated lists that differ do not
+match. A record with no `side` matches
 nothing. The code: `findRecordsByTermsAndSide`
 (`apps/web/src/psi/managed/managedLiveCopyMatch.ts`).
 

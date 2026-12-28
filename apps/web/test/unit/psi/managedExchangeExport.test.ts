@@ -552,11 +552,11 @@ describe("exportManagedCronFiles", () => {
 
     expect(deps.downloaded.map((file) => file.fileName)).toEqual([
       "alcove.yaml",
-      ".alcove.key",
+      "alcove.key",
     ]);
     expect(deps.readRecord).toHaveBeenCalledWith(rec.id);
     expect(composed.command).toBe(
-      "alcove exchange --log-file=exchange.log input.csv ./",
+      "alcove exchange --log-file=exchange.log --key-file=alcove.key input.csv ./",
     );
   });
 

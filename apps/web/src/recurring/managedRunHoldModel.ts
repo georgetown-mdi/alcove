@@ -10,8 +10,11 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import {
+  CRON_EXPORT_KEY_FILE_NAME,
+  SFTP_PRIVATE_KEY_PLACEHOLDER,
+} from "@psi/managed/managedCronExport";
 import { RELAY_URL_FIELD_LABELS } from "@psi/transport/ownRelaySetting";
-import { SFTP_PRIVATE_KEY_PLACEHOLDER } from "@psi/managed/managedCronExport";
 
 import {
   HELD_RUNS,
@@ -76,7 +79,7 @@ function correctTheFile(keyPlaceholder: boolean, record: HeldRecord): string {
         "path of a private key file, which this app does not read. "
       : "") +
     "Then remove this exchange here, and import the alcove.yaml and " +
-    ".alcove.key together. " +
+    `${CRON_EXPORT_KEY_FILE_NAME} together. ` +
     (lost.length > 0
       ? "Those files leave out some settings, to note first and set again " +
         `after the import: ${lost.join(", ")}. `

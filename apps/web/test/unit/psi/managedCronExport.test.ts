@@ -112,12 +112,13 @@ function parseExportedConfig(record: RunnableManagedExchangeRecord) {
 }
 
 describe("the two files the CLI opens", () => {
-  test("are named for the CLI's default config and key paths", () => {
+  test("are named for the CLI's default config path and the command's --key-file", () => {
     const exported = composeManagedCronExport(managedRecord());
     expect(exported.config.fileName).toBe("alcove.yaml");
-    expect(exported.key.fileName).toBe(".alcove.key");
+    expect(exported.key.fileName).toBe("alcove.key");
+    expect(exported.argv).toContain("--key-file=alcove.key");
     expect(CRON_EXPORT_CONFIG_FILE_NAME).toBe("alcove.yaml");
-    expect(CRON_EXPORT_KEY_FILE_NAME).toBe(".alcove.key");
+    expect(CRON_EXPORT_KEY_FILE_NAME).toBe("alcove.key");
   });
 
   test("the exported configuration parses through core's exchange-spec parser", () => {
@@ -141,11 +142,11 @@ describe("the two files the CLI opens", () => {
   });
 
   test("the emitted command is the CLI's own invocation, run beside the two files", () => {
-    // `alcove exchange [options] INPUT_FILE [OUTPUT_FILE]` with the config and
-    // key read at their defaults, and a log in the folder it runs in: no flag
+    // `alcove exchange [options] INPUT_FILE [OUTPUT_FILE]` with the config read
+    // at its default, and the key and a log in the folder it runs in: no flag
     // the CLI does not have, and no path.
     expect(composeManagedCronExport(managedRecord()).command).toBe(
-      "alcove exchange --log-file=exchange.log " +
+      "alcove exchange --log-file=exchange.log --key-file=alcove.key " +
         `${CRON_EXPORT_INPUT_FILE_NAME} ${CRON_EXPORT_OUTPUT_FOLDER}`,
     );
   });
@@ -220,7 +221,7 @@ describe("the exported key file", () => {
     const record = managedRecord({ expires: "2026-04-06T14:00:00.000Z" });
     const exported = composeManagedCronExport(record);
     const parsed: unknown = JSON.parse(exported.key.text);
-    // The .alcove.key file the CLI reads is camelCase JSON, parsed without a
+    // The key file the CLI reads is camelCase JSON, parsed without a
     // snake_case conversion, so the file's own key names must be exactly these.
     expect(Object.keys(parsed as object).sort()).toEqual([
       "expires",

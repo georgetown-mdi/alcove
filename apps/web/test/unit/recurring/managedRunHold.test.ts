@@ -135,7 +135,7 @@ describe("what the notice says the command-line files leave out", () => {
     const hold = managedRunHold(stored);
 
     expect(hold !== undefined && runHoldMessage(hold, stored)).toContain(
-      ".alcove.key together. Or set up this exchange again",
+      "alcove.key together. Or set up this exchange again",
     );
   });
 

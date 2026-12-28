@@ -36,7 +36,7 @@ const KEY_FILE_SECURITY_DOC_URL = `${PROJECT_SITE_URL}/docs/SECURITY_DESIGN#key-
  * browser-run recurring exchange under `alcove exchange` and the host's own
  * scheduler (docs/MANAGED_EXCHANGE.md, "Exporting to the command line").
  *
- * Downloads `alcove.yaml` (no secret) and `.alcove.key` (a plaintext credential)
+ * Downloads `alcove.yaml` (no secret) and `alcove.key` (a plaintext credential)
  * as two separate files rather than one archive, and writes nothing: the stored
  * exchange stays runnable here, and its backup marker is left as it was.
  */

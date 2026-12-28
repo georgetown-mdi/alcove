@@ -71,7 +71,7 @@ const EXPORT_PANEL = "Run this from the command line";
 const exportToggle = () => disclosureToggle(EXPORT_PANEL);
 
 const cliDownloadButton = () =>
-  page.getByRole("button", { name: "Download alcove.yaml and .alcove.key" });
+  page.getByRole("button", { name: "Download alcove.yaml and alcove.key" });
 
 const backupButton = () =>
   page.getByRole("button", { name: "Download a backup" });
@@ -136,7 +136,7 @@ describe("a run held in another context", () => {
       expect(downloads.captured.map(({ fileName }) => fileName)).toEqual([
         expect.stringMatching(/^alcove-backup-/),
         "alcove.yaml",
-        ".alcove.key",
+        "alcove.key",
       ]);
       expect(downloads.captured[0].text).toContain(created.sharedSecret);
       expect(downloads.captured[2].text).toContain(created.sharedSecret);

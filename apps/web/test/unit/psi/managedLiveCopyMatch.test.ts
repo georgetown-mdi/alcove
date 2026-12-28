@@ -85,6 +85,46 @@ describe("sameAgreedTermsAndSide", () => {
   });
 });
 
+describe("the columns this party receives", () => {
+  const sent = [{ name: "program" }];
+  const withPayload = (payload: LinkageTerms["payload"]) =>
+    record({ terms: { ...linkageTerms, payload } });
+
+  test.each<[string, LinkageTerms["payload"], LinkageTerms["payload"]]>([
+    ["no payload block, then an empty list", undefined, { receive: [] }],
+    ["no list, then an empty one", { send: sent }, { send: sent, receive: [] }],
+    [
+      "no list, then the partner's columns",
+      { send: sent },
+      { send: sent, receive: [{ name: "enrolled_on" }] },
+    ],
+  ])("match where one record states none: %s", (_case, before, after) => {
+    const unset = withPayload(before);
+    const filled = withPayload(after);
+
+    expect(sameAgreedTermsAndSide(unset, filled)).toBe(true);
+    expect(sameAgreedTermsAndSide(filled, unset)).toBe(true);
+  });
+
+  test("do not match where both records state them and they differ", () => {
+    expect(
+      sameAgreedTermsAndSide(
+        withPayload({ receive: [] }),
+        withPayload({ receive: [{ name: "enrolled_on" }] }),
+      ),
+    ).toBe(false);
+  });
+
+  test("leave the columns this party sends compared", () => {
+    expect(
+      sameAgreedTermsAndSide(
+        withPayload({ send: sent }),
+        withPayload({ send: [{ name: "enrolled_on" }], receive: [] }),
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("findRecordsByTermsAndSide", () => {
   test("names every live record the rule matches, in store order", () => {
     const first = record();
