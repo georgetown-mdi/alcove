@@ -253,7 +253,7 @@ function capabilityNoteFor(
     const cli = transportNounsByRunMode(hostedCapability, "save-file");
     return cli.length === 0
       ? `${inBrowser}.`
-      : `${inBrowser}; ${joinNouns(cli)} exchanges run in the Alcove command-line tool.`;
+      : `${inBrowser}; ${joinNouns(cli)} exchanges run in the Alcove console or command-line tool.`;
   }
   const here = transportNounsByRunMode(available, "server-job");
   const cli = transportNounsByRunMode(available, "save-file");

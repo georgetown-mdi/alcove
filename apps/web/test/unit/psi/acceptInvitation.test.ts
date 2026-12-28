@@ -318,7 +318,7 @@ describe("prepareAcceptedInvitation", () => {
       expect((error as Error).message).toBe(
         "This invitation is for a shared-folder exchange, which the web app " +
           "does not run. Accept it in the Alcove console or on the command " +
-          "line, or ask your partner for a Live or SFTP invitation.",
+          "line, or ask your partner for a live (WebRTC) or SFTP invitation.",
       );
       expect(invitationDecodeRefusal(error)).toEqual({ kind: "sharedFolder" });
     },

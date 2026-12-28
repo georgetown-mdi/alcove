@@ -15,7 +15,7 @@ export function SharedFolderPartnerNote() {
     <>
       <p className={styles.small}>
         Your partner accepts in the console or on the command line, not in the
-        web app. Send them the guides for the one they use:
+        web app. These guides show them how:
       </p>
       <ul className={styles.small}>
         <li>

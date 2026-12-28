@@ -1032,7 +1032,7 @@ The hosted profile refuses a `filedrop` endpoint with
 
 > This invitation is for a shared-folder exchange, which the web app does not
 > run. Accept it in the Alcove console or on the command line, or ask your
-> partner for a Live or SFTP invitation.
+> partner for a live (WebRTC) or SFTP invitation.
 
 Because every failure path throws, a caller that only dials on success cannot
 reach across transports.

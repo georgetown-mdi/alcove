@@ -189,7 +189,7 @@ export const NO_DRIVABLE_ENDPOINT_REFUSAL =
 export const SHARED_FOLDER_INVITATION_REFUSAL =
   "This invitation is for a shared-folder exchange, which the web app does " +
   "not run. Accept it in the Alcove console or on the command line, or ask " +
-  "your partner for a Live or SFTP invitation.";
+  "your partner for a live (WebRTC) or SFTP invitation.";
 
 /** Raised where the web app opens an invitation to a shared-folder exchange,
  * so the accept page can link the guides beside the refusal. */
