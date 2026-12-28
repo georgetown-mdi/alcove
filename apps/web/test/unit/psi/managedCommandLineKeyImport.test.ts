@@ -1506,7 +1506,7 @@ describe("the relay key registration across the command-line files", () => {
     const error = thrownBy(() => readManagedCommandLinePair(source, key));
     expect(error).toBeInstanceOf(ManagedConfigurationRefusedError);
     expect((error as Error).message).toMatch(
-      /^This configuration's relay settings cannot be imported as written\. In connection\.turn, counting each url: url 2: the turn url names a port/,
+      /^This configuration's relay settings cannot be imported as written\. Entry 2 in connection\.turn: the turn url names a port/,
     );
     expect(errorText(error)).not.toContain("hidden");
   });
@@ -1602,14 +1602,46 @@ describe("the exchange's own relay settings across the command-line files", () =
     [
       "a port no relay is dialed on",
       "  turn:\n    - url: turn:a.example.org\n    - url: turn:b.example.org:70000\n",
-      "In connection.turn, counting each url: url 2: the turn url names a " +
-        "port that is not from 1 to 65535.",
+      "Entry 2 in connection.turn: the turn url names a port that is not " +
+        "from 1 to 65535.",
       "b.example.org",
+    ],
+    [
+      "a bad url after a provider entry",
+      "  turn:\n    - {provider: cloudflare, key_id: k1, api_token: token-1}\n" +
+        "    - url: turn:b.example.org:70000\n",
+      "Entry 2 in connection.turn: the turn url names a port that is not " +
+        "from 1 to 65535.",
+      "b.example.org",
+    ],
+    [
+      "a bad url after an entry joining two urls",
+      "  turn:\n    - url: 'turn:a.example.org,turn:a.example.org:443'\n" +
+        "    - url: turn:b.example.org:70000\n",
+      "Entry 2 in connection.turn: the turn url names a port that is not " +
+        "from 1 to 65535.",
+      "b.example.org",
+    ],
+    [
+      "a bad STUN url after an entry joining two urls",
+      "  stun:\n    - 'stun:a.example.org,stun:a.example.org:3478'\n" +
+        "    - stun:b.example.org:70000\n",
+      "Entry 2 in connection.stun: the stun url names a port that is not " +
+        "from 1 to 65535.",
+      "b.example.org",
+    ],
+    [
+      "a url that may hold a credential after a provider and a joined entry",
+      "  turn:\n    - {provider: cloudflare, key_id: k1, api_token: token-1}\n" +
+        "    - url: 'turn:a.example.org,turn:a.example.org:443'\n" +
+        "    - url: turn:pw=hidden.example.org\n",
+      "Entry 3 in connection.turn holds an = sign where a credential may be",
+      "hidden",
     ],
     [
       "a url that may hold a credential",
       "  turn:\n    - url: turn:pw=hidden.example.org\n",
-      "A url in connection.turn holds an = sign where a credential may be",
+      "Entry 1 in connection.turn holds an = sign where a credential may be",
       "hidden",
     ],
     [
@@ -1621,8 +1653,8 @@ describe("the exchange's own relay settings across the command-line files", () =
     [
       "a url longer than the settings page takes",
       `  stun:\n    - stun:${"s".repeat(1100)}.example.org\n`,
-      "In connection.stun, counting each url: url 1: this url is longer than " +
-        "1024 characters; shorten it.",
+      "Entry 1 in connection.stun: this url is longer than 1024 characters; " +
+        "shorten it.",
       "sssss",
     ],
     [
@@ -1677,6 +1709,22 @@ describe("the exchange's own relay settings across the command-line files", () =
       }
     },
   );
+
+  test("an entry joining two urls that may hold a credential is named once", () => {
+    const { configuration, key } = exportedPair();
+    const source = withConnectionLines(
+      configuration,
+      "  stun:\n    - stun:s.example.org\n" +
+        "    - 'stun:pw=hidden.example.org,stun:key=hidden.example.org'\n",
+    );
+    const error = thrownBy(() => readManagedCommandLinePair(source, key));
+    expect((error as Error).message).toBe(
+      "This configuration's relay settings cannot be imported as written. " +
+        "Entry 2 in connection.stun holds an = sign where a credential may " +
+        "be, and this app does not store one. Take that part out of the url. " +
+        "Then import it again.",
+    );
+  });
 
   const TWO_PROVIDER_KEYS =
     "  turn:\n" +

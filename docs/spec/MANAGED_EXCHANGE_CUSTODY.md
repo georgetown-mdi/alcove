@@ -417,7 +417,11 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   credential may be written in or a Connection settings save refuses. The `turn`
   and `stun` urls of the file's `invitation_relay` are held to the same url
   checks, and to the count an invitation takes (`MAX_RELAY_LOCATOR_URLS`). The
-  refusal names each setting, and a url by its place, never by its text.
+  refusal names each setting, never a url's text. For a url in `connection.turn`
+  or `connection.stun` it names the place of the url's entry in the file's list.
+  An `invitation_relay` entry may join several urls with commas, so there a port
+  or length refusal gives the url's place counting each url, and an `=` refusal
+  names the list alone.
 - **Relay settings an import leaves out** (`relaySettingsUsedHere`, the same
   file), importing the rest: each `turn` entry stating a `username` or
   `credential`, since a run here makes a relay's sign-in from the shared
@@ -426,7 +430,8 @@ The code: `encodeManagedExchangeArtifact` and `reconstructRecordFromArtifact`
   neither. The import's notice names each by its setting and, for a `turn`
   entry, its place in the file's list, and says what it was, never its url, key
   id, username, credential, or token; none of those is stored. The refusals above
-  do not judge the url of an entry left out, and count its place.
+  do not judge the url of an entry left out, and the entry still counts in the
+  places they name.
 - **An `alcove.yaml` chosen alone** keeps `turn`, `stun` and `websocket_relay` in
   its document, since a configuration-only record holds no `ownRelay`. Its page
   lists them and its export writes them back. Completing it with its key file

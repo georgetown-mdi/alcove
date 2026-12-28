@@ -82,6 +82,7 @@ import {
   MAX_RELAY_LOCATOR_URLS,
   isTurnProviderEntry,
   relayUrlMayHoldCredential,
+  stunEntryWrittenIndexes,
   turnEntryWrittenIndexes,
   turnServerEntries,
 } from "@alcove/connection-settings/connection";
@@ -404,6 +405,13 @@ function hasFixedSignIn(entry: TurnEntry): boolean {
   );
 }
 
+/** The relay list `raw`, the document as the file holds it, writes under
+ * `connection`, which a refusal or a left-out setting counts entries in. */
+function writtenRelayList(raw: unknown, key: "turn" | "stun"): Array<unknown> {
+  const written = documentValueAt(raw, ["connection", key]);
+  return Array.isArray(written) ? written : [];
+}
+
 /**
  * `connection` without each `turn` entry that has a fixed sign-in, since a run
  * here makes a relay's sign-in from the shared secret, and, where the file is
@@ -419,10 +427,7 @@ function relaySettingsUsedHere(
   if (connection.channel !== "webrtc")
     return { connection, settingsLeftOut: [] };
   const { turn = [], relayRegistrar, ...rest } = connection;
-  const written = documentValueAt(raw, ["connection", "turn"]);
-  const writtenIndexes = turnEntryWrittenIndexes(
-    Array.isArray(written) ? written : [],
-  );
+  const writtenIndexes = turnEntryWrittenIndexes(writtenRelayList(raw, "turn"));
   const kept: Array<TurnEntry> = [];
   const leftOut = new Map<number, ManagedSettingLeftOut>();
   turn.forEach((turnEntry, index) => {
@@ -456,31 +461,46 @@ interface RelayUrlList {
   setting: string;
   kind: "turn" | "stun";
   urls: ReadonlyArray<string>;
+  /** For each url, the 1-based place of its entry in the file's list. Absent
+   * for an invitation's list. */
+  entries?: ReadonlyArray<number>;
   limit: number;
 }
 
 /** The TURN and STUN url lists of the file's own relays and of its partner's
  * invitation. The url of a `turn` entry an import leaves out
  * ({@link hasFixedSignIn}) is blank, so it is not judged and the others keep
- * their places. */
-function relayUrlLists({
-  turn,
-  stun = [],
-  invitationRelay,
-}: WebRTCConnectionConfig): Array<RelayUrlList> {
+ * their places. `raw` is the document as the file holds it. */
+function relayUrlLists(
+  { turn = [], stun = [], invitationRelay }: WebRTCConnectionConfig,
+  raw: unknown,
+): Array<RelayUrlList> {
+  const turnIndexes = turnEntryWrittenIndexes(writtenRelayList(raw, "turn"));
+  const servers = turn.flatMap((entry, position) =>
+    isTurnProviderEntry(entry)
+      ? []
+      : [
+          {
+            url: hasFixedSignIn(entry) ? "" : entry.url,
+            entry: (turnIndexes[position] ?? position) + 1,
+          },
+        ],
+  );
   return [
     {
       setting: "connection.turn",
       kind: "turn",
-      urls: turnServerEntries(turn).map((entry) =>
-        hasFixedSignIn(entry) ? "" : entry.url,
-      ),
+      urls: servers.map(({ url }) => url),
+      entries: servers.map(({ entry }) => entry),
       limit: MAX_RELAY_URLS,
     },
     {
       setting: "connection.stun",
       kind: "stun",
       urls: stun,
+      entries: stunEntryWrittenIndexes(
+        writtenRelayList(raw, "stun").map(String),
+      ).map((index) => index + 1),
       limit: MAX_RELAY_URLS,
     },
     ...(["turn", "stun"] as const).map((kind) => ({
@@ -495,39 +515,55 @@ function relayUrlLists({
 /** What the connection's relay settings hold that refuses the file, one
  * sentence each: a second provider key, unless the file is imported `alone`
  * and none is kept, a url a credential may be written in, and what a save of
- * the Connection settings refuses. A url is named by its place, never by its
- * text. */
+ * the Connection settings refuses. A url of the file's own relays is named by
+ * its entry in `raw`; one of its invitation's has no entry place. Neither is
+ * named by its text. */
 function relaySettingProblems(
   connection: WebRTCConnectionConfig,
+  raw: unknown,
   alone: boolean,
 ): Array<string> {
   const turn = connection.turn ?? [];
-  const lists = relayUrlLists(connection);
-  return [
+  const lists = relayUrlLists(connection, raw);
+  const problems = [
     ...(!alone && turn.filter(isTurnProviderEntry).length > 1
       ? [
           "connection.turn names more than one Cloudflare TURN key, and this " +
             "app keeps one. Leave one.",
         ]
       : []),
-    ...lists
-      .filter(({ urls }) => urls.some(relayUrlMayHoldCredential))
-      .map(
-        ({ setting }) =>
-          `A url in ${setting} holds an = sign where a credential may ` +
-          "be, and this app does not store one. Take that part out of the url.",
-      ),
-    ...lists.flatMap(({ setting, kind, urls, limit }) => {
+    ...lists.flatMap(({ setting, urls, entries }) =>
+      urls.flatMap((url, position) => {
+        if (!relayUrlMayHoldCredential(url)) return [];
+        const entry = entries?.[position];
+        const place =
+          entry === undefined
+            ? `A url in ${setting}`
+            : `Entry ${entry} in ${setting}`;
+        return [
+          `${place} holds an = sign where a credential may be, and this app ` +
+            "does not store one. Take that part out of the url.",
+        ];
+      }),
+    ),
+    ...lists.flatMap(({ setting, kind, urls, entries, limit }) => {
       const read = parseRelayUrlLines(urls.join("\n"), kind, limit);
       if (read.ok) return [];
-      return read.problems.map(({ line, message }) =>
-        line === undefined
-          ? `${setting} names more than the ${limit} urls ` +
-            "this app keeps. Leave the ones you use."
-          : `In ${setting}, counting each url: url ${line}: ${message}.`,
-      );
+      return read.problems.map(({ line, message }) => {
+        if (line === undefined)
+          return (
+            `${setting} names more than the ${limit} urls this app keeps. ` +
+            "Leave the ones you use."
+          );
+        const entry = entries?.[line - 1];
+        return entry === undefined
+          ? `In ${setting}, counting each url: url ${line}: ${message}.`
+          : `Entry ${entry} in ${setting}: ${message}.`;
+      });
     }),
   ];
+  // An entry joining several urls can raise one sentence for each.
+  return [...new Set(problems)];
 }
 
 /**
@@ -539,10 +575,11 @@ function relaySettingProblems(
  */
 function refuseRelaySettings(
   connection: ConnectionConfig,
+  raw: unknown,
   alone: boolean,
 ): void {
   if (connection.channel !== "webrtc") return;
-  const problems = relaySettingProblems(connection, alone);
+  const problems = relaySettingProblems(connection, raw, alone);
   if (problems.length > 0)
     throw new ManagedConfigurationRefusedError(
       "This configuration's relay settings cannot be imported as written. " +
@@ -752,7 +789,7 @@ function commandLineExchange(
   const raw = parseSensitiveYaml(source, "command-line exchange configuration");
   const document = importedDocument(raw);
   const stated = importedConnection(document, raw, "command line");
-  refuseRelaySettings(stated, alone);
+  refuseRelaySettings(stated, raw, alone);
   const { connection, settingsLeftOut } = relaySettingsUsedHere(
     stated,
     raw,
