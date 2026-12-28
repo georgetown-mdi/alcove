@@ -563,7 +563,7 @@ armed, the browser may ask the user before that page loads again.
 - **Which holder each hold is.** Each hold is one of four holders, by what
   releases it (`AppUpdateHolder`, `apps/web/src/utils/appUpdateHolder.ts`):
   - `"run"`: a record's single-writer lock, or a leave-page prompt armed by a
-    live exchange.
+    live exchange, a scheduled one included.
   - `"file"`: a leave-page prompt armed by an invite or accept form with a
     file not yet sent, or a view holding an invitation, a loaded file, or an
     import waiting on the operator's answer.
