@@ -2503,12 +2503,39 @@ describe("a key file readable by others on a run that saves the next secret", ()
     });
   });
 
-  test("by its mode, is checked again, so one removed since is not warned about", () => {
-    withPlatform("linux", () => {
-      const { keyFile, warnings } = loadReadable(platforms[0][2]);
-      fs.rmSync(keyFile);
+  test.each(platforms)(
+    "%s, is not warned about where it was removed since",
+    (_label, platform, replies) => {
+      withPlatform(platform, () => {
+        const { keyFile, warnings } = loadReadable(replies);
+        fs.rmSync(keyFile);
+        answerAclCommands({ powershell: UNSPAWNABLE, icacls: UNSPAWNABLE });
+        warnOfKeyFilesLeftReadable();
+        expect(execFile.commands).toEqual([]);
+        expect(warnings).toEqual([]);
+      });
+    },
+  );
+
+  test("by its access list, is warned about where it is there and its list cannot be read", () => {
+    withPlatform("win32", () => {
+      const { keyFile, warnings } = loadReadable(platforms[1][2]);
+      answerAclCommands({ powershell: UNSPAWNABLE, icacls: UNSPAWNABLE });
       warnOfKeyFilesLeftReadable();
-      expect(warnings).toEqual([]);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(keyFile);
+    });
+  });
+
+  test("by its access list, is warned about where the file cannot be looked at", () => {
+    withPlatform("win32", () => {
+      const { warnings } = loadReadable(platforms[1][2]);
+      answerAclCommands({ powershell: UNSPAWNABLE, icacls: UNSPAWNABLE });
+      vi.spyOn(fs, "statSync").mockImplementation(() => {
+        throw Object.assign(new Error("refused"), { code: "EACCES" });
+      });
+      warnOfKeyFilesLeftReadable();
+      expect(warnings).toHaveLength(1);
     });
   });
 

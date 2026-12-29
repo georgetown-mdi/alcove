@@ -162,15 +162,29 @@ function warnIfDefaultKeyFileConflicts(
 // other users, and has not saved since.
 const keyFilesLeftReadable = new Set<string>();
 
+/** Whether no file is at `filePath`, links followed; `false` where that cannot
+ * be told, so a file that cannot be looked at is still warned about. */
+function isRemoved(filePath: string): boolean {
+  try {
+    fs.statSync(filePath);
+    return false;
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    return code === "ENOENT" || code === "ENOTDIR";
+  }
+}
+
 /**
  * Give the over-permissive-file warning for each key file {@link loadKeyFile}
  * reported as information, for a run that ends without having saved over it.
- * The file is checked again, so one restricted since is not warned about.
+ * The file is checked again, so one restricted or removed since is not warned
+ * about.
  * Warns once for a load, and never throws.
  */
 export function warnOfKeyFilesLeftReadable(): void {
   for (const keyFilePath of keyFilesLeftReadable) {
     keyFilesLeftReadable.delete(keyFilePath);
+    if (isRemoved(keyFilePath)) continue;
     try {
       warnIfFileOverPermissive(keyFilePath, "shared secret");
     } catch {

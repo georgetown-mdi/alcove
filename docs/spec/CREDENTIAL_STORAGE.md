@@ -752,10 +752,9 @@ stopped by `SIGINT` or `SIGTERM` once the exchange has set its signal handlers
 (`runProtocol`, `apps/cli/src/protocol.ts`), a path still kept is checked again,
 on POSIX and Windows alike, and gives the ordinary over-permissive or unchecked
 warning. A failed run gives it ahead of the line stating the failure, and the
-check changes no exit code. A file restricted since the load gives nothing. One
-removed since gives nothing on POSIX and the unchecked warning on Windows. The
-marker written before the key exchange is a save, so a run that fails after it
-leaves the file owner-only and gives no warning.
+check changes no exit code. A file restricted or removed since the load gives
+nothing. The marker written before the key exchange is a save, so a run that
+fails after it leaves the file owner-only and gives no warning.
 
 A process ended by `SIGKILL`, or by any signal before those handlers are set,
 such as while it reads the input file, registers with a relay or checks the
