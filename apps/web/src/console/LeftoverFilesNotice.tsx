@@ -1,6 +1,8 @@
 import { Alert, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
+import { alertRoleFor } from "@theme";
+
 import { leftoverFilesNotice } from "./consoleInvitationModel";
 
 import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
@@ -14,9 +16,11 @@ export function LeftoverFilesNotice({
 }) {
   const notice = leftoverFilesNotice(files);
   if (notice === undefined) return null;
+  const color = notice.refusesInvitation ? "warn" : "info";
   return (
     <Alert
-      color={notice.refusesInvitation ? "warn" : "info"}
+      color={color}
+      role={alertRoleFor(color)}
       icon={
         notice.refusesInvitation ? (
           <IconAlertTriangle aria-hidden />
