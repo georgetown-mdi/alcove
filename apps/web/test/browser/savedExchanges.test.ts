@@ -434,7 +434,7 @@ describe("saved list route: the always-list surface", () => {
 
   test("only a row with no label links to the field that names it, after a run here too", async () => {
     await createRunnableExchange(newExchange({ label: "Riverbend quarterly" }));
-    const unnamed = await createRunnableExchange(newExchange({ label: "" }));
+    await createRunnableExchange(newExchange({ label: "" }));
     const ran = await createRunnableExchange(newExchange({ label: "" }));
     await appendDisclosureRecordToStore(
       ran.id,
@@ -455,7 +455,6 @@ describe("saved list route: the always-list surface", () => {
           }),
         )
         .toHaveTextContent("Name this exchange");
-    expect(unnamed.id).not.toBe(ran.id);
     expect(
       page.getByRole("link", { name: "Name this exchange" }).elements(),
     ).toHaveLength(2);

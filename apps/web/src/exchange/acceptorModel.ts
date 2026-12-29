@@ -19,7 +19,7 @@ import {
   settledReceiveValue,
 } from "@psi/ledger";
 import { dateTimeLabel } from "@psi/formatting";
-import { keyMatchedFields } from "@psi/keyFieldsLine";
+import { matchedOnKeyFields } from "@psi/keyFieldsLine";
 
 import {
   TRANSPORT_LEDGER_LABELS,
@@ -321,12 +321,10 @@ export function acceptorLedgerRows(
 const LEDGER_KEY_NAME_MAX_LENGTH = 64;
 
 /** One key of the "Matched on" row: its name, which the summary has already
- * made safe to display, then, unless the key is a built-in one, the fields it
- * matches on. The fields are never cut short: the partner wrote the name, and
- * only the fields say what the key uses. */
+ * made safe to display, then what {@link matchedOnKeyFields} adds. */
 function matchedOnKeyText(key: InvitationSummary["linkageKeys"][number]) {
   const name = clipToRenderedCost(key.name, LEDGER_KEY_NAME_MAX_LENGTH);
-  return key.builtIn ? name : `${name} (${keyMatchedFields(key)})`;
+  return `${name}${matchedOnKeyFields(key)}`;
 }
 
 /** The per-key "Matched on" row. The number before each key is this page's. */

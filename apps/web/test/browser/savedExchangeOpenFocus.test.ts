@@ -35,8 +35,11 @@ import {
 import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
+import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { focusHeadingOnNavigation } from "@utils/focusHeadingOnNavigation";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+
+import { disclosureRecord } from "../utils/disclosureFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { listenForStatus } from "./spokenStatus";
@@ -238,6 +241,29 @@ describe("the link that names an exchange with no label", () => {
       await expect.element(field).toHaveValue("Riverbend quarterly");
     },
   );
+
+  test("on each row names that row's exchange and the Label field", async () => {
+    const unnamed = await createExchange({ label: "" });
+    const ran = await createExchange({ label: "" });
+    await appendDisclosureRecordToStore(
+      ran,
+      await disclosureRecord({ partnerIdentity: "Riverbend" }),
+    );
+    renderHome(unnamed, "/saved");
+
+    for (const [id, name] of [
+      [unnamed, "(unnamed exchange)"],
+      [ran, "(unnamed exchange) with Riverbend, a name not verified"],
+    ])
+      await expect
+        .element(
+          page.getByRole("link", {
+            name: `Name this exchange: ${name}`,
+            exact: true,
+          }),
+        )
+        .toHaveAttribute("href", `/saved/${id}#label`);
+  });
 
   test("is the only way there: the exchange opened without it has its heading focused", async () => {
     const id = await createExchange({ label: "" });

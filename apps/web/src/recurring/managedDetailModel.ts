@@ -22,6 +22,7 @@ import {
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
+import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import { turnServerEntries } from "@alcove/connection-settings/connection";
 
 import {
@@ -49,6 +50,7 @@ import { countedNoun, dateTimeLabel } from "@psi/formatting";
 import { blankColumnsClause } from "@psi/blankColumns";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
+import { matchedOnKeyFields } from "@psi/keyFieldsLine";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
@@ -111,7 +113,8 @@ export interface ConfigRow {
  * The read-only linkage-terms rows for the configuration view, derived from this
  * party's persisted exchange-file document: the matched-on keys, the cleaning,
  * the duplicate matches each side allows, what this party sends and receives,
- * and the legal agreement. Renders names and categories only, never a row
+ * and the legal agreement. A key that is not a built-in one is followed by the
+ * fields it matches on. Renders names and categories only, never a row
  * value, exactly as the document states (see
  * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `exchangeFile` row).
  */
@@ -121,7 +124,11 @@ export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
     exchangeFile.metadata !== undefined
       ? disclosedColumnNames(exchangeFile.metadata)
       : [];
-  const keys = terms.linkageKeys.map((key) => sanitizeForDisplay(key.name));
+  const summaries = summarizeInvitation({ linkageTerms: terms }).linkageKeys;
+  const keys = terms.linkageKeys.map(
+    (key, index) =>
+      displayText`${sanitizeForDisplay(key.name)}${matchedOnKeyFields(summaries[index])}`,
+  );
   return [
     terms.identity === undefined
       ? { label: "Your identity", muted: UNNAMED_PARTY_LABEL }

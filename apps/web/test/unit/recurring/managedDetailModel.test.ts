@@ -273,6 +273,27 @@ describe("linkageTermsRows states what a saved exchange runs with", () => {
     return (label: string) => rows.find((row) => row.label === label);
   };
 
+  const [builtInKey] = linkageTerms.linkageKeys;
+  const elements = [{ field: "ssn" }, { field: "last_name" }];
+  test.each([
+    ["a built-in key by its name alone", builtInKey, builtInKey.name],
+    [
+      "a custom key with its fields",
+      { name: "New key", elements },
+      "New key (SSN - last name)",
+    ],
+    [
+      "a key that borrows a built-in name with its fields",
+      { name: builtInKey.name, elements },
+      `${builtInKey.name} (SSN - last name)`,
+    ],
+  ])("matches on %s", (_case, key, shown) => {
+    const row = rowsOf({
+      linkageTerms: { ...linkageTerms, linkageKeys: [key] },
+    })("Matched on");
+    expect(row?.values).toEqual([shown]);
+  });
+
   test("the cleaning of each field, in words and escaped", () => {
     const row = rowsOf({
       standardization: [
