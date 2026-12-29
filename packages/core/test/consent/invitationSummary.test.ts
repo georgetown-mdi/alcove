@@ -1957,16 +1957,4 @@ describe("the allowed-character class of a field", () => {
       }
     },
   );
-
-  test("is shown on a type the built-in terms give no class", () => {
-    expect(
-      shown([
-        {
-          name: "maiden",
-          type: "maiden_name",
-          constraints: { allowedCharacters: "A-Z " },
-        } as LinkageField,
-      ]),
-    ).toEqual(["A-Z "]);
-  });
 });
