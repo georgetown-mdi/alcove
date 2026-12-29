@@ -5,12 +5,6 @@
  */
 
 import {
-  CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
-  COUNT_ONLY_DISCLOSURE_STATEMENT,
-} from "@alcove/core/consent/consentFacts";
-
-import {
   authoredLinkageFields,
   precisionFloorSelectionStatement,
 } from "@alcove/standardization/builtInLinkageTerms";
@@ -19,11 +13,11 @@ import {
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
+import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/core/consent/consentFacts";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
-import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 
 import { isolatedColumnName } from "@components/ColumnName";
 
@@ -830,43 +824,23 @@ interface AnswersRow {
 
 /**
  * The disclosures the partner's terms panel (`InvitationTerms`) states for
- * `terms`, grouped by the review row each sits under: the count-only tier
- * under the matching method, the reported-count line under the result
- * direction where both parties receive the count, the strategy note under the
- * linkage strategy, and the missing-field condition lines under the keys.
+ * `terms`, grouped by the review row each sits under: what a count-only run
+ * reveals under the matching method, the strategy note under the linkage
+ * strategy, and the missing-field condition lines under the keys.
  */
 function answersDisclosures(terms: LinkageTerms): {
   matchingMethod: Array<AnswersNote>;
-  results: Array<AnswersNote>;
   linkageStrategy: Array<AnswersNote>;
   keys: Array<AnswersNote>;
 } {
-  const countOnly = terms.algorithm === "psi-c";
-  const bothReceive =
-    terms.output.expectsOutput && terms.output.shareWithPartner;
-  const strategyNote = runsSinglePassLink(terms)
-    ? SINGLE_PASS_TERMS_STATEMENT
-    : terms.linkageStrategy === "single-pass"
-      ? COUNT_ONLY_DECLARED_STRATEGY_STATEMENT
-      : undefined;
   return {
-    matchingMethod: countOnly
-      ? [
-          COUNT_ONLY_DISCLOSURE_STATEMENT,
-          CONSENT_FACTS.countOnlyResult.note,
-          CONSENT_FACTS.countOnlyRoundDisclosures.note,
-          ...(termsDeclareCandidateSet(terms)
-            ? [CONSENT_FACTS.countOnlyCandidateSets.note]
-            : []),
-          CONSENT_FACTS.countOnlyInputChoice.note,
-        ].map((statement) => ({ statement }))
-      : [],
-    results:
-      countOnly && bothReceive
-        ? [{ statement: CONSENT_FACTS.countOnlyReportedCount.note }]
+    matchingMethod:
+      terms.algorithm === "psi-c"
+        ? [{ statement: COUNT_ONLY_DISCLOSURE_STATEMENT }]
         : [],
-    linkageStrategy:
-      strategyNote !== undefined ? [{ statement: strategyNote }] : [],
+    linkageStrategy: runsSinglePassLink(terms)
+      ? [{ statement: SINGLE_PASS_TERMS_STATEMENT }]
+      : [],
     keys: summarizeInvitation({ linkageTerms: terms }).conditionLines.map(
       (line) => ({ statement: line.statement, keyNames: line.keyNames }),
     ),
@@ -919,7 +893,6 @@ export function answersRows(
     {
       label: "Results go to",
       value: RESULTS_DIRECTION_LABELS[directionForOutput(terms.output)],
-      notes: disclosures.results,
       changeTarget: "columns",
     },
     {

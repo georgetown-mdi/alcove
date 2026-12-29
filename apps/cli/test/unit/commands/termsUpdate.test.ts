@@ -884,6 +884,25 @@ describe("alcove terms apply", () => {
     expect(lines).toContain("  your partner's deduplicate: recorded as false");
   });
 
+  test("an update recording that the partner's deduplicate is on says so once", async () => {
+    saveConfig(partnership.a.config, {
+      ...readSpec(partnership.a.config),
+      linkageTerms: { ...partnership.aTerms, deduplicate: true },
+    });
+    const { expectedPartnerDeduplicate: _unused, ...unrecorded } = readSpec(
+      partnership.b.config,
+    );
+    saveConfig(partnership.b.config, unrecorded);
+    const update = await runUpdate();
+    promptConfirmMock.mockResolvedValue("no");
+
+    const { stderr } = await runApply(update);
+    expect(stderr.split("\n")).toContain(
+      "  your partner's deduplicate: recorded as true",
+    );
+    expect(stderr).not.toContain("your partner's duplicate matches");
+  });
+
   test("applies terms whose payload.send differs from what this party's metadata transmits", async () => {
     saveConfig(partnership.a.config, {
       ...readSpec(partnership.a.config),

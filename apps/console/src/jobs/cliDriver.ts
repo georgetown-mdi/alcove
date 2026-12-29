@@ -1018,6 +1018,10 @@ function relayedTermsChange(
       return undefined;
     out.partnerDeduplicate = { expected, presented };
   }
+  if (source.partnerDeduplicateOn !== undefined) {
+    if (source.partnerDeduplicateOn !== true) return undefined;
+    out.partnerDeduplicateOn = true;
+  }
   return out;
 }
 

@@ -17,7 +17,6 @@ import { useReducedMotion } from "@mantine/hooks";
 
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
@@ -60,6 +59,7 @@ import {
 import {
   DEDUPLICATE_CONTROL_DESCRIPTION,
   DEDUPLICATE_CONTROL_LABEL,
+  OWN_DUPLICATE_MATCHES,
 } from "@psi/deduplicateChoice";
 import { SINGLE_PASS_TERMS_STATEMENT } from "@psi/linkageStrategyChoice";
 import { acceptorMaySetDeduplicate } from "@psi/acceptInvitation";
@@ -722,8 +722,8 @@ export function InvitationTerms({
   // psi-c admits no payload in either direction; a document or input metadata
   // declaring one is refused where the terms are authored and at the agreed-terms
   // run boundary (docs/spec/PSI_C.md, PSI-C). This throw is the render-side
-  // safety check behind those refusals: rendering "no data columns in either
-  // direction" over a declared column would take the operator's consent to a
+  // safety check behind those refusals: rendering "No columns are sent in either
+  // direction." over a declared column would take the operator's consent to a
   // disclosure that happens. The invitation is partner-controlled, so this side
   // cannot assume the authoring refusal ran -- only that its own decode applied
   // the same rule (@alcove/linkage-terms's LinkageTermsSchema).
@@ -781,6 +781,20 @@ export function InvitationTerms({
   const constrainedFields = summary.linkageFields.filter(
     (field) => field.allowedCharacters !== undefined,
   );
+  // What each party that turned duplicate matching on set, for the line shown
+  // while "Other details", which holds the setting, is closed.
+  const duplicateMatchesOn = [
+    ...(summary.deduplicate
+      ? [
+          DUPLICATE_MATCHES_HEADLINE[
+            partnerDeclaresOwnDeduplicate
+              ? "partnerDeclared"
+              : "invitationRoles"
+          ].deduplicating,
+        ]
+      : []),
+    ...(ownDeduplicate?.value ? [`${OWN_DUPLICATE_MATCHES.allowed}.`] : []),
+  ];
   // The "Other details" toggle is self-describing: a one-line summary of the
   // disclosure's contents renders beneath it and is associated as the toggle's
   // aria-describedby (detailsSummaryId), so a reader -- sighted or not -- knows what
@@ -973,29 +987,6 @@ export function InvitationTerms({
               </>
             )}
           </Text>
-          {/* The count-only headline states a disclosure guarantee, so by the
-              caveat-placement rule the caveats sit beside it rather than one expand
-              down: what the enforced half covers, what the rounds disclose past the
-              count, and the bound a partner's choice of input puts on all of it.
-              Read from the shared table with its basis. */}
-          {countOnly && (
-            <>
-              <Text size="xs" c="dimmed">
-                {CONSENT_FACTS.countOnlyResult.note}
-              </Text>
-              <Text size="xs" c="dimmed">
-                {CONSENT_FACTS.countOnlyRoundDisclosures.note}
-              </Text>
-              {summary.countOnlyCandidateSets && (
-                <Text size="xs" c="dimmed">
-                  {CONSENT_FACTS.countOnlyCandidateSets.note}
-                </Text>
-              )}
-              <Text size="xs" c="dimmed">
-                {CONSENT_FACTS.countOnlyInputChoice.note}
-              </Text>
-            </>
-          )}
         </Term>
 
         {/* Result sharing, stated viewer-relative so each party reads its own
@@ -1016,16 +1007,6 @@ export function InvitationTerms({
           <Text size="sm">
             {partnerReceiptLabel}: {yesNo(partnerReceivesResult)}
           </Text>
-          {/* Where a count-only run entitles BOTH parties, only one computes the
-              count and the other is sent that party's report, so one side's "Yes"
-              above is a number Alcove did not check. Where exactly one party is
-              entitled, that party computes its own count, so no report exists to
-              caveat. */}
-          {countOnly && viewerReceivesResult && partnerReceivesResult && (
-            <Text size="xs" c="dimmed">
-              {CONSENT_FACTS.countOnlyReportedCount.note}
-            </Text>
-          )}
           {partnerReceivesResult ? (
             // The partner DOES receive: the accountable disclosure (the 164.528
             // event). A "Yes" has no false-guarantee risk, so it stays a plain
@@ -1160,8 +1141,8 @@ export function InvitationTerms({
             Viewer-neutral, since which party becomes the disclosing sender is
             settled at exchange time. Mirrors the inviter's Alert and the CLI's
             linkageStrategyNote: count-only terms declaring single-pass run the
-            cascade's rounds, so they state the strategy as written without the
-            single-pass disclosure (docs/spec/PSI_C.md, PSI-C). */}
+            cascade's rounds, so they state the strategy as written and nothing
+            beneath it (docs/spec/PSI_C.md, PSI-C). */}
         {summary.linkageStrategy === "single-pass" && (
           // No emphasis tag on the lead: the Term's bold "Linkage strategy"
           // caption already anchors the block, so a second bold restating it would
@@ -1170,9 +1151,7 @@ export function InvitationTerms({
             {runsSinglePassLink(summary) ? (
               <Text size="sm">{SINGLE_PASS_TERMS_STATEMENT}</Text>
             ) : (
-              <Text size="sm">
-                Single-pass. {COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}
-              </Text>
+              <Text size="sm">Single-pass.</Text>
             )}
           </Term>
         )}
@@ -1183,8 +1162,7 @@ export function InvitationTerms({
             prompt state the consequence in the same words. Rendered from the
             element transforms the invitation declares; the inviter's own data
             standardization can fan out a field no invitation shows, so this claims
-            nothing about the whole of what the inviter runs. A count-only
-            exchange states its own line beside the matching method instead. */}
+            nothing about the whole of what the inviter runs. */}
         {summary.fansOut && summary.fanOutApplied && !countOnly && (
           <Term label="Several values per record">
             <Text size="sm">{CONSENT_FACTS.fanOutCandidates.note}</Text>
@@ -1426,6 +1404,9 @@ export function InvitationTerms({
       <Text id={detailsSummaryId} size="xs" c="dimmed">
         Contains {joinList(otherDetailsContents)}.
       </Text>
+      {!detailsOpen && duplicateMatchesOn.length > 0 && (
+        <Text size="sm">{duplicateMatchesOn.join(" ")}</Text>
+      )}
 
       <div id={detailsId}>
         <Collapse expanded={detailsOpen}>

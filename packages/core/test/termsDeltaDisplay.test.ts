@@ -4,6 +4,7 @@ import {
   compareTerms,
   partnerRefusedTermKinds,
   termsAdoptingPartnerTerms,
+  termsDeltaIsEmpty,
 } from "../src/linkageTermsNegotiation.ts";
 import { termsDeltaSections } from "../src/termsDeltaDisplay.ts";
 
@@ -268,6 +269,26 @@ describe("termsDeltaSections for terms other than payload columns", () => {
         value: "true (you expect false)",
       },
     ]);
+  });
+
+  test("a partner's deduplicate that is on is stated where this party holds it to no value, and only there", () => {
+    const partnerDeduplicates = { ...baseTerms, deduplicate: true };
+    const { delta } = compareTerms(baseTerms, partnerDeduplicates);
+    expect(termsDeltaIsEmpty(delta)).toBe(true);
+    expect(termsDeltaSections(delta)).toEqual([
+      {
+        kind: "partnerDeduplicate",
+        label: "your partner's duplicate matches",
+        value: "several of your partner's records can match one of yours",
+      },
+    ]);
+    for (const alike of [
+      compareTerms({ ...baseTerms, deduplicate: true }, baseTerms),
+      compareTerms(baseTerms, partnerDeduplicates, {
+        partnerDeduplicate: true,
+      }),
+    ])
+      expect(termsDeltaSections(alike.delta)).toEqual([]);
   });
 
   test("field, key-transform and output differences are reported without a direction", () => {

@@ -534,6 +534,7 @@ export function termsDeltaStreamFields(
           },
         }
       : {}),
+    ...(delta.partnerDeduplicateOn ? { partnerDeduplicateOn: true } : {}),
     otherTerms: delta.otherTerms.map((difference) =>
       redactAndSanitizeForDisplay(difference, {
         maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,

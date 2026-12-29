@@ -11,7 +11,6 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
@@ -672,7 +671,7 @@ test("a key with a missing-date condition states, beneath it, the line every rev
   );
 });
 
-test("on count-only terms the missing-date line states what the rounds disclose, not the psi disclosure", () => {
+test("on count-only terms the missing-date line states the pairs the key matches alone", () => {
   const lines = missingDateTerms("psi-c");
   const keyAt = lines.indexOf(MISSING_DATE_KEY_LINE);
   expect(keyAt).toBeGreaterThanOrEqual(0);
@@ -830,9 +829,7 @@ test("a count-only exchange states what it reveals and that it sends no columns"
   }).join("\n");
   expect(lines).toContain("PSI algorithm (enforced): psi-c");
   expect(lines).toContain(COUNT_ONLY_DISCLOSURE_STATEMENT);
-  expect(lines).toContain(
-    "A count-only exchange sends no data columns in either direction",
-  );
+  expect(lines).toContain("No columns are sent in either direction.");
 });
 
 test("a count-only exchange whose input marks a column lists none, and says the run stops", () => {
@@ -851,9 +848,7 @@ test("a count-only exchange whose input marks a column lists none, and says the 
   expect(lines.join("\n")).toContain(
     "Your input marks one or more columns to send to your partner, which a count-only exchange cannot do, so this run stops before it starts.",
   );
-  expect(lines.join("\n")).toContain(
-    "A count-only exchange sends no data columns in either direction",
-  );
+  expect(lines).toContain("    No columns are sent in either direction.");
 });
 
 test("a count-only run keeps that account whichever party the count goes to", () => {
@@ -869,13 +864,11 @@ test("a count-only run keeps that account whichever party the count goes to", ()
   ).join("\n");
   expect(lines).toContain("  columns you will send (enforced): (none)");
   expect(lines).not.toContain("- diagnosis");
-  expect(lines).toContain(
-    "A count-only exchange sends no data columns in either direction",
-  );
+  expect(lines).toContain("No columns are sent in either direction.");
   expect(lines).toContain("so this run stops before it starts");
 });
 
-// --- The count-only tier -------------------------------------------------------
+// --- The count-only text -------------------------------------------------------
 
 // The count-only shapes a configuration file can run: several keys, one with a
 // missing-field condition, under either strategy, the count going to both
@@ -902,41 +895,30 @@ test("the count-only probe terms hold several keys and a missing-field condition
 });
 
 test.each(countOnlyRunShapes)(
-  "a count-only run states the tier the accept display states ($label)",
+  "a count-only run states the sentence the accept display states, and nothing else on the count ($label)",
   ({ terms }) => {
     const lines = rendered(terms);
-    // The accept display's own lines for the same terms, from the algorithm
-    // line down to the input-choice note, appear here unbroken.
     const accepted: string[] = [];
     logDecisionFacts(
       (line) => accepted.push(line),
       summarizeInvitation({ linkageTerms: terms }),
       [],
     );
-    const tierStart = accepted.indexOf("  PSI algorithm (enforced): psi-c");
-    const tierEnd = accepted.indexOf(
-      `    ${CONSENT_FACTS.countOnlyInputChoice.note}`,
-    );
-    expect(tierStart).toBeGreaterThanOrEqual(0);
-    expect(tierEnd).toBeGreaterThan(tierStart);
-    const tier = accepted.slice(tierStart, tierEnd + 1);
-    const at = lines.indexOf(tier[0]);
+    const algorithm = [
+      "  PSI algorithm (enforced): psi-c",
+      `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
+    ];
+    expect(accepted.slice(-2)).toEqual(algorithm);
+    const at = lines.indexOf(algorithm[0]);
     expect(at).toBeGreaterThanOrEqual(0);
-    expect(lines.slice(at, at + tier.length)).toEqual(tier);
-
-    expect(tier).toEqual(
-      expect.arrayContaining([
-        `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
-        `    ${CONSENT_FACTS.countOnlyResult.note}`,
-        `    ${CONSENT_FACTS.countOnlyRoundDisclosures.note}`,
-        `    ${CONSENT_FACTS.countOnlyInputChoice.note}`,
-      ]),
-    );
-    expect(
-      tier.includes(`    ${CONSENT_FACTS.countOnlyReportedCount.note}`),
-    ).toBe(terms.output.shareWithPartner);
-    expect(lines.join("\n")).toContain(
-      missingFieldConditionStatement("date of birth", "psi-c"),
+    expect(lines.slice(at, at + 4)).toEqual([
+      ...algorithm,
+      `  linkage strategy (enforced): ${terms.linkageStrategy}`,
+      "  duplicate matches (enforced): no more than one of your records " +
+        "matches a single one of your partner's",
+    ]);
+    expect(lines).toContain(
+      `      ${missingFieldConditionStatement("date of birth", "psi-c")}`,
     );
   },
 );
@@ -986,7 +968,7 @@ test("a run that withholds the partner's half of the table says so instead", () 
 
 test("a count-only run states no own-membership fact, since its helper learns none", () => {
   // The non-receiving party of a count-only run is the sender: it computes
-  // nothing from the round, and what the run does disclose is the algorithm's.
+  // nothing from the round.
   const lines = rendered({
     ...localTerms,
     algorithm: "psi-c",
@@ -1105,15 +1087,11 @@ test("a key splitting one value states what the run matches on", () => {
   expect(lines).toContain("several values per record (enforced):");
   expect(lines).toContain(CONSENT_FACTS.fanOutCandidates.note);
 
-  // A count-only run states its own fact in place of the `psi` one, and the
-  // line is silent where the terms declare no split: it is not a fixture of
-  // the display.
-  const countOnly = rendered({
-    ...splittingKeyTerms,
-    algorithm: "psi-c",
-  }).join("\n");
-  expect(countOnly).toContain(CONSENT_FACTS.countOnlyCandidateSets.note);
-  expect(countOnly).not.toContain(CONSENT_FACTS.fanOutCandidates.note);
+  // The line is silent on a count-only run, and where the terms declare no
+  // split: it is not a fixture of the display.
+  expect(
+    rendered({ ...splittingKeyTerms, algorithm: "psi-c" }).join("\n"),
+  ).not.toContain("several values per record");
   expect(rendered(localTerms).join("\n")).not.toContain(
     "several values per record",
   );
@@ -1445,7 +1423,6 @@ test("single-pass linkage states the disclosure it trades for its round trip", (
   }).join("\n");
   expect(lines).toContain("linkage strategy (enforced): single-pass");
   expect(lines).toContain("single-pass linkage means one of you sends");
-  expect(lines).not.toContain(COUNT_ONLY_DECLARED_STRATEGY_STATEMENT);
 });
 
 test("count-only terms declaring single-pass state it without the single-pass disclosure", () => {
@@ -1457,7 +1434,6 @@ test("count-only terms declaring single-pass state it without the single-pass di
     linkageStrategy: "single-pass",
   }).join("\n");
   expect(lines).toContain("linkage strategy (enforced): single-pass");
-  expect(lines).toContain(`    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`);
   expect(lines).not.toContain("single-pass linkage means one of you sends");
 });
 

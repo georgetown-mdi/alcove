@@ -200,8 +200,9 @@ describe("recording a partner's changed terms in the stored exchange", () => {
 });
 
 describe("the kept proposal", () => {
-  test("round-trips the local sibling store's validation and gives back core's delta", () => {
+  test("round-trips the local sibling store's validation and gives back core's delta, except partnerDeduplicateOn", () => {
     const change = changeFor(acceptorRecord());
+    const { partnerDeduplicateOn: _notStored, ...storedDelta } = change.delta;
     const proposal = managedTermsProposalFor(
       change,
       new Date("2026-09-29T12:00:00.000Z"),
@@ -211,7 +212,7 @@ describe("the kept proposal", () => {
     const parsed = parseManagedLocalState(stored);
     expect(parsed?.termsProposal?.proposedAt).toBe("2026-09-29T12:00:00.000Z");
     expect(managedTermsProposalDelta(parsed!.termsProposal!)).toEqual(
-      change.delta,
+      storedDelta,
     );
   });
 

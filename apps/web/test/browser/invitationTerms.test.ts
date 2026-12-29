@@ -8,7 +8,6 @@ import { createElement } from "react";
 
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
@@ -134,30 +133,12 @@ const terms: LinkageTerms = {
   },
 };
 
-// The count-only headline, spelled out as the whole sentence rather than read from
-// COUNT_ONLY_DISCLOSURE_STATEMENT. What it SAYS is critical: it is the sentence an
-// acceptor could act on -- treating an exchange as safe to run because only a count
-// is revealed -- so an edit here must be made on this surface too, not merely
-// followed. The CLI accept prompt pins it against the same terms document
-// (apps/cli/test/unit/commands/accept.test.ts), so a copy edit on one surface forces the
-// same change on the other, rather than a silent divergence.
+// The whole of what a count-only exchange says it reveals, spelled out rather than
+// read from COUNT_ONLY_DISCLOSURE_STATEMENT: an acceptor could act on it, so an edit
+// has to be made here too. The CLI accept prompt pins the same sentence
+// (apps/cli/test/unit/invitationDisplay.test.ts).
 const COUNT_ONLY_HEADLINE =
-  "Only the number of records you have in common is revealed, not which " +
-  "records match.";
-
-// The five tier notes rendered beside that headline, read from the shared table.
-// All five, so the tier is measured whole rather than sampled: a half of the
-// count-only claim reaching an acceptor without the half that bounds it is the error
-// the shared table exists to prevent. The headline is not in the list -- it is
-// shared wording the two surfaces place differently, so its placement is a
-// fact about this screen and is asserted as one.
-const COUNT_ONLY_TIER_NOTES = [
-  CONSENT_FACTS.countOnlyResult.note,
-  CONSENT_FACTS.countOnlyRoundDisclosures.note,
-  CONSENT_FACTS.countOnlyReportedCount.note,
-  CONSENT_FACTS.countOnlyInputChoice.note,
-  CONSENT_FACTS.countOnlyNoPayload.note,
-];
+  "Alcove shows only how many records you have in common, never which ones.";
 
 // The whole no-payload sentence, spelled out here rather than imported from
 // OUTBOUND_SEND_NO_PAYLOAD_SENTENCE, so a copy edit that drops the reason -- or the
@@ -1174,9 +1155,7 @@ describe("InvitationTerms: result sharing is stated from the viewer's perspectiv
     await expect.element(page.getByText("Result sharing")).toBeInTheDocument();
     // The screen states the count-only headline for any psi-c invitation, so the
     // membership line would contradict it in the same tier.
-    expect(app.container.textContent).toContain(
-      "Only the number of records you have in common is revealed",
-    );
+    expect(app.container.textContent).toContain(COUNT_ONLY_HEADLINE);
     expect(app.container.textContent).not.toContain(
       "learns which of its own records are in your data",
     );
@@ -2667,23 +2646,29 @@ describe("InvitationTerms: the linkage strategy is shown at the consent point", 
       linkageStrategy: "single-pass",
     });
     await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).toContain(
-      `Single-pass. ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`,
-    );
+    await expect
+      .element(page.getByText("Single-pass.", { exact: true }))
+      .toBeInTheDocument();
     expect(app.container.textContent).not.toContain("matches in a single pass");
     expect(app.container.textContent).not.toContain("so it may be you");
   });
 });
 
 describe("InvitationTerms: the missing-field condition under each algorithm", () => {
-  test("count-only terms state what their rounds disclose, not the psi disclosure", async () => {
+  test("count-only terms state the pairs the key matches alone", async () => {
     await renderTerms(COUNT_ONLY_PROBE_TERMS);
     await expect.element(toggle("Other details")).toBeInTheDocument();
-    expect(app.container.textContent).toContain(
-      missingFieldConditionStatement("date of birth", "psi-c"),
-    );
+    await expect
+      .element(
+        page
+          .getByText(missingFieldConditionStatement("date of birth", "psi-c"), {
+            exact: true,
+          })
+          .first(),
+      )
+      .toBeInTheDocument();
     expect(app.container.textContent).not.toContain(
-      missingFieldConditionStatement("date of birth", "psi"),
+      "which of the two records had none",
     );
   });
 
@@ -2692,9 +2677,6 @@ describe("InvitationTerms: the missing-field condition under each algorithm", ()
     await expect.element(toggle("Other details")).toBeInTheDocument();
     expect(app.container.textContent).toContain(
       missingFieldConditionStatement("date of birth", "psi"),
-    );
-    expect(app.container.textContent).not.toContain(
-      missingFieldConditionStatement("date of birth", "psi-c"),
     );
   });
 });
@@ -2736,11 +2718,7 @@ describe("InvitationTerms: matching on several values per record", () => {
     },
   );
 
-  test("states the count-only fact in place of the psi one for a splitting key", async () => {
-    // A count-only round runs the candidate set, and states what its own run
-    // discloses over it beside the matching method rather than the `psi`
-    // sentence. Driven off the count-only probe with a splitting element on
-    // its one key.
+  test("states nothing on candidates for a splitting key under count-only", async () => {
     await renderTerms({
       ...COUNT_ONLY_PROBE_TERMS,
       linkageKeys: [
@@ -2757,8 +2735,8 @@ describe("InvitationTerms: matching on several values per record", () => {
     });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     await readyPanel("Other details");
-    expect(app.container.textContent).toContain(
-      CONSENT_FACTS.countOnlyCandidateSets.note,
+    expect(app.container.textContent).not.toContain(
+      "Several values per record",
     );
     expect(app.container.textContent).not.toContain(
       CONSENT_FACTS.fanOutCandidates.note,
@@ -2779,88 +2757,39 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
   // The consent-integrity invariant this locks in: a sentence that qualifies a
   // headline renders at the SAME visibility level as that headline, never one expand
   // down, so a reader can never see a headline as in force while what qualifies it
-  // is hidden. Which level that is follows the HEADLINE's disclosure weight --
-  // psi-c's headline states a disclosure GUARANTEE (count only, no identifiers), so
-  // it and the tier bounding it are always-visible in the core; the deduplicate and
-  // fuzzy headlines state match behavior/breadth, so they and their qualifying
-  // sentences sit one expand down together. These assert placement against the
+  // is hidden. The deduplicate and fuzzy headlines state match behavior/breadth, so
+  // they and their qualifying sentences sit one expand down together, with one line
+  // stating duplicate matching while that panel is closed. These assert placement against the
   // accessibility tree (which panel the text lives in), not styling.
   async function renderCaveatTerms(overrides?: Partial<LinkageTerms>) {
     await renderTerms({ ...terms, ...overrides });
   }
 
-  test("the count-only tier states the disclosure, in the words the CLI accept prompt shows", async () => {
-    // A count-only run reveals no identifier, so the psi consequence must not reach
-    // this screen; what does is the headline plus every sentence that bounds it.
-    //
+  test("a count-only invitation states what it reveals in one sentence, above both disclosures", async () => {
     // Rendered from core's shared consent probe -- the same terms document the CLI's
-    // pin uses -- so the two pins measure one set of sentences against one input.
+    // pin uses -- so the two pins measure one sentence against one input.
     await renderTerms(COUNT_ONLY_PROBE_TERMS);
-    await expect
-      .element(group("What the exchange produces"))
-      .toBeInTheDocument();
+    const produces = group("What the exchange produces");
+    await expect.element(produces).toBeInTheDocument();
+    expect(produces.element().textContent).toContain(COUNT_ONLY_HEADLINE);
+    // A count-only run reveals no identifier, so the psi consequence must not
+    // reach this screen.
     expect(app.container.textContent).not.toContain(
       "records you have in common are revealed to whoever receives the result",
-    );
-    // Spelled out because it is shared wording the two surfaces place differently --
-    // this screen renders it as its matching-method headline, the CLI accept prompt
-    // beneath the algorithm it names -- so its presence here is a fact about this
-    // screen and is asserted as one.
-    expect(app.container.textContent).toContain(COUNT_ONLY_HEADLINE);
-    // Every sentence of the tier, which IS the cross-surface invariant -- the CLI's
-    // pin asserts the same five against its own prompt.
-    for (const copy of COUNT_ONLY_TIER_NOTES)
-      expect(app.container.textContent).toContain(copy);
-  });
-
-  test("the count-only tier is always-visible in the core, not one expand down", async () => {
-    // psi-c states a disclosure guarantee, so the sentences that bound it sit in the
-    // always-visible core; the module terms' deduplicate caveat sits one expand down
-    // in "Other details" -- exactly the differentiated-but-consistent rule. The
-    // count-only document has deduplicate false, so the pair is measured across
-    // the two renders rather than one.
-    await renderTerms(COUNT_ONLY_PROBE_TERMS);
-    await expect.element(toggle("Other details")).toBeInTheDocument();
-
-    // Both disclosures start collapsed, yet the bound is clear: it is in the
-    // always-visible core, so the acceptor cannot treat the count-only guarantee as
-    // unqualified without also meeting what it does not cover.
-    expect(
-      toggle("Other details").element().getAttribute("aria-expanded"),
-    ).toBe("false");
-    expect(
-      toggle("Matching strategies").element().getAttribute("aria-expanded"),
-    ).toBe("false");
-    expect(app.container.textContent).toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
-    );
-
-    // Structurally in the core, not inside either disclosure (accessibility tree,
-    // not styling): the sentence is within neither the "Other details" panel nor the
-    // "Matching strategies" panel, both of which hold their collapsed content even
-    // while hidden.
-    expect((await readyPanel("Other details")).textContent).not.toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
-    );
-    expect((await readyPanel("Matching strategies")).textContent).not.toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
     );
   });
 
   test("the deduplicate disclosure statement sits with its headline inside 'Other details', co-hidden", async () => {
     // deduplicate on (module terms). By the rule the statement sits one expand down
     // WITH the headline it qualifies: both are inside the collapsed "Other details"
-    // panel, so a reader who does not expand it sees neither -- the headline is
-    // never visible as in force while what it costs is hidden. It is the same
-    // sentence the CLI accept prompt prints, read from core.
+    // panel. It is the same sentence the CLI accept prompt prints, read from core.
     await renderCaveatTerms();
     await expect.element(toggle("Other details")).toBeInTheDocument();
 
     // The collapse hides its content from assistive tech while closed ...
     const collapse = await readyCollapse("Other details");
     expect(collapse.getAttribute("aria-hidden")).toBe("true");
-    // ... and BOTH the headline and the sentence qualifying it live inside it, so
-    // neither leaks into the always-visible core ahead of the other.
+    // ... and BOTH the headline and the sentence qualifying it live inside it.
     expect(collapse.textContent).toContain(
       "More than one of the inviting party's records",
     );
@@ -3134,9 +3063,6 @@ describe("InvitationTerms: a qualifying sentence sits at its headline's visibili
       "given name, family name, and date of birth",
     );
     expect(panel.textContent).toContain("may be matched in either order");
-    expect(app.container.textContent).toContain(
-      CONSENT_FACTS.countOnlyCandidateSets.note,
-    );
   });
 
   test("a swap the run applies shows its note unqualified", async () => {
@@ -3420,6 +3346,46 @@ describe("InvitationTerms: the accepting party's own deduplicate", () => {
     await expect.element(toggle("Other details")).toBeInTheDocument();
     const collapse = await readyCollapse("Other details");
     expect(collapse.textContent).toContain(pairSentence(true, true));
+  });
+
+  test.each([
+    {
+      inviter: true,
+      acceptor: false,
+      line: "More than one of the inviting party's records may match a single one of the accepting party's records.",
+    },
+    {
+      inviter: false,
+      acceptor: true,
+      line: "Several of your records can match one partner record.",
+    },
+    {
+      inviter: true,
+      acceptor: true,
+      line:
+        "More than one of the inviting party's records may match a single one of the accepting party's records. " +
+        "Several of your records can match one partner record.",
+    },
+  ])(
+    "one line states who turned it on while 'Other details' is closed (inviter $inviter, acceptor $acceptor)",
+    async ({ inviter, acceptor, line }) => {
+      renderWithControl(acceptor, { deduplicate: inviter });
+      const stated = page.getByText(line, { exact: true });
+      await expect.element(stated).toBeVisible();
+      await toggle("Other details").click();
+      await expect.element(stated).not.toBeInTheDocument();
+    },
+  );
+
+  test("no line is shown while 'Other details' is closed where neither party turned it on", async () => {
+    renderWithControl(false, { deduplicate: false });
+    await expect.element(toggle("Other details")).toBeInTheDocument();
+    const collapse = await readyCollapse("Other details");
+    const outside = (app.container.textContent ?? "").replace(
+      collapse.textContent ?? "",
+      "",
+    );
+    expect(outside).not.toMatch(/may match|can match one partner record/);
   });
 
   test("the checkbox reports the operator's selection", async () => {

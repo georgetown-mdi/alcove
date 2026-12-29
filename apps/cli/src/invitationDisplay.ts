@@ -565,7 +565,7 @@ function logDeclaredPayload(
  * Value-level matching multiplicity: a key element that splits its value
  * matches on each candidate, and the removal rule then decides how many
  * pairings result. Stated only where a `psi` exchange matches on the
- * candidates; a count-only exchange states its own line in its tier.
+ * candidates.
  *
  * Then what those several values group once both parties declare a
  * duplicate matching. Read from core's verdict over
@@ -732,48 +732,6 @@ function matchedOnEntries(
 }
 
 /**
- * The count-only (`psi-c`) tier, printed beneath the algorithm line by the
- * accept display and by the run disclosure of `alcove exchange`, so an
- * operator reads the same facts whether the terms came from an invitation or
- * a configuration file. `bothPartiesReceive` is whether both parties are
- * entitled to the count, `countsCandidateSets` whether the terms declare a
- * key matching several values per record.
- */
-export function logCountOnlyTier(
-  emit: ConsentSurfaceSink,
-  bothPartiesReceive: boolean,
-  countsCandidateSets: boolean,
-): void {
-  emit(`    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`);
-  emit(`    ${CONSENT_FACTS.countOnlyResult.note}`);
-  emit(
-    `  ${marked("what a count-only exchange still discloses", "countOnlyRoundDisclosures")}:`,
-  );
-  emit(`    ${CONSENT_FACTS.countOnlyRoundDisclosures.note}`);
-  if (countsCandidateSets) {
-    emit(`  ${marked("several values per record", "countOnlyCandidateSets")}:`);
-    emit(`    ${CONSENT_FACTS.countOnlyCandidateSets.note}`);
-  }
-  // Only where both parties are entitled to the count does one of them hold a
-  // number it did not compute: where exactly one is entitled, that party is the
-  // receiver by the role rule and computes its own, so the line would name a
-  // report no run makes.
-  if (bothPartiesReceive) {
-    emit(
-      `  ${marked("how the count reaches each of you", "countOnlyReportedCount")}:`,
-    );
-    emit(`    ${CONSENT_FACTS.countOnlyReportedCount.note}`);
-  }
-  // Last of the tier and never omitted: it is the bound on the guarantee the
-  // headline states, and a reader who takes "only a number" for the safe option
-  // is the reader this line is for.
-  emit(
-    `  ${marked("what a count-only exchange does not bound", "countOnlyInputChoice")}:`,
-  );
-  emit(`    ${CONSENT_FACTS.countOnlyInputChoice.note}`);
-}
-
-/**
  * @internal exported for testing
  *
  * The facts the acceptance decision turns on, printed by this one function
@@ -781,10 +739,6 @@ export function logCountOnlyTier(
  * immediately above the confirmation prompt. One function for both call
  * sites keeps the two printings byte-identical, so they cannot drift and
  * no check is needed to hold them in agreement.
- *
- * A count-only exchange puts its whole disclosure tier in this block
- * rather than the body below: under `psi-c` what the run discloses IS the
- * decision, so that is what the prompt must show.
  *
  * Every partner-controlled value keeps the treatment it has above:
  * preceded on its own line by a fixed first-party label, so none can begin
@@ -831,7 +785,7 @@ export function logDecisionFacts(
     );
   if (countOnly) {
     // A count-only exchange moves no payload in either direction whoever
-    // receives the count, so the reason is the shared tier sentence below,
+    // receives the count, so the reason is the sentence below,
     // not `OUTBOUND_SEND_NO_PAYLOAD` (which covers a different case: an
     // entitled inviter who still receives nothing).
     emit(`  ${outboundLabel}: (none)`);
@@ -857,17 +811,7 @@ export function logDecisionFacts(
   );
   emit(`    ${CONSENT_FACTS.invitingParty.note}`);
   emit(`  ${marked("PSI algorithm", "algorithm")}: ${summary.algorithm}`);
-  // A count-only algorithm states a disclosure guarantee, so its
-  // qualifying tier sits with the headline it bears on, not further down.
-  // `COUNT_ONLY_DISCLOSURE_STATEMENT` is shared wording, not shared
-  // placement: the web screen uses it as the matching-method headline,
-  // this prompt prints it beneath the algorithm name.
-  if (countOnly)
-    logCountOnlyTier(
-      emit,
-      summary.inviterReceivesOutput && summary.inviterSharesResult,
-      summary.countOnlyCandidateSets,
-    );
+  if (countOnly) emit(`    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`);
 
   // What outlives the run: an acceptor is agreeing to a permanent
   // transcript at the rendezvous location, so this belongs in the decision
@@ -1093,8 +1037,7 @@ export function displayInvitation(params: {
   // Gated on the algorithm: by the role rule the non-receiving party of a
   // count-only run is the SENDER, which computes nothing from the round
   // and is sent no count-report frame (docs/spec/PSI_C.md, PSI-C), so
-  // it learns no membership of its own records. What a count-only run
-  // does disclose is the tier `logDecisionFacts` prints above.
+  // it learns no membership of its own records.
   //
   // Under `psi`, WHICH of the two sentences prints follows core's
   // resolution of the run (`inviterTableWithheld`), never a reading of the

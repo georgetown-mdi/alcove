@@ -70,7 +70,8 @@ function columnSections(
 /**
  * The sections showing `delta`: the columns the partner sends, then the
  * columns this party sends, the partner's `deduplicate`, and each other term.
- * A part that does not differ has no section.
+ * A part that does not differ has no section, save a `deduplicate` that is on
+ * and that this party holds no value for.
  */
 export function termsDeltaSections(delta: TermsDelta): TermsDeltaSection[] {
   const { received, sent } = COLUMN_SECTIONS;
@@ -86,6 +87,12 @@ export function termsDeltaSections(delta: TermsDelta): TermsDeltaSection[] {
       value: `${String(presented)} (you expect ${String(expected)})`,
     });
   }
+  if (delta.partnerDeduplicateOn)
+    sections.push({
+      kind: "partnerDeduplicate",
+      label: "your partner's duplicate matches",
+      value: "several of your partner's records can match one of yours",
+    });
   if (delta.otherTerms.length > 0)
     sections.push({
       kind: "otherTerms",

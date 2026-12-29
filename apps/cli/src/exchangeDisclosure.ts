@@ -15,6 +15,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
+  COUNT_ONLY_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
   ONE_FIELD_KEY_COPY,
@@ -29,7 +30,6 @@ import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   precisionFloorSelectionStatement,
 } from "@alcove/standardization/builtInLinkageTerms";
-import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
 import {
   heldBackColumnNames,
   matchedFieldColumns,
@@ -42,7 +42,6 @@ import {
   displayLessCertainNote,
   LESS_CERTAIN_REMEDY,
   logCandidateFacts,
-  logCountOnlyTier,
   marked,
   type ConsentSurfaceSink,
 } from "./invitationDisplay";
@@ -208,7 +207,7 @@ export function renderExchangeDisclosure(
   // its own records are in this party's data, unless the run withholds its half
   // of the matched-pair table. No such line under `psi-c`, whose non-receiving
   // party is the sender -- it computes nothing from the round and is sent no
-  // count report -- so the algorithm's disclosures stand there instead.
+  // count report.
   //
   // The withheld variant here reads the two documents the parties wrote for
   // themselves -- `withholdsPartnerAssociationTable` holds this party's
@@ -324,12 +323,7 @@ export function displayOwnGrouping(
   emit: ConsentSurfaceSink,
   linkageTerms: LinkageTerms,
 ): void {
-  emit(
-    `  ${marked("duplicate matches", "duplicateMatches")}: ` +
-      (linkageTerms.deduplicate
-        ? "several of your records may match a single one of your partner's"
-        : "no more than one of your records matches a single one of your partner's"),
-  );
+  logOwnDuplicateMatches(emit, linkageTerms);
   if (
     linkageTerms.deduplicate &&
     summarizeInvitation({ linkageTerms }).deduplicateApplied
@@ -337,6 +331,18 @@ export function displayOwnGrouping(
     emit(`    ${ownGroupingDisclosure(linkageTerms)}`);
     emit(`    ${DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE}`);
   }
+}
+
+function logOwnDuplicateMatches(
+  emit: ConsentSurfaceSink,
+  linkageTerms: LinkageTerms,
+): void {
+  emit(
+    `  ${marked("duplicate matches", "duplicateMatches")}: ` +
+      (linkageTerms.deduplicate
+        ? "several of your records may match a single one of your partner's"
+        : "no more than one of your records matches a single one of your partner's"),
+  );
 }
 
 function ownGroupingDisclosure(linkageTerms: LinkageTerms): string {
@@ -350,9 +356,9 @@ function ownGroupingDisclosure(linkageTerms: LinkageTerms): string {
 }
 
 /**
- * The algorithm line with the count-only tier beneath it, and the linkage
- * strategy line with its note, in the lines and order the accept display
- * prints them.
+ * The algorithm line, with what a count-only run reveals beneath it, and the
+ * linkage strategy line with its note, in the lines and order the accept
+ * display prints them.
  */
 function logAlgorithmAndStrategy(
   emit: ConsentSurfaceSink,
@@ -360,11 +366,7 @@ function logAlgorithmAndStrategy(
 ): void {
   emit(`  ${marked("PSI algorithm", "algorithm")}: ${linkageTerms.algorithm}`);
   if (linkageTerms.algorithm === "psi-c")
-    logCountOnlyTier(
-      emit,
-      linkageTerms.output.expectsOutput && linkageTerms.output.shareWithPartner,
-      termsDeclareCandidateSet(linkageTerms),
-    );
+    emit(`    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`);
   emit(
     `  ${marked("linkage strategy", "linkageStrategy")}: ` +
       linkageTerms.linkageStrategy,
@@ -408,12 +410,13 @@ const INVITATION_TERMS_DISCLOSURE_HEADING = "What these terms disclose:";
 
 /**
  * Print what an invitation stating `linkageTerms` discloses, through `emit`:
- * the columns this party sends and asks for, the algorithm with the count-only
- * tier and the linkage strategy with its note, in the accept display's own
- * lines, and each key with the mark and the missing-field condition line the
- * accept display states for it. Terms that state no send list take the
- * columns from the input file at each exchange, and terms that state no
- * receive list ask for none by name, so no line is printed.
+ * the columns this party sends and asks for, the algorithm and the linkage
+ * strategy with their notes, in the accept display's own lines, duplicate
+ * matching where these terms turn it on, and each key with the mark and the
+ * missing-field condition line the accept display states for it. Terms that
+ * state no send list take the columns from the input file at each exchange,
+ * and terms that state no receive list ask for none by name, so no line is
+ * printed.
  */
 export function renderInvitationTermsDisclosure(
   emit: ConsentSurfaceSink,
@@ -445,6 +448,7 @@ export function renderInvitationTermsDisclosure(
     for (const name of names) emit(`    - ${name}`);
   }
   logAlgorithmAndStrategy(emit, linkageTerms);
+  if (linkageTerms.deduplicate) logOwnDuplicateMatches(emit, linkageTerms);
   logLinkageKeyLines(emit, summary, LESS_CERTAIN_REMEDY[mode]);
 }
 

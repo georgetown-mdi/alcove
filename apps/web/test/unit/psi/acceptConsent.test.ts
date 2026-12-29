@@ -1184,9 +1184,9 @@ describe("summarizeInvitation", () => {
   });
 
   test("shows psi-c with no applied qualifier, since the run honors it", () => {
-    // The algorithm is what a surface reads to decide whether the count-only tier
-    // renders; the summary has no second flag that could hold it back while the
-    // exchange conducts the run.
+    // The algorithm is what a surface reads to decide whether the count-only
+    // sentence renders; the summary has no second flag that could hold it back
+    // while the exchange conducts the run.
     const summary = summarizeInvitation(
       makeToken({
         algorithm: "psi-c",

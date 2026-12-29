@@ -521,6 +521,7 @@ export function relayedTermsChangeOf(
     received,
     sent,
     partnerDeduplicate,
+    partnerDeduplicateOn,
     otherTerms,
   } = source;
   const otherTermsList = stringList(otherTerms);
@@ -531,6 +532,7 @@ export function relayedTermsChangeOf(
   const sentChange = sent === undefined ? undefined : columnsChangeOf(sent);
   if (
     (firstRun !== undefined && typeof firstRun !== "boolean") ||
+    (partnerDeduplicateOn !== undefined && partnerDeduplicateOn !== true) ||
     (received !== undefined && receivedChange === undefined) ||
     (sent !== undefined && sentChange === undefined)
   )
@@ -552,6 +554,7 @@ export function relayedTermsChangeOf(
       received: receivedChange,
       sent: sentChange,
       partnerDeduplicate: deduplicate,
+      ...(partnerDeduplicateOn === true ? { partnerDeduplicateOn } : {}),
       otherTerms: otherTermsList,
     },
   };

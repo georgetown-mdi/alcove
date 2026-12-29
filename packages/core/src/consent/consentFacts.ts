@@ -1,8 +1,7 @@
 // The enforced-versus-trust-contingent classification of the facts an acceptance
 // surface states, and the caveat copy each surface renders for them. Both surfaces
 // read this one table so a fact cannot take two classifications or two caveats, a
-// divergence the consent-coverage check cannot see. The `countOnly*` bases follow
-// docs/spec/PSI_C.md's PSI-C learn-basis rows. All copy is fixed first-party
+// divergence the consent-coverage check cannot see. All copy is fixed first-party
 // text, so a surface may render it verbatim. Rationale:
 // docs/notes/shared-consent-summary.md.
 
@@ -88,122 +87,6 @@ export const CONSENT_FACTS = {
     basis: "enforced",
   },
   /**
-   * The half docs/spec/PSI_C.md assigns to the run rather than to the
-   * partner: a party's own count-only outcome. Its engine is built count-only,
-   * keeps every round's matches inside the engine and returns only the count,
-   * and the operations returning matched positions or an association table
-   * throw in that mode, so its own software cannot produce a pairing; the
-   * sender computes no match at all. A partner whose terms name the
-   * identifier-revealing algorithm is refused before any round. None of this
-   * asks for the partner's cooperation or its honesty. What it does not reach
-   * is what the partner's software derives beside the count and the partner's
-   * choice of contributed values, each a fact of its own below.
-   */
-  countOnlyResult: {
-    basis: "enforced",
-    note:
-      "Alcove shows each of you only the count, never a matched identifier " +
-      "or a record-by-record pairing.",
-  },
-  /**
-   * What a count-only run discloses beside the count, however either party
-   * behaves. Each party's raw record count is sent in the terms exchange that
-   * opens every exchange, and every round's frame holds the same number of
-   * encrypted elements for each record, values or random dummies, so the frames
-   * add nothing to it. The receiver's software also derives, from genuine
-   * inputs, the number of matches on each key, the overlap between keys, and a
-   * table pairing its own request slots with sender pseudonyms; with its own
-   * records' key coverage, a slot that matched on a set of keys narrows to the
-   * receiver's records holding values for all of them, or names one
-   * (docs/spec/PSI_C.md, PSI-C, What each party learns). None of it needs a
-   * deviation from the protocol and none of it is shown to the operator, so
-   * this sits in the run's register rather than the partner's - the same one as
-   * the own-membership disclosure a one-sided `psi` exchange carries.
-   */
-  countOnlyRoundDisclosures: {
-    basis: "enforced",
-    note:
-      "Your partner learns how many records you hold. Each round sends the " +
-      "same number of encrypted values for every record, so it does not " +
-      "learn how many of your records have a value for a key. The party " +
-      "that computes the " +
-      "count also has software that learns how many records matched on each " +
-      "key and how the keys overlap, and from which keys its own records " +
-      "have values for, it can narrow a match to a few of its own records, " +
-      "or name one. Alcove does not show this to that party's operator.",
-  },
-  /**
-   * What a count-only run discloses beside the count on a key matching several
-   * values per record, however either party behaves. Every record sends the
-   * key's declared width of elements, its candidates padded with random
-   * dummies, so the frames state no record's candidate count, and each round
-   * counts the size of a largest one-to-one pairing of its candidate pairs, the
-   * number of pairs a `psi` round accepts. The receiver's software derives,
-   * from genuine inputs, how many sender pseudonyms each of its slots matched
-   * and how many candidates each matched pair shares (docs/spec/PSI_C.md,
-   * PSI-C, What each party learns), which needs no deviation from the protocol
-   * and is shown to no operator, so it sits in the run's register beside the
-   * per-key counts. A receiver choosing its input can also place up to the
-   * declared width of values in one record, the crafted set
-   * `countOnlyInputChoice` states, scaled by the width.
-   */
-  countOnlyCandidateSets: {
-    basis: "enforced",
-    note:
-      "A key here matches several values per record, such as the parts of " +
-      "a split name or a date read approximately. Every record sends the " +
-      "same number of encrypted values for that key, and each record is " +
-      "counted at most once. The party that computes the count also has " +
-      "software that learns, for each match on such a key, how many values " +
-      "the two records share and how many of the other party's records " +
-      "each of its records matched. Alcove does not show this to that " +
-      "party's operator.",
-  },
-  /**
-   * Only the receiver computes the count. Where both parties are entitled to it
-   * the other party's copy arrives as the receiver's report, and Alcove does
-   * not stop a receiver that reports a different number - the same arrangement
-   * as the `psi` association-table return leg, where the sender's half of the
-   * pairing likewise arrives as the receiver's word. Which party computes
-   * follows from the record counts the run exchanges, so acceptance cannot tell
-   * either side which of the two it will be, and the fact is stated for both.
-   */
-  countOnlyReportedCount: {
-    basis: "trust-contingent",
-    note:
-      "Alcove does not check a count your partner sends you against a run of " +
-      "its own. Only one of you computes the count and sends it to the " +
-      "other, and which one follows from the record counts you exchange when " +
-      "the run starts.",
-  },
-  /**
-   * The count-only claim holds against a partner that contributes a genuine
-   * dataset, and Alcove checks no such thing. A partner that chooses its
-   * contributed values - one live candidate padded with values it knows this
-   * party cannot hold, or two runs differing in a single value - reads that
-   * value's membership off the count, and nothing on the wire distinguishes a
-   * crafted set from a genuine one. A receiver has a cheaper route still: it
-   * gives each of its records its own pattern of keys with a value and keys
-   * left blank, and reads the membership of most matched records from one run
-   * with unmodified software. All three are accepted rather than prevented, so
-   * the protection they bound rests on the partner's conduct even though the
-   * round itself is enforced. This matters most here: a count-only exchange is
-   * the one run before the agreement the honest-but-curious model leans on
-   * exists.
-   */
-  countOnlyInputChoice: {
-    basis: "trust-contingent",
-    note:
-      "Your partner can learn whether one person is in your data by choosing " +
-      "which records to ask about. A count-only exchange bounds what Alcove " +
-      "hands your partner, not what its choice of records reveals. A crafted " +
-      "list, or a second run differing by one record, turns a count into an " +
-      "answer about one person. A partner that computes the count can also " +
-      "leave a different set of fields blank on each of its records and " +
-      "learn, in one run, which of them are in your data. Alcove does not " +
-      "check what your partner contributes.",
-  },
-  /**
    * A count-only exchange carries no payload in either direction: a psi-c terms
    * document declaring a non-empty payload send or receive, or input metadata
    * that would transmit a column, is refused when the terms are authored, again
@@ -215,9 +98,7 @@ export const CONSENT_FACTS = {
    */
   countOnlyNoPayload: {
     basis: "enforced",
-    note:
-      "No columns are sent to your partner, whatever your file contains. A " +
-      "count-only exchange sends no data columns in either direction.",
+    note: "No columns are sent in either direction.",
   },
   /**
    * A mandatory-consistency term: the parties must end up agreeing on it or the
@@ -274,8 +155,7 @@ export const CONSENT_FACTS = {
    * the ALGORITHM: no `psi-c` exchange states it at all, since the role rule
    * makes the non-receiving party of a count-only run the sender - which
    * computes nothing from the round and is sent no count-report frame
-   * (docs/spec/PSI_C.md, PSI-C), so it learns no membership to state, and
-   * what a count-only run does disclose is the `countOnly*` tier's. Within
+   * (docs/spec/PSI_C.md, PSI-C), so it learns no membership to state. Within
    * `psi` it is the case where that half is returned at all: a single-pass run
    * that withholds the partner's half discloses no membership either, and
    * `partnerOwnMembershipWithheld` below is that case, selected from the run's
@@ -738,7 +618,7 @@ export const SELF_AUTHORED_EXCHANGE_FACTS = [
  * The terse marker a surface with no styling budget puts on a fact's label for its
  * {@link ConsentFactBasis}. The web renders no marker: it states a trust-contingent
  * basis only in the notes of the facts that have one (the allowed-character
- * patterns, a count the partner reports).
+ * patterns).
  */
 export const CONSENT_BASIS_MARKERS: Record<ConsentFactBasis, string> = {
   enforced: "enforced",
@@ -767,14 +647,13 @@ export const OUTBOUND_SEND_NO_PAYLOAD_SENTENCE =
   "to them, whatever your file contains.";
 
 /**
- * The headline beside the algorithm for a count-only (`psi-c`) exchange; the
- * `countOnly*` entries of {@link CONSENT_FACTS} render with it, for exactly a
- * `psi-c` invitation. The web renders it as the matching-method headline, the CLI
- * beneath the algorithm name.
+ * What the terms of a count-only (`psi-c`) exchange say it reveals, wherever
+ * they are shown: the web's matching method, and the line beneath the CLI's
+ * algorithm name. What the software of either party could work out is in
+ * docs/SECURITY_DESIGN.md, Count-only exchanges, and docs/spec/PSI_C.md.
  */
 export const COUNT_ONLY_DISCLOSURE_STATEMENT =
-  "Only the number of records you have in common is revealed, not which " +
-  "records match.";
+  "Alcove shows only how many records you have in common, never which ones.";
 
 /**
  * The disclosure statement beside the duplicate-matches headline when the result
@@ -1026,12 +905,10 @@ export const ONE_FIELD_KEY_COPY = {
  * which pairs the key matches and what the rounds disclose. Under `psi`, a
  * match tells a party receiving the result which record lacked the field, and
  * the element count of the round built only for your records lacking it tells
- * the partner how many of them are still unmatched. A `psi-c` round has the
- * same number of elements for each record, so its count tells the partner
- * nothing, but the software of the party computing the count learns, for
- * each match through the key, which of the two records lacked the field
- * (docs/spec/PROTOCOL.md, Keys with a missing-field condition, and docs/spec/PSI_C.md,
- * What each party learns, and on what basis).
+ * the partner how many of them are still unmatched. Under `psi-c` the
+ * line states the pairs alone; what the software of the party computing the
+ * count learns is in docs/spec/PSI_C.md, What each party learns, and on what
+ * basis.
  * `field` names the field's type in lowercase words
  * (`MISSING_FIELD_CONDITION_TYPE_WORDS`, linkageKeyCondition.ts). `keyCount`
  * above 1 words it for one line naming that many keys together.
@@ -1045,16 +922,7 @@ export function missingFieldConditionStatement(
   const matches =
     `${several ? "Each matches" : "Matches"} only where one of the two ` +
     `records has no valid ${field}.`;
-  if (algorithm === "psi-c")
-    return (
-      `${matches} In a count-only exchange you send the same number of ` +
-      "encrypted values for each of your records in every round, so what " +
-      "you send does not tell your partner how many of your records have " +
-      `no valid ${field}. The ` +
-      "software of the party that computes the count does learn, for each " +
-      `match through ${several ? "one of these keys" : "this key"}, which of ` +
-      "the two records had none."
-    );
+  if (algorithm === "psi-c") return matches;
   return (
     `${matches} A match through ` +
     `${several ? "one of these keys" : "this key"} tells a party receiving ` +
@@ -1064,10 +932,9 @@ export function missingFieldConditionStatement(
 }
 
 /**
- * The line beside a count-only (`psi-c`) exchange's linkage strategy: on the
- * terms a party accepts, beside a declared `single-pass` in place of the
- * single-pass disclosure note, and in authoring, beside the strategy choice in
- * place of each option's description. The run takes the cascade's rounds
+ * The line beside the linkage strategy choice while a count-only (`psi-c`)
+ * exchange is authored, in place of each option's description. The run takes
+ * the cascade's rounds
  * whichever strategy the terms name, so the strategy changes nothing either
  * party learns (docs/spec/PSI_C.md, A declared `single-pass` runs the same
  * rounds).

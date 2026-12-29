@@ -68,6 +68,27 @@ describe("a relayed terms change", () => {
     ).toBeUndefined();
   });
 
+  test("says that the partner's deduplicate is on where the event does", () => {
+    const read = (partnerDeduplicateOn: unknown) =>
+      relayedTermsChangeOf({
+        ...RELAYED_EVENT,
+        termsChange: {
+          proposalWritten: true,
+          otherTerms: [],
+          partnerDeduplicateOn,
+        },
+      });
+    const change = read(true);
+    expect(change && termsChangeView(change.delta, true)).toEqual([
+      {
+        label: "Your partner's duplicate matches",
+        entries: ["several of your partner's records can match one of yours"],
+      },
+    ]);
+    expect(read(undefined)?.delta).not.toHaveProperty("partnerDeduplicateOn");
+    expect(read(false)).toBeUndefined();
+  });
+
   test("says whether the run is a first one only where the event does", () => {
     const read = (firstRun?: boolean) =>
       relayedTermsChangeOf({

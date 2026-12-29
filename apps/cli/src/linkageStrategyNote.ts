@@ -1,4 +1,3 @@
-import { COUNT_ONLY_DECLARED_STRATEGY_STATEMENT } from "@alcove/core/consent/consentFacts";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -31,14 +30,11 @@ export function singlePassDisclosureNotice(): string {
 /**
  * The note a consent surface prints under the linkage strategy: the
  * single-pass disclosure note for a run that is single-pass in fact
- * (`runsSinglePassLink`), the count-only statement for `psi-c` terms declaring
- * single-pass, which run the cascade's rounds, and none for a cascade.
+ * (`runsSinglePassLink`), and none for any other, count-only terms declaring
+ * single-pass included, since they run the cascade's rounds.
  */
 export function linkageStrategyNote(
   terms: Pick<LinkageTerms, "algorithm" | "linkageStrategy">,
 ): string | undefined {
-  if (runsSinglePassLink(terms)) return singlePassDisclosureNotice();
-  if (terms.linkageStrategy === "single-pass")
-    return COUNT_ONLY_DECLARED_STRATEGY_STATEMENT;
-  return undefined;
+  return runsSinglePassLink(terms) ? singlePassDisclosureNotice() : undefined;
 }

@@ -69,7 +69,7 @@ Choose under **Matching method**, at the top of **Matching & sharing**.
 | Option | What it does | Pick it when |
 | --- | --- | --- |
 | **Reveal the matched identifiers (standard)** | Matches records and writes a result file of matched records. | Usual: you will act on the matched records. |
-| **Reveal only the count (psi-c)** | Reports how many records you have in common across every key. Neither of you is shown which records matched, and no columns are sent either way. | You only need the size of the overlap, such as to decide whether a data sharing agreement is worth making. |
+| **Reveal only the count (psi-c)** | Reports how many records you have in common across every key. Neither of you is shown which records matched, and no columns are sent either way. | You only need the size of the overlap. |
 
 This choice is the same for both of you: Alcove cannot give one of you a list and the other only a count. Under **Only you**, your partner sees neither a list nor a count (a command line debug log shows the count); if you agreed to tell them how many matched, tell them yourself.
 
@@ -79,12 +79,7 @@ A count only is the choice for a question such as "how many of our clients are a
 
 Only one of you computes the count. Under **You and your partner**, the other is sent that number, which Alcove does not check.
 
-The party that computes the count learns more than the count. Its copy of Alcove learns how many records matched on each key and how the keys overlap. From which keys its own records have values for, it can narrow a match to a few of its own records, or to one, and so learn that the other party holds that record. Alcove does not show this to that party.
-
-> [!WARNING]
-> Your partner can learn whether one person is in your data by choosing which records to ask about. A crafted list, or a second run differing by one record, turns a count into an answer about one person. A partner that computes the count can also leave a different set of fields blank on each of its records and learn, in one run, which of them are in your data. Alcove does not check what your partner contributes.
-
-Against a partner that contributes its real file, a count only shows neither of you which records matched.
+A count-only exchange needs a legal agreement too, as every exchange does. What a party could work out beyond the count: [Count-only exchanges](../../docs/SECURITY_DESIGN.md#count-only-exchanges).
 
 ## What each party learns
 
@@ -108,11 +103,11 @@ The defaults suit most exchanges. These notes matter only if you change a settin
 - **Linkage strategy.** Leave it at **Cascade**. With **Single-pass**, every key is matched against every record, so the receiving side observes matches on weaker keys that the cascade would have filtered out. A count-only exchange runs the same rounds under either strategy, so the choice changes nothing it discloses.
 - **Single-pass and one receiver.** With **Single-pass**, a party that receives no result can work out which of its own records matched if it sends columns, and cannot if the terms say it sends none.
 - **Duplicate matches.** **Allow several of your records to match one partner record** is off by default. Turning it on lets more of the accepting party's records match, and each match discloses that record's membership and any columns it sends.
-- **Keys that run only where a date of birth is missing.** Five broader matching rules match a name with a phone number or email only where one record has no valid date of birth. A match through one of these keys tells whoever receives the result which of the two records had none, and your partner can work out how many of your unmatched records have no valid date of birth. A count-only exchange writes no result, and its rounds do not tell your partner how many of your records have no valid date of birth, but the software of the party that computes the count learns, for each match through one of these keys, which of the two records had none.
+- **Keys that run only where a date of birth is missing.** Five broader matching rules match a name with a phone number or email only where one record has no valid date of birth. A match through one of these keys tells whoever receives the result which of the two records had none, and your partner can work out how many of your unmatched records have no valid date of birth.
 
 The coordination server, the STUN server (Google's, unless your settings, the invitation, or the site's relay server, where the exchange uses it, name another; a site relay server that your Allowed relays leave out is not asked) and any relay or relay registrar of a WebRTC exchange see both parties' network addresses and connection times, never the exchange's content. A relay also sees how much traffic it carries. The SFTP server or shared folder of an invited exchange sees the exchange's data only encrypted, and sees when each file is written. None of them sees the identifiers you match on. In the web app, the site's host (Cloudflare) also sees your network address when it serves the page.
 
-More detail: [What the coordination server, relays and SFTP server can observe](../../PRIVACY.md#what-supporting-services-can-observe), [Why record counts are revealed](../../docs/SECURITY_DESIGN.md#private-set-intersection), [What a count-only exchange protects](../../docs/SECURITY_DESIGN.md#count-only-exchanges-and-the-pre-agreement-assumption).
+More detail: [What the coordination server, relays and SFTP server can observe](../../PRIVACY.md#what-supporting-services-can-observe), [Why record counts are revealed](../../docs/SECURITY_DESIGN.md#private-set-intersection), [What a count-only exchange protects](../../docs/SECURITY_DESIGN.md#count-only-exchanges).
 
 ## Timing
 
