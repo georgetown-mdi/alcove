@@ -186,6 +186,8 @@ interface StubOptions {
   /** The `GET /api/jobs/config/values` body; unset, the working folder holds no
    * alcove.yaml. */
   configShow?: unknown;
+  /** The status that read answers with; a 200 or 400 holds `configShow`. */
+  configShowStatus?: number;
   /** When set, `POST /api/jobs/invitation` is refused as an `alcove invite`
    * run over a kept alcove.yaml that exited non-zero, writing this. */
   invitationRefusal?: string;
@@ -293,7 +295,7 @@ function stubJobApi(options: StubOptions = {}): {
   let profile: unknown = options.profile ?? CLIENTS_PROFILE;
   let webrtc: unknown = options.webrtc ?? { configured: false };
   let configShow: unknown = options.configShow ?? { present: false };
-  let configShowStatus = 200;
+  let configShowStatus = options.configShowStatus ?? 200;
   let configShowHold: Promise<void> | undefined;
   // The run status the job's GET status endpoint reports (the discard poll reads
   // it); a test flips it to a terminal value to let a discard complete promptly.
@@ -412,8 +414,8 @@ function stubJobApi(options: StubOptions = {}): {
         );
       if (url === "/api/jobs/config/values") {
         const answer = () =>
-          configShowStatus === 200
-            ? jsonResponse(configShow)
+          configShowStatus === 200 || configShowStatus === 400
+            ? jsonResponse(configShow, configShowStatus)
             : new Response(null, { status: configShowStatus });
         return configShowHold !== undefined
           ? configShowHold.then(answer)
@@ -710,6 +712,35 @@ describe("console inviter file picker states", () => {
     ).toBeNull();
   });
 
+  test.each([
+    [
+      "the working folder says runs' files are left out",
+      false,
+      "Place your input CSV in your folder, then refresh. Folders, " +
+        "dot-prefixed files, and the result, record, receipt, and log files " +
+        "that runs write are not listed. To use an earlier result as your " +
+        "input, rename it.",
+    ],
+    [
+      "a separate input folder says nothing of runs' files",
+      true,
+      "Place your input CSV in your input folder, then refresh. Folders and " +
+        "dot-prefixed files are not listed.",
+    ],
+  ])("an empty listing of %s", async (_name, separate, text) => {
+    stubJobApi({
+      listing: {
+        configured: true,
+        files: [],
+        separateFromWorkingFolder: separate,
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await expect
+      .element(page.getByText(text, { exact: true }))
+      .toBeInTheDocument();
+  });
+
   test("a populated listing shows the file rows", async () => {
     stubJobApi({ listing: { configured: true, files: [CLIENTS_FILE] } });
     app.render(createElement(ConsoleInviterScreen));
@@ -873,6 +904,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "rendezvous-folder",
         folderName: "rendezvous-folder",
       },
@@ -889,6 +921,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "work",
         folderName: "work",
         sharesDataRoot: true,
@@ -924,6 +957,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "work",
         folderName: "work",
         sharesDataRoot: true,
@@ -956,6 +990,7 @@ describe("console inviter transports and sample data", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "agency-a-agency-b",
         folderName: "agency-a-agency-b",
         sharesDataRoot: false,
@@ -1545,6 +1580,7 @@ describe("console inviter split-rendezvous retain gate", () => {
   /** A console mounted with two rendezvous folders, both of them named. */
   const SPLIT_RENDEZVOUS = {
     configured: true,
+    hasOwnSharedFolder: true,
     split: true,
     locator: "from-partner",
     folderName: "from-partner",
@@ -2395,6 +2431,7 @@ describe("console inviter mint and run", () => {
       sftp: { configured: false },
       rendezvous: {
         configured: true,
+        hasOwnSharedFolder: true,
         locator: "alcove",
         folderName: "alcove",
       },
@@ -2491,6 +2528,7 @@ describe("console inviter names its transport in How it runs", () => {
         sftp: { configured: false },
         rendezvous: {
           configured: true,
+          hasOwnSharedFolder: true,
           locator: "alcove",
           folderName: "alcove",
         },
@@ -2936,11 +2974,11 @@ describe("console inviter picker re-profile", () => {
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
     // Re-profile the same file with the same columns: the draft is preserved.
-    await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
-        page.getByText("your customizations are unchanged", { exact: false }),
+        page.getByText("Your changes to the terms are kept.", { exact: false }),
       )
       .toBeInTheDocument();
 
@@ -2954,7 +2992,7 @@ describe("console inviter picker re-profile", () => {
         { column: "email", values: ["a@x.gov", "b@x.gov"] },
       ],
     });
-    await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
@@ -3455,6 +3493,7 @@ describe("console inviter partner accept kit", () => {
         sftp: { configured: false },
         rendezvous: {
           configured: true,
+          hasOwnSharedFolder: true,
           locator: "alcove",
           folderName: "alcove",
         },
@@ -3494,7 +3533,11 @@ describe("console inviter partner accept kit", () => {
       // name: the locator still mints, and the sheet asks for no name check.
       stubJobApi({
         sftp: { configured: false },
-        rendezvous: { configured: true, locator: "rendezvous" },
+        rendezvous: {
+          configured: true,
+          hasOwnSharedFolder: true,
+          locator: "rendezvous",
+        },
       });
       app.render(createElement(ConsoleInviterScreen));
       await reachReviewCreate();
@@ -3962,6 +4005,93 @@ describe("console inviter exchange record on a terminated run", () => {
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.method === "DELETE")).toBe(true),
     );
+  });
+});
+
+describe("console inviter names the files already in the working folder on step 1", () => {
+  test("with a key file, says no invitation can be created, with the two ways on, and holds nothing back", async () => {
+    stubJobApi({
+      configShow: { present: false, filesKept: ["alcove.yaml", ".alcove.key"] },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    const title = page.getByText(
+      "Your working folder already has alcove.yaml and .alcove.key",
+    );
+    await expect.element(title).toBeInTheDocument();
+    await expect
+      .element(page.getByText(/choose Open configuration in my folder below/))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          /move alcove\.yaml and \.alcove\.key out of your working folder/,
+        ),
+      )
+      .toBeInTheDocument();
+    await reachReviewCreate();
+    expect(title.query()).toBeNull();
+  });
+
+  test.each([
+    { files: ["alcove.yaml"], named: "alcove.yaml" },
+    {
+      files: ["alcove.yaml", ".alcove.key"],
+      named: "alcove.yaml and .alcove.key",
+    },
+  ])(
+    "over $named where alcove.yaml cannot be read, says so and not that its terms are used",
+    async ({ files, named }) => {
+      stubJobApi({
+        configShowStatus: 400,
+        configShow: {
+          error:
+            "The console could not read the alcove.yaml in your working folder.",
+          detail: "bad indentation",
+          filesKept: files,
+        },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+      await expect
+        .element(page.getByText(`Your working folder already has ${named}`))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText(/The console could not read alcove\.yaml/))
+        .toBeInTheDocument();
+      expect(page.getByText(/uses that file's terms/).query()).toBeNull();
+    },
+  );
+
+  test("with none there, says nothing of them", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await expect
+      .element(page.getByRole("button", { name: "Select clients.csv" }))
+      .toBeInTheDocument();
+    expect(
+      page.getByText(/^Your working folder already has/).query(),
+    ).toBeNull();
+  });
+});
+
+describe("console inviter with its working folder standing in for a shared folder", () => {
+  test("starts on SFTP and still offers the shared folder", async () => {
+    stubJobApi({
+      rendezvous: {
+        configured: true,
+        locator: "work",
+        folderName: "work",
+        sharesDataRoot: true,
+        hasOwnSharedFolder: false,
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await expect
+      .element(page.getByLabelText("Over SFTP, run here"))
+      .toBeChecked();
+    await expect
+      .element(page.getByLabelText("Over a shared folder, run here"))
+      .toBeEnabled();
   });
 });
 

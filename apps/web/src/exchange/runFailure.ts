@@ -1874,7 +1874,7 @@ function connectionContent(
     const reported = sanitizedFailureMessage(error);
     return {
       category,
-      title: "Exchange failed",
+      title: GENERIC_FAILURE_TITLE,
       message:
         reported.trim() === ""
           ? "The exchange stopped."
@@ -1885,6 +1885,9 @@ function connectionContent(
   }
   return undefined;
 }
+
+/** The title of a failure nothing more specific is known of. */
+export const GENERIC_FAILURE_TITLE = "Exchange failed";
 
 /** The alert of a failure no family states. */
 function unattributedFailureContent(
@@ -1910,7 +1913,7 @@ function unattributedFailureContent(
   // from operator-known facts alone and keeps the retry affordance.
   return {
     category,
-    title: "Exchange failed",
+    title: GENERIC_FAILURE_TITLE,
     message:
       reported.trim() !== ""
         ? "The exchange stopped before it finished. The reason is below."

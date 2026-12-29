@@ -16,6 +16,11 @@ import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration"
 import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
 import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
 
+/** What a driver hands over beside a run's outputs: the in-browser driver the
+ * whole {@link RunCompletion}, the server-job driver when the run finished,
+ * where the console said. */
+export type DriverCompletion = Partial<RunCompletion> & { finishedAt?: Date };
+
 /** The typed lifecycle events a driver emits over a single run, plus the run's
  * {@link AbortSignal}. This is the whole surface a consumer sees: a driver runs
  * an exchange and reports progress, the result, or a categorized failure, and
@@ -37,13 +42,16 @@ export interface ExchangeDriverEvents<
   signal: AbortSignal;
   /** The full per-run stage tree, emitted once. */
   onStages: (stages: Array<StageDefinition>) => void;
-  /** Activate a stage by id as the run advances through it. */
-  onStage: (stageId: string) => void;
+  /** Activate a stage by id as the run advances through it. `at` is when the
+   * run reached it, given by a driver that replays a run's past stages; without
+   * it, the stage is reached as this is called. */
+  onStage: (stageId: string, at?: Date) => void;
   /** The run succeeded: the owner-widened outputs and, from the in-browser
    * driver, the {@link RunCompletion} holding the next secret its terms
-   * exchange derived. A console-conducted run passes none: the command line keeps that
-   * secret. */
-  onResult: (outputs: TOutputs, completion?: RunCompletion) => void;
+   * exchange derived. A console-conducted run passes no secret, since the
+   * command line keeps it, and passes when the run finished, which a replay of
+   * a finished run would otherwise lose. */
+  onResult: (outputs: TOutputs, completion?: DriverCompletion) => void;
   /** The run failed, tagged with the category that decides the consumer's
    * recovery affordance, and holding the run's exchange record where the
    * in-browser driver has one to offer. The server-job driver sets no record:
@@ -69,6 +77,12 @@ export interface ExchangeDriverEvents<
    * consumer that omits it gets the line through `onWarning`, so it is never
    * dropped. */
   onNotice?: (message: string | MessageWithOperatorText) => void;
+  /** A notice whose words wait for the run's end, handed over as it arrives in
+   * the words that are true however the run ends, for a consumer that may
+   * lose the run before then. A run that ends hands the notice to
+   * {@link onNotice}, and the consumer then drops this one. Raised by the
+   * server-job driver alone. Optional. */
+  onHeldNotice?: (message: string | MessageWithOperatorText) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once by the in-browser driver at the post-terms, pre-round boundary
    * {@link runExchangeLifecycle} names it at, so the consumer states the pair on

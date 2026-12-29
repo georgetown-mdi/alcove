@@ -224,6 +224,7 @@ const HELD_STATE_CALLS: ReadonlyArray<[string, (jobs: JobManager) => unknown]> =
     ["verifyReceipt", (jobs) => jobs.verifyReceipt({} as never)],
     ["readDefaultSigningKey", (jobs) => jobs.readDefaultSigningKey()],
     ["workingFolderSettings", (jobs) => jobs.workingFolderSettings()],
+    ["workingFolderFilesKept", (jobs) => jobs.workingFolderFilesKept()],
     ["openMountedConfiguration", (jobs) => jobs.openMountedConfiguration()],
     [
       "handBackOpenedConfiguration",

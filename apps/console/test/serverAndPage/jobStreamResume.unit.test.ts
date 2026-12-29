@@ -194,7 +194,9 @@ describe("a job stream cut mid-response resumes without losing events", () => {
     // across a connection that died after the first frame. The resumed body was
     // led by a real keepalive comment, so this equality also pins that a
     // keepalive reaches the client as bytes and nothing more.
-    expect(received).toEqual(buffered.map((entry) => entry.event));
+    expect(received).toEqual(
+      buffered.map(({ event, at }) => ({ ...event, relayedAt: at })),
+    );
 
     // The drop happened and the resume was a resume: a second connection,
     // holding the last id the first one delivered.

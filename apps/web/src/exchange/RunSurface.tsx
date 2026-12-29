@@ -35,6 +35,7 @@ import {
   DISCARD_KEEPS_EXCHANGE_FILES,
   DiscardFolderList,
 } from "./discardFolder";
+import { GENERIC_FAILURE_TITLE } from "./runFailure";
 import { timeOfDayLabel } from "./exchangeRun";
 
 import type { NoResultFileOutputs, RunOutputs } from "@psi/runOutputs";
@@ -992,9 +993,13 @@ export function FailureBody({ failure }: { failure: FailureText }) {
  */
 export function FailureAlert({
   failure,
+  underStoppedHeading = false,
   children,
 }: {
   failure: RunFailure;
+  /** Whether the heading above says the exchange stopped, so a title that says
+   * only that is left out. */
+  underStoppedHeading?: boolean;
   children?: ReactNode;
 }) {
   const alertRef = useRef<HTMLDivElement>(null);
@@ -1007,7 +1012,11 @@ export function FailureAlert({
         role="alert"
         color="error"
         icon={<IconAlertCircle aria-hidden />}
-        title={failure.title}
+        title={
+          underStoppedHeading && failure.title === GENERIC_FAILURE_TITLE
+            ? undefined
+            : failure.title
+        }
         ref={alertRef}
         tabIndex={-1}
         classNames={{ body: styles.wrapLongText }}

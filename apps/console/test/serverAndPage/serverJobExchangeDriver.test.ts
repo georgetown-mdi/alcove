@@ -860,6 +860,77 @@ describe("createServerJobExchangeDriver event mapping", () => {
     expect(events.onError).not.toHaveBeenCalled();
   });
 
+  test("a stage and the result carry the time the console took them in, and an unreadable one is left out", async () => {
+    const { client } = scriptedClient([
+      stages("prepare", "exchange"),
+      { ...stage("prepare"), relayedAt: "2026-12-28T12:00:00.000Z" },
+      { ...stage("exchange"), relayedAt: "soon" },
+      { ...result(true), relayedAt: "2026-12-28T12:05:00.000Z" },
+    ]);
+    const events = driverEvents(new AbortController().signal);
+
+    await createServerJobExchangeDriver(driverConfig(), client).run(events);
+
+    expect(events.onStage.mock.calls).toEqual([
+      ["prepare", new Date("2026-12-28T12:00:00.000Z")],
+      ["exchange", undefined],
+    ]);
+    expect(events.onResult.mock.calls[0][1]).toEqual({
+      finishedAt: new Date("2026-12-28T12:05:00.000Z"),
+    });
+  });
+
+  describe("a notice whose words depend on how the run ends", () => {
+    const TAKEN: RelayEvent = {
+      v: 1,
+      type: "warning",
+      source: "payloadReceiveTaken",
+      message: "declared",
+      finishedMessage: "sent",
+    };
+
+    test.each<[string, Array<RelayEvent>, string]>([
+      ["a result", [result(true)], "sent"],
+      [
+        "a failure",
+        [{ v: 1, type: "error", category: "exchange", message: "stopped" }],
+        "declared",
+      ],
+      ["a stream cut before either", [], "declared"],
+    ])("is shown once, as information, on %s", async (_name, ending, shown) => {
+      const { client } = scriptedClient([TAKEN, ...ending]);
+      const onNotice = vi.fn();
+      const onWarning = vi.fn();
+
+      await createServerJobExchangeDriver(driverConfig(), client).run({
+        ...driverEvents(new AbortController().signal),
+        onNotice,
+        onWarning,
+      });
+
+      expect(onNotice.mock.calls).toEqual([[shown]]);
+      expect(onWarning).not.toHaveBeenCalled();
+    });
+
+    test("is handed over as it arrives, to a consumer that then stops reading", async () => {
+      const { client } = scriptedClient([TAKEN, result(true)]);
+      const stop = new AbortController();
+      const onNotice = vi.fn();
+      const onHeldNotice = vi.fn(() => stop.abort());
+      const events = driverEvents(stop.signal);
+
+      await createServerJobExchangeDriver(driverConfig(), client).run({
+        ...events,
+        onNotice,
+        onHeldNotice,
+      });
+
+      expect(onHeldNotice.mock.calls).toEqual([["declared"]]);
+      expect(onNotice).not.toHaveBeenCalled();
+      expect(events.onResult).not.toHaveBeenCalled();
+    });
+  });
+
   test("a warning with a missing or empty message never reaches onWarning", async () => {
     const { client } = scriptedClient([
       { v: 1, type: "warning" },
@@ -1160,7 +1231,7 @@ describe("createServerJobExchangeDriver intent and cancellation", () => {
     await driver.run(events);
 
     expect(events.onStages).toHaveBeenCalledTimes(1);
-    expect(events.onStage).toHaveBeenCalledWith("prepare");
+    expect(events.onStage).toHaveBeenCalledWith("prepare", undefined);
     const outputs = events.onResult.mock.calls[0][0] as RunOutputs;
     expect(resultsUrlOf(outputs)).toBe("/api/jobs/job-1/result");
     expect(events.onError).not.toHaveBeenCalled();
@@ -2448,7 +2519,7 @@ describe("createServerJobZeroSetupDriver intent", () => {
     await createServerJobZeroSetupDriver(zeroSetupConfig(), client).run(events);
 
     expect(events.onStages).toHaveBeenCalledTimes(1);
-    expect(events.onStage).toHaveBeenCalledWith("prepare");
+    expect(events.onStage).toHaveBeenCalledWith("prepare", undefined);
     const outputs = events.onResult.mock.calls[0][0] as RunOutputs;
     expect(resultsUrlOf(outputs)).toBe("/api/jobs/job-1/result");
     expect(events.onError).not.toHaveBeenCalled();

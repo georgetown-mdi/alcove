@@ -1768,6 +1768,19 @@ describe("availableTransports matrix", () => {
     ).toEqual([false, false, false]);
   });
 
+  test("a working folder standing in for a shared folder is offered and is not the default", () => {
+    const available = availableTransports(
+      true,
+      false,
+      true,
+      false,
+      undefined,
+      false,
+    );
+    expect(available.defaultTransport).toBe("sftp");
+    expect(transportOffered(available, "filedrop")).toBe(true);
+  });
+
   test("console with a rendezvous mount and no sftp server defaults to filedrop", () => {
     const available = availableTransports(true, false, true);
     expect(available.defaultTransport).toBe("filedrop");

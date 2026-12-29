@@ -125,7 +125,20 @@ describe("GET /api/jobs/config/values", () => {
   test("answers present: false where the folder holds no alcove.yaml", async () => {
     const response = await values();
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ present: false });
+    expect(await response.json()).toEqual({ present: false, filesKept: [] });
+  });
+
+  test("names the exchange files in the folder, whatever it answers of the settings", async () => {
+    const filesKept = async () =>
+      ((await (await values()).json()) as { filesKept: Array<string> })
+        .filesKept;
+    fs.writeFileSync(path.join(dataRoot, ".alcove.key"), "k");
+    expect(await filesKept()).toEqual([".alcove.key"]);
+    keep(SFTP);
+    expect(await filesKept()).toEqual(["alcove.yaml", ".alcove.key"]);
+    fs.writeFileSync(configPath, "connection: [unclosed\n");
+    expect((await values()).status).toBe(400);
+    expect(await filesKept()).toEqual(["alcove.yaml", ".alcove.key"]);
   });
 
   test("lists each setting with its value, where that comes from and its problems, and starts no command", async () => {

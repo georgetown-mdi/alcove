@@ -42,6 +42,7 @@ import {
   useDiscardFolder,
 } from "@exchange/discardFolder";
 import {
+  DonePanel,
   FailureBody,
   RunDownloads,
   RunWarningsAlert,
@@ -68,6 +69,7 @@ import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { DiscardFolder } from "@exchange/discardFolder";
 import type { ExchangeRun } from "@exchange/exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 import type { ReattachedRunState } from "@exchange/RunSurface";
 import type { RunFailure } from "@exchange/runFailure";
@@ -261,13 +263,15 @@ function LeftoverFolderNotice({
  * The panel around what it found, on the page from the first render so that its
  * status region is there before the heading. The heading is spoken as the panel
  * appears and as the exchange ends; nothing else of the exchange's progress is,
- * since the person is at work on something else. `gone` is spoken once a
- * control has taken the panel away, and the heading it stood under takes the
- * focus that control had.
+ * since the person is at work on something else. `gone` is spoken once the
+ * exchange has left the panel, and the heading it stood under takes any focus
+ * that was lost with it. `kept` is what the person still needs to be told of an
+ * exchange that has left: with any, `gone` is shown as well as spoken.
  */
 function RecoveryPanel({
   found,
   gone,
+  kept = [],
 }: {
   found:
     | {
@@ -279,6 +283,7 @@ function RecoveryPanel({
       }
     | undefined;
   gone: string | undefined;
+  kept?: ReadonlyArray<string>;
 }) {
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -300,12 +305,18 @@ function RecoveryPanel({
             )}
           </h2>
         ) : (
-          gone !== undefined && (
+          gone !== undefined &&
+          (kept.length === 0 ? (
             <VisuallyHidden component="p">{gone}</VisuallyHidden>
-          )
+          ) : (
+            <p className={styles.small}>{gone}</p>
+          ))
         )}
       </div>
       {found?.body}
+      {found === undefined && kept.length > 0 && (
+        <RunWarningsAlert warnings={[]} notices={kept} />
+      )}
     </section>
   );
 }
@@ -386,6 +397,8 @@ export function RecoveredExchangePanel({
   // a seat that may never have seen the launch.
   const [warnings, setWarnings] = useState<Array<string>>([]);
   const [notices, setNotices] = useState<Array<string>>([]);
+  // What a discard or a console restart does not undo.
+  const [heldNotices, setHeldNotices] = useState<Array<string>>([]);
   // The probe's initial read of the run status, so a re-attached terminal run
   // heads correctly -- finished-successful or stopped -- immediately rather than
   // flashing "still running" until the replay lands.
@@ -456,20 +469,30 @@ export function RecoveredExchangePanel({
           setRun((current) =>
             current ? runWithStages(current, stages) : current,
           ),
-        onStage: (stageId) =>
+        onStage: (stageId, at = new Date()) =>
           setRun((current) =>
-            current ? runWithStage(current, stageId, new Date()) : current,
+            current ? runWithStage(current, stageId, at) : current,
           ),
-        onResult: (generated) => {
+        onResult: (generated, completion) => {
           setOutputs(generated);
           setRun((current) =>
-            current ? runWithCompletion(current, new Date()) : current,
+            current
+              ? runWithCompletion(current, completion?.finishedAt ?? new Date())
+              : current,
           );
         },
         onWarning: (message) =>
           setWarnings((current) => appendSanitizedRunWarning(current, message)),
         onNotice: (message) =>
           setNotices((current) => appendSanitizedRunWarning(current, message)),
+        // A quick exchange records no column names, so once it is gone the
+        // notice leaves the operator nothing to act on.
+        ...(configuration.quickExchange !== true && {
+          onHeldNotice: (message: string | MessageWithOperatorText) =>
+            setHeldNotices((current) =>
+              appendSanitizedRunWarning(current, message),
+            ),
+        }),
         onError: ({ category, error }) => {
           whenDiagnostic(() => console.error(error));
           const reading = readWatchedRunError(error);
@@ -537,6 +560,9 @@ export function RecoveredExchangePanel({
   });
   const stopped = runState === "stopped";
   const running = runState === "running";
+  // Shown once the exchange has left the panel. A run that ended first showed
+  // its notice on the panel, in the words for how it ended.
+  const keptNotices = running ? heldNotices : [];
 
   // Where the re-attached run's exchange record stands. A run that disclosed and
   // then stopped is exactly the `stopped` render, which promises no downloads at
@@ -570,34 +596,53 @@ export function RecoveredExchangePanel({
           label: LEFTOVER_FOLDER_HEADING,
           heading: LEFTOVER_FOLDER_HEADING,
           body: (
-            <LeftoverFolderNotice
-              folder={leftover}
-              adoptedFromProbe={adoptedFromProbe}
-              onKeep={() => leaveFolder(FOLDER_KEPT)}
-              onDiscard={async () => {
-                try {
-                  await client.deleteJob(leftover.name);
-                } catch (error) {
-                  // A 404 is a folder already gone, which is what Discard asked
-                  // for.
-                  const alreadyGone =
-                    error instanceof JobApiRequestError && error.status === 404;
-                  if (!alreadyGone) {
-                    whenDiagnostic(() => console.error(error));
-                    return false;
+            <>
+              <LeftoverFolderNotice
+                folder={leftover}
+                adoptedFromProbe={adoptedFromProbe}
+                onKeep={() => leaveFolder(FOLDER_KEPT)}
+                onDiscard={async () => {
+                  try {
+                    await client.deleteJob(leftover.name);
+                  } catch (error) {
+                    // A 404 is a folder already gone, which is what Discard
+                    // asked for.
+                    const alreadyGone =
+                      error instanceof JobApiRequestError &&
+                      error.status === 404;
+                    if (!alreadyGone) {
+                      whenDiagnostic(() => console.error(error));
+                      return false;
+                    }
                   }
-                }
-                leaveFolder(FOLDER_DISCARDED);
-                return true;
-              }}
-            />
+                  leaveFolder(FOLDER_DISCARDED);
+                  return true;
+                }}
+              />
+              {keptNotices.length > 0 && (
+                <RunWarningsAlert warnings={[]} notices={keptNotices} />
+              )}
+            </>
           ),
         }}
+        kept={keptNotices}
       />
     );
 
   if (attachment == null || run === undefined)
-    return <RecoveryPanel gone={gone} found={undefined} />;
+    return (
+      <RecoveryPanel
+        // With no control to say it, the console dropped the exchange itself.
+        gone={
+          gone ??
+          (keptNotices.length > 0
+            ? `The console no longer holds ${exchangeOrigin(adoptedFromProbe)}.`
+            : undefined)
+        }
+        found={undefined}
+        kept={keptNotices}
+      />
+    );
 
   const body = (
     <>
@@ -661,6 +706,9 @@ export function RecoveredExchangePanel({
             }}
           />
         ))}
+      {outputs !== undefined && (
+        <DonePanel outputs={outputs} finishedAt={run.finishedAt} />
+      )}
       <RunWarningsAlert
         warnings={warnings}
         notices={notices}

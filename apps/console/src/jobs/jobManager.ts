@@ -543,10 +543,12 @@ const LATEST_ONLY_EVENT_TYPES: ReadonlySet<RelayEvent["type"]> = new Set([
  * for the job's lifetime, bar superseded progress events
  * ({@link LATEST_ONLY_EVENT_TYPES}), so every SSE connect can replay from the
  * start (or from a Last-Event-ID offset). Ids rise but can skip the ones of
- * superseded progress events.
+ * superseded progress events. `at` is when the console took the event in, as an
+ * ISO-8601 instant, so a replay tells when each stage began and the run ended.
  */
 export interface BufferedEvent {
   id: number;
+  at: string;
   event: RelayEvent;
 }
 
@@ -2340,6 +2342,7 @@ export class JobManager {
       this.jobInputDir,
       inputFile.name,
       this.authoredResources.referencedCredentialPaths(),
+      this.dataRoot,
     );
   }
 
@@ -3010,6 +3013,13 @@ export class JobManager {
     // The exactly-one-of intent schema guarantees one input source; refuse a
     // caller that bypassed it rather than spawning the CLI on an empty input.
     throw new Error("job intent has neither inputCsv nor inputFile");
+  }
+
+  /** Which of the two exchange files are in the working folder, for `GET
+   * /api/jobs/config/values`. */
+  workingFolderFilesKept(): Array<WorkingFolderExchangeFileName> {
+    this.refuseAfterShutdown();
+    return workingFolderExchangeFilesLeft(this.dataRoot);
   }
 
   /**
@@ -3703,6 +3713,7 @@ export class JobManager {
     }
     const entry: BufferedEvent = {
       id: ++record.lastEventId,
+      at: new Date().toISOString(),
       event: relayedForConsole(record, event),
     };
     record.events.push(entry);
@@ -3889,6 +3900,7 @@ export class JobManager {
   private failOnOverflow(record: JobRecord): void {
     const entry: BufferedEvent = {
       id: ++record.lastEventId,
+      at: new Date().toISOString(),
       event: {
         v: 1,
         type: "error",
@@ -4061,6 +4073,7 @@ export class JobManager {
   private synthesizeTerminal(record: JobRecord, event: RelayEvent): void {
     const entry: BufferedEvent = {
       id: ++record.lastEventId,
+      at: new Date().toISOString(),
       event,
     };
     record.events.push(entry);

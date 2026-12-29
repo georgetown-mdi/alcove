@@ -873,10 +873,11 @@ describe("payload columns a console run of the opened configuration takes", () =
         .filter((event) => event.source === "payloadReceiveTaken")
         .map((event) => event.message),
     ).toEqual([
-      payloadReceiveTakenConsoleNotice("exchange", {
-        columns: ["county"],
-        columnCount: 1,
-      }),
+      payloadReceiveTakenConsoleNotice(
+        "exchange",
+        { columns: ["county"], columnCount: 1 },
+        "declared",
+      ),
     ]);
     expect(await manager.deleteJob(taking.record.id)).toBe(true);
 

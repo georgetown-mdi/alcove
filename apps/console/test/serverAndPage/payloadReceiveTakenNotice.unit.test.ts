@@ -86,11 +86,14 @@ function cliTakenEvent(
 const CLI_TAKEN_EVENT = cliTakenEvent(["program", "county"], 3);
 
 /** One job of `intent` driven to its terminal event, its child emitting
- * `takenEvent` and a result. */
+ * `takenEvent` and then `ending`, a result where none is given. */
 async function runTakingJob(
   label: string,
   intent: JobFiledropExchangeIntent | JobZeroSetupIntent,
   takenEvent: Record<string, unknown> = CLI_TAKEN_EVENT,
+  ending: Array<Record<string, unknown>> = [
+    { v: 1, type: "result", resultWritten: true },
+  ],
 ): Promise<{ dataRoot: string; record: JobRecord; id: string }> {
   const dataRoot = scratchDir(`${label}-root`);
   vi.stubEnv("JOB_DATA_ROOT", dataRoot);
@@ -100,10 +103,7 @@ async function runTakingJob(
     jobRendezvousDir: scratchDir(`${label}-rvz`),
     childEnv: {
       STUB_EXIT_CODE: "0",
-      STUB_FD3_EVENTS: JSON.stringify([
-        takenEvent,
-        { v: 1, type: "result", resultWritten: true },
-      ]),
+      STUB_FD3_EVENTS: JSON.stringify([takenEvent, ...ending]),
     },
   });
   managers.push(manager);
@@ -138,18 +138,25 @@ describe("the relayed fill notice states no container path", () => {
     expect(notice.columns).toEqual(["program", "county"]);
     expect(notice.columnCount).toBe(3);
     expect(notice.message).toBe(
-      payloadReceiveTakenConsoleNotice("exchange", {
-        columns: ["program", "county"],
-        columnCount: 3,
-      }),
+      payloadReceiveTakenConsoleNotice(
+        "exchange",
+        { columns: ["program", "county"], columnCount: 3 },
+        "declared",
+      ),
     );
     expect(notice.message).toContain(
-      'The columns taken: "program", "county", and 1 more.',
+      "Your partner declares these columns for you to receive: " +
+        '"program", "county", and 1 more. Your alcove.yaml',
     );
-    expect(notice.message).toContain(
-      "recorded them there under linkage_terms.payload.receive",
+    expect(notice.finishedMessage).toBe(
+      'Your partner sent: "program", "county", and 1 more. Your alcove.yaml ' +
+        "listed no columns to receive, so the run took what your partner " +
+        "sends and recorded the names there, under " +
+        "linkage_terms.payload.receive. Later exchanges from that file " +
+        "refuse a partner that sends a different list unless you accept the " +
+        "change.",
     );
-    expect(notice.message).not.toContain(dataRoot);
+    expect(JSON.stringify(notice)).not.toContain(dataRoot);
   });
 
   test("a direct exchange's notice says no configuration records them", async () => {
@@ -159,13 +166,14 @@ describe("the relayed fill notice states no container path", () => {
     );
     const notice = soleWarning(record);
     expect(notice.message).toBe(
-      payloadReceiveTakenConsoleNotice("zeroSetup", {
-        columns: ["program", "county"],
-        columnCount: 3,
-      }),
+      payloadReceiveTakenConsoleNotice(
+        "zeroSetup",
+        { columns: ["program", "county"], columnCount: 3 },
+        "declared",
+      ),
     );
-    expect(notice.message).toContain("records them in no configuration");
-    expect(notice.message).not.toContain(dataRoot);
+    expect(notice.message).toContain("no configuration records the names");
+    expect(JSON.stringify(notice)).not.toContain(dataRoot);
   });
 });
 
@@ -217,6 +225,15 @@ async function runViewWarnings(
   return shown;
 }
 
+/** The list of names a finished run's notice shows: what stands between its
+ * lead and its next sentence. */
+const SENT_LIST =
+  /^Your partner sent: (.*)\. (?:Your alcove\.yaml|This quick exchange) /;
+
+/** That list, and the count of the names it leaves out. */
+const CUT_SENT_LIST =
+  /^Your partner sent: (.*), and (\d+) more\. (?:Your alcove\.yaml|This quick exchange) /;
+
 /** The quoted names a list of `"name", "name"` holds, a doubled quote read as
  * one quote inside a name. */
 function quotedNames(list: string): Array<string> {
@@ -229,6 +246,24 @@ function quotedNames(list: string): Array<string> {
 }
 
 describe("the fill notice on the run view", () => {
+  test("a run that did not finish says what the partner declares, never that it sent it", async () => {
+    const { id } = await runTakingJob(
+      "taken-failed",
+      validIntent(),
+      undefined,
+      [{ v: 1, type: "error", category: "exchange", message: "it stopped" }],
+    );
+    const shown = await runViewWarnings(id, await sseBody(id));
+    expect(shown.some((line) => line.includes("Your partner sent"))).toBe(
+      false,
+    );
+    expect(
+      shown.filter((line) =>
+        line.startsWith("Your partner declares these columns"),
+      ),
+    ).toHaveLength(1);
+  });
+
   test("shows each partner column name escaped once, from the CLI's event through the relay to the run view", async () => {
     const { id } = await runTakingJob(
       "taken-e2e",
@@ -236,10 +271,10 @@ describe("the fill notice on the run view", () => {
       cliTakenEvent(["caf\u00e9", "a\\b", 'x", "y'], 3),
     );
     const shown = (await runViewWarnings(id, await sseBody(id))).filter(
-      (warning) => warning.includes("The columns taken"),
+      (warning) => warning.startsWith("Your partner sent:"),
     );
     expect(shown).toHaveLength(1);
-    const list = /The columns taken: (.*)\.$/.exec(shown[0])?.[1];
+    const list = SENT_LIST.exec(shown[0])?.[1];
     expect(list).toBe('"caf\\xe9", "a\\\\b", "x"", ""y"');
     expect(quotedNames(list ?? "")).toEqual(["caf\\xe9", "a\\\\b", 'x", "y']);
     expect(shown[0]).not.toContain("\u00e9");
@@ -258,9 +293,9 @@ describe("the fill notice on the run view", () => {
         ...malformed,
       });
       expect(taken).toBeUndefined();
-      expect(payloadReceiveTakenConsoleNotice("exchange", taken)).not.toContain(
-        "The columns taken",
-      );
+      expect(
+        payloadReceiveTakenConsoleNotice("exchange", taken, "finished"),
+      ).toMatch(/^Your partner sent columns of its own\. Your alcove\.yaml/);
     }
   });
 });
@@ -287,7 +322,7 @@ function expectWholeNamesAndCount(
 ): void {
   expect(shown.length).toBeLessThanOrEqual(WARNING_MESSAGE_MAX_DISPLAY_LENGTH);
   expect(shown).not.toContain(DISPLAY_TRUNCATION_MARKER);
-  const match = /The columns taken: (.*), and (\d+) more\.$/.exec(shown);
+  const match = CUT_SENT_LIST.exec(shown);
   expect(match).not.toBeNull();
   const listed = quotedNames(match?.[1] ?? "");
   expect(listed.length).toBeGreaterThan(0);
@@ -300,6 +335,67 @@ function expectWholeNamesAndCount(
   );
   expect(Number(match?.[2])).toBe(columnCount - listed.length);
 }
+
+describe("the fill notice on a run that did not finish", () => {
+  const listed = { columns: ["program", "county"], columnCount: 3 };
+  const exchangeAfter =
+    "names there, under linkage_terms.payload.receive. Later exchanges from " +
+    "that file refuse a partner that sends a different list unless you " +
+    "accept the change.";
+  const quickAfter =
+    "A quick exchange takes the columns your partner sends, and no " +
+    "configuration records the names.";
+
+  test.each([
+    [
+      "an exchange",
+      "exchange" as const,
+      listed,
+      'Your partner declares these columns for you to receive: "program", ' +
+        '"county", and 1 more. Your alcove.yaml listed no columns to ' +
+        `receive, so this run recorded these ${exchangeAfter}`,
+    ],
+    [
+      "an exchange with no names",
+      "exchange" as const,
+      undefined,
+      "Your partner declares columns for you to receive. Your alcove.yaml " +
+        "listed no columns to receive, so this run recorded the " +
+        exchangeAfter,
+    ],
+    [
+      "a quick exchange",
+      "zeroSetup" as const,
+      listed,
+      'Your partner declares these columns for you to receive: "program", ' +
+        `"county", and 1 more. ${quickAfter}`,
+    ],
+    [
+      "a quick exchange with no names",
+      "zeroSetup" as const,
+      undefined,
+      `Your partner declares columns for you to receive. ${quickAfter}`,
+    ],
+  ])("says what was declared, for %s", (_name, mode, taken, expected) => {
+    expect(payloadReceiveTakenConsoleNotice(mode, taken, "declared")).toBe(
+      expected,
+    );
+  });
+
+  test("another warning's finishedMessage is dropped, so its own message is shown", async () => {
+    const { id, record } = await runTakingJob("other-source", validIntent(), {
+      v: 1,
+      type: "warning",
+      source: "undeclaredColumns",
+      message: "the real warning",
+      finishedMessage: "words the child chose",
+    });
+    expect(soleWarning(record)).not.toHaveProperty("finishedMessage");
+    const shown = await runViewWarnings(id, await sseBody(id));
+    expect(shown).toContain("the real warning");
+    expect(shown).not.toContain("words the child chose");
+  });
+});
 
 describe("the fill notice at the run view's budget", () => {
   for (const [kind, intent] of [
@@ -315,7 +411,7 @@ describe("the fill notice at the run view's budget", () => {
         cliTakenEvent(names, columnCount),
       );
       const shown = (await runViewWarnings(id, await sseBody(id))).filter(
-        (warning) => warning.includes("The columns taken"),
+        (warning) => warning.startsWith("Your partner sent:"),
       );
       expect(shown).toHaveLength(1);
       expectWholeNamesAndCount(shown[0], names, columnCount);
@@ -327,11 +423,12 @@ describe("the fill notice at the run view's budget", () => {
     for (const run of ["exchange", "zeroSetup"] as const) {
       const lastShown =
         quotedNames(
-          /The columns taken: (.*), and \d+ more\.$/.exec(
-            payloadReceiveTakenConsoleNotice(run, {
-              columns: names,
-              columnCount: names.length,
-            }),
+          CUT_SENT_LIST.exec(
+            payloadReceiveTakenConsoleNotice(
+              run,
+              { columns: names, columnCount: names.length },
+              "finished",
+            ),
           )?.[1] ?? "",
         ).length - 1;
       expect(lastShown).toBeGreaterThan(0);
@@ -341,10 +438,11 @@ describe("the fill notice at the run view's budget", () => {
         );
         const [shown] = appendSanitizedRunWarning(
           [],
-          payloadReceiveTakenConsoleNotice(run, {
-            columns,
-            columnCount: columns.length,
-          }),
+          payloadReceiveTakenConsoleNotice(
+            run,
+            { columns, columnCount: columns.length },
+            "finished",
+          ),
         );
         expectWholeNamesAndCount(shown, columns, columns.length);
       }
@@ -372,8 +470,12 @@ describe("the relay's column list", () => {
       columns.slice(0, RELAY_TERMS_CHANGE_LIST_CAP),
     );
     expect(
-      payloadReceiveTakenConsoleNotice("exchange", relayedTakenColumns(event!)),
-    ).toMatch(/"c255", and 5 more\.$/);
+      payloadReceiveTakenConsoleNotice(
+        "exchange",
+        relayedTakenColumns(event!),
+        "finished",
+      ),
+    ).toMatch(/"c255", and 5 more\. Your alcove\.yaml/);
   });
 
   test("fits a name past the per-value budget rather than relaying it whole", () => {

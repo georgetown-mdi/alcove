@@ -8,7 +8,11 @@ import {
   useJobInputDir,
 } from "@jobs/workInputs";
 import { gateJobRoute, readJobRequestBody } from "@jobs/routeSupport";
-import { jobEmptyResponse, jobJsonResponse } from "@jobs/gate";
+import {
+  jobEmptyResponse,
+  jobJsonResponse,
+  readJobApiConfig,
+} from "@jobs/gate";
 import { ConsoleShuttingDownError } from "@jobs/jobErrors";
 
 import { defineJobRoute } from "../../jobRoute";
@@ -58,6 +62,7 @@ export const route = defineJobRoute({
           gate.manager.referencedCredentialPaths(),
           csvDelimiter,
           request.signal,
+          readJobApiConfig().dataRoot,
         );
         return jobJsonResponse({ rates });
       } catch (error) {

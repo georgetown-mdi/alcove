@@ -131,6 +131,7 @@ import {
 import { ConfigurationCheckNotice } from "./ConfigurationCheckNotice";
 import { ConsoleReviewCreateSection } from "./ConsoleReviewCreateSection";
 import { KeptConfigurationTermsStep } from "./KeptConfigurationSettings";
+import { LeftoverFilesNotice } from "./LeftoverFilesNotice";
 import { MountedConfigurationCard } from "./MountedConfigurationCard";
 import { MountedFileIntake } from "./MountedFileIntake";
 import { OpenedCoordinationServer } from "./OpenedCoordinationServer";
@@ -322,6 +323,7 @@ export function ConsoleInviterScreen() {
     rendezvousConfigured,
     false,
     configurationChannel,
+    rendezvous?.hasOwnSharedFolder === true,
   );
   const invitationMinted = mintedInvitation(invitation);
   const pageMint: PageMint | undefined =
@@ -576,7 +578,7 @@ export function ConsoleInviterScreen() {
           editor: editorReprofiled(editor, csv),
           notice,
           announcement:
-            "Re-profiled with the file's current contents; your customizations are unchanged.",
+            "The file was read again. Your changes to the terms are kept.",
         });
         return;
       }
@@ -919,6 +921,10 @@ export function ConsoleInviterScreen() {
               onConfigurationWritten={readAfterRunWrite}
             />
           )}
+          {mountedConfiguration.status !== "opened" &&
+            pageMint === undefined && (
+              <LeftoverFilesNotice folder={workingFolderSettings} />
+            )}
           <MountedConfigurationCard
             state={mountedConfiguration}
             onWindows={rendezvous?.onWindows === true}

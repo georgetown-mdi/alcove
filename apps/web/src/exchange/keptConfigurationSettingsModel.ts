@@ -145,6 +145,8 @@ function valueText(value: ConfigSettingValue): string {
   );
 }
 
+const RECORDED_FROM_INVITATION = " (recorded from your partner's invitation)";
+
 /** A setting's value as the page shows it, annotated as the CLI's own
  * listing annotates it. */
 export function keptSettingValue(setting: ConfigShowSetting): string {
@@ -154,8 +156,58 @@ export function keptSettingValue(setting: ConfigShowSetting): string {
   const value = valueText(setting.value);
   if (setting.source === "default") return `${value} (default)`;
   if (setting.source === "invitation")
-    return `${value} (recorded from your partner's invitation)`;
+    return `${value}${RECORDED_FROM_INVITATION}`;
   return value;
+}
+
+/** A setting inside a list of the terms: the list's key, the entry's number,
+ * and the setting's name in the entry, empty where the entry is the value. */
+function listEntryOf(
+  key: string,
+): { list: string; entry: string; name: string } | undefined {
+  const match = /^([^[]+)\[(\d+)\]\.?(.*)$/.exec(key);
+  return match === null
+    ? undefined
+    : { list: match[1], entry: match[2], name: match[3] };
+}
+
+/** The settings that name an entry of the terms' lists: a linkage field's, a
+ * matching key's or a column's `name`, a cleaning rule's `output`, and the
+ * value itself where the entry is one. */
+const ENTRY_NAMES = ["", "name", "output"];
+
+/**
+ * One list of the terms as one row's value: each entry's name in double quotes,
+ * a double quote inside it doubled, in the file's order. A column of the
+ * operator's file that is sent to the partner says so.
+ */
+class ListRow {
+  private readonly entries = new Map<
+    string,
+    { name?: string; sent: boolean; ignored?: boolean }
+  >();
+  private fromInvitation = false;
+
+  add(entry: string, name: string, setting: ConfigShowSetting): void {
+    const held = this.entries.get(entry) ?? { sent: false };
+    if (ENTRY_NAMES.includes(name) && setting.value !== undefined) {
+      held.name ??= `"${valueText(setting.value).replaceAll('"', '""')}"`;
+      this.fromInvitation ||= setting.source === "invitation";
+    }
+    if (name === "is_payload") held.sent = setting.value === true;
+    if (name === "role") held.ignored = setting.value === "ignored";
+    this.entries.set(entry, held);
+  }
+
+  value(): string {
+    const names = [...this.entries].map(
+      ([entry, { name, sent, ignored }]) =>
+        `${name ?? `entry ${Number(entry) + 1}`}${sent && !ignored ? " (sent to your partner)" : ""}`,
+    );
+    return (
+      names.join(", ") + (this.fromInvitation ? RECORDED_FROM_INVITATION : "")
+    );
+  }
 }
 
 /** Whether the file states `setting` or the run gives it a value: a setting
@@ -168,14 +220,16 @@ function hasValue(setting: ConfigShowSetting): boolean {
   );
 }
 
-/** `settings` as the page lists them, in the listing's order. A setting with a
- * problem is listed whatever its block. */
+/** `settings` as the page lists them, in the listing's order. Each list of the
+ * terms is one row naming its entries ({@link ListRow}); a setting with a
+ * problem has a row of its own, whatever its block. */
 export function keptSettingGroups(
   settings: ReadonlyArray<ConfigShowSetting>,
 ): KeptSettingGroups {
   const connection: Array<KeptSettingRow> = [];
   const terms: Array<KeptSettingRow> = [];
   const rest: Array<KeptSettingRow> = [];
+  const lists = new Map<string, { row: KeptSettingRow; list: ListRow }>();
   for (const setting of settings) {
     const block = blockOf(setting.key);
     const problems = (setting.problems ?? []).map(
@@ -186,6 +240,27 @@ export function keptSettingGroups(
       (UNLISTED_BLOCKS.includes(block) || !hasValue(setting))
     )
       continue;
+    const listed =
+      problems.length === 0 && TERMS_BLOCKS.includes(block)
+        ? listEntryOf(setting.key)
+        : undefined;
+    if (listed !== undefined) {
+      let held = lists.get(listed.list);
+      if (held === undefined) {
+        held = {
+          row: {
+            key: sanitizeForDisplay(listed.list),
+            value: "",
+            problems: [],
+          },
+          list: new ListRow(),
+        };
+        lists.set(listed.list, held);
+        terms.push(held.row);
+      }
+      held.list.add(listed.entry, listed.name, setting);
+      continue;
+    }
     const row = {
       key: sanitizeForDisplay(setting.key),
       value: keptSettingValue(setting),
@@ -198,6 +273,7 @@ export function keptSettingGroups(
         : rest
     ).push(row);
   }
+  for (const { row, list } of lists.values()) row.value = list.value();
   return { connection, terms, settings: rest };
 }
 

@@ -1,16 +1,20 @@
 import { SETTING_HELP } from "@alcove/party-files/settingHelp";
 
 import { blockLabel, settingGroupLabel } from "./otherSettingsModel";
+import { plainSettingName } from "./keptSettingName";
 
 import type {
   KeptSettingGroups,
   KeptSettingRow,
 } from "@exchange/keptConfigurationSettingsModel";
 
+/** A kept setting with its plain name and, where there is one, what it does. */
+type NamedSettingRow = KeptSettingRow & { name: string; help?: string };
+
 /** One subject of the kept `alcove.yaml`'s settings, as the page shows them. */
 export interface KeptSettingSection {
   heading: string;
-  rows: ReadonlyArray<KeptSettingRow & { help?: string }>;
+  rows: ReadonlyArray<NamedSettingRow>;
   /** Whether it is shown closed at first: a long one is, unless a setting in it
    * has a problem to state. */
   long: boolean;
@@ -41,15 +45,18 @@ function sectionsOf(
   rows: ReadonlyArray<KeptSettingRow>,
   headingOf: (name: string) => string,
 ): Array<KeptSettingSection> {
-  const sections = new Map<string, Array<KeptSettingRow & { help?: string }>>();
+  const sections = new Map<string, Array<NamedSettingRow>>();
   for (const row of rows) {
-    const heading = headingOf(nameOf(row.key));
+    const setting = nameOf(row.key);
+    const heading = headingOf(setting);
     const held = sections.get(heading) ?? [];
-    held.push(
-      Object.hasOwn(SETTING_HELP, row.key)
-        ? { ...row, help: SETTING_HELP[row.key] }
-        : row,
-    );
+    held.push({
+      ...row,
+      name: plainSettingName(setting),
+      ...(Object.hasOwn(SETTING_HELP, row.key)
+        ? { help: SETTING_HELP[row.key] }
+        : {}),
+    });
     sections.set(heading, held);
   }
   return [...sections].map(([heading, held]) => ({

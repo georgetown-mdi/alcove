@@ -41,7 +41,7 @@ function SettingSection({
       >
         {rows.map((row, index) => (
           <List.Item key={`${index} ${row.key}`}>
-            <span className={styles.mono}>{row.key}</span>:{" "}
+            {row.name} (<span className={styles.mono}>{row.key}</span>):{" "}
             <span className={styles.mono}>{row.value}</span>
             {row.help !== undefined && (
               <Text size="xs" c="dimmed">

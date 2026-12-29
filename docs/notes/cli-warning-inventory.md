@@ -37,6 +37,7 @@ Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 - 71 still raise a warning after the dispositions: the 59 kept and the 12 shortened or reworded that stay warnings, both variants of L64 among them.
 - **Rows the console relays.** A console run raises 26 rows as fd-3 `warning` events, which the console shows in its run view: L1, L2, L3, L4, L5, L6, L8, L9, L10, L11, L13, L14, L15, L16, L17, L20, L21, L22, L30, L33, L116, L120, L121, L124, L125, and L126.
   Of these, 17 stay warnings (L2, L4, L9, L11, L13, L15, L16, L17, L20, L21, L22, L33, L116, L120, L121, L124, and L126) and 9 become information (L1, L3, L5, L6, L8, L10, L14, L30, and L125).
+  The console shows one of the 17, L22, as information all the same: it rebuilds that text as the list of columns the partner sent, and a run that finished asks nothing of the operator over it. The CLI's own line is unchanged.
   One more, L7, is an fd-3 warning the relay would pass through, but no console run sets the flag that raises it.
   L109 shows in the console's relay check, not in the run view.
 - **Rows the console shows from a child's stderr.** L76, L77 and L78 show in the console's verify view, and L60, L65, L112 and L113 in its terms update notice, from `alcove record verify` and `alcove terms update` ([How the sites were found](#how-the-sites-were-found)).
