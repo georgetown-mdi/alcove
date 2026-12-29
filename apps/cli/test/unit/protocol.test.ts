@@ -565,7 +565,10 @@ import {
   MESSAGE_TYPE_BINARY,
 } from "@alcove/connection/fileSyncFraming";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
-import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  operatorSuppliedSpans,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { shellWord } from "@alcove/party-files/commandLine";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
@@ -11973,7 +11976,7 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
   ]);
   const [message, lostLines] = reportedByA
     ? [lines[1].message, lines[1].lostLines]
-    : partyB[1].args;
+    : [(partyB[1].args[0] as MessageWithOperatorText).text, partyB[1].args[1]];
   expect(lostLines).toBe(3);
   expect(message).toContain("3 diagnostic lines could not be written");
   expect(message).toMatch(
