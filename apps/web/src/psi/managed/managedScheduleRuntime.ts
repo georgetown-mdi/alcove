@@ -125,7 +125,7 @@ import type {
   ManagedScheduleAttempt,
   ManagedScheduleTickEntry,
   ManagedScheduleTickSeams,
-  ManagedWindowSignInRegistry,
+  ManagedUnwrittenWindows,
 } from "./managedScheduleRunner";
 
 const log = getLogger("managedScheduleRuntime");
@@ -183,12 +183,12 @@ export interface ManagedScheduleRuntimeOptions {
   /** Overrides the tick. Defaults to {@link tickManagedSchedules}, and is
    * handed the runtime's one in-flight registry on every wake, the call that
    * raises a record's notice as its tick ends, and the runtime's one registry
-   * of failed sign-ins. */
+   * of windows whose write is still to land. */
   tick?: (
     seams: ManagedScheduleTickSeams,
     inFlight: Set<string>,
     onSettled: (entry: ManagedScheduleTickEntry) => void,
-    signIns: ManagedWindowSignInRegistry,
+    unwritten: ManagedUnwrittenWindows,
   ) => Promise<Array<ManagedScheduleTickEntry>>;
   /** Overrides the platform boundary. Defaults to the store, the clock, and the
    * browser run driver. */
@@ -255,7 +255,7 @@ export function startManagedScheduleRuntime(
     );
   const checkForAppUpdate = options.checkForAppUpdate ?? checkForAppShellUpdate;
   const inFlight = new Set<string>();
-  const signIns: ManagedWindowSignInRegistry = new Map();
+  const unwritten: ManagedUnwrittenWindows = new Map();
   const announced = new Map<string, string>();
   let lastAppUpdateCheckMs = Date.now();
   const wake = async (): Promise<void> => {
@@ -269,7 +269,7 @@ export function startManagedScheduleRuntime(
         seams,
         inFlight,
         (entry) => void raiseBetweenVisitNotice(entry, announced, notices),
-        signIns,
+        unwritten,
       );
       reportTick(entries);
     } catch (error) {
@@ -342,10 +342,12 @@ function browserBetweenVisitNoticeSeams(): BetweenVisitNoticeSeams {
  * the stored record holding none of what just happened, and a notice read off it
  * would name the state before the window rather than after it.
  *
- * `announced` is the fire-once memory, the last tag shown for each record. A
- * notice repeating it is not shown -- which is what holds a standing state to one
- * notification however many windows meet it -- and a record with nothing to say
- * drops its entry, so the state that follows a quiet window is announced afresh.
+ * `announced` is the fire-once memory, the last tag shown for each record, with
+ * the time of the import it was shown after: an import sets a failure aside, so
+ * the same one after it is new. A notice repeating both is not shown -- which is
+ * what holds a standing state to one notification however many windows meet it --
+ * and a record with nothing to say drops its entry, so the state that follows a
+ * quiet window is announced afresh.
  *
  * Never rejects: a store read that fails or a platform that refuses a notice
  * costs the operator earliness and nothing else, since every state is still
@@ -369,9 +371,10 @@ export async function raiseBetweenVisitNotice(
     ]);
     const record = records.find((stored) => stored.id === entry.id);
     if (record === undefined) return;
+    const local = localState.get(entry.id);
     const notice = betweenVisitNotice({
       record,
-      local: localState.get(entry.id),
+      local,
       caughtUpMisses: entry.caughtUpMisses,
       ...(entry.heldWindows !== undefined
         ? { heldWindows: entry.heldWindows }
@@ -387,8 +390,9 @@ export async function raiseBetweenVisitNotice(
       announced.delete(entry.id);
       return;
     }
-    if (announced.get(entry.id) === notice.tag) return;
-    announced.set(entry.id, notice.tag);
+    const state = `${notice.tag}|${local?.imported?.importedAt ?? ""}`;
+    if (announced.get(entry.id) === state) return;
+    announced.set(entry.id, state);
     await seams.show(notice);
   } catch (error) {
     log.warn(

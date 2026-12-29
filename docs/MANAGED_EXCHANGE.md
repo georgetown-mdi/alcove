@@ -194,8 +194,9 @@ not saved.
   failed sign-ins can lock the account, so while the app stays open a schedule
   signs in once in its window where the server refused it or closed the
   connection, and at most twice in a row where the connection ended some other
-  way. Restarting the app, or a second app window, can add an attempt, and a run
-  you start yourself is never held back (see [the
+  way. Restarting the app, changing the schedule during the window, or a second
+  app window can add an attempt, and a run you start yourself is never held back
+  (see [the
   limits](spec/MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed)).
 - **A sign-in key this browser cannot use.** The run stops without trying to sign
   in. To make a new key, choose **Download a backup** on the exchange's page,

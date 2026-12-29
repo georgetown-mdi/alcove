@@ -288,6 +288,7 @@ export async function connectBrowserSsh(
     })();
   });
 
+  let refusal: Error | undefined;
   const establish = async (): Promise<{
     channel: SshChannel;
     acceptedHostKey: BrowserSshHostKey;
@@ -309,7 +310,10 @@ export async function connectBrowserSsh(
     );
     signal?.throwIfAborted();
     setSigningIn(false);
-    if (!authenticated) throw signInRefusal(session, options.username, options);
+    if (!authenticated) {
+      refusal = signInRefusal(session, options.username, options);
+      throw refusal;
+    }
     const channel = await session.openChannel("session");
     signal?.throwIfAborted();
     const request = new CommandRequestMessage();
@@ -352,7 +356,11 @@ export async function connectBrowserSsh(
         options.key === undefined ? "password" : "key",
         { serverEnded, cause: stream.endError ?? error },
       );
-    throw noCommonAlgorithmError(error) ?? stream.closeError ?? error;
+    // What the server answered goes ahead of a relay close that came after it.
+    // A refused subsystem does not: the library reads one into any close.
+    throw (
+      refusal ?? noCommonAlgorithmError(error) ?? stream.closeError ?? error
+    );
   }
 
   return {

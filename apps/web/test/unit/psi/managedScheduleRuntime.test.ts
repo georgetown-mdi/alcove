@@ -1400,14 +1400,14 @@ describe("the host that wakes the tick", () => {
     expect(tick).toHaveBeenCalledTimes(3);
   });
 
-  test("hands every wake the one registry of failed sign-ins", async () => {
+  test("hands every wake the one registry of unwritten windows", async () => {
     vi.useFakeTimers();
     const handed: Array<unknown> = [];
     startManagedScheduleRuntime({
       signal: new AbortController().signal,
       intervalMs: 1000,
-      tick: (_seams, _inFlight, _onSettled, signIns) => {
-        handed.push(signIns);
+      tick: (_seams, _inFlight, _onSettled, unwritten) => {
+        handed.push(unwritten);
         return Promise.resolve([]);
       },
       seams,

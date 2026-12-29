@@ -122,8 +122,10 @@ surfaces name the cause and the remedy in the row above:
   its window is still open, and not again as the window ends. Where a window was missed and `lastRun` holds a failure
   this notifies of, from an attended run or a scheduled one, the notification is
   that failure's. A kind already notified of is not repeated by the windows
-  after it, except `"partner-data-unusable"`: each run that ends that way is
-  notified, since each sent records.
+  after it, with two exceptions: each run that ends as
+  `"partner-data-unusable"` is notified, since each sent records, and an import
+  over the exchange sets the earlier failure aside, so the first one after it is
+  notified.
 - **Only a live launch** shows what no entry holds, since an entry holds no
   count, no file name, and no free text but the names in `blankColumns`: the size of a set over a bound and why a count
   failed, the terms that differ, what was refused as nonconforming or unusable,
