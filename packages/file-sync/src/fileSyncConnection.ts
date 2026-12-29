@@ -308,9 +308,9 @@ export interface GetOptions {
 /**
  * The run's error for a connection on which the last host-key check refused the
  * server's key, with `failure` last in its cause chain, or undefined where that
- * check accepted it or none ran. Core sets it on an SFTP dial's options as
- * `explainHostKeyRefusal`: a transport that re-dials with options it kept
- * rejects with this, so the run ends as a refused first connection does.
+ * check accepted it or none ran. The connection sets it on an SFTP dial's
+ * options as `explainHostKeyRefusal`: a transport that re-dials with options it
+ * kept rejects with this, so the run ends as a refused first connection does.
  */
 export type ExplainHostKeyRefusal = (
   failure: unknown,

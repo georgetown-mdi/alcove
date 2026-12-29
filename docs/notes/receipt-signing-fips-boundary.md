@@ -253,7 +253,7 @@ name, and the service the call lands on is not established here.
   pin-before-signature check are an application composition above them that no
   certificate covers.
 - That signing is module-backed wherever the code runs. The browser build of
-  `@alcove/core` uses the same signing path, and there is no module beneath
+  `@alcove/signing` uses the same signing path, and there is no module beneath
   it at all, whatever the algorithm.
 - That the shipped image is validated, or that it runs in a validated module's
   operational environment. No certificate covers the default image's base, and

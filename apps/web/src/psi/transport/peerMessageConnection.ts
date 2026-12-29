@@ -50,18 +50,19 @@ const DEFAULT_WEBRTC_INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
  * is reported unjudged through `onCloseOutcome`.
  *
  * The inbound path is bounded against a hostile or buggy peer: every datagram
- * is read through core's bounded reassembler ({@link boundChunkReassembly}),
- * and a delivered frame is re-checked by {@link checkDeliveredFrameBound},
- * before core's AEAD wrapper above this connection reads a frame.
- * The outbound path packs through core's iterative encoder
- * ({@link packOutboundFramesIteratively}), so a frame's element count is
- * bounded by memory rather than by the JavaScript stack, and states the same
- * byte bound as the partner's (`outboundWebRtcFrameBound`), which a PSI round
- * sizes the parts of its sets to. It states the browser's receive ceiling
- * (`inboundPsiSetElementCeiling`), which the exchange states to the partner
- * on the terms exchange and holds each partner set to when its first part
- * arrives and at its element scan. The inbound queue holds unreceived frames
- * to `BROWSER_QUEUE_BYTE_CAPACITY`, each charged the length it arrived at.
+ * is read through `@alcove/webrtc`'s bounded reassembler ({@link
+ * boundChunkReassembly}), and a delivered frame is re-checked by
+ * {@link checkDeliveredFrameBound}, before `@alcove/session`'s AEAD wrapper
+ * above this connection reads a frame. The outbound path packs through
+ * `@alcove/webrtc`'s iterative encoder ({@link packOutboundFramesIteratively}),
+ * so a frame's element count is bounded by memory rather than by the JavaScript
+ * stack, and states the same byte bound as the partner's
+ * (`outboundWebRtcFrameBound`), which a PSI round sizes the parts of its sets
+ * to. It states the browser's receive ceiling (`inboundPsiSetElementCeiling`),
+ * which the exchange states to the partner on the terms exchange and holds each
+ * partner set to when its first part arrives and at its element scan. The
+ * inbound queue holds unreceived frames to `BROWSER_QUEUE_BYTE_CAPACITY`, each
+ * charged the length it arrived at.
  *
  * If the channel never opens, the returned promise rejects and the half-open
  * channel is torn down first, since `peer.disconnect()` alone would not

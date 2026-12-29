@@ -222,8 +222,8 @@ export interface HostedSftpRunOptions {
  * invitation where one is kept, otherwise check the server's key with the
  * operator and keep it on a yes, then sign in with the typed password and
  * meet the partner in the exchange's folders. The wait for the partner ends at
- * the core peer wait or the invitation's expiry, whichever is first. A server
- * that refuses the relay's connection at either dial is tried again
+ * the file-sync peer wait or the invitation's expiry, whichever is first. A
+ * server that refuses the relay's connection at either dial is tried again
  * (`serverRefusalRetry`). The SSH client loads here, on the first SFTP run.
  *
  * @throws {InvitationExpiresBeforeSignInError} in place of a dial that would

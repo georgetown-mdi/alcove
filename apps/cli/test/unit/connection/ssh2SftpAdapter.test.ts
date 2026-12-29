@@ -380,9 +380,9 @@ describe("keyboard-interactive", () => {
   });
 
   test("does not attach a handler when tryKeyboard is set but no password is present", async () => {
-    // Defensive: core only sets tryKeyboard alongside a password, but a direct
-    // caller could pass tryKeyboard with no password; with nothing to answer
-    // prompts with, the handler is skipped rather than answering empty.
+    // Defensive: file-sync only sets tryKeyboard alongside a password, but a
+    // direct caller could pass tryKeyboard with no password; with nothing to
+    // answer prompts with, the handler is skipped rather than answering empty.
     const adapter = new SSH2SFTPClientAdapter();
     const { client } = keyboardClient();
     installClient(adapter, client);
@@ -1184,7 +1184,7 @@ describe("bounded safeDelete", () => {
   });
 
   test("records only the protocol's own temp write, never another file safeDelete is handed", async () => {
-    // safeDelete is a public transport method core calls with the shared
+    // safeDelete is a public transport method file-sync calls with the shared
     // rendezvous lock path and with names read back from a listing of the
     // directory the PEER writes into, not just with this party's own temp. A
     // record is keyed on a PATH and re-issued at an arbitrary later point, so

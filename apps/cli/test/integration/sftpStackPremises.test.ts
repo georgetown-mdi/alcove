@@ -837,8 +837,8 @@ async function portlessDialTarget(): Promise<{ host: string; port: number }> {
     const dial = trackDial(
       client.connect({
         host: LOOPBACK_HOST,
-        // No `port`: the case under test, and what core hands ssh2 for a config
-        // that sets none.
+        // No `port`: the case under test, and what the connection hands ssh2
+        // for a config that sets none.
         username: "unused",
         readyTimeout: READY_TIMEOUT_MS,
       }),

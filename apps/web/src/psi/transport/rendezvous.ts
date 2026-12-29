@@ -358,7 +358,7 @@ function endpointRefusal(message: string): ConnectionError {
  * cannot inspect, and the PeerJS client assembles its signaling address by
  * string concatenation, so a delimiter left in either field can put the
  * authority somewhere the endpoint does not name. The rule is
- * {@link refusedSignalingEndpointField}, core's rule the CLI applies to a
+ * {@link refusedSignalingEndpointField}, the rule the CLI applies to a
  * webrtc `server` block too; what each refused shape does to the assembled
  * address is measured against the real client in
  * test/browser/webrtcEndpointAuthority.test.ts and recorded in

@@ -53,9 +53,9 @@ class FakeDataConnection extends EventEmitter {
   });
 
   // The PeerJS receive internal openPeerMessageConnection replaces to read every
-  // datagram through core's bounded reassembler (see boundedReassembly.ts).
-  // Modeled here so the install assertion passes; the read itself is exercised
-  // in boundedReassembly.test.ts.
+  // datagram through `@alcove/webrtc`'s bounded reassembler (see
+  // boundedReassembly.ts). Modeled here so the install assertion passes; the
+  // read itself is exercised in boundedReassembly.test.ts.
   _handleDataMessage = (_message: unknown) => {};
 
   // The PeerJS send internals openPeerMessageConnection replaces so an outbound

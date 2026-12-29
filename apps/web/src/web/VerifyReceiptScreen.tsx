@@ -871,9 +871,9 @@ export function VerifyReceiptScreen() {
       }
       if (signedView !== undefined) setSignedVerdict(signedView);
     } catch (error) {
-      // The verify path is fail-safe in core (every check yields a status), so a
-      // throw here is an unexpected fault -- show it sanitized, never raw,
-      // and only while it is still this run's inputs that faulted.
+      // The verify path is fail-safe in `@alcove/records` (every check yields a
+      // status), so a throw here is an unexpected fault -- show it sanitized,
+      // never raw, and only while it is still this run's inputs that faulted.
       if (verdictGeneration.isCurrent(token)) {
         setVerdict(undefined);
         setSignedVerdict(undefined);

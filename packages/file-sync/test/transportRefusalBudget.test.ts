@@ -184,7 +184,7 @@ async function frameGateRefusal(messageName: string): Promise<unknown> {
   }
 }
 
-// Every core site that raises one of the three bounded-transport refusals
+// Every file-sync site that raises one of the three bounded-transport refusals
 // and reaches an operator through sanitizeErrorForDisplay, each driven by
 // its real route. The two teardown paths in `close()` are excluded since
 // neither reaches the cause-chain renderer this file measures. A site added
@@ -276,7 +276,7 @@ for (const site of CORE_SITES) {
   });
 }
 
-// The two core sites naming more than one chooser, driven at the widest
+// The two file-sync sites naming more than one chooser, driven at the widest
 // values the shipped path admits: at ordinary sizes two choosers could share
 // a link undetected, but here the cap would delete the second and let the
 // first forge the label that introduced it. Each delivery below is a width

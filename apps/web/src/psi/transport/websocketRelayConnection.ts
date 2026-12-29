@@ -167,7 +167,7 @@ const MAX_RELAY_CONTROL_FRAME_LENGTH = JSON.stringify({
 }).length;
 
 /** `bytes` as a view `WebSocket.send` takes: itself when it is backed by an
- * `ArrayBuffer`, as core's encoder makes it, else a copy. */
+ * `ArrayBuffer`, as `@alcove/webrtc`'s encoder makes it, else a copy. */
 function ownedBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return bytes.buffer instanceof ArrayBuffer
     ? (bytes as Uint8Array<ArrayBuffer>)

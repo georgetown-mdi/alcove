@@ -351,8 +351,8 @@ vi.mock("@psi/runOutputs", () => ({
   buildRunOutputs: vi.fn(() => OUTPUTS),
 }));
 // The WASM library the driver loads for the exchange: mocked at both ends (the
-// engine module and core's backend selection) so no WASM is loaded for a run
-// whose exchange is itself mocked.
+// engine module and `@alcove/psi`'s backend selection) so no WASM is loaded for
+// a run whose exchange is itself mocked.
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));

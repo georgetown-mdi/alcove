@@ -191,8 +191,9 @@ const FORCED_CLOSE_TIMEOUT_MS = 1_000;
 const TRANSITION_ACQUIRE_TIMEOUT_MS = 10_000;
 
 /**
- * Deletes core's rendezvous entry sweep can put on the shared ssh2 `Client` in
- * one fan, counted into {@link SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS}. Twice
+ * Deletes `@alcove/file-sync`'s rendezvous entry sweep can put on the shared
+ * ssh2 `Client` in one fan, counted into
+ * {@link SHARED_SSH2_CLIENT_MAX_EVENT_LISTENERS}. Twice
  * {@link MAX_DIRECTORY_ENTRIES}: the sweep merges the inbound and outbound
  * listings' leftovers into one fan, and the same term also covers the entry
  * scan's three narrower delete fans ahead of it, none of which stacks on
@@ -226,7 +227,7 @@ const PERSISTENT_SHARED_CLIENT_LISTENERS_PER_EVENT = 2;
  * every fan that reaches it at its own bound simultaneously.
  *
  * The terms are SUMMED rather than maxed, so nothing here rests on two fans
- * being unable to overlap: core's rendezvous entry sweep
+ * being unable to overlap: `@alcove/file-sync`'s rendezvous entry sweep
  * ({@link MAX_SPLIT_SCOPE_ENTRY_SWEEP_DELETES}) issues its deletes through the
  * same recovery chokepoint that can set the connection-per-poll cleanup drain
  * ({@link MAX_DEFERRED_CLEANUP_DELETES}) running, and both stack on what runs
@@ -487,8 +488,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // and tells the operator a second time about one close. Never cleared (terminal
   // is terminal), so a rejection is shared by every caller rather than
   // re-attempted: what it reports is ssh2-sftp-client's own end() raising, which
-  // core logs at debug, and the connection that end() failed to close has already
-  // been closed from this side by the time any caller can see it.
+  // file-sync logs at debug, and the connection that end() failed to close has
+  // already been closed from this side by the time any caller can see it.
   private terminalClose: Promise<void> | undefined;
   // The tail of the session-transition queue. Every acquire chains onto it and
   // replaces it SYNCHRONOUSLY at the call, so transitions run in the order their
@@ -1362,7 +1363,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
 
   // The connection-per-poll session precondition, applied at the recovery
   // chokepoint. Which operations it covers, why it is adapter-owned rather than
-  // spread over core's call sites, and its best-effort contract are in
+  // spread over file-sync call sites, and its best-effort contract are in
   // docs/spec/SFTP_SESSION_RECOVERY.md, "Operations concurrent with a re-dial
   // or a release".
   private reestablishAfterIdleRelease(): Promise<void> | undefined {
@@ -1724,7 +1725,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     await this.hostKeyRefusal();
     if (this.finalFailure !== undefined) throw this.finalFailure.failure;
     // Withhold the key-exchange algorithms this process cannot perform, at the
-    // one point every dial passes through -- the first connect, core's host-key
+    // one point every dial passes through -- the first connect, the host-key
     // probe, each recovery re-dial, and the connection-per-poll cycle-start
     // reconnect. Constraining here rather than in the public connect() covers the
     // last two, which enter with the retained options and never through
@@ -1761,11 +1762,12 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // recovery re-dial takes covers every transport this adapter establishes.
     this.watchTransportLifecycle();
     // Install the keyboard-interactive answer handler BEFORE connecting, so it is
-    // registered by the time ssh2 negotiates auth. core sets tryKeyboard only
-    // alongside a password (schema-refined), so the password guard here is a
-    // safety check for a direct adapter caller: with no password there is
-    // nothing to answer prompts with, so the handler is skipped and the method
-    // falls through to whatever other auth (if any) the options have.
+    // registered by the time ssh2 negotiates auth. `@alcove/file-sync` sets
+    // tryKeyboard only alongside a password (schema-refined), so the password
+    // guard here is a safety check for a direct adapter caller: with no
+    // password there is nothing to answer prompts with, so the handler is
+    // skipped and the method falls through to whatever other auth (if any) the
+    // options have.
     if (
       connectOptions.tryKeyboard === true &&
       typeof connectOptions.password === "string"
@@ -2185,9 +2187,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // What the dial sequence hands its caller when the dial failed: the rejection
-  // it already had, core's refusal of the host key, one naming the server a
-  // first dial did not reach or the user any dial failed to sign in (see
-  // ./sftpFailureCause), or one re-raised
+  // it already had, `@alcove/file-sync`'s refusal of the host key, one naming
+  // the server a first dial did not reach or the user any dial failed to sign
+  // in (see ./sftpFailureCause), or one re-raised
   // with what a bounded, credential-free read of the peer's first bytes says
   // about it (see ./sftpPeerIdentification, which owns the gate, the read and
   // the copy).
@@ -2214,9 +2216,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     const endpoint = peerProbeTargetFromConnectOptions(connectOptions);
     if (endpoint === undefined) return error;
     this.session.spendPeerAnswerDiagnosis();
-    // The per-attempt connect budget core sets from serverConnectTimeoutMs, which
-    // the read is clamped to; a direct adapter caller that set none leaves the
-    // read on its own default.
+    // The per-attempt connect budget `@alcove/file-sync` sets from
+    // serverConnectTimeoutMs, which the read is clamped to; a direct adapter
+    // caller that set none leaves the read on its own default.
     const connectBudgetMs =
       typeof connectOptions.readyTimeout === "number"
         ? connectOptions.readyTimeout
@@ -2226,8 +2228,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
 
   /**
    * Marks the start of the connection's close()/teardown (see
-   * {@link SftpSessionState.isTearingDown}). Core calls it at the top of
-   * close(), and the
+   * {@link SftpSessionState.isTearingDown}). The connection calls it at the
+   * top of close(), and the
    * authenticated abort-marker write calls it before issuing its put() -- which
    * can race close() -- so whichever teardown op re-dials first is exempt from
    * the mid-exchange reconnection cap. An idempotent latch; the connectionless
@@ -2319,8 +2321,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // Forced FIRST, then reported: no caller can observe this rejection over a
     // socket still alive, including the ones sharing the memo, since the memoized
     // promise does not settle until the destroy above has run. What the rejection
-    // reports is unchanged from an unbounded await -- core logs it at debug and the
-    // exit code is untouched -- so it is not swallowed here.
+    // reports is unchanged from an unbounded await -- the connection logs it at
+    // debug and the exit code is untouched -- so it is not swallowed here.
     if (outcome.status === "failed") throw outcome.error;
   }
 
@@ -2371,9 +2373,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // process is left holding no half-open socket.
   //
   // Nothing here throws, and every degraded branch is a warning that names what
-  // broke, with the ssh2 reading behind it logged at debug: core treats end() as
-  // best-effort and logs a rejection at debug, so a throw would be invisible and
-  // would accomplish nothing.
+  // broke, with the ssh2 reading behind it logged at debug: the connection
+  // treats end() as best-effort and logs a rejection at debug, so a throw would
+  // be invisible and would accomplish nothing.
   private async forceCloseTerminalTransport(
     held: HeldSessionTransition,
     ending: Promise<unknown>,
@@ -2455,8 +2457,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // is nothing left to wait for after it: `destroyed` reads back in the same tick.
   //
   // Nothing here throws, and every degraded branch is a warning naming what broke,
-  // on exactly the terms the terminal close's forced branch states: core treats
-  // end() as best-effort and logs a rejection at debug.
+  // on exactly the terms the terminal close's forced branch states: the
+  // connection treats end() as best-effort and logs a rejection at debug.
   private forceCloseAbandonedTeardown(): void {
     this.assertAbandonedTeardownMayForceClose();
     // This teardown never ran a body, so it is this destroy rather than
@@ -2939,8 +2941,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
           // transient dial failure returns false (skip the cycle), not a throw",
           // holds this arm, and ephemeralSessionExchange.test.ts drives the
           // consequence end to end. Nothing here bounds a streak that never
-          // resolves: core ends a waiting receive at the inactivity budget
-          // (docs/spec/SFTP_SESSION_RECOVERY.md, "What the accounting counts").
+          // resolves: the connection ends a waiting receive at the inactivity
+          // budget (docs/spec/SFTP_SESSION_RECOVERY.md, "What the accounting
+          // counts").
           this.recordCycleRedialFailure(error);
           this.log.info(
             "ephemeral SFTP re-dial failed; skipping this poll cycle and " +
@@ -2953,9 +2956,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   // Counted apart from the idle release's decline (warnIdleReleaseDeclined) though
-  // core drives both signals once per poll cycle: one stuck transition declines
-  // both, and a shared count would pace each line on the other's occurrences and
-  // misstate both numbers.
+  // the poll loop drives both signals once per poll cycle: one stuck transition
+  // declines both, and a shared count would pace each line on the other's
+  // occurrences and misstate both numbers.
   private warnCycleRedialDeclined(): void {
     const count = this.ledger.countDeclinedCycleRedial();
     this.ledger.pacedInfo(count, () =>

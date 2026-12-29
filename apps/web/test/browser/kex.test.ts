@@ -30,8 +30,8 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import vectorsRaw from "../../../../packages/testkit/vectors/kex-vectors.json?raw";
 
-// The companion to packages/core/test/kex.test.ts: runs the same checked-in
-// key-exchange vectors through the browser build of @alcove/core in real
+// The companion to packages/session/test/kex.test.ts: runs the same checked-in
+// key-exchange vectors through the browser build of @alcove/session in real
 // Chromium, so a CLI peer (Node) and a web peer (browser) derive an identical
 // session from an identical transcript.
 //

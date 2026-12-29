@@ -32,9 +32,9 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { WebRtcPathHooks } from "@psi/transport/relayFallback";
 
-// The web app's side of core's fallback race -- what it resolves with, which
-// failure stays fatal, what it closes and releases, and how it logs -- and the
-// run's open around it. The race itself is held in
+// The web app's side of `@alcove/relay`'s fallback race -- what it resolves
+// with, which failure stays fatal, what it closes and releases, and how it logs
+// -- and the run's open around it. The race itself is held in
 // packages/relay/test/relayFallback.test.ts.
 
 const logLines: Array<string> = [];

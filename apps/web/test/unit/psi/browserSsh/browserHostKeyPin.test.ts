@@ -12,9 +12,9 @@ import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**
- * Core's host-key pin check reaching the browser SSH client's `onHostKey`
- * through {@link onHostKeyFromVerifier}. The transport below steps as
- * `connectBrowserSsh` does: the host-key answer first, and a credential only
+ * `@alcove/file-sync`'s host-key pin check reaching the browser SSH client's
+ * `onHostKey` through {@link onHostKeyFromVerifier}. The transport below steps
+ * as `connectBrowserSsh` does: the host-key answer first, and a credential only
  * once it is yes.
  */
 

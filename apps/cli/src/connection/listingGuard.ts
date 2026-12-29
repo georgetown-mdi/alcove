@@ -17,7 +17,8 @@ import { transportOperationStalledError } from "./sftpLivenessGuard";
  * Directory-listing bounds shared by `LocalFSClient` and the SFTP adapter,
  * refused before the listing is materialized:
  * docs/spec/TRANSPORT_BOUNDS.md#directory-listing-bound. The entry and
- * round-trip figures are core's, shared with the browser SFTP transport.
+ * round-trip figures are `@alcove/file-sync`'s, shared with the browser SFTP
+ * transport.
  */
 
 export { MAX_DIRECTORY_ENTRIES, MAX_LISTING_READDIR_BATCHES };

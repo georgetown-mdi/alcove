@@ -111,8 +111,8 @@ test.each([
 // --- Message 1 through the WebRTC and relay decoder ---------------------------
 
 // The transports behind a WebRTC or relay exchange deliver message 1 through
-// core's BinaryPack encoder and the bounded inbound decoder, so these tests
-// send it the same way.
+// `@alcove/webrtc`'s BinaryPack encoder and the bounded inbound decoder, so
+// these tests send it the same way.
 
 /** BinaryPack text-string bytes for a short key or value. */
 function packText(text: string): number[] {

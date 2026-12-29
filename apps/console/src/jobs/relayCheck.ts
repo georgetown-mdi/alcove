@@ -49,8 +49,9 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * against the working folder's `alcove.yaml` and `.alcove.key` -- the files a
  * run of the exchange uses -- so the check asks the relay from where the run
  * connects. Before the spawn, the console states the hosts the check
- * contacts, from core's plan of the same file ({@link relayCheckOffer}); the
- * child's own statement goes to its stderr, which is discarded.
+ * contacts, from `@alcove/relay`'s plan of the same file ({@link
+ * relayCheckOffer}); the child's own statement goes to its stderr, which is
+ * discarded.
  *
  * Every verdict field is re-validated at this boundary: the check id, the
  * statuses, the transport, the outcome, the close code and the lapse against

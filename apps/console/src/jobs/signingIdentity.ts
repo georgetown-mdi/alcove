@@ -55,9 +55,9 @@ import type { CapturedChildStop } from "./capturedCliChild";
  *
  * The child prints its result as the `--json` line (`@alcove/cli-contract`,
  * `FingerprintOutput`), decoded as untrusted input with each fingerprint
- * re-validated against core's canonical regex; stderr is discarded where the
- * command can create (it can name filesystem paths) and kept as the reason of a
- * refused read, and the child is watchdog-bounded.
+ * re-validated against `@alcove/signing`'s canonical regex; stderr is discarded
+ * where the command can create (it can name filesystem paths) and kept as the
+ * reason of a refused read, and the child is watchdog-bounded.
  */
 
 /**

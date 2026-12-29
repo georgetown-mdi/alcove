@@ -917,7 +917,7 @@ Dispatch the `weekly` or `all` tier only to confirm a change to the PSI engine p
 
 ## Fuzzing the PSI readers
 
-`npm run fuzz:psi -w packages/core` feeds seeded, malformed messages to every reader of a partner's bytes and numbers during a match: the PSI engine as vendored in `lib/`, on WebAssembly and on the native addon, and core's readers of sets, index lists, groupings, index tables, mapped-element lists, the single-pass reply and the reported count. It runs from source under Node and needs no build. The harness is in `packages/core/test/fuzz/`. A target builds a conforming message, changes it as bytes or as a whole message a sender could have composed, and calls the reader the way core does.
+`npm run fuzz:psi -w packages/core` feeds seeded, malformed messages to every reader of a partner's bytes and numbers during a match: the PSI engine as vendored in `lib/`, on WebAssembly and on the native addon, and `@alcove/psi`'s readers of sets, index lists, groupings, index tables, mapped-element lists, the single-pass reply and the reported count. It runs from source under Node and needs no build. The harness is in `packages/core/test/fuzz/`. A target builds a conforming message, changes it as bytes or as a whole message a sender could have composed, and calls the reader the way an exchange does.
 
 A case fails when a reader ends in any way but these: it returns the value a reference reader written from the spec returns, it raises its typed refusal where the reference refuses, it states this party's own limit, or it asks for a frame the script does not hold. The two engine builds must end alike. A reader that asks for memory out of proportion to the frames it received, a crash, a hang and a process that grows without bound fail too.
 
@@ -1247,8 +1247,8 @@ handshake-role contract -- splits both ways:
 Each of those projects runs on every pull request that can touch the contract,
 so a divergence fails there rather than at first cross-application contact.
 `kex-vectors.json` splits on the platform axis alone
-(`packages/core/test/kex.test.ts` and `apps/web/test/browser/kex.test.ts`): both
-applications drive the key schedule through the same core entry point, so it has
+(`packages/session/test/kex.test.ts` and `apps/web/test/browser/kex.test.ts`): both
+applications drive the key schedule through the same `@alcove/session` entry point, so it has
 no per-application call sites to guard.
 
 ## Verifying Windows owner-only file protections

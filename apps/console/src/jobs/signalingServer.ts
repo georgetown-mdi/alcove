@@ -47,9 +47,9 @@ export interface AuthoredSignalingServer {
 
 /**
  * Thrown when the web app the operator named cannot be reached, or does not
- * answer usably in time. The message is core's, ending on what to type
- * instead, then what to check about the network's proxy where the read went
- * through one; the route answers it with a `502`.
+ * answer usably in time. The message is `@alcove/webrtc`'s, ending on what to
+ * type instead, then what to check about the network's proxy where the read
+ * went through one; the route answers it with a `502`.
  */
 export class SignalingServerUnreachableError extends Error {
   constructor(message: string, options?: ErrorOptions) {

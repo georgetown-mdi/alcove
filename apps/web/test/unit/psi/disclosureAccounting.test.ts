@@ -35,8 +35,8 @@ import type { DisclosureAccounting } from "../../../src/psi/disclosureAccounting
  * one run's self-attested exchange record, verbatim, and the append that files it.
  *
  * A test asserting a summary of the record, rather than deep equality with what
- * core produced, would leave a derived-and-drifting store passing -- so this
- * suite checks the verbatim property directly.
+ * `@alcove/records` produced, would leave a derived-and-drifting store passing
+ * -- so this suite checks the verbatim property directly.
  */
 
 describe("the disclosure accounting's entries", () => {
@@ -47,8 +47,8 @@ describe("the disclosure accounting's entries", () => {
 
     expect(accounting.version).toBe(DISCLOSURE_ACCOUNTING_VERSION);
     expect(accounting.entries).toHaveLength(1);
-    // Deep equality against core's own artifact: no field is dropped, renamed, or
-    // summarized on its way into the accounting.
+    // Deep equality against `@alcove/records`'s own artifact: no field is
+    // dropped, renamed, or summarized on its way into the accounting.
     expect(accounting.entries[0]).toEqual(record);
   });
 
@@ -82,8 +82,8 @@ describe("the disclosure accounting's entries", () => {
 
   test("two runs with identical terms are two entries, told apart by their own binding nonces", async () => {
     // Same terms, same instant: what separates the two records is the per-exchange
-    // binding nonce core generates locally for each, which is exactly what the
-    // append matches on.
+    // binding nonce `@alcove/records` generates locally for each, which is
+    // exactly what the append matches on.
     const first = await disclosureRecord();
     const second = await disclosureRecord();
     expect(second.bindingNonce).not.toBe(first.bindingNonce);
@@ -159,10 +159,10 @@ describe("reading a stored accounting", () => {
 /**
  * Assumption under test: a moved exchange-record version literal invalidates the
  * stored entries but leaves the envelope intact, so entries come back verbatim
- * through the envelope-only read. The bump is derived from core's constant, so
- * it stays non-current as that constant moves. Limit: a real bump also moves
- * the record's field set, so a real entry could fail for more than the version
- * alone.
+ * through the envelope-only read. The bump is derived from `@alcove/records`'s
+ * constant, so it stays non-current as that constant moves. Limit: a real bump
+ * also moves the record's field set, so a real entry could fail for more than
+ * the version alone.
  */
 describe("a moved exchange-record version leaves the stored entries recoverable", () => {
   /** A stored accounting whose entries hold a record version this build does not
@@ -225,11 +225,12 @@ describe("a moved exchange-record version leaves the stored entries recoverable"
  * Which direction a refused entry's version differs in separates a stranded
  * accounting (this build is ahead -- the app-upgrade case the destructive
  * recovery exists for) from a stale page (this build is behind). Both directions
- * are driven from core's own constant, not a hard-coded literal beside it.
+ * are driven from `@alcove/records`'s own constant, not a hard-coded literal
+ * beside it.
  *
- * {@link neighbouringRecordVersion} throws rather than falling back when core's
- * literal holds no ordinal to count from, so a broken ordering cannot pass
- * silently.
+ * {@link neighbouringRecordVersion} throws rather than falling back when
+ * `@alcove/records`'s literal holds no ordinal to count from, so a broken
+ * ordering cannot pass silently.
  */
 describe("telling a stranded accounting from a stale page", () => {
   /** A stored accounting holding exactly these entries. */

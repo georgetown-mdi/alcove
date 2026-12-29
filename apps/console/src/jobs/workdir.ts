@@ -211,12 +211,13 @@ interface JobRecordSummary {
   certificateMismatchObserved: boolean;
 }
 
-/** The shape the status path holds a record file to: core's own `createdAt` rule
- * (ISO-8601, so the stamp is a timestamp rather than any non-empty string),
- * core's accepted outcome set, and the certificate-mismatch marker beside it. All
- * three are required, matching the record format, which has each of them on every
- * record and states them rather than leaving a reader to infer one from silence
- * (docs/spec/EXCHANGE_RECORD.md, When a record is owed). */
+/** The shape the status path holds a record file to: `@alcove/records`'s own
+ * `createdAt` rule (ISO-8601, so the stamp is a timestamp rather than any
+ * non-empty string), its accepted outcome set, and the certificate-mismatch
+ * marker beside it. All three are required, matching the record format, which
+ * has each of them on every record and states them rather than leaving a reader
+ * to infer one from silence (docs/spec/EXCHANGE_RECORD.md, When a record is
+ * owed). */
 const recordSummarySchema = z.object({
   createdAt: z.iso.datetime(),
   outcome: z.enum(EXCHANGE_RECORD_OUTCOMES),

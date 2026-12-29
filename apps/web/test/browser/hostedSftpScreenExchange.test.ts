@@ -97,7 +97,7 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
 });
 
 // The browser party polls as fast as the CLI party does
-// (test/devServer/sftpCliParty.ts): at the core default interval each exchange
+// (test/devServer/sftpCliParty.ts): at the default interval each exchange
 // takes about two minutes. The saved connection stays the one the run signed
 // in over, which the override does not reach.
 vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {

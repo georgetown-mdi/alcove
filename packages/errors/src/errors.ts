@@ -641,8 +641,8 @@ export class PartnerProtocolRefusalError extends ProtocolRefusalError {
  * (docs/spec/SFTP_SESSION_RECOVERY.md). {@link FileSyncMessageLoop}'s send path, which
  * must not reuse a name the peer may have consumed, tells it apart from a
  * determined failure. A plain `Error`, so the poll loop reschedules
- * (`fileSyncConnection.test.ts`); only an instance whose message states the
- * recovery is marked {@link markStatesItsOwnNextStep}.
+ * (`packages/file-sync/test/fileSyncConnection.test.ts`); only an instance
+ * whose message states the recovery is marked {@link markStatesItsOwnNextStep}.
  */
 export class TransportWriteIndeterminateError extends Error {
   constructor(message: string, options: { cause: unknown }) {

@@ -162,11 +162,11 @@ describe("session transitions", () => {
   });
 
   test("the first dial acquires, so teardown cannot run the client down under it", async () => {
-    // core's open() dials and its close() tears down; nothing above the adapter
-    // orders them. A teardown that ran ssh2-sftp-client's end() under a live
-    // handshake would short-circuit on the session that handshake has not
-    // established yet, resolving WITHOUT ending the ssh2 Client -- so close()
-    // would return while an SSH dial still holds a ref'd socket.
+    // the connection's open() dials and its close() tears down; nothing above
+    // the adapter orders them. A teardown that ran ssh2-sftp-client's end()
+    // under a live handshake would short-circuit on the session that handshake
+    // has not established yet, resolving WITHOUT ending the ssh2 Client -- so
+    // close() would return while an SSH dial still holds a ref'd socket.
     const wrapper = wrapperMethods();
     const state = { live: false };
     const events: string[] = [];
@@ -425,8 +425,9 @@ describe("session transitions", () => {
 
   test("a transition that needs the retained connect options and has none fails loudly", async () => {
     // Neither re-dial is reachable before the first connect -- the recovery
-    // classifier refuses with no retained options, and core dials before it polls
-    // -- so each states that as a check rather than dialing with undefined.
+    // classifier refuses with no retained options, and the connection dials
+    // before it polls -- so each states that as a check rather than dialing
+    // with undefined.
     const { client, state } = ephemeralClient(wrapperMethods());
     const adapter = new SSH2SFTPClientAdapter({ ephemeralSessions: true });
     captureAdapterLog(adapter);
@@ -685,12 +686,13 @@ describe("session transitions", () => {
   });
 
   test("both cycle-boundary signals pace their declined-wait line, on their own counts", async () => {
-    // Core drives ensureConnected and releaseForIdle once each per poll cycle, and
-    // one stuck transition declines both of them every cycle for as long as it
-    // holds, so each line follows the cadence a chronic condition already gets
-    // here: the first, then every SFTP_REDIAL_WARN_INTERVAL-th. The two are paced
-    // on separate counts -- a shared one would escalate each line on the other
-    // path's occurrences and misstate both numbers.
+    // The poll loop drives ensureConnected and releaseForIdle once each per
+    // poll cycle, and one stuck transition declines both of them every cycle
+    // for as long as it holds, so each line follows the cadence a chronic
+    // condition already gets here: the first, then every
+    // SFTP_REDIAL_WARN_INTERVAL-th. The two are paced on separate counts -- a
+    // shared one would escalate each line on the other path's occurrences and
+    // misstate both numbers.
     vi.useFakeTimers();
     try {
       const { client, connect, state, rawClient } =
@@ -1028,12 +1030,13 @@ describe("session transitions", () => {
   });
 
   test("a caller that gives up waiting for end() still gets the forced destroy", async () => {
-    // What this bound owes the budget end()'s CALLER holds: nothing. Core races
-    // end() against one of its own that a low inactivity_timeout_ms can put under this
-    // bound, and abandoning that wait closes nothing -- the destroy is what closes
-    // the transport, and the abandon drives it whether or not anything is still
-    // waiting on it, which is what leaves that caller an exited process rather
-    // than a half-open socket.
+    // What this bound owes the budget end()'s CALLER holds: nothing. The
+    // connection races end() against one of its own that a low
+    // inactivity_timeout_ms can put under this bound, and abandoning that wait
+    // closes nothing -- the destroy is what closes the transport, and the
+    // abandon drives it whether or not anything is still waiting on it, which
+    // is what leaves that caller an exited process rather than a half-open
+    // socket.
     vi.useFakeTimers();
     try {
       const { client, connect, state, rawClient, socket } =

@@ -153,8 +153,8 @@ export interface RelayCheckLaterUrl extends RunTurnServer {
 }
 
 /**
- * Core's plan, with what the check presents to the TURN url it asks and to
- * each WebSocket relay, one dial for each, in the plan's order.
+ * `@alcove/relay`'s plan, with what the check presents to the TURN url it asks
+ * and to each WebSocket relay, one dial for each, in the plan's order.
  */
 export interface RelayCheckPlan extends RelayCheckHostPlan {
   contacted?: RelayCheckTarget;
@@ -312,8 +312,8 @@ function mintedByOf(
 }
 
 /**
- * The record of `check`, its summary the headline core composes from the
- * check's own `--json` fields.
+ * The record of `check`, its summary the headline `@alcove/relay` composes from
+ * the check's own `--json` fields.
  */
 function withHeadline(
   check: Omit<DoctorCheckRecord, "summary">,

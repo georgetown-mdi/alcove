@@ -13,11 +13,11 @@ import {
 import { LocalFSClient } from "../../../src/connection/localFSClient";
 import { preparedFor } from "../../support";
 
-// Writing without renaming on the filedrop channel: the switch is in core's
-// connection, so a shared folder reached through LocalFSClient follows it
-// with no transport change. Two whole runProtocol parties over one real
-// folder complete an exchange while LocalFSClient.rename refuses every call,
-// and no write targets a temporary name.
+// Writing without renaming on the filedrop channel: the switch is in
+// `@alcove/file-sync`'s connection, so a shared folder reached through
+// LocalFSClient follows it with no transport change. Two whole runProtocol
+// parties over one real folder complete an exchange while LocalFSClient.rename
+// refuses every call, and no write targets a temporary name.
 
 const PEER_TIMEOUT_MS = 30_000;
 

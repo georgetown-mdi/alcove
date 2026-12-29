@@ -14,7 +14,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
  * @alcove/records's own {@link buildExchangeRecord} rather than hand-written object literals.
  * The accounting's contract is that every fact it shows is a field of the record
  * the run produced, so a fixture that invented the record could not test it: a
- * field core stops deriving would keep passing against a literal.
+ * field `@alcove/records` stops deriving would keep passing against a literal.
  *
  * Shared by the Node unit suites and the browser suite, which need the same
  * records.
@@ -22,9 +22,9 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * The exchange-record version `offset` ordinals from this build's -- a later
- * format at `1`, an earlier one at `-1` -- derived from core's own constant so a
- * fixture stays relative to wherever the literal stands rather than pinning a
- * version that stops being the neighbour when core's moves.
+ * format at `1`, an earlier one at `-1` -- derived from `@alcove/records`'s own
+ * constant so a fixture stays relative to wherever the literal stands rather
+ * than pinning a version that stops being the neighbour when that moves.
  *
  * Throws when the constant holds no ordinal to count from. The split that tells
  * a stranded accounting from a stale page reads that same shape, so a fixture

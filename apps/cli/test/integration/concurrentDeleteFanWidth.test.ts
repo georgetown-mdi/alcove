@@ -15,11 +15,11 @@ import { inProcessOnly } from "../sftpBackendGate";
 import { waitFor } from "../support";
 import { connectParty, type ConnectedParty } from "../sftpServer/connectParty";
 
-// Core issues its rendezvous and cleanup deletes as concurrent fans on the
-// ONE SFTP channel a party holds, and none of them holds a width cap of its
-// own: the entry sweep is bounded by the two listings it merges, the entry
-// scan's narrower sweeps by one listing each, and the connection cleanup by
-// what a party's own poll listing would have refused. What a fan that wide
+// `@alcove/file-sync` issues its rendezvous and cleanup deletes as concurrent
+// fans on the ONE SFTP channel a party holds, and none of them holds a width
+// cap of its own: the entry sweep is bounded by the two listings it merges, the
+// entry scan's narrower sweeps by one listing each, and the connection cleanup
+// by what a party's own poll listing would have refused. What a fan that wide
 // DOES is driven here, with the in-flight request count read at the SERVER,
 // not the client library's request table.
 //
@@ -247,10 +247,10 @@ for (const width of FAN_WIDTHS)
   inProcessOnly(
     `a delete fan of ${width} lands every delete on one channel`,
     async () => {
-      // The shape every one of core's delete fans issues -- one never-reject
-      // delete per name, dispatched in a single turn -- driven at each rung so
-      // the ladder shows whether anything changes between the widths a real
-      // exchange produces and the widths the bounds permit.
+      // The shape every one of file-sync's delete fans issues -- one
+      // never-reject delete per name, dispatched in a single turn -- driven at
+      // each rung so the ladder shows whether anything changes between the
+      // widths a real exchange produces and the widths the bounds permit.
       const srv = await startInProcessSftpServer();
       const party = await connectFanParty(srv);
       try {

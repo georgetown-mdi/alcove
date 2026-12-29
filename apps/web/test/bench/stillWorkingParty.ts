@@ -17,10 +17,10 @@ import type { PsiEngine } from "@alcove/psi/psiEngine";
 
 // The page side both parties of browserStillWorking.ts share, bundled into each
 // of its pages: the web app's data-channel connection with its own timeouts,
-// wrapped in @alcove/session's EncryptedMessageConnection, and one PSI round of core's
-// participant through core's still-working layer over it, with the time of
-// every frame this party sends and reads under the layer and of every engine
-// operation.
+// wrapped in @alcove/session's EncryptedMessageConnection, and one PSI round of
+// `@alcove/psi`'s participant through core's still-working layer over it, with
+// the time of every frame this party sends and reads under the layer and of
+// every engine operation.
 
 /** One frame this party sent or read, at its wall-clock time. */
 export interface FrameTime {

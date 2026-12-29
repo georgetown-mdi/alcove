@@ -28,8 +28,8 @@ import type {
 } from "@alcove/relay/relayFallback";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
-// The CLI's side of core's fallback race: what it resolves with, which
-// failure stays fatal, what it closes and how it logs. The race itself is
+// The CLI's side of `@alcove/relay`'s fallback race: what it resolves with,
+// which failure stays fatal, what it closes and how it logs. The race itself is
 // held in packages/relay/test/relayFallback.test.ts.
 
 const webRtcDials = vi.hoisted(() => [] as Array<Record<string, unknown>>);

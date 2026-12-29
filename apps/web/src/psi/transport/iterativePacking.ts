@@ -49,9 +49,9 @@ export function assertIterativePackingSupported(conn: DataConnection): void {
 }
 
 /**
- * Replaces `conn`'s BinaryPack encode step with core's iterative encoder,
- * keeping the original's routing: a chunk or a frame within the chunker's MTU
- * goes to `_bufferedSend`, anything larger to `_sendChunks`.
+ * Replaces `conn`'s BinaryPack encode step with `@alcove/webrtc`'s iterative
+ * encoder, keeping the original's routing: a chunk or a frame within the
+ * chunker's MTU goes to `_bufferedSend`, anything larger to `_sendChunks`.
  *
  * @param conn  The PeerJS data connection; install before the first send.
  * @throws If the PeerJS internals are not as expected, or, at send time, if a

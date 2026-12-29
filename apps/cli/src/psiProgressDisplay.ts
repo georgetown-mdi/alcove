@@ -135,8 +135,8 @@ export interface PsiProgressDisplayOptions {
   clearBeforeLogLine?: (clearLine: () => void) => () => void;
   /**
    * The clock the time left is worked out on. Defaults to `performance.now`,
-   * the monotonic clock core measures `durationMs` on, so a clock adjustment
-   * mid-operation cannot move the figure.
+   * the monotonic clock `@alcove/psi` measures `durationMs` on, so a clock
+   * adjustment mid-operation cannot move the figure.
    */
   now?: () => number;
   /** Redraw interval. Defaults to {@link TICK_MS}. */

@@ -327,8 +327,8 @@ export function parseDisclosureAccounting(
  * record is never rewritten.
  *
  * Refuses wherever {@link parseDisclosureAccounting} refuses `current` or
- * core's parser refuses `record`, so an accounting this build cannot read
- * cannot be appended to either. A run already held is matched as
+ * `@alcove/records`'s parser refuses `record`, so an accounting this build
+ * cannot read cannot be appended to either. A run already held is matched as
  * {@link appendDisclosureRecord} matches it, and adds no entry.
  *
  * @param migrations the envelope's migrations; this build's by default.

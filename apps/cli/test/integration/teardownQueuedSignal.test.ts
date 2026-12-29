@@ -55,11 +55,12 @@ inProcessOnly(
       // Every handshake from here would be a dial one of the two signals made.
       srv.sessionControls.resetHandshakeCount();
 
-      // Both signals are issued from inside core's own teardown, in the tick that
-      // latches it: end() latches synchronously before it enqueues, so these two
-      // take their queue slots behind that teardown. Shadowing the method is what
-      // makes the interleaving deterministic -- core reaches the transport's end()
-      // by property lookup on each call.
+      // Both signals are issued from inside the connection's own teardown, in
+      // the tick that latches it: end() latches synchronously before it
+      // enqueues, so these two take their queue slots behind that teardown.
+      // Shadowing the method is what makes the interleaving deterministic --
+      // the connection reaches the transport's end() by property lookup on each
+      // call.
       let ready!: Promise<boolean>;
       let released!: Promise<void>;
       let issuedAt = 0;

@@ -152,13 +152,14 @@ describe("the internal fault's recovery hint", () => {
 describe("errors whose recovery hint is per instance, not per class", () => {
   test("TransportWriteIndeterminateError sets no class-level mark and is not a UsageError", () => {
     // Not a UsageError, which the poll loop treats as terminal; what that
-    // distinction buys is measured in fileSyncConnection.test.ts, not argued
-    // here. The mark is absent from the CLASS because a transport raises this
-    // for several writes at once -- a message, an ack, a rendezvous hello,
-    // an abort marker -- which share no recovery, so the transport's own
-    // instance holds no next step and suppresses nothing. The one caller
-    // whose recovery is established re-raises the class marked and holding
-    // it; that instance is pinned in fileSyncMessageLoop.test.ts.
+    // distinction buys is measured in
+    // packages/file-sync/test/fileSyncConnection.test.ts, not argued here. The
+    // mark is absent from the CLASS because a transport raises this for several
+    // writes at once -- a message, an ack, a rendezvous hello, an abort marker
+    // -- which share no recovery, so the transport's own instance holds no next
+    // step and suppresses nothing. The one caller whose recovery is established
+    // re-raises the class marked and holding it; that instance is pinned in
+    // packages/file-sync/test/fileSyncMessageLoop.test.ts.
     const cause = new Error("_rename: No such file or directory");
     const err = new TransportWriteIndeterminateError("write torn", {
       cause,

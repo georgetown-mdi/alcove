@@ -187,8 +187,8 @@ export function assertHostKeyTrustCanBeEstablished(
  *
  * Not sftp, or a pin already set, is a no-op: the caller proceeds and the
  * real connect that follows still verifies the pin and fails closed on a
- * mismatch. A changed key is never handled here -- it fails closed in core
- * and is re-pinned only by a manual config edit.
+ * mismatch. A changed key is never handled here -- it fails closed in
+ * `@alcove/file-sync` and is re-pinned only by a manual config edit.
  *
  * Mutates `connection.server.hostKeyFingerprint` in place on success so the
  * caller's subsequent open() verifies the just-confirmed key, which also
@@ -246,12 +246,13 @@ export async function establishHostKeyTrust(
       ? shownPath(persistence.keptConfigPath)
       : undefined;
 
-  // presented.keyType is the server's choice within the bound core's
-  // keyTypeFromBlob applies, so escape it before it reaches the operator's
-  // terminal/log (the same treatment fileSyncConnection's verifiers give it).
-  // The fingerprint is base64. The question is answered against this line, so
-  // it goes where the question is asked whatever the log level and sink; a
-  // `--log-file` other than stderr also gets a copy.
+  // presented.keyType is the server's choice within the bound
+  // `@alcove/file-sync`'s keyTypeFromBlob applies, so escape it before it
+  // reaches the operator's terminal/log (the same treatment
+  // fileSyncConnection's verifiers give it). The fingerprint is base64. The
+  // question is answered against this line, so it goes where the question is
+  // asked whatever the log level and sink; a `--log-file` other than stderr
+  // also gets a copy.
   const notPinned =
     keptConfigDisplay === undefined
       ? "no host_key_fingerprint is pinned"

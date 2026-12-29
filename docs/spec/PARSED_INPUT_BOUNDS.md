@@ -21,7 +21,7 @@ A plain `z.array(element).max(N)` closes neither: Zod v4 validates every element
 
 Two strategies bound the complete set of partner-parsed collections, chosen per field by whether a legitimate value is large:
 
-- A collection legitimately in the millions - the payload rows and row indices - travels as binary parts that no Zod schema reads: each part's body is checked against every length it states, as UTF-8, and against the column bounds before anything is allocated for its rows (`readPayloadPartBody`, `packages/psi/src/payloadRowParts.ts`; `packages/core/test/psi/payloadRowParts.test.ts`), and a refusal is one error naming the part.
+- A collection legitimately in the millions - the payload rows and row indices - travels as binary parts that no Zod schema reads: each part's body is checked against every length it states, as UTF-8, and against the column bounds before anything is allocated for its rows (`readPayloadPartBody`, `packages/psi/src/payloadRowParts.ts`; `packages/psi/test/payloadRowParts.test.ts`), and a refusal is one error naming the part.
   So an arbitrarily large *valid* message still parses while a hostile one fails as a clean, bounded rejection.
   A count cap is unusable here - any bound low enough to forestall the `RangeError` would reject a real result.
 - A collection whose legitimate count is small - the linkage fields and keys, each constraint's `exclude` denylist, a transform step list, a key's elements, the payload `send`/`receive` column lists, the abort-reason list - has a count gate (`packages/document-schema/src/boundedArray.ts`).
@@ -48,7 +48,7 @@ The bound runs at the parse, before any fingerprint or signature work reads the 
 The shared on-disk certificate schema, which parses an operator's own identity file, is unbounded by design; these two wire frames never use it.
 The v2 certificate adds an ML-DSA-87 public key and self-signature, which the same schema bounds on both frames at 3,456 and 6,170 characters, the one length each has ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#bounds-on-the-v2-fields)).
 
-Independently of the count/CPU-burn class above, the partner-supplied payload **column names** have a per-element length bound (`MAX_NAME_LENGTH` = 256, in `packages/linkage-terms/src/linkageTermsSchema.ts`), checked by the same payload part read (`readPayloadPartBody`, `packages/psi/src/payloadRowParts.ts`; `packages/core/test/psi/payloadRowParts.test.ts`) so it adds no per-element issue accumulation.
+Independently of the count/CPU-burn class above, the partner-supplied payload **column names** have a per-element length bound (`MAX_NAME_LENGTH` = 256, in `packages/linkage-terms/src/linkageTermsSchema.ts`), checked by the same payload part read (`readPayloadPartBody`, `packages/psi/src/payloadRowParts.ts`; `packages/psi/test/payloadRowParts.test.ts`) so it adds no per-element issue accumulation.
 This is not a DoS control - the part read already bounds a column list of any size, at most `MAX_PAYLOAD_ENTRIES` names - but a data-hygiene one: a received column name flows verbatim into this party's local exchange-record file (the `governance.payloadReceived` categories of the audit artifact in [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)).
 So the wire bounds its length to the same `MAX_NAME_LENGTH` ceiling the operator's own `terms.payload.receive` names have.
 Both that upper bound and the `.min(1)` floor those local-terms names also have are enforced on the wire.

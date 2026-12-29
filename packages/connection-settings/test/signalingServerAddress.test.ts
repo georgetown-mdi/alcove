@@ -4,7 +4,7 @@ import {
   authorityMovingSignalingField,
   bareSignalingAuthority,
   isBareSignalingHost,
-} from "@alcove/connection-settings/signalingServerAddress";
+} from "../src/signalingServerAddress.ts";
 
 describe("authorityMovingSignalingField", () => {
   const HOST = "broker.example.org";

@@ -53,10 +53,11 @@ import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/doc
  * shared secret the run keeps in its key file stays usable. No React and no
  * I/O.
  *
- * The fingerprint shape and note length ceiling are core's own constants; the
- * note's control-character refusal is the console's own job-intent rule
- * ({@link NOTE_CONTROL_CHAR_PATTERN}, `@alcove/console-job-api/intentSchemas`),
- * read from the same module as the server schema that enforces it.
+ * The fingerprint shape and note length ceiling are the signing and records
+ * packages' own constants; the note's control-character refusal is the
+ * console's own job-intent rule ({@link NOTE_CONTROL_CHAR_PATTERN},
+ * `@alcove/console-job-api/intentSchemas`), read from the same module as the
+ * server schema that enforces it.
  *
  * Regenerating the signing identity is a command-line action, not offered
  * here ({@link identityRegenerationNotice}). The identity is at the console's
@@ -713,8 +714,8 @@ export const IDENTITY_MISSING_PROBLEM =
   "Create or show your own fingerprint above before signing receipts. The " +
   "exchange refuses to start without a signing key to sign with.";
 
-/** The problem an over-long retention note reports, stated in the ceiling core
- * puts on the record field the note is written into. */
+/** The problem an over-long retention note reports, stated in the ceiling
+ * `@alcove/records` puts on the record field the note is written into. */
 export const RETENTION_NOTE_PROBLEM =
   `The retention note must be ${MAX_TEXT_LENGTH} characters or fewer. It is ` +
   "recorded verbatim in your exchange record, which caps it at that length.";

@@ -17,7 +17,7 @@ declare function benchPartnerEngine(
 const INPUT = "partner-input";
 const NOT_BENCHED = "the bench partner runs no count-only-permuted round";
 
-/** The engine a bench partner's page hands core's participant. */
+/** The engine a bench partner's page hands `@alcove/psi`'s participant. */
 export function nodeEngine(): PsiEngine {
   const withInput = async (bytes: Uint8Array, operation: string) => {
     await upload(INPUT, bytes);

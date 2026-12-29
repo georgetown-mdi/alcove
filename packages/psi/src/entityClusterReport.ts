@@ -67,10 +67,10 @@ function describeShape(shape: EntityClusterShape): string {
  * itself. No linkage-key value, record, or row index reaches it, so a display
  * sink escapes it exactly as it escapes any other message it is handed.
  *
- * Total for the summaries a seat holds, not every value the type admits: core
- * composes one whose shapes always account for its counts, and the console
- * relay drops an inconsistent frame rather than pass one through, so the
- * empty-shape branch below composes over a value no producer today sends. A
+ * Total for the summaries a seat holds, not every value the type admits: the
+ * closure composes one whose shapes always account for its counts, and the
+ * console relay drops an inconsistent frame rather than pass one through, so
+ * the empty-shape branch below composes over a value no producer today sends. A
  * non-empty inconsistent list, if one ever reached here, is rendered as given.
  */
 export function describeEntityClusters(summary: EntityClusterSummary): string {

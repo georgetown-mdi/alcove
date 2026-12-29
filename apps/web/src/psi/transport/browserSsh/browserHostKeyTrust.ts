@@ -1,8 +1,8 @@
 /**
  * First-use host-key trust for a browser SFTP run: the browser counterpart of
  * the CLI's first-use step (`apps/cli/src/hostKeyTrust.ts`). It decides the
- * pin a run connects with; the check against that pin is core's verifier,
- * which the run's connect hands the SSH client's `onHostKey`
+ * pin a run connects with; the check against that pin is `@alcove/file-sync`'s
+ * verifier, which the run's connect hands the SSH client's `onHostKey`
  * ({@link ./browserSshClient.ts}). Rules: docs/spec/SFTP_CONNECTION.md, SFTP
  * host-key verification, The browser SFTP path.
  */

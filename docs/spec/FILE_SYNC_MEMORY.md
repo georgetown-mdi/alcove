@@ -243,7 +243,7 @@ A single-pass party therefore moves the partner's frame to the PSI worker rather
 
 Over WebRTC, and in every cascade and count-only round, a frame is copied to the worker. A frame posted as a view copies the view's whole buffer, so a reply in one frame copies the frame once for its setup and again for its response.
 
-Measured 2026-11-07 in the development container (aarch64 Linux, Node v26.13.0, the native library), on the P-256 engine's encoded request, before a set became packed P-384 points. A `WorkerPsiEngine` over a `worker_threads` worker running core's worker, driven through the participant's own calls, took a frame built in another process, written to a file and read whole, laid out as a decrypted version-2 envelope. The resident set was sampled every 10 ms from a baseline taken after a forced collection with the frame already held. Each figure is the peak beyond the frame, over the frame's size:
+Measured 2026-11-07 in the development container (aarch64 Linux, Node v26.13.0, the native library), on the P-256 engine's encoded request, before a set became packed P-384 points. A `WorkerPsiEngine` over a `worker_threads` worker running `@alcove/psi`'s worker, driven through the participant's own calls, took a frame built in another process, written to a file and read whole, laid out as a decrypted version-2 envelope. The resident set was sampled every 10 ms from a baseline taken after a forced collection with the frame already held. Each figure is the peak beyond the frame, over the frame's size:
 
 | Frame | Copied | Handed over |
 | --- | --- | --- |

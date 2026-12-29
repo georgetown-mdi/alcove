@@ -16,9 +16,10 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 // The page side both parties of browserWrappedRound.ts share, bundled into each
 // of its pages: a PeerJS data channel through the repository's broker, opened
 // as the web app opens one (openPeerMessageConnection) and wrapped in @alcove/session's
-// EncryptedMessageConnection, then one PSI round of core's own participant
-// over it. The wrap is keyed from a session key the bench hands both pages
-// rather than from a key exchange, whose frames are a few hundred bytes.
+// EncryptedMessageConnection, then one PSI round of `@alcove/psi`'s own
+// participant over it. The wrap is keyed from a session key the bench hands
+// both pages rather than from a key exchange, whose frames are a few hundred
+// bytes.
 
 // The round's steps run for longer than the transport's parked-receive budget
 // on a host slower than the one the ceiling was measured on, and a round the
@@ -121,9 +122,9 @@ export interface RoundOutcome {
 }
 
 /**
- * Runs one PSI round of core's participant over `connection`, as a cascade
- * round runs one, or a single-pass exchange of one value a record, with the
- * element bounds the two set sizes give.
+ * Runs one PSI round of `@alcove/psi`'s participant over `connection`, as a
+ * cascade round runs one, or a single-pass exchange of one value a record, with
+ * the element bounds the two set sizes give.
  */
 export async function runRound(
   connection: MessageConnection,

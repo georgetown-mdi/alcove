@@ -23,10 +23,11 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 // The measured page of browserWrappedRound.ts, bundled by it: the web app's own
 // PSI engine, on as many workers as it runs in this browser and role, or as
 // many as the bench names (the shipped psiWorkerPool.ts and psiCrypto.worker.ts
-// entry), in one PSI round of core's participant, over a PeerJS data channel
-// wrapped in @alcove/session's EncryptedMessageConnection. Around each engine operation
-// the page calls the bench, which forces a collection in the primary worker and
-// reads its memory, and between calls it samples its own heap.
+// entry), in one PSI round of `@alcove/psi`'s participant, over a PeerJS data
+// channel wrapped in @alcove/session's EncryptedMessageConnection. Around each
+// engine operation the page calls the bench, which forces a collection in the
+// primary worker and reads its memory, and between calls it samples its own
+// heap.
 
 /** The calls browserWrappedRound.ts makes on the measured page. */
 export interface MeasuredProbe {

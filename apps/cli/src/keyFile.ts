@@ -924,9 +924,9 @@ const KEY_FILE_PARSE_FAILURE_SUFFIX = "could not be parsed as JSON";
 /**
  * The stored key, with a key file the run cannot read refused as an
  * unreadable entry (exit 64): a file that does not parse as JSON, a failure of
- * core's key-file schema (a newer format included), or a system error of the
- * read. The refusal carries a cause only for the system error; the others'
- * text is already the detail. Any other error the load raises, and any
+ * `@alcove/session`'s key-file schema (a newer format included), or a system
+ * error of the read. The refusal carries a cause only for the system error; the
+ * others' text is already the detail. Any other error the load raises, and any
  * failure of a secrets manager, which states its own class and message, pass
  * through.
  */

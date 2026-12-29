@@ -363,7 +363,8 @@ export interface ErrorEventPartnerCertificate {
 
 /**
  * Whether `value` is an {@link ErrorEvent.partnerCertificate}: exactly the two
- * fields, each a fingerprint in core's canonical form, and not equal.
+ * fields, each a fingerprint in `@alcove/signing`'s canonical form, and not
+ * equal.
  */
 export function isErrorEventPartnerCertificate(
   value: unknown,

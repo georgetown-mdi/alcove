@@ -181,8 +181,7 @@ function concatBytes(parts: Array<Uint8Array>): Uint8Array {
 
 /** One refused frame per pre-scan rule, keyed by the rule it must draw rather than
  * listed, so a fifth rule added to `FrameStructureRefusal` fails this
- * package's typecheck
- * and build until it has a fixture. */
+ * package's typecheck until it has a fixture. */
 const refusedFrames: Record<
   FrameStructureRefusal["rule"],
   Omit<WebrtcFrameFixture, "refusedBy">

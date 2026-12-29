@@ -7,8 +7,8 @@ const INSTEAD =
   "author `channel: webrtc` in alcove.yaml and run 'alcove exchange'.";
 
 /**
- * Core's resolution of the coordination server a web app publishes, its
- * refusals ending on what to give `alcove invite` instead.
+ * `@alcove/webrtc`'s resolution of the coordination server a web app publishes,
+ * its refusals ending on what to give `alcove invite` instead.
  *
  * @throws {UsageError} when the address is not a bare web app address, or the
  *   app answers with no usable document (exit 64).

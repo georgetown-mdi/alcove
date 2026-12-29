@@ -1,7 +1,7 @@
 // What a run says when the server it had connected to cannot be reached again:
-// core's account of the loss, and never the sentence for a first connection. A
-// sign-in the server refused or did not finish is named by its own cause on
-// every dial, and ends them.
+// `@alcove/file-sync`'s account of the loss, and never the sentence for a first
+// connection. A sign-in the server refused or did not finish is named by its
+// own cause on every dial, and ends them.
 
 import { describe, expect, test, vi } from "vitest";
 import { ConnectionError } from "@alcove/errors/errors";

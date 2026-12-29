@@ -675,10 +675,10 @@ describe("createServerJobExchangeDriver event mapping", () => {
   });
 
   test("a cluster summary whose shapes miss its own counts is dropped", async () => {
-    // Core composes the counts and the distribution from one pass over the same
-    // clusters, so a frame whose halves disagree -- a positive cluster count
-    // with no shapes, shapes short of the count, records the totals do not
-    // reach -- is malformed, and the panel states no grouping rather than a
+    // `@alcove/psi` composes the counts and the distribution from one pass over
+    // the same clusters, so a frame whose halves disagree -- a positive cluster
+    // count with no shapes, shapes short of the count, records the totals do
+    // not reach -- is malformed, and the panel states no grouping rather than a
     // total the shapes beside it contradict.
     for (const entityClusters of [
       { clusterCount: 3, localRows: 1, partnerRows: 1, shapes: [] },

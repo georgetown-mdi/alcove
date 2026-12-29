@@ -36,8 +36,8 @@ const failureOf = (work: Promise<unknown>): Promise<unknown> =>
 
 const OFFERED = { username: "usera", credential: "password" } as const;
 
-// The cause of a refused host key is core's, which an adapter dialed directly
-// is not given.
+// The cause of a refused host key is `@alcove/file-sync`'s, which an adapter
+// dialed directly is not given.
 const ANSWERS = [
   [
     "refuses",

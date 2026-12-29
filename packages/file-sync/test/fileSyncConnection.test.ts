@@ -679,11 +679,11 @@ test("providerOptions cannot override the private key passphrase", async () => {
 
 test("providerOptions cannot disable host-key verification", async () => {
   // hostVerifier/hostHash are the ssh2 host-key-verification settings; a map that
-  // tries to install an always-accept verifier must be dropped. With no pin, core
-  // installs its OWN fail-closed verifier (the no-pin default is fail-closed), so
-  // the captured hostVerifier is core's, not the injected one -- invoking it
-  // refuses (verify(false)), proving the injected `() => true` was dropped rather
-  // than honored. hostHash is dropped outright.
+  // tries to install an always-accept verifier must be dropped. With no pin,
+  // the library installs its OWN fail-closed verifier (the no-pin default is
+  // fail-closed), so the captured hostVerifier is the library's, not the
+  // injected one -- invoking it refuses (verify(false)), proving the injected
+  // `() => true` was dropped rather than honored. hostHash is dropped outright.
   const opts = await captureSftpConnectOptions({
     channel: "sftp",
     server: { host: "sftp.example.org" }, // no pin -> fail-closed verifier
@@ -2349,11 +2349,13 @@ test("poll() budget error escapes a hostile peer filename in the stalled-operati
   // The whole-exchange budget builds its TransportOperationStalledError from the
   // operation target; on a stalled get() that target is `${path}/${name}`, so a
   // peer message filename containing control/ANSI bytes would otherwise reach the
-  // operator raw. (The core-side budget twin of the CLI adapter's per-operation
-  // transportOperationStalledError, which escapes its path the same way.)
+  // operator raw. (The library-side budget twin of the CLI adapter's
+  // per-operation transportOperationStalledError, which escapes its path the
+  // same way.)
   const peerId = "peer-test";
-  // A valid peer-message name (peer prefix, numeric byte-count terminal) so it is
-  // selected and get() is attempted, with an embedded ANSI sequence in its body.
+  // A valid peer-message name (peer prefix, numeric byte-count terminal) so it
+  // is selected and get() is attempted, with an embedded ANSI sequence in its
+  // body.
   const hostileName = `${peerId}-\x1b[2J\x1b[31mEVIL-5.json`;
   const { client } = makeMockClient();
   client.list = async () => [{ name: hostileName, modifyTime: 0, size: 5 }];
@@ -2471,7 +2473,7 @@ test("the cycle-boundary signals are forwarded unwrapped, unlike end()", async (
   // peer round trips, so neither is raced against a fresh peer-inactivity
   // budget or given end()'s teardown budget -- whatever bounds them is the
   // transport's own. A connection-per-poll transport's idle release bounds
-  // its own close, so a budget imposed here would abandon core's wait
+  // its own close, so a budget imposed here would abandon the connection's wait
   // mid-close on a session only that release can finish tearing down. Pinned
   // by driving both against a transport that never settles either one.
   const inactivityTimeoutMs = 100;
@@ -5966,12 +5968,13 @@ for (const [a, b] of SAME_DIR_PAIRS) {
 // --- connection-per-poll idle-boundary signal --------------------------------
 //
 // A transport that implements the optional releaseForIdle()/ensureConnected()
-// methods (the SFTP adapter in ephemeral mode) is driven by the core loop at its
-// idle boundaries: ensureConnected() at the start of each poll cycle and before
-// close()'s drain, releaseForIdle() at the inter-poll reschedule. A transport
-// that omits them (the default; LocalFSClient) is unaffected. These pin the
-// call sites, the transient-vs-fatal dial handling, and the ensure-connected
-// -before-drain teardown, all against a mock client with the optional methods.
+// methods (the SFTP adapter in ephemeral mode) is driven by the poll loop at
+// its idle boundaries: ensureConnected() at the start of each poll cycle and
+// before close()'s drain, releaseForIdle() at the inter-poll reschedule. A
+// transport that omits them (the default; LocalFSClient) is unaffected. These
+// pin the call sites, the transient-vs-fatal dial handling, and the
+// ensure-connected-before-drain teardown, all against a mock client with the
+// optional methods.
 
 describe("connection-per-poll idle-boundary signal", () => {
   test("the poll loop ensures a connection at cycle start and releases it at the idle boundary", async () => {

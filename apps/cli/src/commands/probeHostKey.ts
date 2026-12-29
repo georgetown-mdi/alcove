@@ -180,9 +180,9 @@ function assertCanonicalFingerprint(presented: PresentedHostKey): void {
 }
 
 /** The single stdout line the `--json` form emits: snake_case keys, the machine
- * form the console consumes. `keyType` is the server's choice within core's
- * charset and length bound, so it is included as a JSON string value and
- * re-validated at the console's trust boundary; the line rides
+ * form the console consumes. `keyType` is the server's choice within
+ * `@alcove/file-sync`'s charset and length bound, so it is included as a JSON
+ * string value and re-validated at the console's trust boundary; the line rides
  * {@link asciiSafeJsonLine} like every machine line this command emits, so a
  * bound that ever admitted a byte outside printable ASCII could still not put
  * one on a terminal. */

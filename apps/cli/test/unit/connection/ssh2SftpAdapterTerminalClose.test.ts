@@ -143,9 +143,10 @@ describe("terminal close against a partner that withholds its close", () => {
         const message = log.info.mock.calls[0][0] as string;
         expect(message).toContain("did not close the connection");
         expect(message).toContain("this side closed it");
-        // end() runs from core's close() on EVERY teardown -- a failed run and a
-        // bare connect/close included -- and the adapter has no notion of which,
-        // so the line may claim nothing about the exchange or what it produced.
+        // end() runs from the connection's close() on EVERY teardown -- a
+        // failed run and a bare connect/close included -- and the adapter has
+        // no notion of which, so the line may claim nothing about the exchange
+        // or what it produced.
         expect(message).not.toMatch(/exchange|nothing was lost/i);
         expect(log.warn).not.toHaveBeenCalled();
         // Not the connection-per-poll release's boundary, so it is not counted as
@@ -305,8 +306,8 @@ describe("terminal close against a partner that withholds its close", () => {
   test("a teardown whose destroyed socket does not close logs rather than throwing", async () => {
     // The one assumption connect() cannot check, because nothing at connect time
     // destroys the socket: it is read back where it is driven. Nothing here may
-    // throw -- core logs an end() rejection at debug, so a throw would be
-    // invisible and would accomplish nothing.
+    // throw -- the connection logs an end() rejection at debug, so a throw
+    // would be invisible and would accomplish nothing.
     vi.useFakeTimers();
     try {
       const { client, socket } = partnerThatNeverCloses();
@@ -338,8 +339,8 @@ describe("terminal close against a partner that withholds its close", () => {
 
   test("a teardown whose forced close throws logs rather than rejecting", async () => {
     // A throw out of net.Socket's destroy() must not become an end() rejection:
-    // core logs one at debug, so it would tell the operator nothing while
-    // suppressing the branch that does.
+    // the connection logs one at debug, so it would tell the operator nothing
+    // while suppressing the branch that does.
     vi.useFakeTimers();
     try {
       const { client, socket } = partnerThatNeverCloses();
@@ -508,7 +509,8 @@ describe("terminal close against a partner that withholds its close", () => {
     // The connection has one terminal close and one outcome. The rejection is only
     // ever visible over a connection this side has already closed -- the memo does
     // not settle until the forced close has run -- so re-driving the client has
-    // nothing left to close, and core logs an end() rejection at debug either way.
+    // nothing left to close, and the connection logs an end() rejection at
+    // debug either way.
     const { client, socket } = partnerThatNeverCloses({ closes: true });
     const { adapter } = loggedAdapter();
     installClient(adapter, client);

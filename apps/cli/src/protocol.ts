@@ -3159,13 +3159,13 @@ export async function runProtocol(
       !causeChainSome(reported, (link) => link === refusedHostKey);
     const stepsSeeRefusal = hostKeyRefused && !firstFailureDisplaced;
 
-    // Core tags the rendezvous peer-wait and key-exchange handshake timeouts
-    // (see markPeerWaitTimeout), so every fact this inference rests on is local
-    // to the run in hand. The tag is also what excludes the sweep's own "may be
-    // partially swept" failure: that error is raised from inside the same
-    // synchronize() call, so "failed during synchronization" does not
-    // distinguish the two, but it is not a peer-wait timeout and is never
-    // tagged.
+    // The file-sync and session packages tag the rendezvous peer-wait and
+    // key-exchange handshake timeouts (see markPeerWaitTimeout), so every fact
+    // this inference rests on is local to the run in hand. The tag is also what
+    // excludes the sweep's own "may be partially swept" failure: that error is
+    // raised from inside the same synchronize() call, so "failed during
+    // synchronization" does not distinguish the two, but it is not a peer-wait
+    // timeout and is never tagged.
     //
     // Stated ahead of the rotation line below rather than instead of it. A
     // peer-wait or key-exchange timeout comes before either side can store,
@@ -3194,7 +3194,7 @@ export async function runProtocol(
     // than printed beneath a step it contradicts. Marked wherever that
     // holds: the saveKeyFile-failure path, authenticateConnection's own
     // validation errors and the terms exchange's expiry refusal (see
-    // auth.ts and protocolSetup.ts), and core's terminal transport
+    // auth.ts and protocolSetup.ts), and the terminal transport
     // refusals. For an unmarked internal fault or partner refusal the
     // command boundary shows its fixed step (fixedNextStep), which rules
     // out a retry, so the line states the token state without prescribing

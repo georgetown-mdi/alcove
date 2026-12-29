@@ -238,8 +238,8 @@ describe("PSI crypto Web Worker (real Vite-native worker, real WASM)", () => {
 describe("the PSI worker pool (real workers, real WASM)", () => {
   // Each case's masking is CPU time that stretches with the machine's load,
   // so the sets are the smallest that test the split. The joiner's is the
-  // fewest that split three ways at core's 1024 elements a shard, plus one
-  // so the shards are uneven. No split operation reads the starter's set,
+  // fewest that split three ways at `@alcove/psi`'s 1024 elements a shard, plus
+  // one so the shards are uneven. No split operation reads the starter's set,
   // so it is small.
   const POOL_VALUES = Array.from({ length: 3 * 1024 + 1 }, (_, i) => `v-${i}`);
   const SHARED_INDICES = POOL_VALUES.flatMap((_, i) =>

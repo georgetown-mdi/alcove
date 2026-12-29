@@ -128,7 +128,7 @@ The relay below is that shape with binary frames, pause-and-resume forwarding, p
 - A run with no shared secret cannot mint the proof and refuses the relay before dialing, as it refuses a `turn` entry with no static credential today ([CLI.md](../CLI.md#turn)).
 
 **What crosses it.** Binary WebSocket messages, each one chunk envelope of the framing the CLI already writes and both implementations already read: BinaryPack frames split at the chunk size, with the close sentinel behind the last frame ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#framing)).
-Keeping the envelope means the receiver is the bounded reassembler the CLI has, moved to core so the browser transport imports it too, with the same wire-byte, chunk-count and concurrent-reassembly caps and the same shared refusal fixtures.
+Keeping the envelope means the receiver is the bounded reassembler the CLI has, moved to `@alcove/webrtc` so the browser transport imports it too, with the same wire-byte, chunk-count and concurrent-reassembly caps and the same shared refusal fixtures.
 The relay forwards each message unread, applying a per-message size cap a little above the largest chunk envelope and refusing anything larger, so it buffers one chunk a socket and never a frame.
 
 **Backpressure, not termination.** When the destination socket's send buffer is above a bound, the relay stops reading from the source socket and resumes below a lower bound, the window the CLI's own send path uses (1 MiB and 256 KiB; [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#outbound-pacing)).
@@ -235,7 +235,7 @@ What each sharing choice costs:
   Security: the relay has no code path that dials TCP at all, so "the browser cannot choose a target" is true by absence rather than by refusal, and the proxy's fixed target is a property of a configuration file at the operator's edge.
   Operations: each operator runs the one they need.
   Code: both are first-party, the proxy by the maintainer's ruling of 2026-10-29 once S7 qualified no existing tool; the earlier reading, a reference configuration of an existing tool sharing only the upgrade bounds if built first-party, is superseded.
-  The two share the broker's pre-upgrade bounds, the relay's forwarding toward a WebSocket within its send window (`sendWithinWindow`), its fault-report latch, and core's redaction of that report, and nothing else: the proxy has no pairing and no proof, and the relay dials no TCP.
+  The two share the broker's pre-upgrade bounds, the relay's forwarding toward a WebSocket within its send window (`sendWithinWindow`), its fault-report latch, and `@alcove/untrusted-text`'s redaction of that report, and nothing else: the proxy has no pairing and no proof, and the relay dials no TCP.
 
 **Recommendation: two.**
 The relay has no mode that opens an outbound connection, and the SFTP proxy stays an operator-run fixed-target forwarder with no pairing in it.
@@ -280,7 +280,7 @@ The WebSocket relay, in step 1 (explicit) and then step 2 (automatic fallback), 
 The reasons, from the product and the user:
 
 - A party behind a network that stops TURN has no path today on either application; a party who wants SFTP from a browser has a path, the CLI, and the console to lower its friction.
-- The relay's first-party pieces -- the wrap on the web side, the shared framing in core, the relay locator, the Relay settings entry -- are the pieces browser SFTP needs afterwards: the SFTP path applies the same wrap and dials a `wss` host named the same way.
+- The relay's first-party pieces -- the wrap on the web side, the shared framing in `@alcove/webrtc`, the relay locator, the Relay settings entry -- are the pieces browser SFTP needs afterwards: the SFTP path applies the same wrap and dials a `wss` host named the same way.
 - The relay has no new security-relevant dependency; browser SFTP ships an SSH client to every browser ([browser-sftp-proxy.md](browser-sftp-proxy.md#the-ssh-client-in-the-browser)).
 
 ### The spikes
@@ -336,7 +336,7 @@ Each is an experiment with a PASS a reviewer can read off the result, run before
   The chunk size question is answered here by measuring 16,300 against a larger chunk on the same run.
   **Result, Node legs (2026-10-18): PASS at 16,300-byte chunks; a 262,144-byte chunk broke the memory bound.**
   A prototype relay on `ws` 8.22.0 with pause-and-resume forwarding: a destination window of 1 MiB and 256 KiB, and a per-pairing token bucket at 2,000,000 bytes a second each way.
-  Two Node parties, each a `MessageConnection` over `ws` with core's chunk encoder, bounded reassembler and `EncryptedMessageConnection`, the CLI's send window, and an acknowledgement after each frame.
+  Two Node parties, each a `MessageConnection` over `ws` with `@alcove/webrtc`'s chunk encoder and bounded reassembler, `EncryptedMessageConnection`, the CLI's send window, and an acknowledgement after each frame.
   Node 26.12.0 in the development container (Docker Desktop's Linux VM on an Apple silicon Mac, 10 vCPUs, 24 GiB), one pairing on loopback, the relay's resident set read every 100 ms.
   - **The round.** 539,000,000 bytes one way, in frames of 267,532,651, 267,532,651 and 3,934,698 bytes (the largest a sender may frame, wrapped), the receiver reading at 1,500,000 bytes a second: complete in 360 s, every frame's SHA-256 matching.
   - **Memory.** The relay's resident set peaked at 77.0 MB over 3,486 samples, from 60.6 MB idle; two earlier runs of the leg peaked at 76.3 and 77.5 MB.
@@ -361,7 +361,7 @@ Each is an experiment with a PASS a reviewer can read off the result, run before
 
   **Result, Chromium against Node (2026-10-18): PASS in both directions at 16,300-byte chunks.**
   The relay of the Node legs, on the same machine and Node; one party a page in Playwright 1.64.0's headless Chromium, 156.0.8078.4 (`chrome-headless-shell`, linux/arm64), the other a Node party.
-  The page runs the same `MessageConnection` as the Node party, with core's chunk encoder, bounded reassembler and `EncryptedMessageConnection`, and the 1 MiB send window polled against the socket's `bufferedAmount`.
+  The page runs the same `MessageConnection` as the Node party, with `@alcove/webrtc`'s chunk encoder and bounded reassembler, `EncryptedMessageConnection`, and the 1 MiB send window polled against the socket's `bufferedAmount`.
   A browser cannot pause its socket, so the Chromium slow reader is a page whose main thread is held busy for most of each second.
   The relay's resident set was read every 100 ms, Chromium's every second as the sum over its processes, which counts shared pages more than once.
 

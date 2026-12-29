@@ -712,9 +712,9 @@ const TWO_PARTY_OPTIONS = {
 };
 
 // LONE_PARTY_PEER_BUDGET_MS is the peer-wait budget for lone-party cases that
-// wait for a partner who never arrives; each spends it in full, and core also
-// races every transport op against a copy of it. It must stay well above the
-// cost of one transport op, or a slow op reports a stalled-transport error
+// wait for a partner who never arrives; each spends it in full, and file-sync
+// also races every transport op against a copy of it. It must stay well above
+// the cost of one transport op, or a slow op reports a stalled-transport error
 // instead of the peer-silence timeout the case is testing. A case whose party
 // reaches teardown holding an unconsumed frame spends this budget a second
 // time, in the terminal-frame drain.
@@ -1638,8 +1638,8 @@ async function runBothParties(): Promise<void> {
 
 test("states how the closure grouped the result a many-to-many run wrote", async () => {
   // The figures are the run's own; what this pins is that the seat states them
-  // where the operator reads its result, in core's composition rather than one
-  // the CLI writes itself.
+  // where the operator reads its result, in `@alcove/psi`'s composition rather
+  // than one the CLI writes itself.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE, {
       associationTable: [[], []],
@@ -1654,8 +1654,8 @@ test("states how the closure grouped the result a many-to-many run wrote", async
 }, 20_000);
 
 test("says nothing about clusters on a run that reported none", async () => {
-  // Every cardinality but the both-sided one leaves core reporting no summary,
-  // and the seat reads that rather than the cardinality label.
+  // Every cardinality but the both-sided one leaves `@alcove/psi` reporting no
+  // summary, and the seat reads that rather than the cardinality label.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE) as never,
   );
@@ -1718,8 +1718,8 @@ test("puts the cluster summary on the terminal event a many-to-many run emits", 
 }, 20_000);
 
 test("leaves the terminal event without the field on a run that grouped nothing", async () => {
-  // Core composes no summary under any other cardinality, and the seat reads
-  // that rather than the cardinality label: the field's absence is what a
+  // `@alcove/psi` composes no summary under any other cardinality, and the seat
+  // reads that rather than the cardinality label: the field's absence is what a
   // consumer keys on.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE) as never,
@@ -4145,9 +4145,9 @@ describe("a first accept that met another party's file as the youngest", () => {
     expect(buildErrorEvent(err, "run").nextStep).toBe(STEP(met));
   }, 20_000);
 
-  // The bounded window's own text is tested in core, where its 30 seconds can
-  // be shortened; this ending also comes before the partner is verified, from
-  // a refusal with no catalog cause.
+  // The bounded window's own text is tested in file-sync, where its 30 seconds
+  // can be shortened; this ending also comes before the partner is verified,
+  // from a refusal with no catalog cause.
   test("one joined by a later file ends with the refusal alone", async () => {
     strayHello(5);
     const met = strayHello(1);
@@ -14111,9 +14111,9 @@ for (const writeWithoutRenaming of [true, false])
 // on the event stream from their REAL production paths (not a hand-built
 // ConnectionError): a failed key-exchange authentication driven by a genuine
 // mismatched-secret handshake over the real filedrop transport, and an SFTP
-// host-key verification failure driven through core's real hostVerifier wrap
-// (mocked transport). Both exit 77, the authentication code, pinned through the
-// real runOrExit mapper fed the real captured error.
+// host-key verification failure driven through file-sync's real hostVerifier
+// wrap (mocked transport). Both exit 77, the authentication code, pinned
+// through the real runOrExit mapper fed the real captured error.
 
 test("a mismatched shared secret under --event-stream emits category security and maps to exit 77", async () => {
   const keyFileA = path.join(tmpDir, "a.key");
@@ -14198,9 +14198,9 @@ test("a mismatched shared secret under --event-stream emits category security an
 }, 20_000);
 
 test("an SFTP host-key mismatch under --event-stream emits category security, its cause and its step, and maps to exit 77", async () => {
-  // The pinned fingerprint is well-formed but matches no key, so core's real
-  // hostVerifier wrap (driven by the mocked adapter's connect) fails closed
-  // with its mismatch error.
+  // The pinned fingerprint is well-formed but matches no key, so file-sync's
+  // real hostVerifier wrap (driven by the mocked adapter's connect) fails
+  // closed with its mismatch error.
   mockFd3Open();
   let err: unknown;
   try {

@@ -19,9 +19,9 @@ vi.mock("@openmined/psi.js", () => ({
   default: vi.fn().mockResolvedValue({}),
 }));
 
-// Keep all of @alcove/core real -- FileSyncConnection, fromEventConnection, and
-// the sanitize helpers especially -- and replace only getLogger so runProtocol's
-// log.{info,warn,debug,error} calls land in mockState. FileSyncConnection logs
+// Keep FileSyncConnection, fromEventConnection, and the sanitize helpers real,
+// and replace only getLogger so runProtocol's log.{info,warn,debug,error} calls
+// land in mockState. FileSyncConnection logs
 // through getLoggerForVerbosity (a different, un-mocked export), so its internal
 // chatter does not pollute these arrays: they hold runProtocol's sinks alone.
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {

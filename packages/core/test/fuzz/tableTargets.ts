@@ -1,6 +1,7 @@
-// Fuzz targets for core's own readers of a partner's frames and tables. Each
-// is held to a reference written from the PSI message documents in docs/spec/:
-// naive where the reader is optimized, and sharing none of its code.
+// Fuzz targets for `@alcove/psi`'s own readers of a partner's frames and
+// tables. Each is held to a reference written from the PSI message documents in
+// docs/spec/: naive where the reader is optimized, and sharing none of its
+// code.
 
 import { Buffer } from "node:buffer";
 
@@ -1072,7 +1073,7 @@ const countReport: FuzzTarget = {
   },
 };
 
-/** Every target over core's own readers. */
+/** Every target over `@alcove/psi`'s own readers. */
 export const TABLE_TARGETS: ReadonlyArray<FuzzTarget> = [
   psiSetInParts,
   matchedListInParts,

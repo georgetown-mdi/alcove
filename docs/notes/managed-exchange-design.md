@@ -346,7 +346,7 @@ The raise sites and what clears the condition are in [MANAGED_EXCHANGE_RUNS.md](
 
 A grace-window mitigation for a rotation desync was deferred from the first managed release, and has since been built as the previous secret.
 The handshake also accepts the **previous** rotated secret, so a one-sided persist failure heals itself on the next run in place of forcing a re-invite.
-Core accepts it, the CLI keeps it in the key file, and a managed browser exchange keeps it in its record ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret)).
+`@alcove/session` accepts it, the CLI keeps it in the key file, and a managed browser exchange keeps it in its record ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret)).
 The first managed release shipped with implicit-only detection plus the explicit recovery, the re-invite with the rotation-in-flight marker naming a probable partial rotation, which still covers a cut run the previous secret cannot heal.
 
 The grace window belongs in core and not in the web app, and later and not first, because it is a threat-model change.

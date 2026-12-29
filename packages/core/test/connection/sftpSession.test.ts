@@ -13,9 +13,9 @@ import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDis
 
 // The connect-option tests never dial, and construction only needs a
 // FileTransportClient reference, so an inert stub suffices. The probe behavior
-// is covered in fileSyncConnection.test.ts; the refusal tests below dial a stub
-// that fires the installed verifier, so they render what an operator actually
-// sees rather than a message this file re-assembles.
+// is covered in packages/file-sync/test/fileSyncConnection.test.ts; the refusal
+// tests below dial a stub that fires the installed verifier, so they render
+// what an operator actually sees rather than a message this file re-assembles.
 const inertClient: FileTransportClient = {
   connect: async () => {},
   end: async () => {},

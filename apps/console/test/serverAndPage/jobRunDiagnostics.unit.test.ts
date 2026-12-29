@@ -547,14 +547,15 @@ describe("the escalation is stated before the run, not composed from its failure
   });
 });
 
-// A rendezvous directory is partner-writable and core's foreign-file terminal
-// names the offending files verbatim, so text an operator would read as
-// first-party can reach a seat inside a message this console composed no part
-// of. What keeps that inert is that a failure's title and copy are composed from
-// the lifecycle's category alone: no relayed byte selects either, and no per-run
-// choice changes them. Relayed text the operator does get shown reaches them
-// under the reported-cause label instead, attributed to the exchange rather than
-// to this application (docs/notes/reported-failure-cause.md).
+// A rendezvous directory is partner-writable and file-sync's foreign-file
+// terminal names the offending files verbatim, so text an operator would read
+// as first-party can reach a seat inside a message this console composed no
+// part of. What keeps that inert is that a failure's title and copy are
+// composed from the lifecycle's category alone: no relayed byte selects either,
+// and no per-run choice changes them. Relayed text the operator does get shown
+// reaches them under the reported-cause label instead, attributed to the
+// exchange rather than to this application
+// (docs/notes/reported-failure-cause.md).
 //
 // These pins exercise failureFor, the one composition point all three seats
 // share, and say nothing about what a seat does with the result afterward --

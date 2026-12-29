@@ -625,7 +625,8 @@ describe("recordAlterationIsTheOnlyExplanation", () => {
 
   test("the report a real tampered figure produces reaches the guard", async () => {
     // The hand-built shape above, held against the verdict verification
-    // actually emits: the matrix cannot drift onto a report core never writes.
+    // actually emits: the matrix cannot drift onto a report verification never
+    // writes.
     const { record, keys } = await buildExchangeRecord(baseInputs);
     const report = await verifyExchangeRecord(
       { ...record, resultSize: 7 },

@@ -57,9 +57,10 @@ import type { SftpChannel } from "./sftp/sftpClient";
 /**
  * A `FileTransportClient` over the browser SFTP client, so a page can run a
  * file-sync exchange on an SFTP server through its SFTP relay. Its bounds are
- * the CLI adapter's, at core's figures: docs/spec/TRANSPORT_BOUNDS.md, Browser
- * SFTP transport bounds. A dropped session is not re-dialed:
- * docs/spec/SFTP_SESSION_RECOVERY.md, The browser SFTP transport.
+ * the CLI adapter's, at `@alcove/file-sync`'s figures:
+ * docs/spec/TRANSPORT_BOUNDS.md, Browser SFTP transport bounds. A dropped
+ * session is not re-dialed: docs/spec/SFTP_SESSION_RECOVERY.md, The browser
+ * SFTP transport.
  */
 
 /** What the transport uses of {@link SftpClient}. */

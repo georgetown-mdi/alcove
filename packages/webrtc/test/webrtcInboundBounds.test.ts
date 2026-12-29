@@ -506,7 +506,7 @@ test("a refusal has the limit and no peer-supplied bytes", () => {
   ).not.toContain(marker);
 });
 
-// --- the defaults are core's constants, not a per-transport re-derivation ----
+// --- the defaults are the shared constants, not a per-transport re-derivation -
 
 test("the main entry's reassembler takes no limit and enforces the spec's", () => {
   expect(BoundedInboundFrames.length).toBe(0);
@@ -542,7 +542,7 @@ test("an undefined override keeps the spec's limit and still refuses", () => {
   ).toContain(`${MAX_WEBRTC_FRAME_BYTES}-byte size limit`);
 });
 
-test("the default chunk-count cap is core's", () => {
+test("the default chunk-count cap is the shared constant", () => {
   const bounds = new BoundedInboundFrames();
   expect(
     refusal(() =>
@@ -553,7 +553,7 @@ test("the default chunk-count cap is core's", () => {
   ).toContain(`${MAX_CHUNKS_PER_REASSEMBLY}-chunk reassembly limit`);
 });
 
-test("the default concurrency cap is core's", () => {
+test("the default concurrency cap is the shared constant", () => {
   const bounds = new BoundedInboundFrames();
   const slice = new Uint8Array(4);
   for (let id = 1; id <= MAX_CONCURRENT_REASSEMBLIES; id += 1) {

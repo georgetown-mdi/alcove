@@ -23,7 +23,7 @@ vi.mock("@openmined/psi.js", () => ({
 // interrupt reached first. Hoisted because the module mocks below close over it.
 const runEvents = vi.hoisted(() => ({ ordered: [] as Array<string> }));
 
-// Keep @alcove/core real -- FileSyncConnection and the rendezvous especially,
+// Keep file-sync real -- FileSyncConnection and the rendezvous especially,
 // since the interrupt has to land on a live exchange -- and replace only the
 // operator logger, whose lines are recorded rather than printed, and
 // runExchange, which nothing here should reach.

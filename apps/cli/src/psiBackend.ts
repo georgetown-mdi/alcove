@@ -64,8 +64,9 @@ export function loadCliPsiBackend(
 }
 
 /**
- * What the CLI's PSI worker is started with: core's seed and the backend the
- * host selected, which the memory check charged and the worker loads.
+ * What the CLI's PSI worker is started with: `@alcove/psi`'s seed and the
+ * backend the host selected, which the memory check charged and the worker
+ * loads.
  */
 export interface CliPsiWorkerInit extends PsiWorkerInit {
   readonly backend: PsiBackendSelection["backend"];

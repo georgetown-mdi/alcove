@@ -32,7 +32,7 @@ import type { P256PrivateJwk } from "@alcove/signing/signingKeys";
 
 // The companion to packages/records/test/signedReceipt.test.ts and
 // signingIdentity.test.ts: it runs the same checked-in vectors through the
-// browser build of @alcove/core in real Chromium. ECDSA signing is
+// browser build of @alcove/signing in real Chromium. ECDSA signing is
 // randomized, so cross-build verification (not signature reproduction) is
 // what proves the two builds agree on canonical encoding, signed bytes, and
 // key rejection.

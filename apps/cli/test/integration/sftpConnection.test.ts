@@ -669,8 +669,8 @@ test("an unpinned connection fails closed over real SFTP (the no-pin default)", 
     });
     conn.on("error", () => {});
     // Spell out the credentials and OMIT the host-key pin (serverAuth would add
-    // it), so this exercises the no-pin path: core refuses the connection before
-    // authenticating and the error names the missing pin.
+    // it), so this exercises the no-pin path: `@alcove/file-sync` refuses the
+    // connection before authenticating and the error names the missing pin.
     const auth =
       server.usera.password !== undefined
         ? { password: server.usera.password }
@@ -765,11 +765,11 @@ function wrongFingerprint(real: string): string {
 
 test("a wrong pinned host-key fingerprint is rejected before auth over real SFTP", async () => {
   // The control under test: when connection.server.host_key_fingerprint is set,
-  // core installs an ssh2 hostVerifier that runs before authentication and
-  // aborts fail-closed on a mismatch. Valid credentials are supplied, so the
-  // only thing that can fail this connect is the wrong pin; ssh2 invokes the
-  // verifier at host-key verification and reaches userauth only after
-  // verify(true), so the rejection necessarily precedes auth.
+  // `@alcove/file-sync` installs an ssh2 hostVerifier that runs before
+  // authentication and aborts fail-closed on a mismatch. Valid credentials are
+  // supplied, so the only thing that can fail this connect is the wrong pin;
+  // ssh2 invokes the verifier at host-key verification and reaches userauth
+  // only after verify(true), so the rejection necessarily precedes auth.
   await againstRefusingServer(async (server) => {
     const conn = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
       verbose: -1,

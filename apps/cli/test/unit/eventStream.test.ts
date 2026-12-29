@@ -323,7 +323,10 @@ test("the result event states what the agreed deduplicate pair resolved to", () 
 
 // --- The terminal result event's entity-cluster summary ----------------------
 
-/** A two-cluster summary, the shape core composes for a `many-to-many` run. */
+/**
+ * A two-cluster summary, the shape `@alcove/psi` composes for a `many-to-many`
+ * run.
+ */
 const CLUSTER_SUMMARY = {
   clusterCount: 2,
   localRows: 3,
@@ -363,8 +366,9 @@ test("the result event has the cluster summary, and omits the field otherwise", 
   expect(validateEvent(grouped)).toBe(true);
   expect(grouped.entityClusters).toEqual(CLUSTER_SUMMARY);
 
-  // Every other cardinality leaves core composing none, which the event omits
-  // entirely rather than stating as a null a consumer has to read past.
+  // Every other cardinality leaves `@alcove/psi` composing none, which the
+  // event omits entirely rather than stating as a null a consumer has to read
+  // past.
   const ungrouped = buildResultEvent(ONE_TO_ONE, undefined, undefined, TABLE);
   expect("entityClusters" in ungrouped).toBe(false);
   expect(JSON.parse(JSON.stringify(ungrouped))).toEqual({

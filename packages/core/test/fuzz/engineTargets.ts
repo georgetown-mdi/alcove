@@ -1,8 +1,9 @@
 // Fuzz targets for the PSI engine's readers of a partner's points, on the
-// WebAssembly and the native build alike and through the calls core makes:
-// a request, a streamed setup and response, and the rounds of a count-only
-// exchange. Both parties' keys are fixed, so the reference knows what each
-// point stands for (docs/spec/PROTOCOL.md, PSI set framing; docs/spec/PSI_C.md).
+// WebAssembly and the native build alike and through the calls `@alcove/psi`
+// makes: a request, a streamed setup and response, and the rounds of a
+// count-only exchange. Both parties' keys are fixed, so the reference knows
+// what each point stands for (docs/spec/PROTOCOL.md, PSI set framing;
+// docs/spec/PSI_C.md).
 
 import { Buffer } from "node:buffer";
 import { createECDH } from "node:crypto";

@@ -176,10 +176,10 @@ describe("the timeline advances on stage events", () => {
   });
 
   test("the done stage id arriving as a stage event does not finish the run", () => {
-    // core's single-pass path emits the terminal stage id as an ordinary stage
-    // event, with the payload exchange and the result still to come, so the
-    // label, the timeline, the progress bar and the finish instant all hang
-    // on the result event.
+    // `@alcove/psi`'s single-pass path emits the terminal stage id as an
+    // ordinary stage event, with the payload exchange and the result still to
+    // come, so the label, the timeline, the progress bar and the finish instant
+    // all hang on the result event.
     const running = runWithStage(
       runToWaiting(),
       CONFIRMING_PROTOCOL_STAGE_ID,
@@ -290,7 +290,8 @@ describe("the visit history", () => {
       CONFIRMING_PROTOCOL_STAGE_ID,
       at(39),
     );
-    // The stage event core's single-pass path emits at the end of linkage.
+    // The stage event `@alcove/psi`'s single-pass path emits at the end of
+    // linkage.
     expect(runWithStage(confirming, DONE_STAGE_ID, at(44))).toBe(confirming);
     const completed = runWithCompletion(confirming, at(47));
     expect(completed.visits).toEqual([

@@ -419,7 +419,7 @@ test("a wrong pre-pin is still what reaches the connection for verification (fai
   // fileSyncConnection.ts) and is exercised there, not here. This test proves
   // the CLI plumbing hands a WRONG pre-pin through unmodified -- exactly the
   // value a stored (config-file) pin would hold -- so it reaches the identical
-  // core verification path rather than being silently accepted or altered.
+  // file-sync verification path rather than being silently accepted or altered.
   const wrong = "SHA256:" + "C".repeat(42) + "A";
   const base = sftpConn();
   const overrides = connectionOverridesFrom({

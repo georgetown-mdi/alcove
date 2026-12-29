@@ -72,8 +72,9 @@ describe("computeFieldCoverage: the silent-empty defense", () => {
   test("an all-empty-string field is fully produced, not a silent-empty collapse", () => {
     // trim over an all-blank column yields "" for every row: each "" is a produced
     // key (not a drop), so this is 100% produced, NOT zero coverage. A constant key
-    // is not flagged -- core's linkage drops keys duplicated within a dataset before
-    // the PSI round, so a constant key simply contributes no matches.
+    // is not flagged -- `@alcove/psi`'s linkage drops keys duplicated within a
+    // dataset before the PSI round, so a constant key simply contributes no
+    // matches.
     const rows = [{ c: "  " }, { c: " " }, { c: "\t" }];
     const standardization: Standardization = [
       {

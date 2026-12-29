@@ -34,8 +34,9 @@ import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 /**
  * The accounting of disclosures as a reader meets it: the per-run facts on screen
  * and the CSV a compliance reader is handed. Every assertion here is against facts
- * read off a record core built, so a field the accounting stopped sourcing from the
- * record would fail rather than pass against a fixture literal.
+ * read off a record `@alcove/records` built, so a field the accounting stopped
+ * sourcing from the record would fail rather than pass against a fixture
+ * literal.
  */
 
 /** The accounting these runs' records form, filed in order. */
@@ -269,11 +270,12 @@ describe("a disclosure's facts", () => {
   });
 
   test("say of a terminated run's result what the same entry's result size does not deny", async () => {
-    // Core binds resultSize on a terminated record under the entitlement gate a
-    // completed one takes, so the entry reports the intersection the exchange had
-    // computed. What the run did not do is write a result file
-    // (docs/spec/EXCHANGE_RECORD.md), which is what the note states: a note
-    // denying a result outright would contradict the number beside it.
+    // `@alcove/records` binds resultSize on a terminated record under the
+    // entitlement gate a completed one takes, so the entry reports the
+    // intersection the exchange had computed. What the run did not do is write
+    // a result file (docs/spec/EXCHANGE_RECORD.md), which is what the note
+    // states: a note denying a result outright would contradict the number
+    // beside it.
     const terminated = disclosureFacts(
       await disclosureRecord({
         outcome: "receipt-swap-terminated",

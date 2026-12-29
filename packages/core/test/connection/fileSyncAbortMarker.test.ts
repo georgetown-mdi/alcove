@@ -90,7 +90,7 @@ async function makeArmedConn(
   await conn.open(config);
   // peerId is normally committed by synchronize(); the read-side tests set it
   // directly to drive poll() without a full rendezvous (mirroring the existing
-  // poll() tests in fileSyncConnection.test.ts).
+  // poll() tests in packages/file-sync/test/fileSyncConnection.test.ts).
   if (opts?.peerId !== undefined) conn.peerId = opts.peerId;
   if (opts?.arm !== false) conn.armAbort(TOKEN_SELF, TOKEN_PEER);
   return conn;

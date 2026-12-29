@@ -27,9 +27,9 @@ describe("deferred cleanup deletes across an idle release", () => {
   // The never-reject cleanup delete reaches no gate at all: its contract keeps it
   // outside the recovery chokepoint, so it is the one operation that can be issued
   // into an idle gap and reach no session. It resolves either way, so its caller
-  // in core cannot tell that from a delete that landed -- only the adapter can,
-  // and what it does with the reading is record the cleanup and re-issue it at the
-  // next point a session exists.
+  // in file-sync cannot tell that from a delete that landed -- only the adapter
+  // can, and what it does with the reading is record the cleanup and re-issue
+  // it at the next point a session exists.
 
   test("a cleanup delete issued while the deliberate-release boundary stands is re-issued at the next re-establishment", async () => {
     const { client, state, deleted } = ephemeralClient(wrapperMethods());
@@ -162,7 +162,7 @@ describe("deferred cleanup deletes across an idle release", () => {
   });
 
   test("a drain rejection cannot fail the exchange, while the dial's host-key rejection still does", async () => {
-    // Core's poll loop treats an ensureConnected rejection as a TERMINAL dial
+    // The poll loop treats an ensureConnected rejection as a TERMINAL dial
     // error: it stops the poller and emits. The two things that can reject here
     // must therefore part company -- a best-effort cleanup sweep may not end an
     // exchange, and a host-key rejection must, since papering that over would

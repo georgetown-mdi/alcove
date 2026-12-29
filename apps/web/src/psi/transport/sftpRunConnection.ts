@@ -230,9 +230,9 @@ export async function openSftpRunConnection(
 }
 
 /**
- * The `probe` step of `establishBrowserHostKeyTrust`: core's host-key probe
- * over a browser SFTP transport of its own, which reads the server's key
- * through the relay and refuses it before signing in.
+ * The `probe` step of `establishBrowserHostKeyTrust`: `@alcove/file-sync`'s
+ * host-key probe over a browser SFTP transport of its own, which reads the
+ * server's key through the relay and refuses it before signing in.
  */
 export function browserSftpHostKeyProbe(
   endpoint: BrowserSftpEndpoint,

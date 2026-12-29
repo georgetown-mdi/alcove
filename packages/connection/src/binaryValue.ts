@@ -1,5 +1,5 @@
 // The one test of whether a transport-delivered value is binary, used by every
-// receive path that admits a frame as bytes: core's PeerJS framing and
+// receive path that admits a frame as bytes: the PeerJS framing and
 // encryption layer, and the web app's delivered-frame check
 // (apps/web/src/psi/transport/boundedReassembly.ts).
 //

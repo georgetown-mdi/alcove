@@ -211,8 +211,8 @@ export async function writeExchangeOutputs(params: {
   // Core hands one to a party that ran the closure over a many-to-many table
   // -- both parties under the cascade, the receiver alone under single-pass --
   // and none otherwise, so the cardinality is not re-read here. The sentence
-  // is core's own composition over integers it formats itself -- the same one
-  // the browser seat renders, so no two sinks drift -- and holds no
+  // is `@alcove/psi`'s own composition over integers it formats itself -- the
+  // same one the browser seat renders, so no two sinks drift -- and holds no
   // partner-authored text.
   if (entityClusters !== undefined && resultFailure === undefined)
     log.info(describeEntityClusters(entityClusters));

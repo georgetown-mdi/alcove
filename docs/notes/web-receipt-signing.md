@@ -35,12 +35,12 @@ Driven in Node v26.14.0 on 2026-12-01, against the built `@alcove/core`, with a 
 - `structuredClone` of the non-extractable key keeps `extractable` false: the path IndexedDB stores a `CryptoKey` by.
 - A v1 certificate given a fifth body member is accepted by `parseCertificate` with the member dropped, and its fingerprint is unchanged.
 
-So core's verifier needs no change to accept a browser-signed receipt, and a v1 certificate from the browser is the same format as one from the CLI.
+So `@alcove/records`'s verifier needs no change to accept a browser-signed receipt, and a v1 certificate from the browser is the same format as one from the CLI.
 What has to change is the signing side, which reads the private key as a JWK.
 The last measurement bears on part 1: a member outside the versioned body is invisible to the fingerprint and discarded on read, so a certificate can state nothing more about its key without a new certificate version.
 
 Browser behavior was not driven here.
-The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, Browser SFTP client key), and the browser suite runs core's signing path in Chromium.
+The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, Browser SFTP client key), and the browser suite runs `@alcove/signing`'s signing path in Chromium.
 Stage 2's own unit test makes the first two signing measurements a check.
 
 ## 1. Whether a certificate records how its key is held
@@ -249,8 +249,8 @@ A web acceptance of an invitation that states no fingerprint, such as one minted
 
 ## 5. The stage 2 interface
 
-Core signs through a key handle and never reads a private key as a JWK.
-The CLI's identity file, its loading, and its permissions are unchanged; only the value it hands to core changes.
+Signing goes through a key handle and never reads a private key as a JWK.
+The CLI's identity file, its loading, and its permissions are unchanged; only the value it hands to `@alcove/signing` changes.
 The certificate, the signed receipt, and the identity file all stay at v1.
 
 Parts 2 and 3 do not change this interface: every identity the browser holds, made there or loaded from a CLI file, is the same handle over a certificate and a `CryptoKey`.

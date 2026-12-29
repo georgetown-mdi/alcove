@@ -60,11 +60,12 @@ export const PROBE_SIGTERM_MS = 15_000;
 /** The grace before the watchdog escalates SIGTERM to SIGKILL. */
 const PROBE_SIGKILL_GRACE_MS = 5_000;
 
-// The two `key_type` bounds below mirror core's `MAX_KEY_TYPE_BYTES` (64) and
-// `isAcceptedKeyTypeByte` (`[A-Za-z0-9._@-]`) (docs/spec/SFTP_CONNECTION.md,
-// SFTP host-key verification). Duplicated rather than imported: this
-// re-validates a distrusted child process's stdout at a trust boundary, so
-// what it accepts must not depend on the producer that emitted the value.
+// The two `key_type` bounds below mirror `@alcove/file-sync`'s
+// `MAX_KEY_TYPE_BYTES` (64) and `isAcceptedKeyTypeByte` (`[A-Za-z0-9._@-]`)
+// (docs/spec/SFTP_CONNECTION.md, SFTP host-key verification). Duplicated rather
+// than imported: this re-validates a distrusted child process's stdout at a
+// trust boundary, so what it accepts must not depend on the producer that
+// emitted the value.
 /** The maximum accepted `key_type` length. Server-controlled bytes, so it is
  * length- and charset-checked at this trust boundary. */
 const MAX_KEY_TYPE_LENGTH = 64;

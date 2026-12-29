@@ -52,7 +52,7 @@ export interface BrowserSigningIdentity {
   fingerprint: string;
   /** The party name the certificate states. */
   name: string;
-  /** What core signs with. */
+  /** What `@alcove/signing` signs with. */
   handle: SigningKeyHandle;
 }
 
@@ -133,8 +133,8 @@ export function signingIdentityFileName(name: string): string {
 }
 
 /**
- * The largest identity file read: core's cap, above the largest file any
- * version wrote, a dual identity with a succession statement included.
+ * The largest identity file read: `@alcove/signing`'s cap, above the largest
+ * file any version wrote, a dual identity with a succession statement included.
  */
 export const MAX_SIGNING_IDENTITY_FILE_BYTES =
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES;

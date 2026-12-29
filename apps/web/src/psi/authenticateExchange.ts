@@ -56,7 +56,7 @@ export interface AuthenticatedExchange extends AuthResult {
  * @param mc            The open message connection.
  * @param exchangeRole  This party's role, the same one passed to `runExchange`.
  * @param sharedSecret  The invitation's base64url shared secret.
- * @param expires       The invitation's `expires` (ISO 8601); core checks it
+ * @param expires       The invitation's `expires` (ISO 8601); it is checked
  *                      before the handshake and again at the terms
  *                      exchange, before each store. Omit when unbounded.
  * @param rotationHistory The verifiers of the secrets this side retired,
@@ -64,8 +64,8 @@ export interface AuthenticatedExchange extends AuthResult {
  *                      one-shot exchange.
  * @param previous      The previous secret a managed record holds after a run
  *                      cut between the two saves of a rotation, and its own
- *                      `expires`; core offers it only while it has not
- *                      expired. Omitted for a one-shot exchange.
+ *                      `expires`; `@alcove/session` offers it only while it has
+ *                      not expired. Omitted for a one-shot exchange.
  * @returns The {@link AuthenticatedExchange}; both peers derive the same
  *          `sessionKey`.
  * @throws {ConnectionError} of kind `"security"` on a trust failure; of kind
