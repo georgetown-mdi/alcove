@@ -350,6 +350,23 @@ describe("the line naming the youngest partner file a run met", () => {
       ),
     ).toBeUndefined();
   });
+
+  test("leaves a peer timeout over a shared name its own step", () => {
+    const noShow = {
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      waitedMs: 1000,
+    } as const;
+    expect(
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ ...noShow, sharedName: true }),
+      ),
+    ).toBeUndefined();
+    expect(metYoungestOfSeveralStep(MET, failureCauseError(noShow))).toContain(
+      "Delete it if it is still there",
+    );
+  });
 });
 
 describe("the missing-receipt warning", () => {

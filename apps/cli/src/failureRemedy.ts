@@ -1389,15 +1389,18 @@ const WRITER_ANSWERED: Partial<Record<FailureCauseKind, boolean>> = {
 /**
  * The step for a run that met `met` and ended on `err` before it verified its
  * partner, in place of every other step for that failure; `undefined` for any
- * other ending. The bounded window's refusal states the same step in its own
- * message.
+ * other ending, and for a peer timeout that reports a shared name, whose step
+ * stays. The bounded window's refusal states the same step in its own message.
  */
 export function metYoungestOfSeveralStep(
   met: YoungestPartnerFile | undefined,
   err: unknown,
 ): string | undefined {
-  const kind = failureCauseOf(err)?.kind;
-  const writerAnswered = kind === undefined ? undefined : WRITER_ANSWERED[kind];
+  const cause = failureCauseOf(err);
+  if (cause?.kind === "partner-never-arrived" && cause.sharedName === true)
+    return undefined;
+  const writerAnswered =
+    cause === undefined ? undefined : WRITER_ANSWERED[cause.kind];
   return met === undefined || writerAnswered === undefined
     ? undefined
     : metYoungestPartnerFileStep({

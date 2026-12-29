@@ -582,7 +582,8 @@ describe("a run that meets the youngest of several partner hellos", () => {
   const neverAnswered = (name: string, count: number): string =>
     "the partner this run met never answered. This run met the youngest of " +
     `${count} partner files that nobody had answered, and it may not be your ` +
-    "partner's. Delete it if it is still there. Ask your partner to stop " +
+    "partner's. Delete it if it is still there and no other exchange uses " +
+    "this path. Ask your partner to stop " +
     "their run and start it again. Then accept again, with the new " +
     `invitation if they send one. The file: ${name}`;
 

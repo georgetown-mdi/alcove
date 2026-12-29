@@ -3958,7 +3958,8 @@ describe("a first accept that met another party's file as the youngest", () => {
   const STEP_WITHOUT_ANSWER = (name: string): string =>
     STEP_AFTER_ANSWER(name).replace(
       "Ask your partner",
-      "Delete it if it is still there. Ask your partner",
+      "Delete it if it is still there and no other exchange uses this path. " +
+        "Ask your partner",
     );
 
   const hellos = (): string[] =>

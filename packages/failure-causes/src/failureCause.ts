@@ -2620,7 +2620,9 @@ export const metYoungestPartnerFileStep = ({
 }): string =>
   `This run met the youngest of ${count} partner files that nobody had ` +
   "answered, and it may not be your partner's. " +
-  (writerAnswered ? "" : "Delete it if it is still there. ") +
+  (writerAnswered
+    ? ""
+    : "Delete it if it is still there and no other exchange uses this path. ") +
   "Ask your partner to stop their run and start it again. Then accept again, " +
   `with the new invitation if they send one. The file: ${shownName}`;
 

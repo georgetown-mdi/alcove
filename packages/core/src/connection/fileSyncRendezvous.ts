@@ -2250,8 +2250,9 @@ export class FileSyncRendezvous {
         // The bounded window on an entry-present peer hello, which is never
         // deleted here (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- entry-present
         // peer hello). Its limit: a partner whose round trip outruns the
-        // window is alive and mid-answer, so the text names residue as a
-        // reading and puts the re-run ahead of the removal.
+        // window is alive and mid-answer, so where no hello was picked the
+        // text names residue as a reading and puts the re-run ahead of the
+        // removal.
         if (
           state.entryHelloDeadline !== undefined &&
           peerHello.name === state.entryPeerHello &&
