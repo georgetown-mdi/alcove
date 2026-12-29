@@ -285,6 +285,11 @@ export const PARTNER_REFUSED_SET_REMEDY =
   "Their run reported why it refused; ask your partner to fix the cause " +
   "on their side.";
 
+/** The title over a run that could not sign in to its SFTP server; shared by
+ * the one-shot exchange, the recurring one, and the console. */
+export const SFTP_SIGN_IN_REFUSED_TITLE =
+  "Could not sign in to the SFTP server";
+
 /** The web app's remedy for an SFTP server refusing connections: the server
  * sees the SFTP relay's address, not this browser's. */
 export const SFTP_CONNECTIONS_REFUSED_WEB_REMEDY =

@@ -314,6 +314,10 @@ function tierStatus(
       return `Last run stopped: encrypting or matching the data made no progress (${at}); run the exchange again`;
     case "sftp-connections-refused":
       return `Last run stopped: the SFTP server was refusing connections (${at}); wait a few minutes, then try again`;
+    case "sftp-sign-in":
+      return `Last run stopped: the sign-in to the SFTP server did not succeed (${at}); check the username and the SFTP sign-in key, or ask the server's administrator`;
+    case "sftp-sign-in-key-unusable":
+      return `Last run stopped: this browser could not sign with the exchange's SFTP sign-in key (${at}); make a new one, as its page says`;
     case "other-run-files":
       return `Last run stopped: files from another run were in the exchange folder (${at}); run it from its page to see which`;
     case "shared-name":

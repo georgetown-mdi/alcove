@@ -400,10 +400,7 @@ const WEB_FAILURE_REMEDIES: {
  * by the one-shot exchange and the console. */
 export const HOST_KEY_MISMATCH_TITLE = "The SFTP server's key does not match";
 
-/** The title over a run the SFTP server refused to sign in; shared by the
- * one-shot exchange and the console. */
-export const SFTP_SIGN_IN_REFUSED_TITLE =
-  "Could not sign in to the SFTP server";
+export { SFTP_SIGN_IN_REFUSED_TITLE } from "@psi/managed/managedFailureCopy";
 
 /** The title over a run whose SFTP connect ran out of time. */
 const SFTP_CONNECT_TIMED_OUT_TITLE = "The SFTP server did not answer in time";

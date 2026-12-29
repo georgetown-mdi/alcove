@@ -17,6 +17,12 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
+  BrowserSshAuthenticationRefusedError,
+  BrowserSshConnectionsRefusedError,
+  BrowserSshSignInKeyUnusableError,
+  BrowserSshSignInUnfinishedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
+import {
   ManagedExchangeExpiredError,
   benignRerunOutcome,
   remapLapsedRunFailure,
@@ -46,7 +52,6 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
-import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
 import { PartnerNoShowError } from "@psi/transport/waitForConnection";
 import { PartnerSecretNotSavedError } from "@psi/partnerSecretNotSaved";
@@ -482,6 +487,49 @@ describe("runManagedRerun: an SFTP server refusing connections", () => {
       },
     ]);
   });
+});
+
+describe("rerunFailureLastRun: an SFTP sign-in that did not succeed", () => {
+  const at = Date.parse("2026-07-14T12:00:00.000Z");
+  const entry = { at: new Date(at).toISOString(), outcome: "failed" };
+
+  test.each([
+    [
+      "a refused key",
+      new BrowserSshAuthenticationRefusedError("ana"),
+      "sftp-sign-in",
+    ],
+    [
+      "a connection the server closed",
+      new BrowserSshSignInUnfinishedError("ana", "key", { serverEnded: true }),
+      "sftp-sign-in",
+    ],
+    [
+      "a connection that ended",
+      new BrowserSshSignInUnfinishedError("ana", "key"),
+      "sftp-sign-in",
+    ],
+    [
+      "a key this browser cannot sign with",
+      new BrowserSshSignInKeyUnusableError({ cause: new Error("cannot sign") }),
+      "sftp-sign-in-key-unusable",
+    ],
+  ])(
+    "stores %s as its own kind, and as transport once data was exchanged",
+    (_name, error, failureKind) => {
+      const wrapped = new Error("the run failed", { cause: error });
+      for (const raised of [error, wrapped]) {
+        expect(rerunFailureLastRun(raised, at, false, false)).toStrictEqual({
+          ...entry,
+          failureKind,
+        });
+        expect(rerunFailureLastRun(raised, at, false, true)).toStrictEqual({
+          ...entry,
+          failureKind: "transport",
+        });
+      }
+    },
+  );
 });
 
 describe("rerunFailureLastRun: a connection that did not open", () => {

@@ -61,6 +61,8 @@ words:
 | `"signing-identity-missing"` | An exchange that signs stopped before connecting because this browser holds no usable identity under the fingerprint `signingIdentity` names (`ManagedSigningIdentityMissingError`) | Nothing | Load the identity from its file. Without the file, choose another in the exchange's receipt setting; then an inviter re-invites, and an acceptor runs the exchange and asks the partner to trust the new fingerprint | No: a run cannot sign until its identity is loaded in this browser |
 | `"turn-provider-credential"` | The run stopped before connecting because it could not mint from the provider TURN key `ownRelay` names: this browser holds no API token for the key, or the provider answered HTTP 401, 403, or 404, refusing the token or the key id (`ProviderTurnMintError`, [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)). A mint that failed for any other cause records `"transport"` | Nothing | Check the key id and API token under Connection settings | No: a run cannot mint until the token is saved, or the key id or token the provider refused is changed |
 | `"sftp-connections-refused"` | Over SFTP, the server sent OpenSSH's refusal line before the data exchange began (the catalog's `sftp-connections-refused` failure cause, [SFTP_CONNECTION.md](SFTP_CONNECTION.md)) | Nothing | The server was refusing connections for a short time: wait a few minutes and run again | Yes |
+| `"sftp-sign-in"` | Over SFTP, the server refused the sign-in, or the connection ended before the sign-in succeeded, before the data exchange began (the catalog's `sftp-sign-in-refused` and `sftp-sign-in-unfinished` failure causes, [SFTP_CONNECTION.md](SFTP_CONNECTION.md)). The entry does not say which | Nothing | Check the username and the SFTP sign-in key on the exchange's page, or ask the server's administrator to check that the key's `authorized_keys` line is on the account | No: repeated failed sign-ins can lock the account. A scheduled window [tries once more](MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed) where the server is not known to have ended the sign-in |
+| `"sftp-sign-in-key-unusable"` | Over SFTP, this browser could not sign with the exchange's sign-in key, or the stored key is not one a run uses, so it offered the server no sign-in (`BrowserSshSignInKeyUnusableError`). Recorded only before the data exchange begins | Nothing | Make a new key: download a backup, remove the exchange, and import the backup, which makes one; then send its `authorized_keys` line to the server's administrator | No: the key does not sign at the next run either |
 | `"other-run-files"` | Over SFTP, the run was refused before it met the partner because the exchange folder held files of another run (`OtherRunFilesAtEntryError`, [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#bounded-error-enumeration)). Recorded only before the data exchange begins | Nothing | Run the exchange from its page, whose live alert names the files | Yes |
 | `"shared-name"` | Over SFTP, the run found a file with this side's own name in the exchange folder, as it started or while it waited for the partner (the catalog's `shared-name-at-entry` failure cause, or the shared-name fact on its `partner-never-arrived`, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Ask the partner to change their name. Where the file is this side's own leftover, remove it | No: a run finds the file until the two names differ or the file is removed |
 | `"partner-channel-not-reliable"` | This browser refused the data channel its partner opened, which can lose or reorder a message (the catalog's `partner-channel-not-reliable` failure cause, [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)). It reads this once the channel is open, before it reads or sends a frame | Nothing | Ask the partner to connect with the Alcove web app or command-line application, then run again | No: this browser refuses the channel until the partner connects another way |
@@ -92,8 +94,9 @@ surfaces name the cause and the remedy in the row above:
 
 - **The run history** states the outcome, the kind, and what was sent. It states
   no remedy, except for a `"turn-provider-credential"` entry holding
-  `turnKeyFailure`, a `"no-direct-connection"` entry, and a `"transport"` entry
-  holding `defaultRelayOff`.
+  `turnKeyFailure`, a `"no-direct-connection"`, `"sftp-sign-in"`, or
+  `"sftp-sign-in-key-unusable"` entry, and a `"transport"` entry holding
+  `defaultRelayOff`.
 - **The saved-exchanges list** names the latest run's kind and the shortest form
   of its remedy. It states no remedy for `"transport"` without
   `defaultRelayOff`, `"cancelled"`, `"custody-unreadable"`, or an `"input"` entry with neither `oversizedInput` nor `missingInput`. A
@@ -103,7 +106,8 @@ surfaces name the cause and the remedy in the row above:
   has a line of its own.
 - **An alert on the exchange's page at a later visit** is shown for
   `"other-run-files"`, `"shared-name"`,
-  `"message-write-unconfirmed"`, `"sftp-connections-refused"`, and
+  `"message-write-unconfirmed"`, `"sftp-connections-refused"`,
+  `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`, and
   `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
   and for a `"refused-partner-certificate"` entry where the document's pin is either
   fingerprint of its `partnerCertificate`. The three kinds that raise a
@@ -259,7 +263,7 @@ failure, and is treated as the state of the kind it holds:
 
 | It holds | For what a current build records as |
 | --- | --- |
-| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"other-run-files"`, `"no-direct-connection"` |
+| `"transport"` | `"partner-refused-terms"`, `"partner-protocol-refusal"`, `"refused-partner-certificate"`, `"partner-stopped-responding"`, `"shard-stalled"`, `"partner-data-unusable"`, `"shared-name"`, `"message-write-unconfirmed"`, `"sftp-connections-refused"`, `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`, `"other-run-files"`, `"no-direct-connection"` |
 | `"partner-protocol-refusal"` | `"partner-stop-at-matching-start"`, `"partner-data-unusable"` |
 | `"refused-partner-certificate"` | `"partner-stopped-signing"` |
 | `"input"` | `"terms-shortfall"` |

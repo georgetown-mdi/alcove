@@ -328,23 +328,51 @@ Within those, an attempt is re-made only for a partner who never arrived, which
 includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for
 a file with this side's own name in the exchange folder, for networks that let no direct connection open, for a failure with no
 determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
-run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a blank column the keys match on, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a sign-in the SFTP server refused, a failed rotation
+run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a blank column the keys match on, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a sign-in the SFTP server refused, an SFTP sign-in key this browser cannot sign with, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
-A missing input file has a rule of its own
-([below](#a-window-whose-input-file-is-missing)).
+A missing input file and an SFTP sign-in that failed each have a rule of their
+own ([below](#a-window-whose-input-file-is-missing), [below](#a-sign-in-that-failed)).
 An SFTP message write that was not confirmed ends it too, since a run in a
 folder that may hold an unconfirmed message cannot go on from it; a
 failed-closed handshake that wraps one is treated as the handshake.
-The refused sign-in is offered once in a window for a second reason: repeated
-refusals can lock the account. A sign-in that ended before it succeeded ends
-the occupancy too, whatever ended it, since the credential may have been
-offered and a server can refuse one by closing the connection.
 
 Networks that let no direct connection open are tried again although a relay is
 what usually clears them: a partner whose app reloaded as the connection opened
 fails the same way, and a side that stopped would leave its partner's later
 attempts to end as no-shows.
+
+#### A sign-in that failed
+
+A server can count each failed SFTP sign-in toward locking the account, so what
+follows one depends on what is known of its end
+([SFTP_CONNECTION.md](SFTP_CONNECTION.md)):
+
+| The sign-in | Attempts in the window |
+| --- | --- |
+| The server refused it | One |
+| The server closed the connection during it: an SSH disconnect, or the relay's close 1000 or 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes)) | One: a server can refuse a credential by closing the connection |
+| It ended and the server is not known to have ended it: another relay close, a lost network, or the connect deadline | One more, paced as every other retry is |
+| This browser could not sign with its key, so it offered none | One: the key does not sign at the next attempt either |
+
+- **The decision reads the error's type and its `serverEnded` field**, never its
+  message, which can hold text the server wrote.
+- **A window makes no attempt after its second failed sign-in**
+  (`MAX_WINDOW_FAILED_SIGN_INS`), whatever its other attempts met in between. The
+  count is the larger of this occupancy's own and the number of
+  `"sftp-sign-in"` entries `recentRuns` holds from inside the window, so an app
+  started again in the window goes on with it. A failed run a person started
+  inside the window counts too.
+- **A window that ends this way** is `"failed"`, and its entry is
+  `"sftp-sign-in"` or `"sftp-sign-in-key-unusable"`
+  ([The failure kinds](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
+
+Four limits. The entry does not hold who ended the sign-in, so an app started
+again after a sign-in the server refused, and before the window's own write,
+makes one more attempt. `recentRuns` holds the latest ten runs, so ten later
+entries inside the window followed by a restart lose the count. Two app windows
+that each read the record before the other's entry is written can together make a
+third attempt. A run a person starts is not held back by the count.
 
 #### A window whose input file is missing
 

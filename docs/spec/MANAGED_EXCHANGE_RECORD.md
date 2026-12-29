@@ -900,7 +900,8 @@ invalidate it:
   `lastRun.failureKind` and `allowedBlankColumns` in the document, each of
   which a v11 reader refuses. v13 takes a literal of its own because it admits
   `lastFourOnly` in an entry of `lastRun.blankColumns`, which a v12 reader
-  refuses. A served reader names a
+  refuses. v13 also takes the `sftp-sign-in` and `sftp-sign-in-key-unusable`
+  values of `lastRun.failureKind`, with no literal of their own. A served reader names a
   record at a later version as a newer version's rather than an unreadable one.
   Every literal before v4 is a development one with
   no step. Staging builds wrote `alcove-managed-exchange/v5` and

@@ -42,6 +42,7 @@ import {
   importManagedExchangeFile,
 } from "@psi/managed/managedExchangeImport";
 import { JsonWebKeyFormatter } from "@microsoft/dev-tunnels-ssh/algorithms/web/jsonWebKeyFormatter";
+import { browserSftpSignInFailure } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
@@ -306,9 +307,13 @@ describe("no path yields the private key", () => {
     ) as Record<string, unknown>;
     stored.privateKey = extractable.privateKey;
     stored.publicKey = extractable.publicKey;
-    await expect(getManagedSftpClientKey(record.id)).rejects.toThrow(
-      /must not be extractable/,
+    const refusal = await getManagedSftpClientKey(record.id).catch(
+      (error: unknown) => error,
     );
+    expect(browserSftpSignInFailure(refusal)).toBe("key-unusable");
+    expect((refusal as Error).cause).toMatchObject({
+      message: expect.stringMatching(/must not be extractable/) as string,
+    });
   });
 
   test("a stored value that is not a key pair is refused", async () => {
@@ -319,9 +324,13 @@ describe("no path yields the private key", () => {
       record.id,
     ) as Record<string, unknown>;
     stored.privateKey = stored.publicKey;
-    await expect(getManagedSftpClientKey(record.id)).rejects.toThrow(
-      /not a key pair/,
+    const refusal = await getManagedSftpClientKey(record.id).catch(
+      (error: unknown) => error,
     );
+    expect(browserSftpSignInFailure(refusal)).toBe("key-unusable");
+    expect((refusal as Error).cause).toMatchObject({
+      message: "The saved SFTP sign-in key is not a key pair.",
+    });
   });
 });
 

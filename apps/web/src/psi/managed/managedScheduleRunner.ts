@@ -56,6 +56,7 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { PartnerSecretNotSavedError } from "../partnerSecretNotSaved";
 import { ProviderTurnMintError } from "../transport/providerTurn";
 import { blankColumnsStoppedOver } from "../blankColumns";
+import { browserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
 
 import {
   DEFAULT_PEER_WAIT_TIMEOUT_MS,
@@ -89,6 +90,7 @@ import { ManagedSignalingEndpointRefusedError } from "./managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { RotationPersistError } from "./managedRunRotate";
 import { managedWindowReadiness } from "./managedWindowReadiness";
+import { recentRunsOf } from "./managedRecordLastRun";
 
 import type {
   ManagedDefaultRelayRefusalField,
@@ -142,6 +144,14 @@ export const ATTEMPT_RATE_GAP_MS = 60_000;
  * runner in a wide window for its whole width.
  */
 export const MAX_WINDOW_ATTEMPTS = 64;
+
+/**
+ * The most failed SFTP sign-ins one window makes: a server counts each toward
+ * locking the account, so a sign-in the server is not known to have ended is
+ * tried once more and no further (docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "A
+ * sign-in that failed").
+ */
+export const MAX_WINDOW_FAILED_SIGN_INS = 2;
 
 /** One attempt at a due window, as the runner hands it to the injected
  * runAttempt call. The wiring adds what the browser owns (the abort signal,
@@ -594,6 +604,11 @@ interface InputSearch {
  * another context recorded, and is `"failed"` without one, whatever the
  * attempts before the search found.
  *
+ * A failed SFTP sign-in is tried once more at most ({@link
+ * MAX_WINDOW_FAILED_SIGN_INS}), counted from the record's runs in this window
+ * as well as from this occupancy, so a runtime started again inside the window
+ * goes on with the count.
+ *
  * The first standing condition an attempt raises is carried out with the
  * disposition, for the window's own write to persist. Each attempt's run already
  * stamps it best-effort, so this is a second chance rather than the only one:
@@ -618,6 +633,7 @@ async function occupyWindow(
   attemptSinks: Pick<ManagedScheduleAttempt, "onDefaultRelayEnrollment">,
 ): Promise<WindowOccupancy> {
   let attempts = 0;
+  let failedSignIns = 0;
   let partnerWasAbsent = false;
   let contactWasProven = false;
   let disposition: ManagedScheduleWindowDisposition | undefined;
@@ -670,6 +686,11 @@ async function occupyWindow(
     const readiness = managedWindowReadiness(stored);
     if (readiness.blocker !== undefined)
       return { attempts, ended: readiness.blocker };
+    failedSignIns = Math.max(
+      failedSignIns,
+      recordedFailedSignIns(stored, window, startedAtMs),
+    );
+    if (failedSignIns >= MAX_WINDOW_FAILED_SIGN_INS) return folded("failed");
     // No disposition yet is this occupancy's first read of the record.
     if (disposition === undefined) {
       if (searchUnderWay(stored, window, startedAtMs)) {
@@ -744,7 +765,9 @@ async function occupyWindow(
             since: new Date(seams.now()).toISOString(),
             kind: verdict.standing,
           };
-        if (!verdict.retryable) return folded(verdict.disposition);
+        if (verdict.failedSignIn) failedSignIns += 1;
+        if (!verdict.retryable || failedSignIns >= MAX_WINDOW_FAILED_SIGN_INS)
+          return folded(verdict.disposition);
         disposition = verdict.disposition;
         const endedAtMs = seams.now();
         search = isManagedInputMissing(error) ? {} : undefined;
@@ -824,6 +847,24 @@ async function paceFrom(
       ),
     ),
   );
+}
+
+/** How many runs `record` lists, by a person or a schedule, whose SFTP sign-in
+ * failed inside `window` and not after `nowMs`. */
+function recordedFailedSignIns(
+  record: ManagedExchangeRecord,
+  window: ManagedScheduleWindow,
+  nowMs: number,
+): number {
+  return recentRunsOf(record).filter(({ failureKind, at }) => {
+    const atMs = parseStoredInstant(at);
+    return (
+      failureKind === "sftp-sign-in" &&
+      atMs >= window.opensAtMs &&
+      atMs < window.closesAtMs &&
+      atMs <= nowMs
+    );
+  }).length;
 }
 
 /** Whether `record`'s latest run left a search for a missing input file open:
@@ -915,6 +956,9 @@ interface ManagedScheduleWindowVerdict {
    * which is what keeps an earlier attempt's absence from folding the window to
    * `"missed"` (see {@link attemptProvesContact}). */
   provesContact: boolean;
+  /** Set where the attempt's SFTP sign-in failed after it may have been
+   * offered, which counts toward {@link MAX_WINDOW_FAILED_SIGN_INS}. */
+  failedSignIn?: true;
   /** The standing condition this failure raises, absent for a failure that
    * raises none. The attempt's own run stamps it too, best-effort; the window
    * carries it so a store that refused that stamp and then recovered still
@@ -983,13 +1027,16 @@ function attemptProvesContact(
  * retried once it is in the folder ({@link occupyWindow}). The last is retried
  * because a partner whose app reloaded as the connection opened fails the same
  * way, and a side that stopped would leave its partner's later attempts to end
- * as no-shows. Every other failure -- a lapsed bound, a stored copy the run
+ * as no-shows. An SFTP sign-in that ended with the server not known to have
+ * ended it is retried once ({@link MAX_WINDOW_FAILED_SIGN_INS}). Every other
+ * failure -- a lapsed bound, a stored copy the run
  * cannot use, a refused saved signaling address, a provider TURN key with no
  * token saved or whose token or id the provider refused, a signing identity
  * this browser does not hold, a signing certificate either party refused, a
  * data channel the partner opened that can lose or reorder a message, a sign-in
- * the SFTP server refused or did not finish, which repeats can turn into a
- * locked account, an input file that is there and cannot be used, a terms shortfall, a refused
+ * the SFTP server refused or closed the connection during, which repeats can
+ * turn into a locked account, a sign-in key this browser cannot sign with, an
+ * input file that is there and cannot be used, a terms shortfall, a refused
  * disclosure, a relay key registration the registrar refused, a failed rotation
  * persist, a rotation the safety check refused over a replaced secret, a
  * partner that could not save the secret this side saved, or a handshake that
@@ -1060,11 +1107,17 @@ function managedScheduleWindowVerdict(
     (error instanceof ManagedRelayRegistrationError &&
       error.outcome.kind !== "unavailable") ||
     blankColumnsStoppedOver(error) !== undefined ||
-    failureCauseOf(error)?.kind === "message-write-unconfirmed" ||
-    failureCauseOf(error)?.kind === "sftp-sign-in-refused" ||
-    failureCauseOf(error)?.kind === "sftp-sign-in-unfinished"
+    failureCauseOf(error)?.kind === "message-write-unconfirmed"
   )
     return { disposition: "failed", retryable: false, provesContact };
+  const signInFailure = browserSftpSignInFailure(error);
+  if (signInFailure !== undefined)
+    return {
+      disposition: "failed",
+      retryable: retryable && signInFailure === "ended",
+      provesContact,
+      ...(signInFailure === "key-unusable" ? {} : { failedSignIn: true }),
+    };
   return { disposition: "failed", retryable, provesContact };
 }
 

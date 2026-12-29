@@ -480,6 +480,8 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "shared-name",
   "message-write-unconfirmed",
   "sftp-connections-refused",
+  "sftp-sign-in",
+  "sftp-sign-in-key-unusable",
   "other-run-files",
   "no-direct-connection",
   "terms-change",

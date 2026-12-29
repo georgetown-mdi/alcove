@@ -1101,15 +1101,22 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     ).toBe(false);
   });
 
-  test("reads back an SFTP server's refused connection as its own kind", () => {
-    const lastRun: ManagedExchangeLastRun = {
-      at: "2026-07-14T09:00:00.000Z",
-      outcome: "failed",
-      failureKind: "sftp-connections-refused",
-    };
-    const record = buildManagedExchangeRecord(newExchange({ lastRun }));
-    expect(parseManagedExchangeRecord(record).lastRun).toStrictEqual(lastRun);
-  });
+  test.each([
+    "sftp-connections-refused",
+    "sftp-sign-in",
+    "sftp-sign-in-key-unusable",
+  ] as const)(
+    "reads back a run that ended %s as its own kind",
+    (failureKind) => {
+      const lastRun: ManagedExchangeLastRun = {
+        at: "2026-07-14T09:00:00.000Z",
+        outcome: "failed",
+        failureKind,
+      };
+      const record = buildManagedExchangeRecord(newExchange({ lastRun }));
+      expect(parseManagedExchangeRecord(record).lastRun).toStrictEqual(lastRun);
+    },
+  );
 
   test.each(
     [
@@ -1153,7 +1160,11 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(read(reading)).toBe(false);
   });
 
-  test("reads a v10 record's transport failure as stored", () => {
+  test.each([
+    "alcove-managed-exchange/v10",
+    "alcove-managed-exchange/v12",
+    "alcove-managed-exchange/v13",
+  ])("reads a %s record's transport failure as stored", (schemaVersion) => {
     const lastRun: ManagedExchangeLastRun = {
       at: "2026-07-14T09:00:00.000Z",
       outcome: "failed",
@@ -1163,7 +1174,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(
       parseManagedExchangeRecord({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v10",
+        schemaVersion,
       }).lastRun,
     ).toStrictEqual(lastRun);
   });
@@ -4188,6 +4199,8 @@ describe("the rotation-in-flight marker", () => {
     "shared-name": false,
     "message-write-unconfirmed": false,
     "sftp-connections-refused": false,
+    "sftp-sign-in": false,
+    "sftp-sign-in-key-unusable": false,
     "other-run-files": false,
     "no-direct-connection": false,
     "partner-data-unusable": false,

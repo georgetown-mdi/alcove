@@ -59,6 +59,7 @@ import {
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
   SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
+  SFTP_SIGN_IN_REFUSED_TITLE,
   SHARD_STALLED_MESSAGE,
   TERMS_MAY_BE_DISCLOSED,
   TRUSTED_PARTNER_CERTIFICATE_STEP,
@@ -850,6 +851,50 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       };
     },
   },
+  // The entry does not say which of the two ended the sign-in.
+  "sftp-sign-in": {
+    group: "fix-here",
+    sent: "unstated",
+    notified: "after-either",
+    describe: () => ({
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      cause:
+        "The SFTP server refused the sign-in, or the connection ended before " +
+        "the sign-in finished.",
+      step:
+        "Before the next run, check the username and the SFTP sign-in key on " +
+        "this page, or ask the SFTP server's administrator to check that the " +
+        "key's authorized_keys line is on the account: repeated failed " +
+        "sign-ins can lock the account.",
+      notification: {
+        step:
+          "Open this app and check the username and the SFTP sign-in key on " +
+          "the exchange's page, or ask the SFTP server's administrator.",
+      },
+      // A sign-in cut by a lost network can succeed at the next run.
+      recurs: false,
+    }),
+  },
+  "sftp-sign-in-key-unusable": {
+    group: "fix-here",
+    sent: "unstated",
+    notified: "after-either",
+    describe: () => ({
+      cause:
+        "This browser could not sign with this exchange's SFTP sign-in key, " +
+        "so it did not try to sign in to the server.",
+      step:
+        "Make a new key: choose Download a backup on this page, remove this " +
+        "exchange from your recurring exchanges, then import the backup. Send " +
+        "the new line under SFTP sign-in key to the server's administrator.",
+      notification: {
+        step:
+          "Open this app and make a new key: download a backup of the " +
+          "exchange, remove the exchange, then import the backup. Send the " +
+          "new key's line to the server's administrator.",
+      },
+    }),
+  },
   // What this tier's run sent is left out: the terms exchange that meets the
   // change is past the boundary such a claim is gated on.
   "terms-change": {
@@ -1199,10 +1244,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure that only the run's live error names. The record holds the run as
  * another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  | "partner-file-too-old"
-  | "earlier-attempt-file"
-  | "role-taken"
-  | "sftp-sign-in";
+  "partner-file-too-old" | "earlier-attempt-file" | "role-taken";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -1215,7 +1257,6 @@ const LAYOUTS: Readonly<
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
   "role-taken": { group: "run-again", sent: "unstated" },
-  "sftp-sign-in": { group: "fix-here", sent: "unstated" },
 };
 
 /** A tier's group. */

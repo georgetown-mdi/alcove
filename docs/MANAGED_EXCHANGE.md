@@ -187,6 +187,17 @@ not saved.
   `alcove.yaml` that names its own credential keeps it for the command line,
   and the page says to add the line beside it, so the account signs in from
   either.
+- **A sign-in that fails.** The run stops, and nothing is sent to your partner.
+  The exchange's page, the list, the run history and the notification say so.
+  Check the username and the SFTP sign-in key on the exchange's page, or ask the
+  server's administrator to check that the key's line is on the account. Repeated
+  failed sign-ins can lock the account, so a scheduled run signs in once in its
+  window where the server refused it or closed the connection, and at most twice
+  where the connection ended some other way.
+- **A sign-in key this browser cannot use.** The run stops without trying to sign
+  in. To make a new key, choose **Download a backup** on the exchange's page,
+  [remove the exchange](#removing-a-managed-exchange), then import the backup,
+  and send the new line to the server's administrator.
 - **The server's key.** The exchange keeps the server key the completed run
   checked, and every run checks the server against it. If it holds none, a run
   you start on the exchange's page asks you to check the key, as the exchange
@@ -624,7 +635,11 @@ A failed run's title is one of these:
   terms and yours differ (see [When your partner's terms
   change](#when-your-partners-terms-change)); or, over SFTP, a message may not
   have reached your partner, so you remove this exchange's files from the
-  exchange folder on the server and both of you start the exchange again.
+  exchange folder on the server and both of you start the exchange again, or this
+  browser could not sign with the exchange's SFTP sign-in key.
+- **Could not sign in to the SFTP server.** The server refused the sign-in, or
+  the connection ended before the sign-in finished. Check the username and the
+  SFTP sign-in key on the exchange's page, or ask the server's administrator.
 - **You need to settle something with your partner.** Their run refused your
   linkage terms (see [What the setup consent covers across
   runs](#what-the-setup-consent-covers-across-runs)); their set is [too large

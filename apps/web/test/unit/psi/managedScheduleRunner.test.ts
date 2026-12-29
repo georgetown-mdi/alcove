@@ -23,6 +23,7 @@ import {
 } from "@psi/managed/managedScheduleRunner";
 import {
   BrowserSshAuthenticationRefusedError,
+  BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
@@ -91,6 +92,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type {
   ManagedScheduleAttempt,
+  ManagedScheduleTickEntry,
   ManagedScheduleTickSeams,
 } from "@psi/managed/managedScheduleRunner";
 import type { DefaultRelayRefusal } from "@psi/transport/defaultRelayRefusal";
@@ -1406,30 +1408,214 @@ describe("a window whose run refused the data channel the partner opened", () =>
   });
 });
 
-test.each([
-  ["refused", new BrowserSshAuthenticationRefusedError("ana")],
-  [
-    "closed the connection in",
-    new BrowserSshSignInUnfinishedError("ana", "key"),
-  ],
-  [
-    "did not finish in time",
-    new BrowserSshSignInUnfinishedError("ana", "key", { timedOutMs: 30_000 }),
-  ],
-])(
-  "a sign-in the SFTP server %s is offered once in a window",
-  async (_, error) => {
+describe("a window whose SFTP sign-in failed", () => {
+  const OPENS_AT = "2026-01-06T14:00:00.000Z";
+  const refused = () => new BrowserSshAuthenticationRefusedError("ana");
+  const serverEnded = () =>
+    new BrowserSshSignInUnfinishedError("ana", "key", { serverEnded: true });
+  const ended = () => new BrowserSshSignInUnfinishedError("ana", "key");
+  const timedOut = () =>
+    new BrowserSshSignInUnfinishedError("ana", "key", { timedOutMs: 30_000 });
+  const keyUnusable = () =>
+    new BrowserSshSignInKeyUnusableError({ cause: new Error("cannot sign") });
+  const fail = (error: Error): AttemptScript => [{ kind: "fail", error }];
+
+  /** A runner over `record` whose every failed attempt stamps the record as
+   * the run itself does. */
+  function stampedRunner(
+    record: ManagedExchangeRecord,
+    script: AttemptScript,
+    rest: Partial<Parameters<typeof harness>[0]> = {},
+  ): Harness {
+    let attemptsStamped = 0;
     const runner = harness({
-      records: [recordWith(SFTP_RECORD_FIELDS)],
-      startAt: "2026-01-06T14:00:00.000Z",
-      script: [{ kind: "fail", error }, ...noShowScript()],
+      records: [record],
+      startAt: OPENS_AT,
+      script,
+      writeAfterFailedAttempt: (held) => {
+        const step = script[Math.min(attemptsStamped, script.length - 1)];
+        attemptsStamped += 1;
+        if (step.kind !== "fail") return held;
+        const atMs = runner.nowMs();
+        const lastRun = rerunFailureLastRun(step.error, atMs, false, false);
+        return lastRun === undefined
+          ? held
+          : applyManagedExchangeLastRun(held, lastRun, atMs, atMs);
+      },
+      ...rest,
     });
+    return runner;
+  }
+
+  /** The notice the window that `entry` ended earns. */
+  const noticeOf = (
+    runner: Harness,
+    id: string,
+    entry: ManagedScheduleTickEntry,
+  ) =>
+    betweenVisitNotice({
+      record: runner.stored.get(id)!,
+      local: undefined,
+      caughtUpMisses: entry.caughtUpMisses,
+      disposition: entry.disposition,
+      now: runner.nowMs(),
+    });
+
+  test.each([
+    ["the server refused", refused, "sftp-sign-in"],
+    ["the server ended", serverEnded, "sftp-sign-in"],
+    ["this browser could not sign", keyUnusable, "sftp-sign-in-key-unusable"],
+  ] as const)(
+    "a sign-in %s gets one attempt",
+    async (_, error, failureKind) => {
+      const record = recordWith(SFTP_RECORD_FIELDS);
+      const runner = stampedRunner(record, [
+        ...fail(error()),
+        ...noShowScript(),
+      ]);
+
+      const [entry] = await tickManagedSchedules(runner.seams);
+
+      expect(entry.attempts).toBe(1);
+      expect(entry.disposition).toBe("failed");
+      expect(runner.stored.get(record.id)?.lastRun?.failureKind).toBe(
+        failureKind,
+      );
+    },
+  );
+
+  test.each([
+    ["ended with the server not known to have ended it", ended],
+    ["did not finish before the connect deadline", timedOut],
+  ])(
+    "a sign-in that %s gets one more attempt, paced, and no third",
+    async (_, error) => {
+      const record = recordWith(SFTP_RECORD_FIELDS);
+      const runner = stampedRunner(record, fail(error()));
+
+      const [entry] = await tickManagedSchedules(runner.seams);
+
+      expect(entry.attempts).toBe(2);
+      expect(entry.disposition).toBe("failed");
+      expect(
+        runner.attempts[1].startedAtMs - runner.attempts[0].startedAtMs,
+      ).toBe(ATTEMPT_RATE_GAP_MS);
+      expect(runner.stored.get(record.id)?.lastRun?.failureKind).toBe(
+        "sftp-sign-in",
+      );
+    },
+  );
+
+  test("the second attempt can complete the window", async () => {
+    const runner = stampedRunner(recordWith(SFTP_RECORD_FIELDS), [
+      ...fail(ended()),
+      { kind: "succeed" },
+    ]);
+
     const [entry] = await tickManagedSchedules(runner.seams);
 
-    expect(entry.attempts).toBe(1);
+    expect(entry.attempts).toBe(2);
+    expect(entry.disposition).toBe("succeeded");
+  });
+
+  test("a refusal at the second attempt ends the window", async () => {
+    const runner = stampedRunner(recordWith(SFTP_RECORD_FIELDS), [
+      ...fail(ended()),
+      ...fail(refused()),
+      ...noShowScript(),
+    ]);
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(2);
+  });
+
+  test("attempts that failed otherwise in between do not start the count again", async () => {
+    const runner = stampedRunner(recordWith(SFTP_RECORD_FIELDS), [
+      ...fail(ended()),
+      ...fail(new Error("the relay is down")),
+      ...noShowScript(),
+      ...fail(ended()),
+      { kind: "succeed" },
+    ]);
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(4);
+  });
+
+  test("the count holds where the store refused the runs' entries", async () => {
+    const runner = harness({
+      records: [recordWith(SFTP_RECORD_FIELDS)],
+      startAt: OPENS_AT,
+      script: fail(ended()),
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(2);
+  });
+
+  test("a page loaded again inside the window goes on with the count", async () => {
+    const record = recordWith(SFTP_RECORD_FIELDS);
+    const before = stampedRunner(record, fail(ended()), {
+      stopAfterAttempts: 1,
+    });
+    const [stopped] = await tickManagedSchedules(before.seams);
+    expect(stopped.skipped).toBe("stopped");
+
+    const after = stampedRunner(before.stored.get(record.id)!, fail(ended()), {
+      startAt: new Date(before.nowMs()).toISOString(),
+    });
+    const [entry] = await tickManagedSchedules(after.seams);
+
+    expect(before.attempts.length + after.attempts.length).toBe(2);
     expect(entry.disposition).toBe("failed");
-  },
-);
+  });
+
+  test("a page loaded again after the second failure makes no attempt and closes the window", async () => {
+    const record = recordWith({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: {
+        at: "2026-01-06T14:02:00.000Z",
+        outcome: "failed",
+        failureKind: "sftp-sign-in",
+      },
+      recentRuns: ["14:02", "14:01"].map((time) => ({
+        at: `2026-01-06T${time}:00.000Z`,
+        outcome: "failed" as const,
+        failureKind: "sftp-sign-in" as const,
+      })),
+    });
+    const runner = stampedRunner(record, fail(ended()), {
+      startAt: "2026-01-06T14:03:00.000Z",
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(0);
+    expect(entry.disposition).toBe("failed");
+    expect(runner.stored.get(record.id)?.schedule?.nextWindow).toBe(
+      "2026-01-13T14:00:00.000Z",
+    );
+    expect(noticeOf(runner, record.id, entry)?.kind).toBe("sftp-sign-in");
+  });
+
+  test("the next window starts its own count, and its notice repeats the first one's tag", async () => {
+    const record = recordWith(SFTP_RECORD_FIELDS);
+    const runner = stampedRunner(record, fail(ended()));
+
+    const [first] = await tickManagedSchedules(runner.seams);
+    const told = noticeOf(runner, record.id, first);
+    runner.advanceClock(at("2026-01-13T14:00:00.000Z") - runner.nowMs());
+    const [second] = await tickManagedSchedules(runner.seams);
+
+    expect(first.attempts).toBe(2);
+    expect(second.attempts).toBe(2);
+    expect(told?.title).toBe("Could not sign in to the SFTP server");
+    expect(noticeOf(runner, record.id, second)?.tag).toBe(told?.tag);
+  });
+});
 
 describe("a window whose run could not confirm a message write", () => {
   const cause = {

@@ -1107,6 +1107,36 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     ]);
   });
 
+  test("states a failed SFTP sign-in and an unusable key, each with its step", () => {
+    const recentRuns: Array<ManagedExchangeLastRun> = [
+      {
+        at: "2026-07-02T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "sftp-sign-in",
+      },
+      {
+        at: "2026-07-01T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "sftp-sign-in-key-unusable",
+      },
+    ];
+    const entries = runHistoryEntries(
+      parseManagedExchangeRecord({
+        ...record("inviter"),
+        lastRun: recentRuns[0],
+        recentRuns,
+      }),
+    );
+    expect(entries.map((entry) => entry.failure)).toEqual([
+      "the sign-in to the SFTP server did not succeed; check the username " +
+        "and the SFTP sign-in key, or ask the server's administrator",
+      "this browser could not sign with the exchange's SFTP sign-in key; " +
+        "make a new one",
+    ]);
+    for (const entry of entries)
+      expect(entry.disclosure).toMatch(/^Nothing was disclosed/);
+  });
+
   test("states a refused SFTP connection and the step, and not on a transport failure", () => {
     const recentRuns: Array<ManagedExchangeLastRun> = [
       {
