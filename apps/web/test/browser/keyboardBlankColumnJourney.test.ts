@@ -25,6 +25,7 @@ import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { WebInviterScreen } from "@web/WebInviterScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { isolatedColumnName } from "@components/ColumnName";
 
 import {
   KEYBOARD_JOURNEY_TIMEOUT_MS,
@@ -428,6 +429,30 @@ test("accept: the verdict states the blank column, spoken once and last", async 
     expect(spoken.heard().at(-1)).toMatch(
       /^All \d+ linkage keys can be satisfied by your columns\.$/,
     ),
+  );
+  spoken.stop();
+});
+
+test("accept: an edit of another column does not say the blank column again", async () => {
+  const spoken = listenForStatus();
+  await acceptToColumns();
+  const problems = () =>
+    spoken.heard().filter((text) => text.startsWith("Problem: "));
+  await expect.poll(problems, { timeout: 5000 }).toHaveLength(1);
+  const before = spoken.heard().length;
+  await userEvent.click(
+    page.getByRole("combobox", {
+      name: `How column ${isolatedColumnName("first_name")} is used`,
+      exact: true,
+    }),
+  );
+  await userEvent.click(
+    page.getByRole("option", { name: "Used to match - sent to your partner" }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  expect(problems()).toHaveLength(1);
+  expect(spoken.heard().slice(before)).not.toContainEqual(
+    expect.stringContaining("can be satisfied by your columns"),
   );
   spoken.stop();
 });

@@ -112,6 +112,38 @@ function MarkedColumnList({ names }: { names: Array<string> }) {
 }
 
 /**
+ * The sentence that says what holds Start, tied to the button by `id`, and the
+ * region that speaks it: always there, ahead of its text, and after the
+ * verdict, which can change at the same moment. `spoken` is undefined where the
+ * verdict's region speaks the reason.
+ */
+function LaunchBlockedLine({
+  id,
+  reason,
+  spoken,
+}: {
+  id: string;
+  reason: string | undefined;
+  spoken: string | undefined;
+}) {
+  const announcement = useSpokenAfterOthers(spoken ?? "", AFTER_OTHER_LINES_MS);
+  return (
+    <>
+      <VisuallyHidden role="status" data-testid="launch-blocked-announcement">
+        {announcement}
+      </VisuallyHidden>
+      <p
+        id={id}
+        className={`${styles.small} ${styles.sub}`}
+        data-testid="launch-blocked-reason"
+      >
+        {reason}
+      </p>
+    </>
+  );
+}
+
+/**
  * The acceptor's "Confirm your columns" work surface (step 3 of 3). Presentational
  * over the shared column-step state the console owns -- the verdict, mapper, and
  * gate view-models come in derived from {@link acceptorColumnsModel}, and edits go
@@ -147,6 +179,7 @@ export function AcceptorColumnsStep({
   keptConfiguration,
   blankColumns,
   stoppedByBlank = [],
+  blankCheckUnderWay = false,
   onMetadataChange,
   onRemap,
   onReset,
@@ -227,6 +260,10 @@ export function AcceptorColumnsStep({
   blankColumns?: BlankColumnsControl;
   /** The blank columns that hold the start. */
   stoppedByBlank?: ReadonlyArray<BlankMatchingColumn>;
+  /** Whether a sweep of the file for blank columns is under way: it holds
+   * nothing, and what was spoken of the last one's stands until it ends, so
+   * that the same problem is not spoken again. */
+  blankCheckUnderWay?: boolean;
   onMetadataChange: (next: Metadata) => void;
   /** Bind a missing field type, or one missing common ID field, to a chosen
    * column, forcing role linkage. */
@@ -249,10 +286,24 @@ export function AcceptorColumnsStep({
   }, []);
 
   const blankVerdict = acceptorBlankColumnsVerdict(verdict, stoppedByBlank);
+  // The blank columns the verdict's region has spoken, while it holds them.
+  const lastSpokenBlank = useRef<ReadonlyArray<BlankMatchingColumn>>([]);
+  const spokenBlank = blankCheckUnderWay
+    ? lastSpokenBlank.current
+    : stoppedByBlank;
+  const spokenBlankVerdict = acceptorBlankColumnsVerdict(verdict, spokenBlank);
   const spokenVerdict = useSpokenAfterOthers(
-    blankVerdict?.announcement ?? verdict.announcement,
-    blankVerdict === undefined ? ARRIVAL_DELAY_MS : AFTER_OTHER_LINES_MS,
+    spokenBlankVerdict?.announcement ?? verdict.announcement,
+    spokenBlankVerdict === undefined ? ARRIVAL_DELAY_MS : AFTER_OTHER_LINES_MS,
   );
+  useEffect(() => {
+    const announcementOver = (blank: ReadonlyArray<BlankMatchingColumn>) =>
+      acceptorBlankColumnsVerdict(verdict, blank)?.announcement;
+    if (spokenVerdict === announcementOver(spokenBlank))
+      lastSpokenBlank.current = spokenBlank;
+    else if (spokenVerdict !== announcementOver(lastSpokenBlank.current))
+      lastSpokenBlank.current = [];
+  });
 
   const online = useOnlineStatus();
 
@@ -326,11 +377,8 @@ export function AcceptorColumnsStep({
   // do. The reason IS the gate: the button is disabled exactly while there is a
   // sentence to describe it with, so no state can disable it silently.
   const launchBlockedReasonId = useId();
-  const launchBlockedReason = acceptorLaunchBlockedReason(
-    verdict,
-    editorState,
-    linkageTerms,
-    {
+  const blockedReasonOver = (blank: ReadonlyArray<BlankMatchingColumn>) =>
+    acceptorLaunchBlockedReason(verdict, editorState, linkageTerms, {
       // An accept ends in a live two-party session however it runs, so the
       // launch is held while the browser reports no network -- named in the same
       // line every other blocker speaks through.
@@ -346,10 +394,14 @@ export function AcceptorColumnsStep({
       ...(signingIdentityDivergence !== undefined
         ? { signingIdentityDivergence }
         : {}),
-      blankColumns: stoppedByBlank,
-    },
-  );
+      blankColumns: blank,
+    });
+  const launchBlockedReason = blockedReasonOver(stoppedByBlank);
   const launchDisabled = launchBlockedReason !== undefined;
+  // The verdict's region speaks the blank columns.
+  const spokenReason = blockedReasonOver(spokenBlank);
+  const spokenBlockedReason =
+    spokenReason === spokenBlankVerdict?.message ? undefined : spokenReason;
 
   // Over a kept alcove.yaml, the file's own columns and cleaning govern the
   // run, so the step shows what the CLI's review stated of them and offers
@@ -412,14 +464,11 @@ export function AcceptorColumnsStep({
           >
             Start exchange
           </Button>
-          <p
+          <LaunchBlockedLine
             id={launchBlockedReasonId}
-            className={`${styles.small} ${styles.sub}`}
-            role="status"
-            data-testid="launch-blocked-reason"
-          >
-            {keptLaunchBlockedReason}
-          </p>
+            reason={keptLaunchBlockedReason}
+            spoken={keptLaunchBlockedReason}
+          />
         </div>
       </>
     );
@@ -756,26 +805,11 @@ export function AcceptorColumnsStep({
           resets={ACCEPTOR_RESET_STATEMENT}
           onReset={onReset}
         />
-        {/* Mounted whether or not it currently has content: assistive tech observes
-            a live region from the moment it exists, so a reason that appears
-            mid-session -- an edit above closing the gate the operator just opened --
-            is an empty -> non-empty transition it announces, where a region mounting
-            with its text already in place is announced unreliably. Same contract as
-            the verdict's own region above, which speaks the blank columns: this line
-            is no live region while it holds that same sentence. */}
-        <p
+        <LaunchBlockedLine
           id={launchBlockedReasonId}
-          className={`${styles.small} ${styles.sub}`}
-          role={
-            blankVerdict !== undefined &&
-            launchBlockedReason === blankVerdict.message
-              ? undefined
-              : "status"
-          }
-          data-testid="launch-blocked-reason"
-        >
-          {launchBlockedReason}
-        </p>
+          reason={launchBlockedReason}
+          spoken={spokenBlockedReason}
+        />
       </div>
     </>
   );
