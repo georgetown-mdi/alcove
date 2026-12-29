@@ -493,6 +493,16 @@ function hasRecordNumberSuffix(name: string, lookupName: string): boolean {
 }
 
 /**
+ * What is left of a column name once a `#` before its first letter or digit
+ * is left out, with whatever else stands before it, or `undefined` where it
+ * has no such `#`.
+ */
+function nameAfterNumberSign(name: string): string | undefined {
+  const [beforeName] = /^[^\p{L}\p{N}]*/u.exec(name) ?? [""];
+  return beforeName.includes("#") ? name.slice(beforeName.length) : undefined;
+}
+
+/**
  * Whether a column absent from {@link ALIAS_TYPE_META_MAP} infers
  * `type: identifier` by name: its lookup key ends in `_id` or is one of
  * {@link NAMED_IDENTIFIER_LOOKUP_KEYS}, or it is one of them once a `#` before
@@ -500,11 +510,9 @@ function hasRecordNumberSuffix(name: string, lookupName: string): boolean {
  */
 function isNamedIdentifierColumn(name: string, lookupName: string): boolean {
   if (lookupName.endsWith("_id")) return true;
-  const [beforeName] = /^[^\p{L}\p{N}]*/u.exec(name) ?? [""];
+  const bareName = nameAfterNumberSign(name);
   return NAMED_IDENTIFIER_LOOKUP_KEYS.has(
-    beforeName.includes("#")
-      ? columnNameLookupKey(name.slice(beforeName.length))
-      : lookupName,
+    bareName === undefined ? lookupName : columnNameLookupKey(bareName),
   );
 }
 
@@ -1167,7 +1175,9 @@ function assertColumnNamesNonEmpty(
  *
  * Under both, no identifier-typed column (`id`, `identifier`, or a name
  * {@link isUnlistedIdentifierColumn} accepts) is sent, and a linkage-key alias
- * is never sent and is matched on only where a linkage key reads it.
+ * is never sent and is matched on only where a linkage key reads it. Under
+ * `direct`, neither is an identifier's name behind a `#`
+ * ({@link typeMetaBehindNumberSign}).
  */
 export type MetadataInferenceMode = "declaredOnly" | "direct";
 
@@ -1250,7 +1260,9 @@ export function inferMetadataForEveryColumn(
   const direct = (options.mode ?? "declaredOnly") === "direct";
 
   const result: Metadata = columnNames.map((name) => {
-    const typeMeta = recognizedTypeMeta(name);
+    const typeMeta =
+      recognizedTypeMeta(name) ??
+      (direct ? typeMetaBehindNumberSign(name) : undefined);
     if (typeMeta === undefined)
       return direct
         ? { name, type: "other", role: "payload", isPayload: true }
@@ -1290,15 +1302,19 @@ function hasShortAlias(name: string): boolean {
 
 /**
  * Whether a column infers `type: identifier` only as a record number
- * ({@link isRecordNumberColumn}), not by an identifier name.
+ * ({@link isRecordNumberColumn}), a `#` before it left out or not, and not by
+ * an identifier name.
  */
 function isRecordNumberOnly(name: string): boolean {
   const lookupName = columnNameLookupKey(name);
-  return (
-    !Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) &&
-    !isNamedIdentifierColumn(name, lookupName) &&
-    isRecordNumberColumn(name, lookupName)
-  );
+  if (
+    Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) ||
+    isNamedIdentifierColumn(name, lookupName)
+  )
+    return false;
+  if (isRecordNumberColumn(name, lookupName)) return true;
+  const bareName = nameAfterNumberSign(name);
+  return bareName !== undefined && isRecordNumberOnly(bareName);
 }
 
 /**
@@ -1314,6 +1330,40 @@ function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
     return ALIAS_TYPE_META_MAP[lookupName];
   return isUnlistedIdentifierColumn(name, lookupName)
     ? ALIAS_TYPE_META_MAP.identifier
+    : undefined;
+}
+
+/**
+ * The semantic types whose value identifies a person, so a column named for
+ * one behind a `#` is not sent. The address types are left out: `# Unit` and
+ * `#City` are as often counts.
+ */
+const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
+  new Set<SemanticType>([
+    "ssn",
+    "ssn4",
+    "common_id",
+    "first_name",
+    "last_name",
+    "date_of_birth",
+    "phone_number",
+    "email_address",
+  ]);
+
+/**
+ * What `direct` inference gives a name it recognizes only once a `#` before it
+ * is left out (`#ssn`, `#RECORDNO`), or `undefined` where that name is no
+ * identifier. An identifier-typed name takes its own type, so it can label the
+ * rows. One of {@link PERSON_IDENTIFYING_TYPES} is held back and not matched
+ * on, so the linkage terms do not depend on the `#`.
+ */
+function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
+  const bareName = nameAfterNumberSign(name);
+  if (bareName === undefined) return undefined;
+  const typeMeta = recognizedTypeMeta(bareName);
+  if (typeMeta === undefined || typeMeta.type === "identifier") return typeMeta;
+  return PERSON_IDENTIFYING_TYPES.has(typeMeta.type)
+    ? { type: "other", role: "ignored", isPayload: false }
     : undefined;
 }
 

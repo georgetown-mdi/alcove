@@ -513,6 +513,105 @@ test("a # elsewhere in a name, or before any other name, reads as it does withou
   ).toEqual(shared);
 });
 
+describe("an identifier's name behind a #", () => {
+  const PERSON_IDENTIFYING_TYPES = [
+    "ssn",
+    "ssn4",
+    "common_id",
+    "first_name",
+    "last_name",
+    "date_of_birth",
+    "phone_number",
+    "email_address",
+  ];
+  const tableNames = Object.keys(ALIAS_TYPE_META_MAP);
+  const personNames = tableNames.filter((name) =>
+    PERSON_IDENTIFYING_TYPES.includes(ALIAS_TYPE_META_MAP[name].type),
+  );
+  const directEntry = (name: string) =>
+    inferMetadataForEveryColumn([name], [], { mode: "direct" })[0];
+
+  test("is sent for no spelling of a person-identifying type", () => {
+    const sent = personNames
+      .flatMap((name) => [`#${name}`, `# ${name}`, `(#${name})`])
+      .filter((name) => directEntry(name).isPayload);
+    expect(sent).toEqual([]);
+  });
+
+  test.each([
+    "#ssn",
+    "# ssn",
+    " #SSN",
+    "##ssn",
+    "(#ssn)",
+    "#First Name",
+    "#dob",
+    "#phone",
+    "#email",
+    "#cin",
+  ])("%j is held back under direct inference and not matched on", (name) => {
+    expect(directEntry(name)).toEqual({
+      name,
+      type: "other",
+      role: "ignored",
+      isPayload: false,
+    });
+  });
+
+  test.each([
+    ...[...RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS].map((key) => `#${key}`),
+    "#RECORDNO",
+    "# RECORDNO",
+  ])("%j labels the rows and ranks as a record number", (name) => {
+    const metadata = inferMetadata([name, "notes"], [], { mode: "direct" });
+    expect(metadata[0]).toEqual({
+      name,
+      type: "identifier",
+      role: "identifier",
+      isPayload: false,
+    });
+    expect(disclosedColumnNames(metadata)).toEqual(["notes"]);
+    expect(
+      inferMetadata([name, "client_id"], [], { mode: "direct" }).map(
+        ({ role }) => role,
+      ),
+    ).toEqual(["ignored", "identifier"]);
+  });
+
+  test("#identifier ranks as an id, ahead of a record number", () => {
+    expect(
+      inferMetadata(["case_number", "#identifier"], [], {
+        mode: "direct",
+      }).map(({ role }) => role),
+    ).toEqual(["ignored", "identifier"]);
+  });
+
+  test.each([
+    "#",
+    "# of visits",
+    "#visits",
+    "#yes_no",
+    "#unit",
+    "#City",
+    "#zip",
+    "#ssn_status",
+    "visits #ssn",
+  ])("%j, which names no identifier, is still sent", (name) => {
+    expect(directEntry(name)).toEqual({
+      name,
+      type: "other",
+      role: "payload",
+      isPayload: true,
+    });
+  });
+
+  test("leaves declared-only inference as it is", () => {
+    expect(
+      inferMetadata(["#ssn", "#RECORDNO", "#identifier", "#phone"], []),
+    ).toEqual([]);
+  });
+});
+
 describe.each(["declaredOnly", "direct"] as const)(
   "%s mode: a record identifier spelling infers as a client_id column does",
   (mode) => {
