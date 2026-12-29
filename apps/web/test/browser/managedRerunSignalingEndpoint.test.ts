@@ -149,7 +149,9 @@ describe("an accepting party's re-run", () => {
       window.location.hostname,
     );
     await expect
-      .element(page.getByText("The run could not be completed"))
+      .element(
+        page.getByText("The run could not be completed", { exact: true }),
+      )
       .toBeInTheDocument();
   });
 

@@ -1,16 +1,16 @@
+import { server } from "vitest/browser";
 import { vi } from "vitest";
 
 /**
- * How long a browser test's `vi.waitFor` or `vi.waitUntil` waits where the call
- * states no limit; Vitest's own 1 s runs out on a loaded machine. Under the
- * browser project's test timeout, so that a wait that fails reports what it
- * waited for. A test of how quickly something happens states its own limit.
+ * Gives a `vi.waitFor` or `vi.waitUntil` that states no limit the browser
+ * project's `expect.poll.timeout`. A test of how quickly something happens
+ * states its own limit.
  */
-const BROWSER_WAIT_TIMEOUT_MS = 10_000;
+const UNSTATED_TIMEOUT_MS = server.config.expect.poll?.timeout;
 
 function withLimit(options: Parameters<typeof vi.waitFor>[1]) {
   if (typeof options === "number") return options;
-  return { ...options, timeout: options?.timeout ?? BROWSER_WAIT_TIMEOUT_MS };
+  return { ...options, timeout: options?.timeout ?? UNSTATED_TIMEOUT_MS };
 }
 
 // Vitest has no setting for either limit, so both functions are replaced.

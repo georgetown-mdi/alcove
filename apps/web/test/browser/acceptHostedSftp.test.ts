@@ -209,16 +209,12 @@ describe("a hosted SFTP accept run in this tab", () => {
 
     await expect.element(start()).toBeDisabled();
     await expect
-      .element(
-        page.getByText("Enter the username above to start the exchange."),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent("Enter the username above to start the exchange.");
     await userEvent.fill(page.getByLabelText("Username"), "sam");
     await expect
-      .element(
-        page.getByText("Enter the password above to start the exchange."),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent("Enter the password above to start the exchange.");
     await userEvent.fill(
       page.getByLabelText("Password", { exact: true }),
       PASSWORD,
@@ -236,10 +232,8 @@ describe("a hosted SFTP accept run in this tab", () => {
     );
     await expect.element(start()).toBeDisabled();
     await expect
-      .element(
-        page.getByText("Set the SFTP relay above to start the exchange."),
-      )
-      .toBeInTheDocument();
+      .element(page.getByTestId("launch-blocked-reason"))
+      .toHaveTextContent("Set the SFTP relay above to start the exchange.");
 
     await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(page.getByLabelText("SFTP relay url"), OWN_RELAY);

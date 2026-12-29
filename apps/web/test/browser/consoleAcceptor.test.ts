@@ -2689,7 +2689,7 @@ describe("console acceptor file-handling gate", () => {
 
     await page.getByLabelText("Keep every exchange file").click();
     await expect
-      .element(page.getByText("Both sides must set this"))
+      .element(page.getByText("Both sides must set this", { exact: true }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     await expect

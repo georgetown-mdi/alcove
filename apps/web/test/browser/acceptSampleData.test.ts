@@ -190,7 +190,7 @@ describe("the sample partner file on the consent step", () => {
     // Chosen, the sample is the step's file and the choice goes.
     await sampleChoice().click();
     await expect
-      .element(page.getByText(SAMPLE_PARTNER_FILE_NAME))
+      .element(page.getByText(SAMPLE_PARTNER_FILE_NAME, { exact: true }))
       .toBeInTheDocument();
     expect(sampleChoice().query()).toBeNull();
     expect(document.activeElement?.tagName).toMatch(/^H[1-6]$/);
@@ -207,7 +207,7 @@ describe("the sample partner file on the consent step", () => {
     // A real file replaces the sample and clears its state.
     await sampleChoice().click();
     await expect
-      .element(page.getByText(SAMPLE_PARTNER_FILE_NAME))
+      .element(page.getByText(SAMPLE_PARTNER_FILE_NAME, { exact: true }))
       .toBeInTheDocument();
     const fileInput = document.querySelector('input[type="file"]');
     await userEvent.upload(

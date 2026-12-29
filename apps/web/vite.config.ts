@@ -566,6 +566,12 @@ export default defineConfig((configEnv) => {
             // vitest's 15 s browser default ran past it, the slowest at 23.9 s.
             // 36 s is a 1.5x margin over that; a case measured slower sets its own.
             testTimeout: 36_000,
+            // How long an `expect.poll`, `vi.waitFor` or `vi.waitUntil` waits
+            // where the call states no limit; Vitest's 1 s runs out on a loaded
+            // machine. Under `testTimeout`, so a wait that fails reports what
+            // it waited for. A bare `expect.element` does not read this: it
+            // waits for what is left of the test's own time.
+            expect: { poll: { timeout: 10_000 } },
             // The same broker and dev-server setup as the integration project,
             // so a cold `test:browser` is green, and a WebSocket relay.
             globalSetup: [
@@ -574,7 +580,8 @@ export default defineConfig((configEnv) => {
             ],
             // A suite's tests share one page, whose session storage would otherwise
             // carry an invitation one test minted into the next test's file step.
-            // The second file sets the limit of a wait that states none.
+            // The second file gives `vi.waitFor` and `vi.waitUntil`, which have
+            // no setting, the limit `expect.poll` has here.
             setupFiles: [
               "./test/browser/clearSessionStorage.ts",
               "./test/browser/longerWaits.ts",

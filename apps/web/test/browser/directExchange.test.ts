@@ -1820,7 +1820,7 @@ describe("direct exchange file-handling gate", () => {
     // Stated while the operator can still act on it -- by telling their partner --
     // rather than after the two sides fail to meet.
     await expect
-      .element(page.getByText("Both sides must set this"))
+      .element(page.getByText("Both sides must set this", { exact: true }))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(RETAIN_MODE_BILATERAL_NOTICE);
     // Retain mode alone is admissible: the notice is not a blocked state.

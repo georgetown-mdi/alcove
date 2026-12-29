@@ -169,9 +169,11 @@ describe("a run that refused a partner certificate other than the pin", () => {
 
     await expect
       .element(
-        page.getByText(
-          "Your partner presented a signing certificate other than the one",
-        ),
+        page
+          .getByLabelText("You need to settle something with your partner")
+          .getByText(
+            "Your partner presented a signing certificate other than the one",
+          ),
       )
       .toBeInTheDocument();
     await expect
@@ -220,9 +222,11 @@ describe("a run that refused a partner certificate other than the pin", () => {
 
     await expect
       .element(
-        page.getByText(
-          "Your partner presented a signing certificate other than the one",
-        ),
+        page
+          .getByLabelText("You need to settle something with your partner")
+          .getByText(
+            "Your partner presented a signing certificate other than the one",
+          ),
       )
       .toBeInTheDocument();
     await flushPendingUpdates();

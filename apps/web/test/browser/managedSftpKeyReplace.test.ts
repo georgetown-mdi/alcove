@@ -42,6 +42,13 @@ import { captureDownloads } from "./captureDownloads";
 const LABEL = "Riverbend quarterly";
 const UNUSABLE = "This browser could not sign with this exchange's";
 
+/** The stop on screen, not the region that speaks it. */
+function unusableShown() {
+  return page
+    .getByLabelText("You need to do something before the next run")
+    .getByText(UNUSABLE);
+}
+
 const app = createAppMount();
 
 beforeEach(async () => {
@@ -125,11 +132,11 @@ test("a backup, a removal and an import give the exchange a new key and clear th
   await spoilKey(record.id);
   renderAt(`/saved/${record.id}`);
   await userEvent.click(page.getByRole("button", { name: "Run exchange" }));
-  await expect.element(page.getByText(UNUSABLE)).toBeInTheDocument();
+  await expect.element(unusableShown()).toBeInTheDocument();
   app.unmount();
 
   renderAt(`/saved/${record.id}`);
-  await expect.element(page.getByText(UNUSABLE)).toBeInTheDocument();
+  await expect.element(unusableShown()).toBeInTheDocument();
   await expect
     .poll(
       () =>

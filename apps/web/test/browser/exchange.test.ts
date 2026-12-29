@@ -2418,7 +2418,11 @@ describe("inviter screen", () => {
       new File(["x"], "image.png", { type: "image/png" }),
     );
     await expect
-      .element(page.getByText("not a supported file type", { exact: false }))
+      .element(
+        page
+          .getByRole("paragraph")
+          .filter({ hasText: "not a supported file type" }),
+      )
       .toBeInTheDocument();
 
     // While a parse is in flight Continue stays gated and the read has an

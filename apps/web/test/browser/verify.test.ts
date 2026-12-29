@@ -1124,8 +1124,12 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       await uploadTo(label, jsonFile(unreadableName, "{}"));
 
       const message = `Could not read the file "${unreadableName}". Check that it still exists and that you can open it, then choose it again.`;
-      await expect.element(page.getByText(title)).toBeVisible();
-      await expect.element(page.getByText(message)).toBeVisible();
+      await expect
+        .element(page.getByText(title, { exact: true }))
+        .toBeVisible();
+      await expect
+        .element(page.getByText(message, { exact: true }))
+        .toBeVisible();
       await expect
         .poll(() => listening.heard(), { timeout: 5000 })
         .toEqual([`You chose ${unreadableName}. ${title}. ${message}`]);

@@ -1478,7 +1478,7 @@ describe("saved list route: an alcove.yaml imports with the .alcove.key beside i
     ]);
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const stored = await listManagedExchanges();
     const imported = stored.filter(
@@ -1865,7 +1865,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     const fingerprint = await loadIdentityFile("County Health Dept");
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     await expect
       .element(page.getByText(fingerprint, { exact: false }))
@@ -1918,7 +1918,7 @@ describe("saved list route: a pair that signs asks for its signing identity", ()
     await userEvent.click(offered);
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.signingIdentity).toEqual({
@@ -2009,7 +2009,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     );
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.sftpRelayUrl).toBe(FILE_RELAY);
@@ -2035,7 +2035,7 @@ describe("saved list route: a pair over SFTP asks for its relay and side", () =>
     );
 
     await expect
-      .element(page.getByText(PAIR_IMPORTED_NOTICE.title))
+      .element(page.getByText(PAIR_IMPORTED_NOTICE.title, { exact: true }))
       .toBeInTheDocument();
     const [stored] = await listManagedExchanges();
     expect(stored.sftpRelayUrl).toBe(SETTING_RELAY);

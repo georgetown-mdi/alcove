@@ -1,4 +1,5 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { page } from "vitest/browser";
 
 /** Past the 1 s Vitest waits where a call states no limit. */
 const LATE_MS = 1_500;
@@ -30,4 +31,29 @@ describe.each(["waitFor", "waitUntil"] as const)("vi.%s", (name) => {
   ])("keeps a limit stated as %s", async (_form, options) => {
     await expect(wait(options)).rejects.toThrow();
   });
+});
+
+describe("expect.poll", () => {
+  test("given no limit, outlasts Vitest's own limit", async () => {
+    await expect.poll(lateCheck()).toBe(true);
+  });
+
+  test("keeps a stated limit", async () => {
+    await expect(
+      expect.poll(lateCheck(), { timeout: 50 }).toBe(true),
+    ).rejects.toThrow();
+  });
+});
+
+// Vitest ends this wait with the test's own time where the call states no
+// limit, so `expect.poll.timeout` does not reach it.
+test("expect.element given no limit outlasts Vitest's 1 s", async () => {
+  const late = document.createElement("p");
+  late.textContent = "Arrived late";
+  const timer = setTimeout(() => document.body.append(late), LATE_MS);
+  onTestFinished(() => {
+    clearTimeout(timer);
+    late.remove();
+  });
+  await expect.element(page.getByText("Arrived late")).toBeInTheDocument();
 });
