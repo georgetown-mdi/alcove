@@ -40,9 +40,14 @@ import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import { runWarningsToShow } from "@psi/runWarnings";
 
 import {
+  AFTER_OTHER_LINES_MS,
+  useSpokenAfterOthers,
+} from "@components/useDeferredAnnouncement";
+import {
   CompletionHeading,
   DonePanel,
   FailureBody,
+  REPORTED_CAUSE_LABEL,
   RunDownloads,
   RunWarningsAlert,
 } from "@exchange/RunSurface";
@@ -54,7 +59,6 @@ import { AppPage } from "@components/AppPage";
 import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
-import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import { PARTNER_NAME_NOTE, lastRunPartnerName } from "./managedDetailModel";
 import {
@@ -105,6 +109,16 @@ import {
   managedSurfaceView,
 } from "./managedRunSurfaceModel";
 import { managedUnrecordedRunFlagged } from "./managedSurfaceReadsModel";
+
+import type { ManagedRunFailure } from "./managedRunLaunchModel";
+
+/** A stop as its status region speaks it: all that its box shows. */
+function failureSentences(failure: ManagedRunFailure): string {
+  const said = `${failure.title}. ${failure.message}`;
+  return failure.reportedCause === undefined
+    ? said
+    : `${said} ${REPORTED_CAUSE_LABEL}: ${failure.reportedCause}`;
+}
 
 /**
  * The attended re-run surface: open a stored managed exchange, confirm the input,
@@ -336,10 +350,24 @@ export function ManagedRunSurface({ id }: { id: string }) {
       : "",
   );
 
+  const failureShown =
+    reinvite === undefined && !stoppedByAnswer ? failure : undefined;
+  const stopShown =
+    failureShown?.message === stopped?.message ? failureShown : undefined;
+  // The focus does not go to a stop here, so this region speaks it, after the
+  // lines that change with it.
+  const stopSpoken = useSpokenAfterOthers(
+    stopShown === undefined ? "" : failureSentences(stopShown),
+    AFTER_OTHER_LINES_MS,
+  );
+
   return (
     <AppPage>
       <main className={styles.lobby} ref={surfaceRef}>
         <VisuallyHidden role="status">{importSpoken}</VisuallyHidden>
+        <VisuallyHidden role="status" data-testid="stop-announcement">
+          {stopSpoken}
+        </VisuallyHidden>
         {load.kind === "missing" ? (
           <>
             <h1 tabIndex={-1}>Exchange not found</h1>
@@ -469,17 +497,26 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 leadRef={reinviteLeadRef}
               />
             ) : (
-              failure !== undefined &&
-              !stoppedByAnswer &&
-              (failure.message === stopped?.message ? (
-                <Alert role="alert" color="error" title={failure.title} mb="md">
-                  <FailureBody failure={failure} />
+              failureShown !== undefined &&
+              (stopShown !== undefined ? (
+                <Alert
+                  role="presentation"
+                  color="error"
+                  title={stopShown.title}
+                  mb="md"
+                >
+                  <FailureBody failure={stopShown} />
                 </Alert>
               ) : (
                 // The save that changed the text has its own answer, which a
                 // live region would cut off.
-                <Alert role="note" color="warn" title={failure.title} mb="md">
-                  <FailureBody failure={failure} />
+                <Alert
+                  role="note"
+                  color="warn"
+                  title={failureShown.title}
+                  mb="md"
+                >
+                  <FailureBody failure={failureShown} />
                 </Alert>
               ))
             )}

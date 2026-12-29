@@ -37,9 +37,9 @@ Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "eva
 This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been used for it. The main faults they found are fixed in this version and some smaller ones are left. Many of the fixes were heard with the same screen reader; the others were checked by tests only.
 
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
-- **Screen readers.** On December 28, 2026, AI agents went through the web application and the console with NVDA 2026.3.3 and Microsoft Edge on Windows 11, and with VoiceOver and Safari 27.2 on macOS 27.2.1. They completed exchanges by keyboard and speech with each. They read a record of what the screen reader said; no person listened.
+- **Screen readers.** On December 28, 2026, AI agents went through the web application and the console with NVDA 2026.3.3 and Microsoft Edge on Windows 11, and with VoiceOver and Safari 27.2 on macOS 27.2.1. They completed exchanges by keyboard and speech with each. On December 29, 2026, they checked later fixes with VoiceOver. They read a record of what the screen reader said; no person listened.
 - **Screens not heard.** Neither pass completed an SFTP exchange in the web application, or heard an exchange that was accepted there and stopped on a blank matching column.
-- **Faults found.** Many of the fixes were heard the same day, with the screen reader that found the fault. The other fixes rest on automated tests. A criterion that a remaining fault fails is rated Partially Supports, and its remark in Table 1 or 2 names the fault.
+- **Faults found.** Many of the fixes were heard the same day or the next, with the screen reader that found the fault. The other fixes rest on automated tests. A criterion that a remaining fault fails is rated Partially Supports, and its remark in Table 1 or 2 names the fault.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says which it is: a known fault, or what has not been shown.
 - **What the tables answer for.** Tables 1 and 2 answer for the web application and the console only. The command line application was assessed against WCAG 2.0 only, and the documentation has not been assessed against each criterion.
 - **WCAG versions.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.1, which include those of WCAG 2.0. WCAG 2.2 is not included, and the template's rows for the criteria it added are left out. 4.1.1 Parsing has the level and remark the template sets for WCAG 2.0 and 2.1.
@@ -60,7 +60,7 @@ This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been use
   - resuming an open invitation;
   - an exchange's connection settings, the SFTP relay setting, and signing key, and typing an SFTP password again after a failed run;
   - the optional matching and data cleaning screens, other than opening them and turning matching keys on and off.
-- **Passes with two screen readers**, NVDA and VoiceOver, on December 28, 2026, as Notes describes.
+- **Passes with two screen readers**, NVDA and VoiceOver, on December 28, 2026, and a check with VoiceOver on December 29, 2026, as Notes describes.
 - **A measurement of two texts** that the pass with NVDA met cut off, on December 28, 2026, in Chromium at windows 1280, 640, 390, and 320 pixels wide. Neither is cut off in this version.
 - **Reading the code**, for a criterion no automated check can decide.
 
@@ -86,7 +86,7 @@ These are the template's definitions of the conformance levels. [Notes](#notes) 
 
 | Table | Supports | Partially Supports | Does Not Support | Not Applicable |
 | --- | --- | --- | --- | --- |
-| Table 1: WCAG 2.1 Level A | 19 | 5 | 0 | 6 |
+| Table 1: WCAG 2.1 Level A | 21 | 3 | 0 | 6 |
 | Table 2: WCAG 2.1 Level AA | 17 | 1 | 0 | 2 |
 
 ## WCAG 2.x Report
@@ -99,7 +99,7 @@ Notes: This table answers for the web application and the console only.
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 1.1.1 Non-text Content (Level A) | Supports | Images and icons that carry meaning have a text name or stand beside text that says the same, such as "completed" for a finished step. Decorative icons are hidden from assistive technology. The arrows of menus, which VoiceOver spoke as images without a name, are hidden as well; tests check this, and it has not been heard with VoiceOver. |
+| 1.1.1 Non-text Content (Level A) | Supports | Images and icons that carry meaning have a text name or stand beside text that says the same, such as "completed" for a finished step. Decorative icons are hidden from assistive technology. The arrows of menus, which VoiceOver spoke as images without a name, are hidden as well; tests check this. |
 | 1.2.1 Audio-only and Video-only (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
 | 1.2.2 Captions (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
 | 1.2.3 Audio Description or Media Alternative (Prerecorded) (Level A) | Not Applicable | The applications contain no audio or video. |
@@ -116,7 +116,7 @@ Notes: This table answers for the web application and the console only.
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks (Level A) | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on most buttons while they work. Known fault: one button in the console, the one that reads an SFTP server's key, loses the focus while it works, and it comes back only when the work ends. |
+| 2.4.3 Focus Order (Level A) | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on a button while it works. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 2.5.1 Pointer Gestures (Level A 2.1 and 2.2) | Supports | No control needs a multi-finger or path-based gesture. A file can be chosen with a button as well as dragged. |
 | 2.5.2 Pointer Cancellation (Level A 2.1 and 2.2) | Supports | Controls act when the pointer is released, so a press can be cancelled by moving off the control. |
@@ -125,7 +125,7 @@ Notes: This table answers for the web application and the console only.
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
 | 3.2.2 On Input (Level A) | Supports | Choosing a file or an option updates the current step, and the step changes only when the user presses a button. |
-| 3.3.1 Error Identification (Level A) | Partially Supports | An error is described in text, beside the field it is about or in an alert, and a wrong field is marked as wrong. Not shown: that VoiceOver speaks the description with every field. On some fields, such as an SFTP server's address and the address of an SFTP relay, it said "invalid data" without the error, although the page ties the two together. NVDA spoke all the errors of the console's SFTP form. |
+| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in a message, and a wrong field is marked as wrong and tied to its error. NVDA spoke all the errors of the console's SFTP form. VoiceOver left out the error on entering some fields; their markup was changed to one it spoke on a test page, and tests check that the fields have it. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
 | 4.1.1 Parsing (Level A) / WCAG 2.0 and 2.1 - Always answer 'Supports' / WCAG 2.2 (obsolete and removed) - Does not apply | Supports | For WCAG 2.0 and 2.1, the September 2023 errata update indicates this criterion is always supported. See the WCAG 2.0 Editorial Errata and the WCAG 2.1 Editorial Errata. |
 | 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA and VoiceOver spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. Known faults: VoiceOver read the whole text of some notices as their name, stopped at empty items it called "menu" after closed sections, and said the old value after a choice in a menu. |
@@ -155,7 +155,7 @@ Notes: This table answers for the web application and the console only.
 | 3.2.4 Consistent Identification (Level AA) | Supports | Controls that do the same thing, such as copying a command, have the same name and look across screens. |
 | 3.3.3 Error Suggestion (Level AA) | Supports | Error messages say what happened and what to do about it. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) (Level AA) | Supports | Data goes to a partner only after a review step, and an accepting party must also give consent. Removing a saved exchange asks for confirmation first. |
-| 4.1.3 Status Messages (Level AA 2.1 and 2.2) | Partially Supports | Progress, a finished run and its number of matches, failures, saved settings, a new signing key, and copying are announced without moving focus or by moving it to the message, and NVDA spoke them. VoiceOver spoke most of those it had missed, after they were fixed. Known fault: when some runs stop, VoiceOver speaks the title of the message and not the reason, which is in the text below it. Not shown: that a screen reader speaks the messages fixed last, such as "Ready to continue." and a second refusal in a row of a relay check, which were checked by tests only. |
+| 4.1.3 Status Messages (Level AA 2.1 and 2.2) | Partially Supports | Progress, a finished run and its number of matches, failures, saved settings, a new signing key, and copying are announced without moving focus or by moving it to the message, and NVDA spoke them. VoiceOver spoke most of those it had missed, after they were fixed. A stopped run uses markup whose title and reason VoiceOver spoke on a test page. Known fault: of some other error notices, those that appear without taking the focus, VoiceOver speaks the title and not the reason, which is in the text below it. |
 
 ## Evidence
 

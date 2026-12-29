@@ -6,9 +6,9 @@ import { createElement } from "react";
 import { RecoveredExchangePanel } from "@console/RecoveredExchangePanel";
 import { readAttachment } from "@psi/jobClient/consoleJobAttachment";
 
+import { failureArea, failureBox } from "./failureArea";
 import { alertStatus } from "./alertStatus";
 import { expectConsole } from "./expectedConsole";
-import { failureArea } from "./failureArea";
 
 import type { AppMount } from "./renderApp";
 
@@ -104,7 +104,7 @@ async function failReattachedRun(
             "The start page shows why, and what to do next.") +
         controls.join(""),
     );
-  expect(alertStatus(page.getByRole("alert").element())).toBe("error");
+  expect(alertStatus(failureBox().element())).toBe("error");
   await expect
     .element(page.getByRole("heading", { level: 1 }))
     .toHaveTextContent("This console already held another exchange");

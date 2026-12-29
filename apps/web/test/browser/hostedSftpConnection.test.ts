@@ -188,7 +188,7 @@ describe("an address pasted into the server field", () => {
     expect(changes).toEqual([{ host: "sftp.example.org", username: "ana" }]);
   });
 
-  test("is cleared where it is refused, with an alert the field is described by until something is typed", async () => {
+  test("is cleared where it is refused, with an alert the field is described with until something is typed", async () => {
     const host = renderFields();
     await expect.element(host).toBeVisible();
     const refusal = page
@@ -197,10 +197,11 @@ describe("an address pasted into the server field", () => {
     pasteText(host.element(), "sftp://ana@sftp.example.org/drop\nhunter2");
     await expect.element(host).toHaveValue("");
     await expect.element(refusal).toBeVisible();
-    expect(refusal.element().id).not.toBe("");
-    expect(host.element().getAttribute("aria-describedby")).toContain(
-      refusal.element().id,
-    );
+    await expect
+      .element(host)
+      .toHaveAccessibleDescription(
+        expect.stringContaining(UNREADABLE_HOST_PASTE),
+      );
     expect(changes).toEqual([{ host: "" }]);
     expect(shownAndHeldText()).not.toContain("hunter2");
 

@@ -1,20 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import {
-  Alert,
-  Button,
-  Group,
-  Stack,
-  Text,
-  VisuallyHidden,
-} from "@mantine/core";
+import { Button, Group, Stack, Text, VisuallyHidden } from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
-import { alertRoleFor } from "@theme";
-
 import { BusyButton } from "@components/BusyButton";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
 import { VERIFY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { WorkShell } from "@exchange/WorkShell";
@@ -314,11 +306,11 @@ export function ConsoleVerifyScreen() {
           {checkingLine || inputsLine}
         </p>
       </div>
-      <div ref={viewRef} tabIndex={-1} data-testid="verdict">
+      <div data-testid="verdict">
         {view !== undefined && (
           <>
-            <Alert
-              role={alertRoleFor(view.color)}
+            <FocusedAlert
+              ref={viewRef}
               color={view.color}
               title={view.title}
               mt="md"
@@ -326,7 +318,7 @@ export function ConsoleVerifyScreen() {
               <Text size="sm" style={{ whiteSpace: "pre-line" }}>
                 {view.message}
               </Text>
-            </Alert>
+            </FocusedAlert>
             {view.report !== undefined && (
               <pre className={styles.mono} style={{ whiteSpace: "pre-wrap" }}>
                 {view.report}

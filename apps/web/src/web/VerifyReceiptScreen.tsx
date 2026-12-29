@@ -45,6 +45,7 @@ import { BusyButton } from "@components/BusyButton";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { FileDropzone } from "@components/FileDropzone";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
 import { SpokenReadyLine } from "@components/SpokenReadyLine";
 import { fileRejectionMessage } from "@components/csvIntake";
@@ -88,7 +89,6 @@ import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 import type { FileChoice } from "@components/FileDropzone";
-import type { FileRejection } from "@mantine/dropzone";
 import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
 import type { StatusColour } from "@theme";
 
@@ -288,19 +288,7 @@ function VerifyFileInput({
 }) {
   const { accept, maxSize, noun } = DROPZONE_KINDS[kind];
   const maxMb = maxSize / 1024 ** 2;
-  // The count makes a second refusal in the same words a new alert.
-  const [rejection, setRejection] = useState<{
-    message: string;
-    count: number;
-  }>();
-  const rejected = useRef(0);
-  function handleReject(rejections: Array<FileRejection>) {
-    rejected.current += 1;
-    setRejection({
-      message: fileRejectionMessage(rejections, { maxMb, noun, log }),
-      count: rejected.current,
-    });
-  }
+  const [refusal, setRefusal] = useState<string>();
   return (
     <div>
       <Text size="sm" fw={600}>
@@ -316,19 +304,17 @@ function VerifyFileInput({
         prompt="Drag the file here, or select to browse"
         maxMb={maxMb}
         onFile={(file, choice) => {
-          setRejection(undefined);
+          setRefusal(undefined);
           onFile(file, choice);
         }}
         alsoSaid={alsoSaid}
-        onReject={handleReject}
+        refusal={refusal}
+        onReject={(rejections) =>
+          setRefusal(fileRejectionMessage(rejections, { maxMb, noun, log }))
+        }
         accept={[...accept]}
         maxSize={maxSize}
       />
-      {rejection !== undefined && (
-        <Text key={rejection.count} role="alert" c="error" size="sm" mt="xs">
-          {rejection.message}
-        </Text>
-      )}
       {chosenName !== undefined && (
         <div className={styles.fileCard}>
           <IconFileText aria-hidden />
@@ -1021,17 +1007,15 @@ export function VerifyReceiptScreen() {
 
       <div data-testid="verdict">
         {verifyError !== undefined && (
-          <Alert
+          <FocusedAlert
             ref={outcomeRef}
-            tabIndex={-1}
-            role="alert"
             color="error"
             title="Verification could not run"
             icon={<IconAlertCircle aria-hidden />}
             mt="md"
           >
             <span style={{ whiteSpace: "pre-line" }}>{verifyError}</span>
-          </Alert>
+          </FocusedAlert>
         )}
         {verdict !== undefined && (
           <Stack gap="sm" mt="md">

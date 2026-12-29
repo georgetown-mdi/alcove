@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Anchor, Text } from "@mantine/core";
+import { Anchor } from "@mantine/core";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
@@ -78,17 +78,13 @@ export function DroppedFileIntake({
           setRejectionMessage(undefined);
           onFile(file);
         }}
+        refusal={rejectionMessage}
         onReject={handleReject}
         accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
         maxSize={MAX_CSV_FILE_BYTES}
         loading={reading}
         mt="md"
       />
-      {rejectionMessage !== undefined && (
-        <Text role="alert" c="error" size="sm" mt="xs">
-          {rejectionMessage}
-        </Text>
-      )}
       {acquired === undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
           Use sample data:{" "}

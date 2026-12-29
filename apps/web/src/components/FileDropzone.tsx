@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { VisuallyHidden } from "@mantine/core";
+import { Text, VisuallyHidden } from "@mantine/core";
 
 import { Dropzone } from "@mantine/dropzone";
 
@@ -24,7 +24,8 @@ export interface FileChoice {
  * the last choice made with the zone. `readFrom`, from a page that reads a file
  * before it names it, is the choice its file was read from: nothing is said
  * while that is not `picked`. Nothing is said of a file the page had when the
- * zone was shown.
+ * zone was shown. A `refusal` is spoken in place of the name, once for each
+ * `refusals`, the number of refused choices.
  */
 function useChosenSpoken({
   chosenName,
@@ -32,22 +33,33 @@ function useChosenSpoken({
   readFrom,
   loading,
   alsoSaid,
+  refusal,
+  refusals,
 }: {
   chosenName: string | undefined;
   picked: FileChoice | undefined;
   readFrom: FileChoice | undefined;
   loading: boolean;
   alsoSaid: string | undefined;
+  refusal: string | undefined;
+  refusals: number;
 }): string {
   const [spoken, setSpoken] = useState("");
   const answered = useRef({ chosenName, picked });
+  const refusalsSpoken = useRef(refusals);
   useEffect(() => {
     setSpoken("");
     if (loading) return;
-    if (chosenName === undefined) {
-      answered.current = { chosenName, picked };
-      return;
+    if (chosenName === undefined) answered.current = { chosenName, picked };
+    if (refusal !== undefined) {
+      if (refusals === refusalsSpoken.current) return;
+      const timer = setTimeout(() => {
+        refusalsSpoken.current = refusals;
+        setSpoken(refusal);
+      }, AFTER_FILE_DIALOG_MS);
+      return () => clearTimeout(timer);
     }
+    if (chosenName === undefined) return;
     // The page has not read the last choice yet.
     if (readFrom !== undefined && picked !== undefined && readFrom !== picked)
       return;
@@ -72,7 +84,7 @@ function useChosenSpoken({
       );
     }, wait);
     return () => clearTimeout(timer);
-  }, [chosenName, picked, readFrom, loading, alsoSaid]);
+  }, [chosenName, picked, readFrom, loading, alsoSaid, refusal, refusals]);
   return spoken;
 }
 
@@ -84,6 +96,10 @@ function useChosenSpoken({
  * name, which nothing reads. `label` has the name only while the chooser is
  * open, which empties the input. An input whose file the page dropped is
  * replaced: NVDA still read the old name from an emptied one.
+ *
+ * The page keeps the text of a refusal, from `onReject` until the next file.
+ * The zone shows it, and its status region speaks it once the file dialog has
+ * closed: an alert was spoken while the dialog still closed, and not heard.
  */
 export function FileDropzone({
   label,
@@ -94,6 +110,7 @@ export function FileDropzone({
   disabled = false,
   loading = false,
   alsoSaid,
+  refusal,
   onFile,
   onReject,
   ...zone
@@ -114,17 +131,22 @@ export function FileDropzone({
   /** What the choice of the file changed elsewhere on the page, as a sentence
    * spoken after its name. */
   alsoSaid?: string | undefined;
+  /** Why the last file was refused, while that stands. */
+  refusal: string | undefined;
   onFile: (file: File, choice: FileChoice) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [heldByInput, setHeldByInput] = useState(false);
   const [picked, setPicked] = useState<FileChoice>();
+  const [refusals, setRefusals] = useState(0);
   const spoken = useChosenSpoken({
     chosenName,
     picked,
     readFrom,
     loading,
     alsoSaid,
+    refusal,
+    refusals,
   });
   const [dropped, setDropped] = useState(0);
   const namedBefore = useRef(chosenName);
@@ -206,6 +228,7 @@ export function FileDropzone({
       }}
       onReject={(rejections) => {
         matchInputToChosen();
+        setRefusals((count) => count + 1);
         onReject?.(rejections);
       }}
       // Opening the chooser from the zone empties the input.
@@ -221,6 +244,11 @@ export function FileDropzone({
     <>
       {zoneShown}
       <VisuallyHidden role="status">{spoken}</VisuallyHidden>
+      {refusal !== undefined && (
+        <Text c="error" size="sm" mt="xs">
+          {refusal}
+        </Text>
+      )}
     </>
   );
 }

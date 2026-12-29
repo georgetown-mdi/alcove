@@ -127,6 +127,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { disclosureToggle, openDisclosure } from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
+import { failureBox } from "./failureArea";
 import { mintedInvitationResponse } from "./consoleMint";
 
 import type { CheckProblem } from "@alcove/cli-contract";
@@ -2726,7 +2727,7 @@ describe("the open configuration over the files it is derived across", () => {
     await startOpened().click();
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
     if (logged.length > 0)
-      await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+      await expect.element(failureBox()).toBeInTheDocument();
     window.history.back();
     await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
     await loseTermsApply();
@@ -2767,7 +2768,7 @@ describe("the open configuration over the files it is derived across", () => {
         ...run,
       });
       await startOpened().click();
-      await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+      await expect.element(failureBox()).toBeInTheDocument();
       window.history.back();
       await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
       await loseTermsApply();

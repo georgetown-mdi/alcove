@@ -974,9 +974,7 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await reachConsent();
     await consentAndName();
     const accept = page.getByRole("button", { name: "Accept and continue" });
-    const refusal = page
-      .getByRole("alert")
-      .filter({ hasText: "Choose a data file" });
+    const refusal = page.getByRole("group", { name: "Choose a data file" });
     await accept.click();
     await expect.element(refusal).toHaveFocus();
     const first = refusal.element();

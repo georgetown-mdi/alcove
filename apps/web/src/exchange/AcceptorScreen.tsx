@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { Alert, Anchor } from "@mantine/core";
+import { Anchor } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import {
@@ -11,6 +11,7 @@ import {
 } from "@psi/blankColumns";
 import { ALLOWED_RELAYS_CHANGED_SINCE_CONTINUE } from "@psi/transport/relayRestriction";
 import { CONSOLE_COVERAGE_PENDING_LABEL } from "@components/FieldCoverage";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { NewTabLink } from "@components/NewTabLink";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 import { SHARED_FOLDER_INVITATION_REFUSAL } from "@psi/acceptInvitation";
@@ -751,17 +752,15 @@ export function AcceptorScreen({
         {decode.status === "error" && (
           <>
             <h1>Accept an invitation</h1>
-            <Alert
-              role="alert"
+            <FocusedAlert
               color="error"
               icon={<IconAlertCircle aria-hidden />}
               title="Cannot accept this invitation"
               ref={errorRef}
-              tabIndex={-1}
               style={{ whiteSpace: "pre-line" }}
             >
               <DecodeRefusalBody refusal={decode.refusal} />
-            </Alert>
+            </FocusedAlert>
           </>
         )}
         {decode.status === "ready" &&

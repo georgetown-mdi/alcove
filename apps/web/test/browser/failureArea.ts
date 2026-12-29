@@ -3,15 +3,20 @@ import { page } from "vitest/browser";
 
 import type { Locator } from "vitest/browser";
 
-/** The run's failure alert and the offers below it, which stand outside the
- * alert so that a change among them does not speak it again. */
+/** The box saying why the run failed, which takes the focus. */
+export function failureBox(): Locator {
+  return page.getByTestId("run-failure");
+}
+
+/** {@link failureBox} and the offers below it, which stand outside the box so
+ * that a change among them does not speak it again. */
 function failureElement(): HTMLElement {
-  return page.getByRole("alert").first().element().parentElement!;
+  return failureBox().element().parentElement!;
 }
 
 /** {@link failureElement} as a locator, once a failure is on screen. */
 export async function failureArea(): Promise<Locator> {
-  await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+  await expect.element(failureBox()).toBeInTheDocument();
   return page.elementLocator(failureElement());
 }
 

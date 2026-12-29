@@ -25,6 +25,7 @@ import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
+import { failureBox } from "./failureArea";
 
 import type * as ExchangeDriverModule from "@psi/exchangeDriver";
 
@@ -134,14 +135,14 @@ async function expectNoticeUntilTheRunFails(): Promise<void> {
   ).not.toMatch(/Exchange (complete|stopped)/);
 
   wait.fail?.(new Error("the wait ended"));
-  await expect.element(page.getByRole("alert")).toBeVisible();
+  await expect.element(failureBox()).toBeVisible();
   await expect
     .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
     .not.toBeInTheDocument();
 }
 
 /** Expect the wait a refused run shows, with its control, then stop it and
- * expect the refusal's alert, with the password asked for again. */
+ * expect the refusal, with the password asked for again. */
 async function expectRefusalWaitUntilStopped(): Promise<void> {
   const shown = page.getByTestId("server-refusal-wait");
   await expect.element(shown).toBeVisible();
@@ -153,11 +154,11 @@ async function expectRefusalWaitUntilStopped(): Promise<void> {
   await expect
     .element(page.getByRole("status").filter({ hasText: text }))
     .toBeInTheDocument();
-  expect(page.getByRole("alert").query()).toBeNull();
+  expect(failureBox().query()).toBeNull();
 
   await page.getByRole("button", { name: STOP_TRYING_LABEL }).click();
   await expect.element(shown).not.toBeInTheDocument();
-  const alert = page.getByRole("alert");
+  const alert = failureBox();
   await expect.element(alert).toBeVisible();
   await expect
     .element(
@@ -216,7 +217,7 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     await expect
       .element(page.getByText(PARTNER_FILE_TOO_OLD_RUN_NOTICE))
       .not.toBeInTheDocument();
-    expect(page.getByRole("alert").query()).toBeNull();
+    expect(failureBox().query()).toBeNull();
   });
 
   /** Create an SFTP invitation, which starts its run. */

@@ -196,7 +196,9 @@ describe("StepListEditor: a bound left unfilled is marked on its own input", () 
       // operator (and a screen reader) reaches the error from the field that has
       // to change rather than from a message loose in the row -- and a bound that
       // is fine points at none, which is what makes the mark attribute the fault.
-      const alertIds = new Set(alerts.map((alert) => alert.id));
+      const alertIds = new Set(
+        alerts.map((alert) => alert.firstElementChild?.id),
+      );
       for (const label of [START, LENGTH]) {
         const describedBy =
           page

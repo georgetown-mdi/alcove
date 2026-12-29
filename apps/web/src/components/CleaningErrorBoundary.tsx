@@ -1,7 +1,9 @@
 import { Component, createRef } from "react";
 
-import { Alert, Button, Stack, Text } from "@mantine/core";
+import { Button, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
+
+import { FocusedAlert } from "./FocusedAlert";
 
 import type { ReactNode, RefObject } from "react";
 
@@ -105,10 +107,8 @@ export function CleaningErrorBoundary({
     <Boundary
       resetKey={resetKey}
       fallback={(reset, ref) => (
-        <Alert
-          role="alert"
+        <FocusedAlert
           ref={ref}
-          tabIndex={-1}
           color="error"
           variant="light"
           icon={<IconAlertTriangle aria-hidden />}
@@ -129,7 +129,7 @@ export function CleaningErrorBoundary({
               Reset to defaults
             </Button>
           </Stack>
-        </Alert>
+        </FocusedAlert>
       )}
     >
       {children}

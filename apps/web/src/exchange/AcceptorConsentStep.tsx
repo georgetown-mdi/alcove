@@ -7,6 +7,7 @@ import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 import styles from "@styles/app.module.css";
@@ -150,18 +151,16 @@ export function AcceptorConsentStep({
       {sharedFolder}
       <p className={`${styles.small} ${styles.sub}`}>{fileAssurance}</p>
       {fileMissing && (
-        <Alert
+        <FocusedAlert
           key={presses}
           ref={fileMissingRef}
-          tabIndex={-1}
-          role="alert"
           color="error"
           title="Choose a data file"
           icon={<IconAlertCircle aria-hidden />}
           mt="md"
         >
           {fileMissingText}
-        </Alert>
+        </FocusedAlert>
       )}
       {parseAlert !== undefined && (
         <Alert

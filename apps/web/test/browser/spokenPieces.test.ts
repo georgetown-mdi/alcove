@@ -15,8 +15,10 @@ import { page, userEvent } from "vitest/browser";
 import { createElement, useState } from "react";
 
 import "@mantine/core/styles.css";
+import { Checkbox, TextInput } from "@mantine/core";
 
 import {
+  AFTER_FILE_DIALOG_MS,
   ARRIVAL_DELAY_MS,
   useDeferredAnnouncement,
 } from "@components/useDeferredAnnouncement";
@@ -50,11 +52,14 @@ describe("a drop zone's file button", () => {
     loading?: boolean;
     disabled?: boolean;
     maxSize?: number;
+    refusal?: string | undefined;
     onFile?: (file: File) => void;
+    onReject?: () => void;
   }) =>
     createElement(FileDropzone, {
       label: "Your data file",
       chosenName: undefined,
+      refusal: undefined,
       prompt: "Drop your CSV here, or browse",
       maxMb: 5,
       onFile: (file: File) => taken.push(file.name),
@@ -249,6 +254,48 @@ describe("a drop zone's file button", () => {
     expect(heldFile()).toBe("clients.csv");
   });
 
+  test("a refused file's reason is spoken once the dialog has closed, a second one like it too, and no alert says it", async () => {
+    const reason = "That file is not a CSV.";
+    function RefusingHolder() {
+      const [refusal, setRefusal] = useState<string>();
+      const [chosenName, setChosenName] = useState<string>();
+      return zone({
+        chosenName,
+        refusal,
+        maxSize: 10,
+        onReject: () => setRefusal(reason),
+        onFile: (file) => {
+          setRefusal(undefined);
+          setChosenName(file.name);
+        },
+      });
+    }
+    app.render(createElement(RefusingHolder));
+    await expect.poll(input).not.toBeNull();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    for (const heard of [[reason], [reason, reason]]) {
+      const pickedAt = performance.now();
+      await pick("notes.csv", "more than ten bytes\n");
+      await expect
+        .element(page.getByText(reason, { exact: true }).last())
+        .toBeVisible();
+      await expect
+        .poll(() => listening.heard(), { timeout: 5000 })
+        .toEqual(heard);
+      expect(performance.now() - pickedAt).toBeGreaterThanOrEqual(
+        AFTER_FILE_DIALOG_MS,
+      );
+      expect(page.getByRole("alert").query()).toBeNull();
+    }
+
+    await pick("clients.csv");
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual([reason, reason, "You chose clients.csv."]);
+    expect(page.getByText(reason).query()).toBeNull();
+  });
+
   test("a chooser opened from the zone and closed again leaves the page's file named", async () => {
     app.render(createElement(Holder));
     await pick("clients.csv");
@@ -332,6 +379,65 @@ describe("a drop zone's file button", () => {
   });
 });
 
+describe("a field in error", () => {
+  const problem = "Enter the server address.";
+  const help = "For example: sftp.example.org";
+  const described = (field: Element) =>
+    (field.getAttribute("aria-describedby") ?? "")
+      .split(/\s+/)
+      .filter((id) => id !== "")
+      .map((id) => document.getElementById(id));
+
+  test.each([
+    {
+      kind: "text",
+      field: createElement(TextInput, {
+        label: "Server",
+        description: help,
+        error: problem,
+        errorProps: { role: "alert" },
+      }),
+    },
+    {
+      kind: "checkbox",
+      field: createElement(Checkbox, {
+        label: "Server",
+        description: help,
+        error: problem,
+        attributes: { error: { role: "alert" } },
+      }),
+    },
+  ])(
+    "($kind) is described by its error, which stands in an alert and is none itself",
+    async ({ field }) => {
+      app.render(field);
+      const control = page.getByLabelText("Server");
+      await expect
+        .element(control)
+        .toHaveAccessibleDescription(expect.stringContaining(problem));
+      await expect
+        .element(control)
+        .toHaveAccessibleDescription(expect.stringContaining(help));
+      await expect.element(page.getByRole("alert")).toHaveTextContent(problem);
+      const error = described(control.element()).find(
+        (node) => node?.textContent === problem,
+      );
+      expect(error?.hasAttribute("role")).toBe(false);
+      expect(error?.parentElement).toBe(page.getByRole("alert").element());
+    },
+  );
+
+  test("whose error is no alert is described by the error's own element", async () => {
+    app.render(createElement(TextInput, { label: "Server", error: problem }));
+    const control = page.getByLabelText("Server");
+    await expect.element(control).toHaveAccessibleDescription(problem);
+    expect(described(control.element()).map((node) => node?.tagName)).toEqual([
+      "P",
+    ]);
+    expect(page.getByRole("alert").query()).toBeNull();
+  });
+});
+
 describe("the line that says a step can be left", () => {
   const line = (text?: string) =>
     createElement(SpokenReadyLine, { line: text });
@@ -345,6 +451,7 @@ describe("the line that says a step can be left", () => {
         createElement(FileDropzone, {
           label: "Your data file",
           chosenName,
+          refusal: undefined,
           prompt: "Drop your CSV here, or browse",
           maxMb: 5,
           onFile: () => undefined,
