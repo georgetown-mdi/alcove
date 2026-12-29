@@ -5,7 +5,11 @@ import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
-import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import {
+  type ConnectionConfig,
+  MAX_TIMEOUT_SECONDS,
+} from "@alcove/connection-settings/connection";
+import { INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
 
 // These tests write configurations and URLs naming folders this machine does
 // not have; missingFolders.test.ts drives the check itself.
@@ -28,7 +32,6 @@ vi.mock("../../../src/protocol", async (importActual) => ({
 import { handler as inviteHandler } from "../../../src/commands/invite";
 import { runProtocol } from "../../../src/protocol";
 import type { RunProtocolOptions } from "../../../src/protocol";
-import { DEFAULT_ACCEPT_TIMEOUT_SECONDS } from "../../../src/onlineBootstrap";
 import { captureStdio } from "../../loggingTestSupport";
 import { captureProcessExit } from "../../exitCapture";
 
@@ -77,7 +80,11 @@ const FILLED_RECEIVE_COLUMNS = ["notes"];
 async function inviteOnline(
   url: string,
   extraArgv: Record<string, unknown> = {},
-): Promise<{ saved: Record<string, unknown>; ran: ConnectionConfig }> {
+): Promise<{
+  saved: Record<string, unknown>;
+  ran: ConnectionConfig;
+  options: RunProtocolOptions;
+}> {
   const dir = fs.mkdtempSync(path.join(tmpdir(), "alcove-invite-budget-"));
   tmpDirs.push(dir);
   const input = path.join(dir, "input.csv");
@@ -125,10 +132,12 @@ async function inviteOnline(
     send: [],
     receive: FILLED_RECEIVE_COLUMNS.map((name) => ({ name })),
   });
+  const options = vi.mocked(runProtocol).mock.lastCall?.[0];
+  if (options === undefined) throw new Error("the exchange never ran");
   return {
     saved,
-    ran: vi.mocked(runProtocol).mock.lastCall?.[0]
-      .connection as ConnectionConfig,
+    ran: options.connection as ConnectionConfig,
+    options,
   };
 }
 
@@ -141,21 +150,18 @@ function savedConnectionOptions(
 }
 
 test("an online file-sync invite writes no peer_timeout_ms from its accept wait", async () => {
-  // The accept timeout is a window for one operator waiting at a terminal; the
-  // configuration this invite leaves behind is what every later unattended
-  // `alcove exchange` runs on. Written as that config's peer budget, the
-  // 15-minute default would silently become the peer budget of runs nobody
-  // chose it for, so the field is absent and those runs take the documented
-  // default instead.
+  // The wait on the invitation is a window for one operator waiting at a
+  // terminal; the configuration this invite leaves behind is what every later
+  // unattended `alcove exchange` runs on. Written as that config's peer
+  // budget, it would silently become the peer budget of runs nobody chose it
+  // for, so the field is absent and those runs take the documented default
+  // instead.
   const { saved, ran } = await inviteOnline(
     `file://${path.join(tmpdir(), "alcove-invite-budget-drop")}`,
   );
   expect(savedConnectionOptions(saved)?.["peer_timeout_ms"]).toBeUndefined();
-  // The run's own budget is unchanged: the same default accept timeout still
-  // bounds the wait this invitation was printed for.
-  expect(ran.options?.peerTimeoutMs).toBe(
-    DEFAULT_ACCEPT_TIMEOUT_SECONDS * 1000,
-  );
+  // The run's own budget is the lifetime of the invitation it waits on.
+  expect(ran.options?.peerTimeoutMs).toBe(INVITATION_LIFETIME_SECONDS * 1000);
 });
 
 test("an online webrtc invite writes no peer_timeout_ms from its accept wait", async () => {
@@ -164,9 +170,7 @@ test("an online webrtc invite writes no peer_timeout_ms from its accept wait", a
   // stripping it must leave no block at all rather than an empty one.
   const { saved, ran } = await inviteOnline("wss://peers.example.org/psi");
   expect(savedConnectionOptions(saved)?.["peer_timeout_ms"]).toBeUndefined();
-  expect(ran.options?.peerTimeoutMs).toBe(
-    DEFAULT_ACCEPT_TIMEOUT_SECONDS * 1000,
-  );
+  expect(ran.options?.peerTimeoutMs).toBe(INVITATION_LIFETIME_SECONDS * 1000);
 });
 
 test("an online invite writes the operator's own --peer-timeout as the later budget", async () => {
@@ -177,9 +181,7 @@ test("an online invite writes the operator's own --peer-timeout as the later bud
     "peer-timeout": "60s",
   });
   expect(savedConnectionOptions(saved)?.["peer_timeout_ms"]).toBe(60_000);
-  expect(ran.options?.peerTimeoutMs).toBe(
-    DEFAULT_ACCEPT_TIMEOUT_SECONDS * 1000,
-  );
+  expect(ran.options?.peerTimeoutMs).toBe(INVITATION_LIFETIME_SECONDS * 1000);
 });
 
 test("an online invite applies --inactivity-timeout to its own run and the saved configuration", async () => {
@@ -199,3 +201,45 @@ test("an online invite applies --inactivity-timeout to its own run and the saved
     expect(ran.options?.inactivityTimeoutMs).toBe(7_200_000);
   }
 });
+
+const DROP_URL = `file://${path.join(tmpdir(), "alcove-invite-wait-drop")}`;
+
+test.each([
+  ["neither option", {}, 3_600, 3_600],
+  ["--accept-timeout alone", { "accept-timeout": "20m" }, 1_200, 1_200],
+  ["--expires-in alone", { "expires-in": "2h" }, 7_200, 7_200],
+  [
+    "both, the wait shorter",
+    { "accept-timeout": "20m", "expires-in": "2h" },
+    7_200,
+    1_200,
+  ],
+  [
+    "both, the wait longer",
+    { "accept-timeout": "2h", "expires-in": "20m" },
+    1_200,
+    1_200,
+  ],
+  [
+    "an expiry past the longest timer",
+    { "expires-in": "60d" },
+    60 * 86_400,
+    MAX_TIMEOUT_SECONDS,
+  ],
+])(
+  "an online invite with %s waits no longer than the expiry its partner is shown",
+  async (_, flags, lifetimeSeconds, waitSeconds) => {
+    for (const url of [DROP_URL, "wss://peers.example.org/psi"]) {
+      const before = Date.now();
+      const { ran, options } = await inviteOnline(url, flags);
+      const after = Date.now();
+      expect(ran.options?.peerTimeoutMs).toBe(waitSeconds * 1000);
+      const deadline = options.arrivalDeadline?.getTime();
+      expect(deadline).toBeGreaterThanOrEqual(before + lifetimeSeconds * 1000);
+      expect(deadline).toBeLessThanOrEqual(after + lifetimeSeconds * 1000);
+      expect(options.auth?.expires).toBe(
+        options.arrivalDeadline?.toISOString(),
+      );
+    }
+  },
+);

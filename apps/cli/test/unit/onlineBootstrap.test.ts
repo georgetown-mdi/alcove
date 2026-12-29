@@ -3425,6 +3425,32 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
+  test("cuts the run-only wait to what is left of the invitation, stated in whole minutes", async () => {
+    vi.mocked(runProtocol).mockResolvedValue({ outcome: "completed" });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    try {
+      // A server that took ten minutes to start leaves fifty of the hour.
+      const expires = new Date(Date.now() + 50 * 60_000 - 5_000).toISOString();
+      for (const [waitSeconds, statedSeconds] of [
+        [3_600, 3_000],
+        [900, 900],
+      ] as const) {
+        await runOnlineBootstrap({
+          ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+          expires,
+          runOnlyPeerTimeoutSeconds: waitSeconds,
+        });
+        const ran = vi.mocked(runProtocol).mock.lastCall?.[0];
+        expect(ran?.connection.options?.peerTimeoutMs).toBe(
+          statedSeconds * 1000,
+        );
+        expect(ran?.arrivalDeadline?.toISOString()).toBe(expires);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("leaves a connection's own peer budget on both the run and the config", async () => {
     // The budget the operator put on the connection is not the run-only one: it is
     // theirs to keep, so it reaches the exchange and the saved config alike, and

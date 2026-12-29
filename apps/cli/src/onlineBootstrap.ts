@@ -61,10 +61,19 @@ import {
 } from "./termsChange";
 
 /**
- * Default time the inviter waits, from printing the invitation to receiving the
- * partner's acceptance, before giving up. 15 minutes, per docs/SECURITY_DESIGN.md.
+ * `waitSeconds`, cut to what is left at `now` of an invitation that expires at
+ * `expires`. The cut is rounded up to a whole minute, for the no-show message
+ * to state; `arrivalDeadline` is what ends the wait at `expires`.
  */
-export const DEFAULT_ACCEPT_TIMEOUT_SECONDS = 15 * 60;
+function waitWithinInvitation(
+  waitSeconds: number,
+  expires: string | undefined,
+  now: number,
+): number {
+  if (expires === undefined) return waitSeconds;
+  const minutesLeft = Math.ceil((Date.parse(expires) - now) / 60_000);
+  return Math.min(waitSeconds, Math.max(1, minutesLeft) * 60);
+}
 
 /** What {@link runOnlineBootstrap} resolves with. */
 export interface OnlineBootstrapResult {
@@ -180,15 +189,16 @@ interface OnlineBootstrapParams {
    */
   acceptorSigning?: { persist: SigningPersist; identityFile?: string };
   /**
-   * The arrival wait THIS run alone is bounded by, in seconds: the online
-   * inviter's `--accept-timeout`, which bounds its wait for the partner at the
-   * rendezvous. Applied to the live connection here and to nothing that is
-   * written, so the configuration this bootstrap saves has only the budget its
-   * `connection` already holds -- the operator's own `--peer-timeout`, or none,
-   * in which case a later recurring `alcove exchange` takes the documented
-   * `peer_timeout_ms` default rather than a wait sized for one interactive
-   * setup. Absent for a caller whose run budget and persisted
-   * budget are the same value (the online acceptor), which needs no override.
+   * The arrival wait this run alone is bounded by, in seconds: how long the
+   * online inviter waits for its partner at the rendezvous, which ends at
+   * `expires` at the latest. Applied to the live connection here and to nothing
+   * that is written, so the configuration this bootstrap saves has only the
+   * budget its `connection` already holds -- the operator's own
+   * `--peer-timeout`, or none, in which case a later recurring
+   * `alcove exchange` takes the documented `peer_timeout_ms` default rather
+   * than a wait sized for one interactive setup. Absent for a caller whose run
+   * budget and persisted budget are the same value (the online acceptor),
+   * which needs no override.
    */
   runOnlyPeerTimeoutSeconds?: number;
   /**
@@ -436,9 +446,17 @@ export async function runOnlineBootstrap(
   // returns a non-sftp connection as-is, and mutating that would persist this
   // run's own peer budget. The cast restores the ProtocolConnectionConfig
   // narrowing that both widen; neither changes the channel.
+  const invitationWait = params.runOnlyPeerTimeoutSeconds;
   const liveConnection = applyConnectionOverrides(
     applyConnectionCredentials(params.connection, credentials),
-    { options: { peerTimeout: params.runOnlyPeerTimeoutSeconds } },
+    {
+      options: {
+        peerTimeout:
+          invitationWait === undefined
+            ? undefined
+            : waitWithinInvitation(invitationWait, params.expires, Date.now()),
+      },
+    },
   ) as ProtocolConnectionConfig;
 
   const runResult = await runProtocol({
@@ -462,9 +480,11 @@ export async function runOnlineBootstrap(
     undeclaredColumnsWarned,
     memoryBudgetReported,
     arrivalWait:
-      params.runOnlyPeerTimeoutSeconds === undefined
-        ? "exchange"
-        : "online-invitation",
+      invitationWait === undefined ? "exchange" : "online-invitation",
+    ...(invitationWait !== undefined &&
+      params.expires !== undefined && {
+        arrivalDeadline: new Date(params.expires),
+      }),
     onSignalingRegistered: params.onSignalingRegistered,
     writeOutcomeLine: outcomeLineWriter(
       getLogger(params.loggerName),

@@ -336,14 +336,16 @@ describe("the accepting seat's wait for its partner", () => {
     const alert = await failureArea();
     await expect
       .element(alert)
-      .toMatchTextContent(containing("Your partner's page did not answer"));
-    await expect
-      .element(alert)
-      .toMatchTextContent(containing("It may have closed"));
+      .toMatchTextContent(containing("Your partner did not connect"));
     await expect
       .element(alert)
       .toMatchTextContent(
-        containing("Ask your partner to open their invitation page"),
+        containing(
+          "Ask your partner to open their invitation page or start their " +
+            "command again, then choose Keep waiting. If they no longer have " +
+            "that page, or their alcove invite command was waiting for you " +
+            "and has stopped, ask them for a new invitation.",
+        ),
       );
     expect(alert.element().textContent).not.toContain(
       "temporary connection problem",

@@ -908,6 +908,7 @@ async function openRunTransport(params: {
   // A run with no key exchange selects its protocol and envelope versions
   // from the two file-sync rendezvous hellos.
   selectVersionsAtRendezvous: boolean;
+  arrivalDeadline: Date | undefined;
   interrupted: AbortController;
   log: ReturnType<typeof getLogger>;
   emit: (fn: (e: EventStreamEmitter) => void) => void;
@@ -919,6 +920,7 @@ async function openRunTransport(params: {
     run,
     connection,
     selectVersionsAtRendezvous,
+    arrivalDeadline,
     interrupted,
     log,
     emit,
@@ -1044,6 +1046,7 @@ async function openRunTransport(params: {
     const dialed = await openWebRtcWithRelayFallback(
       {
         ...build.webRtcDial.options,
+        ...(arrivalDeadline !== undefined && { arrivalDeadline }),
         signal: interrupted.signal,
         onRegistered: onSignalingRegistered,
         onPartnerReached: () => {
@@ -2282,6 +2285,12 @@ export interface RunProtocolOptions {
    */
   arrivalWait?: ArrivalWait;
   /**
+   * When the invitation this run waits on expires: the wait for the partner
+   * ends no later, however long `peerTimeoutMs` is. Omit it for a run bounded
+   * by `peerTimeoutMs` alone.
+   */
+  arrivalDeadline?: Date;
+  /**
    * Called once, on a webrtc connection, when the coordination server first
    * accepts this party's registration; never on the file-sync channels. An
    * online invite prints its invitation here.
@@ -2323,11 +2332,17 @@ export async function runProtocol(
     undeclaredColumnsWarned = false,
     memoryBudgetReported = false,
     arrivalWait = "exchange",
+    arrivalDeadline,
     onSignalingRegistered,
   } = options;
   const log = getLogger(loggerName);
   const writeOutcomeLine =
     options.writeOutcomeLine ?? ((line: string) => log.info(line));
+  const arrivalWaitMs = connection.options?.peerTimeoutMs;
+  const invitationOutlastsWait =
+    arrivalDeadline === undefined || arrivalWaitMs === undefined
+      ? undefined
+      : Date.now() + arrivalWaitMs < arrivalDeadline.getTime();
 
   // The opt-in machine-interface emitter (fd-3 NDJSON), constructed only under
   // --event-stream; undefined otherwise, so no line is ever written to fd 3
@@ -2406,6 +2421,7 @@ export async function runProtocol(
       memoryBudgetReported,
       verbosity,
       logFile,
+      arrivalDeadline,
       fileSyncRuntime,
       log,
       emit,
@@ -2619,6 +2635,7 @@ export async function runProtocol(
       run,
       connection,
       selectVersionsAtRendezvous: auth === null,
+      arrivalDeadline,
       interrupted,
       log,
       emit,
@@ -2850,6 +2867,8 @@ export async function runProtocol(
       partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
     markRemedyContext(err, {
       arrivalWait,
+      invitationOutlastsWait,
+      acceptingInvitation: onlineSetup?.accepting === true,
       // A quick exchange, which runs without authentication, and an online
       // setup take the address and credentials from the command line.
       sftpSettings:

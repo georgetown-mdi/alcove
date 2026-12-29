@@ -1157,8 +1157,11 @@ Once the run's own work and its teardown are finished, the process returns withi
 
 `connection.options.peer_timeout_ms`, when set, replaces the rendezvous budget,
 and `connection.options.inactivity_timeout_ms` the parked-receive budget: the
-first bounds the partner's arrival, the second a present partner's silence. No
-setting reaches the channel-open budget. Once both descriptions are exchanged
+first bounds the partner's arrival, the second a present partner's silence. An
+online `alcove invite` sets the rendezvous budget itself, to the time left until
+the invitation expires or a shorter `--accept-timeout`, and its rendezvous ends
+at the invitation's `expires` whatever is left of the budget. No setting reaches
+the channel-open budget. Once both descriptions are exchanged
 the partner is present, so a channel that still does not open is a network path
 failure rather than a late partner, and it is held to the fixed ceiling above
 whatever the two settings around it are.

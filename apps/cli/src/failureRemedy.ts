@@ -137,6 +137,13 @@ export type BlankColumnsAllowedIn = "configuration" | "command-line";
 /** What a remedy needs to know about the run beyond the cause's own facts. */
 export interface RemedyContext {
   readonly arrivalWait: ArrivalWait;
+  /**
+   * Whether an online `alcove invite` was to stop waiting before its
+   * invitation expires; absent where the run does not know.
+   */
+  readonly invitationOutlastsWait?: boolean;
+  /** The run is an `alcove accept` that runs the exchange. */
+  readonly acceptingInvitation?: boolean;
   /** Where the run took its SFTP settings from; the configuration where
    * absent. */
   readonly sftpSettings?: SftpSettingsSource;
@@ -628,13 +635,32 @@ const FILE_HANDLING_SETTING_KEYS = {
 const interceptedTlsStep = (interceptor: string): string =>
   `If ${interceptor} intercepts TLS, ${TRUST_THE_NETWORK_CA}`;
 
+// An accepting run cannot tell whether its partner waits at a command line or
+// in a browser, nor whether that wait has ended.
 const partnerNeverArrived = (
+  cause: FailureCauseOfKind<"partner-never-arrived">,
+  context: RemedyContext,
+): string => {
+  const remedy = noShowRemedy(cause, context);
+  if (context.acceptingInvitation !== true) return remedy;
+  // No browser exchanges through a shared folder.
+  const page =
+    cause.channel === "filedrop"
+      ? ""
+      : ", or they no longer have their invitation page";
+  return (
+    `${remedy} If their 'alcove invite' was waiting for you and has ` +
+    `stopped${page}, ask them for a new invitation.`
+  );
+};
+
+const noShowRemedy = (
   {
     channel,
     sharedName,
     ignoredHello,
   }: FailureCauseOfKind<"partner-never-arrived">,
-  { arrivalWait, fromKeyFile }: RemedyContext,
+  { arrivalWait, invitationOutlastsWait, fromKeyFile }: RemedyContext,
 ): string => {
   if (sharedName === true)
     return ignoredHello === undefined
@@ -643,6 +669,12 @@ const partnerNeverArrived = (
   if (ignoredHello !== undefined) return IGNORED_HELLO_REMEDY;
   if (arrivalWait === "online-invitation")
     return (
+      (invitationOutlastsWait === undefined
+        ? ""
+        : invitationOutlastsWait
+          ? "This command stopped waiting before the invitation expires, so " +
+            "your partner can no longer accept it. "
+          : "The invitation has expired. ") +
       "Run alcove invite again and have your partner accept the new " +
       "invitation while it waits; --accept-timeout sets how long to wait."
     );
@@ -1025,6 +1057,8 @@ type RunRemedyContext = Partial<
   Pick<
     RemedyContext,
     | "arrivalWait"
+    | "invitationOutlastsWait"
+    | "acceptingInvitation"
     | "sftpSettings"
     | "keptHostKeyPin"
     | "blankColumnsAllowedIn"

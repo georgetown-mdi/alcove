@@ -1041,6 +1041,48 @@ test("a no-show on an online invitation names --accept-timeout only", () => {
   );
 });
 
+test("a no-show on an online invitation says whether the invitation had expired", () => {
+  const remedyWhere = (invitationOutlastsWait: boolean): string | undefined => {
+    const cause = SAMPLES["partner-never-arrived"][2];
+    return failureRemedy(
+      markRemedyContext(
+        markFailureCause(new Error(failureCauseSentence(cause)), cause),
+        { arrivalWait: "online-invitation", invitationOutlastsWait },
+      ),
+    );
+  };
+  expect(remedyWhere(false)).toBe(
+    `The invitation has expired. ${INVITATION_WAIT_REMEDY}`,
+  );
+  expect(remedyWhere(true)).toBe(
+    "This command stopped waiting before the invitation expires, so your " +
+      `partner can no longer accept it. ${INVITATION_WAIT_REMEDY}`,
+  );
+});
+
+test("a no-show on an acceptance says when to ask for a new invitation", () => {
+  const remedyOf = (
+    cause: FailureCause,
+    acceptingInvitation: boolean,
+  ): string | undefined =>
+    failureRemedy(
+      markRemedyContext(
+        markFailureCause(new Error(failureCauseSentence(cause)), cause),
+        { arrivalWait: "exchange", acceptingInvitation },
+      ),
+    );
+  for (const cause of SAMPLES["partner-never-arrived"]) {
+    const page =
+      cause.channel === "filedrop"
+        ? ""
+        : ", or they no longer have their invitation page";
+    expect(remedyOf(cause, true)).toBe(
+      `${remedyOf(cause, false)} If their 'alcove invite' was waiting for ` +
+        `you and has stopped${page}, ask them for a new invitation.`,
+    );
+  }
+});
+
 test("a missing shared folder names the path and the errno", () => {
   expect(rendered(SAMPLES["folder-missing"][0])).toBe(
     "The folder /data/drop does not exist (ENOENT).\n" +

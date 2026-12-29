@@ -200,6 +200,8 @@ interface Events {
 interface Options {
   // When unset, open() derives it from peerTimeoutMs after connecting.
   timeToLive?: Date;
+  // Ends the wait open() derives no later than this.
+  arrivalDeadline?: Date;
   pollingFrequency: number;
   verbose: number;
   timestampInFilename: boolean;
@@ -982,7 +984,12 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     // a constructor-supplied timeToLive wins.
     if (this.options.timeToLive === undefined) {
       const ttlMs = config.options?.peerTimeoutMs ?? DEFAULT_PEER_TIMEOUT_MS;
-      this.options.timeToLive = new Date(Date.now() + ttlMs);
+      this.options.timeToLive = new Date(
+        Math.min(
+          Date.now() + ttlMs,
+          this.options.arrivalDeadline?.getTime() ?? Infinity,
+        ),
+      );
       this.arrivalBudgetMs = ttlMs;
     }
     this.log.debug(`[${this.role}] connected`);

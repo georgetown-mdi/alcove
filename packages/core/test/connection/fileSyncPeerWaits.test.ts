@@ -163,10 +163,12 @@ describe("each timeout failure where the operator can set the limit", () => {
       retainFiles?: boolean;
       timestampInFilename?: boolean;
     },
+    arrivalDeadline?: Date,
   ): Promise<FileSyncConnection> {
     const conn = new FileSyncConnection(client, {
       verbose: -1,
       inactivityTimeoutSettable: true,
+      arrivalDeadline,
     });
     await conn.open({
       channel: "filedrop",
@@ -220,6 +222,33 @@ describe("each timeout failure where the operator can set the limit", () => {
       expect((err as Error).message).toBe(
         "Your partner did not arrive in the shared folder within 1 minute.",
       );
+    },
+  );
+
+  test.each([
+    ["lock", false],
+    ["lockless", true],
+  ])(
+    "an arrival deadline ends the %s rendezvous ahead of the peer timeout",
+    async (_, locklessRendezvous) => {
+      vi.useFakeTimers();
+      const { client } = makeMockClient();
+      const deadlineMs = BOUND_MS / 2;
+      const conn = await openSettable(
+        client,
+        { peerTimeoutMs: BOUND_MS, locklessRendezvous },
+        new Date(Date.now() + deadlineMs),
+      );
+      const failure = track(conn.synchronize());
+      await vi.advanceTimersByTimeAsync(deadlineMs - 1_000);
+      expect(failure()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(failureCauseOf(failure())).toEqual({
+        kind: "partner-never-arrived",
+        channel: "filedrop",
+        waitedMs: BOUND_MS,
+      });
+      await conn.close();
     },
   );
 

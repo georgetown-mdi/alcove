@@ -3017,6 +3017,47 @@ test("runProtocol writes no key when the partner never arrives (accept-timeout)"
   expect(fs.existsSync(keyFile)).toBe(false);
 });
 
+test.each([
+  [
+    "at the expiry",
+    60_000,
+    1_500,
+    /within 1 minute\.\nThe invitation has expired\. Run alcove invite again/,
+  ],
+  [
+    "before the expiry",
+    1_000,
+    60_000,
+    /within 1 second\.\nThis command stopped waiting before the invitation expires, .*Run alcove invite again/,
+  ],
+])(
+  "runProtocol ends an invitation's wait %s and says so",
+  async (_, peerTimeoutMs, lifetimeMs, expected) => {
+    const startedAt = Date.now();
+    const err: unknown = await runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: { pollIntervalMs: 1, peerTimeoutMs },
+      },
+      auth: {
+        sharedSecret: TOKEN_A,
+        keyStore: fileKeyStore(path.join(tmpDir, "a.key")),
+      },
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test-a",
+      arrivalWait: "online-invitation",
+      arrivalDeadline: new Date(startedAt + lifetimeMs),
+    }).catch((e: unknown) => e);
+    expect(renderFailureForOperator(err)).toMatch(expected);
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(
+      Math.min(peerTimeoutMs, lifetimeMs),
+    );
+  },
+);
+
 /**
  * Wait until each of `handlers` signal handlers has made its last step, the
  * exit at `code`. The command promises settle while a handler is still tearing

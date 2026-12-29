@@ -101,11 +101,14 @@ export function WebAcceptorExchangeSection({
             <p>
               {invitation.endpoint.channel === "sftp"
                 ? "Agree on a time with your partner, then choose Keep " +
-                  "waiting. If they can no longer run this exchange, ask " +
-                  "them for a new invitation."
-                : "Ask your partner to open their invitation page again, " +
-                  "then choose Keep waiting. If they no longer have it, ask " +
-                  "them for a new invitation."}
+                  "waiting. If their alcove invite command was waiting for " +
+                  "you and has stopped, or they can no longer run this " +
+                  "exchange, ask them for a new invitation."
+                : "Ask your partner to open their invitation page or start " +
+                  "their command again, then choose Keep waiting. If they no " +
+                  "longer have that page, or their alcove invite command was " +
+                  "waiting for you and has stopped, ask them for a new " +
+                  "invitation."}
             </p>
           )}
           {failure?.retryStep !== undefined && <p>{failure.retryStep}</p>}

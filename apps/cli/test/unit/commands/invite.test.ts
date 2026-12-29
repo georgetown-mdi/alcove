@@ -34,7 +34,10 @@ import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
-import type { ConnectionConfig } from "@alcove/connection-settings/connection";
+import {
+  type ConnectionConfig,
+  MAX_TIMEOUT_SECONDS,
+} from "@alcove/connection-settings/connection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -93,6 +96,7 @@ import {
   type InvitationFolderNames,
   invitationExpiryNotice,
   offlineAbandonNotice,
+  onlineInvitationTimes,
   onlineWaitInvalidationNotice,
   persistedPeerBudgetNotice,
   resolveInvitePositionals,
@@ -356,14 +360,75 @@ test("validateInvite: an online OUTPUT naming a regular file exits 64 and writes
 
 // --- onlineWaitInvalidationNotice --------------------------------------------
 
-test("onlineWaitInvalidationNotice: tells the command's own wait from the expiry the partner is shown", () => {
+const ONE_HOUR = 3_600;
+const PAST_THE_CAP = 60 * 86_400;
+
+test.each([
+  ["neither option", undefined, undefined, ONE_HOUR, ONE_HOUR],
+  ["--accept-timeout alone, shorter than an hour", 900, undefined, 900, 900],
+  [
+    "--accept-timeout alone, longer than an hour",
+    7_200,
+    undefined,
+    7_200,
+    7_200,
+  ],
+  ["--expires-in alone", undefined, 7_200, 7_200, 7_200],
+  ["both, the wait shorter", 900, 7_200, 7_200, 900],
+  ["both, the wait longer", 7_200, 900, 900, 900],
+  [
+    "--expires-in past the longest timer",
+    undefined,
+    PAST_THE_CAP,
+    PAST_THE_CAP,
+    MAX_TIMEOUT_SECONDS,
+  ],
+])(
+  "onlineInvitationTimes: %s",
+  (_, acceptTimeout, expiresIn, lifetimeSeconds, waitSeconds) => {
+    expect(onlineInvitationTimes(acceptTimeout, expiresIn)).toEqual({
+      lifetimeSeconds,
+      waitSeconds,
+    });
+  },
+);
+
+test("onlineWaitInvalidationNotice: states the expiry alone where the command waits until it", () => {
   const expires = "2026-07-08T19:32:00.000Z";
-  expect(onlineWaitInvalidationNotice(900, expires)).toBe(
+  expect(
+    onlineWaitInvalidationNotice(
+      { lifetimeSeconds: ONE_HOUR, waitSeconds: ONE_HOUR },
+      expires,
+    ),
+  ).toBe(
+    `Your partner can accept until ${localTimeText(expires)}, while this ` +
+      "command waits. If this command stops first, run 'alcove invite' again " +
+      "for a new invitation.",
+  );
+});
+
+test("onlineWaitInvalidationNotice: tells a shorter wait from the expiry the partner is shown", () => {
+  const expires = "2026-07-08T19:32:00.000Z";
+  expect(
+    onlineWaitInvalidationNotice(
+      { lifetimeSeconds: ONE_HOUR, waitSeconds: 900 },
+      expires,
+    ),
+  ).toBe(
     "Your partner can accept only while this command waits: up to 15 " +
       "minutes (--accept-timeout). The expiry they are shown, " +
       `${localTimeText(expires)}, does not extend that. If this command ` +
       "stops first, run 'alcove invite' again for a new invitation.",
   );
+});
+
+test("onlineWaitInvalidationNotice: an expiry past the longest timer names the wait's own limit", () => {
+  const notice = onlineWaitInvalidationNotice(
+    { lifetimeSeconds: PAST_THE_CAP, waitSeconds: MAX_TIMEOUT_SECONDS },
+    "2026-07-08T19:32:00.000Z",
+  );
+  expect(notice).toContain("up to about 24 days, the longest it can wait.");
+  expect(notice).not.toContain("--accept-timeout");
 });
 
 // --- offlineAbandonNotice ----------------------------------------------------
@@ -963,6 +1028,28 @@ test("validateInvite: online states which timeout bounds this wait", async () =>
   infoSpy.mockRestore();
 });
 
+test("validateInvite: online --peer-timeout with no --accept-timeout names the expiry as the wait", async () => {
+  const { input, options } = onlineFixture();
+  const log = getLogger("invite-peer-timeout-default-wait-test");
+  log.setLevel("silent");
+  const infoSpy = vi.spyOn(log, "info");
+  await validateInvite({
+    resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
+    options: { ...options, peerTimeout: 60 },
+    log,
+  });
+  expect(
+    infoSpy.mock.calls
+      .map((c) => String(c[0]))
+      .filter((m) => m.startsWith("--peer-timeout ")),
+  ).toEqual([
+    "--peer-timeout does not bound this online invitation: this run waits " +
+      "for your partner to accept until the invitation expires. Pass " +
+      "--accept-timeout to set that wait.",
+  ]);
+  infoSpy.mockRestore();
+});
+
 test("validateInvite: online without --peer-timeout says nothing about it", async () => {
   const { input, options } = onlineFixture();
   const log = getLogger("invite-peer-timeout-quiet-test");
@@ -1060,6 +1147,14 @@ test("persistedPeerBudgetNotice: names the recorded budget when one was written"
   expect(notice).toContain("--accept-timeout (900s) bounded this run alone");
   // The value that was written, not the accept window, is what a later run gets.
   expect(notice).not.toContain(`${DEFAULT_PEER_TIMEOUT_MS / 1000}s`);
+});
+
+test("persistedPeerBudgetNotice: names the expiry as this run's bound with no --accept-timeout", () => {
+  for (const recorded of [undefined, 60]) {
+    const notice = persistedPeerBudgetNotice(recorded, undefined, "sftp");
+    expect(notice).toMatch(/[Tt]he invitation's expiry bounded this run alone/);
+    expect(notice).not.toContain("--accept-timeout");
+  }
 });
 
 test("validateInvite: online states the disclosed columns in the token and its terms' payload.send", async () => {
@@ -3798,14 +3893,11 @@ test("validateInvite: --expires-in applies on the offlineFromConfig path", async
   }
 });
 
-test("validateInvite: online warns when --expires-in is shorter than --accept-timeout", async () => {
+test("validateInvite: online says the wait ends at an --expires-in shorter than --accept-timeout", async () => {
   const { input, options } = onlineFixture();
   const log = getLogger("invite-lifetime-warn-test");
   log.setLevel("silent");
   const infoSpy = vi.spyOn(log, "info");
-  // 5m lifetime under a 15m accept-timeout: the inviter would wait past the
-  // point the token can be honored, so the warning fires and names the resolved
-  // override lifetime (300s), not the default hour.
   await validateInvite({
     resolved: { mode: "online", url: new URL("sftp://host/drop"), input },
     options,
@@ -3817,8 +3909,9 @@ test("validateInvite: online warns when --expires-in is shorter than --accept-ti
     infoSpy.mock.calls.some(
       (c) =>
         typeof c[0] === "string" &&
-        c[0].includes("exceeds the invitation") &&
-        c[0].includes("(300s)"),
+        c[0].includes("--accept-timeout (900s)") &&
+        c[0].includes("--expires-in (300s)") &&
+        c[0].includes("stops waiting when the invitation expires"),
     ),
   ).toBe(true);
   infoSpy.mockRestore();

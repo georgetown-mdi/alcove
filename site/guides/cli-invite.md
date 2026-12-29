@@ -260,7 +260,7 @@ This one command prints the invitation, waits for your partner to accept, and ru
 == Linux
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --accept-timeout 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
 ```
 
 == Windows
@@ -270,18 +270,18 @@ Not tested on Windows. Let your partner invite from the console instead.
 == macOS
 
 ```sh
-docker run --rm -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --accept-timeout 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
+docker run --rm -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
 ```
 
 == Podman
 
 ```sh
-podman run --rm --userns=keep-id:uid=1000,gid=1000 -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --accept-timeout 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
+podman run --rm --userns=keep-id:uid=1000,gid=1000 -v "$PWD":/work docker.io/gumdi/alcove:latest invite --identity "Northside Health Plan" --expires-in 2h --server-password @passwd --server-host-key-fingerprint SHA256:... sftp://alcove@sftp.example.org/exchanges/plan-coc input.csv ./ > invitation.txt
 ```
 
 :::
 
-`--accept-timeout` is how long it waits for your partner to accept (15 minutes without it). Set `--expires-in` at least as long, or the invitation expires first. The fingerprint is the server's, from [Read the fingerprint](#3-read-the-fingerprint). Leave the command running and send `invitation.txt`: it already holds the whole invitation.
+`--expires-in` is how long your partner has to accept, and how long the command waits for them (1 hour without it). The fingerprint is the server's, from [Read the fingerprint](#3-read-the-fingerprint). Leave the command running and send `invitation.txt`: it already holds the whole invitation.
 
 You should see: `exchange complete: 10 records matched, result written to` the results file, and the command exits 0. It saves `alcove.yaml`, with the password as `"@passwd"` and the fingerprint pinned, and `.alcove.key`, so later runs use `alcove exchange input.csv ./` from this folder.
 
