@@ -56,6 +56,7 @@ import styles from "@styles/app.module.css";
 
 import { clickSettled, disclosurePanelMoving } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectConsole } from "./expectedConsole";
 import { listenForStatus } from "./spokenStatus";
 import { startPageTrace } from "./pageTrace";
 
@@ -800,6 +801,47 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
 
     expect(app.container.textContent).toContain("second-record.json");
     expect(app.container.textContent).not.toContain("first-record.json");
+  });
+
+  test("a record read after a later choice was refused is named as chosen before that, beside the refusal", async () => {
+    expectConsole("warn", 'rejected 1 file(s): ["file-invalid-type"]');
+    const { record } = await buildFixture();
+    const releaseRead = holdReads("record.json");
+    await mountVerifyScreen();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const input = page.elementLocator(
+      document.querySelectorAll('input[type="file"]')[0],
+    );
+    await userEvent.upload(
+      input,
+      jsonFile("record.json", serializeExchangeRecord(record)),
+    );
+    // The refused file has the same name, so the name alone would mislead.
+    await userEvent.upload(
+      input,
+      new File(["x"], "record.json", { type: "image/png" }),
+    );
+    const refusal = page.getByText(/^That file is not a JSON file/);
+    await expect.element(refusal).toBeVisible();
+    const refused = refusal.element().textContent;
+    const heard = () =>
+      listening.heard().filter((text) => text.includes("That file is"));
+    await expect.poll(heard, { timeout: 5000 }).toEqual([refused]);
+
+    releaseRead();
+    await expect
+      .poll(heard, { timeout: 5000 })
+      .toEqual([refused, `${refused} You chose record.json before that.`]);
+    await expect
+      .element(page.getByText(refused!, { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("record.json", { exact: true }))
+      .toBeVisible();
+    expect(
+      listening.heard().filter((text) => text.startsWith("You chose")),
+    ).toEqual([]);
   });
 
   test("a tampered record renders the accurate altered-or-wrong-file failed state", async () => {

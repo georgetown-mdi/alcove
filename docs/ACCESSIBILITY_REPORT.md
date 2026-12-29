@@ -90,7 +90,7 @@ These are the template's definitions of the conformance levels. [Notes](#notes) 
 
 | Table | Supports | Partially Supports | Does Not Support | Not Applicable |
 | --- | --- | --- | --- | --- |
-| Table 1: WCAG 2.0 Level A | 19 | 2 | 0 | 4 |
+| Table 1: WCAG 2.0 Level A | 18 | 3 | 0 | 4 |
 | Table 2: WCAG 2.0 Level AA | 11 | 0 | 0 | 2 |
 | Chapter 3: Functional Performance Criteria (FPC) | 3 | 3 | 0 | 3 |
 | Chapter 4: Hardware | 0 | 0 | 0 | 1 |
@@ -121,12 +121,12 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks (Level A) | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order (Level A) | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on a button while it works. |
+| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on most buttons while they work; for some of these, only tests have checked it. Known fault: where a user chooses the signing key for a signed receipt, the button that makes a key and the button that loads one from a file lose the focus while they work. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
 | 3.2.2 On Input (Level A) | Supports | Choosing a file or an option updates the current step, and the step changes only when the user presses a button. |
-| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in a message, and a wrong field is marked as wrong and tied to its error. NVDA spoke all the errors of the console's SFTP form. VoiceOver left out the error on entering some fields; their markup was changed to one it spoke on a test page, and tests check that the fields have it. |
+| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in a message, and a wrong field is marked as wrong and tied to its error. NVDA spoke all the errors of the console's SFTP form. VoiceOver left out the error on entering some fields; their markup was changed to one it spoke on a test page, and tests check that the fields have it. That the reason a chosen file was refused is spoken has been checked by tests only. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
 | 4.1.1 Parsing (Level A) | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards. Alcove's pages also have no duplicate ids. |
 | 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA and VoiceOver spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. Known faults: VoiceOver read the whole text of some notices as their name, stopped at empty items it called "menu" after closed sections, and said the old value after a choice in a menu. |
@@ -179,11 +179,11 @@ Notes: Alcove includes no hardware, so one row answers the whole chapter.
 
 Notes: Section 501.1 excepts a web application from 502 and 503 on two conditions: neither it nor any of its components has access to platform accessibility services, and it conforms to the Level A and Level AA success criteria and the conformance requirements of WCAG 2.0.
 The web application and the console meet the first: they are pages a browser displays, with no plug-in or other component that reaches those services.
-They do not meet the second: 1.3.1 and 4.1.2 are Partially Supports in Tables 1 and 2.
+They do not meet the second: 1.3.1, 2.4.3, and 4.1.2 are Partially Supports in Tables 1 and 2.
 So the exception does not apply to them, and the rows of 502 and 503 below answer for them.
 It does not cover the command line application either, which every row below answers for.
 This is what the project holds for each of WCAG 2.0's five conformance requirements:
-- **Conformance level**: not met, because of the two criteria above.
+- **Conformance level**: not met, because of the three criteria above.
 - **Full pages**: the automated checks ran on whole screens, with no part left out, and the title, language, and zoom setting of the pages were checked in the code.
 - **Complete processes**: browser tests followed creating and accepting an invitation directly between browsers, verifying a record, and the console's exchanges from the first step to the result, and checked the screens on the way. Over SFTP in the web application they stop before the result. They did not follow running a saved recurring exchange or resuming an open invitation, or open the other screens Evaluation Methods Used lists as not reached.
 - **Only accessibility-supported ways of using technologies**: the pages are built from HTML and ARIA, and their names, roles, and states were checked in one browser, Chromium. NVDA could use them in Microsoft Edge, and VoiceOver in Safari, with the exceptions the remarks name. No other screen reader was tried.
@@ -191,7 +191,7 @@ This is what the project holds for each of WCAG 2.0's five conformance requireme
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 501.1 Scope - Incorporation of WCAG 2.0 AA | Partially Supports | The web application and the console meet most of the WCAG 2.0 Level A and Level AA criteria that apply to them. They support 1.3.1 and 4.1.2 in part, as Tables 1 and 2 say. The command line application was assessed against all 38: it supports 23, and 12 do not apply. It supports 2.2.1 Timing Adjustable and 3.3.4 Error Prevention in part, and does not support 3.1.1 Language of Page. For 2.2.1, a run that asks about a partner's columns or changed terms has a limited time for the answer, which the user cannot extend. For 3.3.4, accepting an invitation shows its terms and asks before anything is written, but a quick exchange, a recurring exchange, and an invitation that runs the exchange itself send data without asking first. For 3.1.1, the text it prints is English and does not state its language to assistive technology. The [self-assessment](ACCESSIBILITY.md#the-command-line-application) has the answer to each criterion. |
+| 501.1 Scope - Incorporation of WCAG 2.0 AA | Partially Supports | The web application and the console meet most of the WCAG 2.0 Level A and Level AA criteria that apply to them. They support 1.3.1, 2.4.3, and 4.1.2 in part, as Tables 1 and 2 say. The command line application was assessed against all 38: it supports 23, and 12 do not apply. It supports 2.2.1 Timing Adjustable and 3.3.4 Error Prevention in part, and does not support 3.1.1 Language of Page. For 2.2.1, a run that asks about a partner's columns or changed terms has a limited time for the answer, which the user cannot extend. For 3.3.4, accepting an invitation shows its terms and asks before anything is written, but a quick exchange, a recurring exchange, and an invitation that runs the exchange itself send data without asking first. For 3.1.1, the text it prints is English and does not state its language to assistive technology. The [self-assessment](ACCESSIBILITY.md#the-command-line-application) has the answer to each criterion. |
 | 502 Interoperability with Assistive Technology | Heading cell - no response required | Heading cell - no response required |
 | 502.2.1 User Control of Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |

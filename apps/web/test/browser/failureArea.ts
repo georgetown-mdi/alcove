@@ -9,7 +9,7 @@ export function failureBox(): Locator {
 }
 
 /** {@link failureBox} and the offers below it, which stand outside the box so
- * that a change among them does not speak it again. */
+ * that they are not read as part of its description. */
 function failureElement(): HTMLElement {
   return failureBox().element().parentElement!;
 }

@@ -86,7 +86,7 @@ These are the template's definitions of the conformance levels. [Notes](#notes) 
 
 | Table | Supports | Partially Supports | Does Not Support | Not Applicable |
 | --- | --- | --- | --- | --- |
-| Table 1: WCAG 2.1 Level A | 21 | 3 | 0 | 6 |
+| Table 1: WCAG 2.1 Level A | 20 | 4 | 0 | 6 |
 | Table 2: WCAG 2.1 Level AA | 17 | 1 | 0 | 2 |
 
 ## WCAG 2.x Report
@@ -116,7 +116,7 @@ Notes: This table answers for the web application and the console only.
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks (Level A) | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order (Level A) | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on a button while it works. |
+| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on most buttons while they work; for some of these, only tests have checked it. Known fault: where a user chooses the signing key for a signed receipt, the button that makes a key and the button that loads one from a file lose the focus while they work. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 2.5.1 Pointer Gestures (Level A 2.1 and 2.2) | Supports | No control needs a multi-finger or path-based gesture. A file can be chosen with a button as well as dragged. |
 | 2.5.2 Pointer Cancellation (Level A 2.1 and 2.2) | Supports | Controls act when the pointer is released, so a press can be cancelled by moving off the control. |
@@ -125,7 +125,7 @@ Notes: This table answers for the web application and the console only.
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
 | 3.2.2 On Input (Level A) | Supports | Choosing a file or an option updates the current step, and the step changes only when the user presses a button. |
-| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in a message, and a wrong field is marked as wrong and tied to its error. NVDA spoke all the errors of the console's SFTP form. VoiceOver left out the error on entering some fields; their markup was changed to one it spoke on a test page, and tests check that the fields have it. |
+| 3.3.1 Error Identification (Level A) | Supports | An error is described in text, beside the field it is about or in a message, and a wrong field is marked as wrong and tied to its error. NVDA spoke all the errors of the console's SFTP form. VoiceOver left out the error on entering some fields; their markup was changed to one it spoke on a test page, and tests check that the fields have it. That the reason a chosen file was refused is spoken has been checked by tests only. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
 | 4.1.1 Parsing (Level A) / WCAG 2.0 and 2.1 - Always answer 'Supports' / WCAG 2.2 (obsolete and removed) - Does not apply | Supports | For WCAG 2.0 and 2.1, the September 2023 errata update indicates this criterion is always supported. See the WCAG 2.0 Editorial Errata and the WCAG 2.1 Editorial Errata. |
 | 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA and VoiceOver spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. Known faults: VoiceOver read the whole text of some notices as their name, stopped at empty items it called "menu" after closed sections, and said the old value after a choice in a menu. |

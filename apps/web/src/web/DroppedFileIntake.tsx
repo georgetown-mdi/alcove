@@ -53,12 +53,24 @@ export function DroppedFileIntake({
   /** Seed the synthetic sample into this exchange in place. */
   onLoadSample: () => void;
 }) {
-  const [rejectionMessage, setRejectionMessage] = useState<string>();
+  const [refusal, setRefusal] = useState<{
+    message: string;
+    /** The file the page held when it refused another. */
+    held: AcquiredCsv | undefined;
+  }>();
+  // A file taken in any way since then, the sample among them, ends it.
+  if (
+    refusal !== undefined &&
+    acquired !== undefined &&
+    acquired !== refusal.held
+  )
+    setRefusal(undefined);
   const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
   function handleReject(rejections: Array<FileRejection>) {
-    setRejectionMessage(
-      fileRejectionMessage(rejections, { maxMb, noun: "csv", log }),
-    );
+    setRefusal({
+      message: fileRejectionMessage(rejections, { maxMb, noun: "csv", log }),
+      held: acquired,
+    });
   }
   const delimiterUsable = resolveCsvDelimiter(delimiter).ok;
   return (
@@ -75,10 +87,10 @@ export function DroppedFileIntake({
         maxMb={maxMb}
         disabled={!delimiterUsable}
         onFile={(file) => {
-          setRejectionMessage(undefined);
+          setRefusal(undefined);
           onFile(file);
         }}
-        refusal={rejectionMessage}
+        refusal={refusal?.message}
         onReject={handleReject}
         accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
         maxSize={MAX_CSV_FILE_BYTES}

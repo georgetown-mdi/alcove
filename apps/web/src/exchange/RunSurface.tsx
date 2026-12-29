@@ -988,7 +988,7 @@ export function FailureBody({ failure }: { failure: FailureText }) {
  * The failure alert block: the alert takes focus when it appears (so the
  * message is read before anything else) and states the category's message.
  * Whatever recovery the section supplies as its children stands below the
- * alert: a change inside an alert has a screen reader speak all of it again.
+ * box: inside it, it would be read as part of the box's description.
  * The focus-on-appear effect is here so every seat's failure alert behaves the
  * same without each re-implementing it.
  */

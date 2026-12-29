@@ -24,8 +24,9 @@ export interface FileChoice {
  * the last choice made with the zone. `readFrom`, from a page that reads a file
  * before it names it, is the choice its file was read from: nothing is said
  * while that is not `picked`. Nothing is said of a file the page had when the
- * zone was shown. A `refusal` is spoken in place of the name, once for each
- * `refusals`, the number of refused choices.
+ * zone was shown. A `refusal` is spoken once for each `refusals`, the number of
+ * refused choices. A name that has not been spoken when the page still shows a
+ * refusal is of a file chosen before the refused one, and is spoken as that.
  */
 function useChosenSpoken({
   chosenName,
@@ -51,37 +52,37 @@ function useChosenSpoken({
     setSpoken("");
     if (loading) return;
     if (chosenName === undefined) answered.current = { chosenName, picked };
-    if (refusal !== undefined) {
-      if (refusals === refusalsSpoken.current) return;
-      const timer = setTimeout(() => {
-        refusalsSpoken.current = refusals;
-        setSpoken(refusal);
-      }, AFTER_FILE_DIALOG_MS);
-      return () => clearTimeout(timer);
-    }
-    if (chosenName === undefined) return;
-    // The page has not read the last choice yet.
-    if (readFrom !== undefined && picked !== undefined && readFrom !== picked)
-      return;
     const last = answered.current;
-    if (
-      chosenName === last.chosenName &&
-      (picked === last.picked || picked?.name !== chosenName)
-    )
-      return;
+    // The page may not have read the last choice yet.
+    const lastRead =
+      readFrom === undefined || picked === undefined || readFrom === picked;
+    const nameDue =
+      chosenName !== undefined &&
+      lastRead &&
+      (chosenName !== last.chosenName ||
+        (picked !== last.picked && picked?.name === chosenName));
+    const refusalDue =
+      refusal !== undefined && refusals !== refusalsSpoken.current;
+    if (!nameDue && !refusalDue) return;
     // The dialog closed at the choice, so a read's time counts toward the wait.
     const wait =
-      readFrom === undefined
+      readFrom === undefined || refusal !== undefined
         ? AFTER_FILE_DIALOG_MS
         : Math.max(
             0,
             readFrom.chosenAt + AFTER_FILE_DIALOG_MS - performance.now(),
           );
     const timer = setTimeout(() => {
-      answered.current = { chosenName, picked };
-      setSpoken(
-        `You chose ${chosenName}.${alsoSaid === undefined ? "" : ` ${alsoSaid}`}`,
-      );
+      refusalsSpoken.current = refusals;
+      const said = refusal === undefined ? [] : [refusal];
+      if (nameDue) {
+        answered.current = { chosenName, picked };
+        said.push(
+          `You chose ${chosenName}${refusal === undefined ? "" : " before that"}.`,
+        );
+        if (alsoSaid !== undefined) said.push(alsoSaid);
+      }
+      setSpoken(said.join(" "));
     }, wait);
     return () => clearTimeout(timer);
   }, [chosenName, picked, readFrom, loading, alsoSaid, refusal, refusals]);
@@ -97,7 +98,8 @@ function useChosenSpoken({
  * open, which empties the input. An input whose file the page dropped is
  * replaced: NVDA still read the old name from an emptied one.
  *
- * The page keeps the text of a refusal, from `onReject` until the next file.
+ * The page keeps the text of a refusal, from `onReject` until it takes a file
+ * chosen after that, by the zone or in another way.
  * The zone shows it, and its status region speaks it once the file dialog has
  * closed: an alert was spoken while the dialog still closed, and not heard.
  */
