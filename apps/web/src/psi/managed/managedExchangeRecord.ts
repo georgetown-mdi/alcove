@@ -913,11 +913,17 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
   singleColumnInput: z.literal(true).optional(),
   blankColumns: z
     .array(
-      z.strictObject({
-        name: z.string().min(1).check(maxCodeUnits(MAX_NAME_LENGTH)),
-        type: z.enum(MATCHING_VALUE_TYPES),
-        lastFourOnly: z.literal(true).optional(),
-      }),
+      z
+        .strictObject({
+          name: z.string().min(1).check(maxCodeUnits(MAX_NAME_LENGTH)),
+          type: z.enum(MATCHING_VALUE_TYPES),
+          lastFourOnly: z.literal(true).optional(),
+        })
+        .refine(
+          ({ type, lastFourOnly }) =>
+            lastFourOnly === undefined || type === "ssn",
+          { message: "a last-four mark stands only beside the type ssn" },
+        ),
     )
     .min(1)
     .optional(),

@@ -1083,6 +1083,10 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
       "a last-four mark that is not true",
       [{ name: "ssn", type: "ssn", lastFourOnly: false }],
     ],
+    [
+      "a last-four mark beside another type",
+      [{ name: "phone", type: "phone_number", lastFourOnly: true }],
+    ],
   ])("refuses blank columns naming %s", (_what, blankColumns) => {
     expect(
       safeParseManagedExchangeRecord({
