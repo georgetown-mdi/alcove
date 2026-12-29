@@ -350,7 +350,12 @@ describe("console acceptor of a webrtc invitation", () => {
     app.render(createElement(ConsoleAcceptorScreen));
 
     await expect
-      .element(page.getByText("How this console connects"))
+      .element(
+        page.getByRole("heading", {
+          level: 2,
+          name: "How this console connects",
+        }),
+      )
       .toBeInTheDocument();
     await expect
       .element(page.getByText("wss://127.0.0.1:3000/api/"))
@@ -2698,7 +2703,7 @@ describe("console acceptor file-handling gate", () => {
     await openExchangeFiles();
 
     // Retain mode requires the lockless rendezvous; turning that off is a
-    // combination core refuses, reported in core's words before the run.
+    // combination core refuses, reported in the card's words before the run.
     await page.getByLabelText("Keep every exchange file").click();
     await userEvent.selectOptions(
       page.getByLabelText("Lockless rendezvous"),
@@ -2706,9 +2711,9 @@ describe("console acceptor file-handling gate", () => {
     );
     await expect
       .element(
-        page.getByText("retain_files requires lockless_rendezvous", {
-          exact: false,
-        }),
+        page.getByText(
+          /^"Keep every exchange file" needs acknowledgement files\./,
+        ),
       )
       .toBeInTheDocument();
     await expect
@@ -2718,7 +2723,7 @@ describe("console acceptor file-handling gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the file-handling settings above before you can start.",
+          /^Resolve the file-handling settings above before you can start\. The problem: "Keep every exchange file" needs/,
         ),
       )
       .toBeInTheDocument();
@@ -3517,7 +3522,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     // pressed while it is in flight confirms, which is a different state.
     await expect
       .element(page.getByRole("button", { name: "Try again" }))
-      .not.toHaveAttribute("aria-haspopup");
+      .not.toHaveAttribute("data-asks-first");
     expect(page.getByText(UNDESCRIBABLE_RECORD_LEAD).query()).toBeNull();
 
     await page.getByRole("button", { name: "Try again" }).click();
@@ -3540,7 +3545,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await acceptToExchangeFailure(api);
     await expect
       .element(page.getByRole("button", { name: "Try again" }))
-      .not.toHaveAttribute("aria-haspopup");
+      .not.toHaveAttribute("data-asks-first");
 
     await page.getByRole("button", { name: "Try again" }).click();
     await vi.waitFor(() =>

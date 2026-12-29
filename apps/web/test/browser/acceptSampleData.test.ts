@@ -216,7 +216,9 @@ describe("the sample partner file on the consent step", () => {
         type: "text/csv",
       }),
     );
-    await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("mine.csv", { exact: true }))
+      .toBeInTheDocument();
     expect(page.getByText(SAMPLE_PARTNER_FILE_NAME).query()).toBeNull();
     expect(sampleChoice().query()).toBeNull();
     expect(ledger().textContent).not.toContain(SAMPLE_NOTICE);
@@ -321,7 +323,9 @@ describe("the sample partner file on the consent step", () => {
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Consent & your file");
     await uploadRealFile();
-    await expect.element(page.getByText("mine.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("mine.csv", { exact: true }))
+      .toBeInTheDocument();
 
     // Forward does not reach the columns read from the sample.
     const forwarded = new Promise((resolve) =>

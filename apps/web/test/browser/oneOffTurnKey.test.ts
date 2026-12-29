@@ -258,7 +258,9 @@ async function openInviterReview() {
   app.render(createElement(InviterScreen));
   await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
   await uploadFile();
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await button("Continue to matching & sharing").click();
   await button("Continue to review & create").click();
   await expect.element(button("Create invitation")).toBeInTheDocument();

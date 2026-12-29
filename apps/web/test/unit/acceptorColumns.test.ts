@@ -1377,10 +1377,10 @@ describe("acceptor launch gates", () => {
       deduplicatePairRefused: false,
       deduplicateChangedAfterConsent: false,
       connectionBlocked: false,
-      exchangeFilesBlocked: false,
-      connectionTuningBlocked: false,
-      runDiagnosticsBlocked: false,
-      receiptsBlocked: false,
+      exchangeFilesProblems: [],
+      connectionTuningProblems: [],
+      runDiagnosticsProblems: [],
+      receiptsProblems: [],
     };
     expect(
       acceptorLaunchBlockedReason(
@@ -1411,10 +1411,10 @@ describe("acceptor launch gates", () => {
       offline: false,
       deduplicateChangedAfterConsent: false,
       connectionBlocked: false,
-      exchangeFilesBlocked: false,
-      connectionTuningBlocked: false,
-      runDiagnosticsBlocked: false,
-      receiptsBlocked: false,
+      exchangeFilesProblems: [],
+      connectionTuningProblems: [],
+      runDiagnosticsProblems: [],
+      receiptsProblems: [],
     };
     expect(
       acceptorLaunchBlockedReason(
@@ -1446,10 +1446,10 @@ describe("acceptor launch gates", () => {
       offline: false,
       deduplicatePairRefused: false,
       connectionBlocked: false,
-      exchangeFilesBlocked: false,
-      connectionTuningBlocked: false,
-      runDiagnosticsBlocked: false,
-      receiptsBlocked: false,
+      exchangeFilesProblems: [],
+      connectionTuningProblems: [],
+      runDiagnosticsProblems: [],
+      receiptsProblems: [],
     };
     expect(
       acceptorLaunchBlockedReason(
@@ -1495,10 +1495,10 @@ describe("acceptor launch gates", () => {
         deduplicatePairRefused: false,
         deduplicateChangedAfterConsent: false,
         connectionBlocked: false,
-        exchangeFilesBlocked: false,
-        connectionTuningBlocked: false,
-        runDiagnosticsBlocked: false,
-        receiptsBlocked: false,
+        exchangeFilesProblems: [],
+        connectionTuningProblems: [],
+        runDiagnosticsProblems: [],
+        receiptsProblems: [],
       }),
     ).toBe(OFFLINE_EXCHANGE_REASON);
   });
@@ -1514,10 +1514,10 @@ describe("acceptor launch gates", () => {
           deduplicatePairRefused: false,
           deduplicateChangedAfterConsent: false,
           connectionBlocked: true,
-          exchangeFilesBlocked: false,
-          connectionTuningBlocked: false,
-          runDiagnosticsBlocked: false,
-          receiptsBlocked: false,
+          exchangeFilesProblems: [],
+          connectionTuningProblems: [],
+          runDiagnosticsProblems: [],
+          receiptsProblems: [],
         },
       ),
     ).toBe("Set up the SFTP connection above before you can start.");
@@ -1536,10 +1536,10 @@ describe("acceptor launch gates", () => {
           deduplicateChangedAfterConsent: false,
           connectionBlocked: true,
           connectionHeld: held,
-          exchangeFilesBlocked: false,
-          connectionTuningBlocked: false,
-          runDiagnosticsBlocked: false,
-          receiptsBlocked: false,
+          exchangeFilesProblems: [],
+          connectionTuningProblems: [],
+          runDiagnosticsProblems: [],
+          receiptsProblems: [],
         },
       ),
     ).toBe(held);
@@ -1556,13 +1556,15 @@ describe("acceptor launch gates", () => {
           deduplicatePairRefused: false,
           deduplicateChangedAfterConsent: false,
           connectionBlocked: false,
-          exchangeFilesBlocked: true,
-          connectionTuningBlocked: false,
-          runDiagnosticsBlocked: false,
-          receiptsBlocked: false,
+          exchangeFilesProblems: ["Say why."],
+          connectionTuningProblems: [],
+          runDiagnosticsProblems: [],
+          receiptsProblems: [],
         },
       ),
-    ).toBe("Resolve the file-handling settings above before you can start.");
+    ).toBe(
+      "Resolve the file-handling settings above before you can start. The problem: Say why.",
+    );
   });
 
   test("a refused connection-tuning value names that card rather than the file-handling one", () => {
@@ -1576,18 +1578,16 @@ describe("acceptor launch gates", () => {
       deduplicatePairRefused: false,
       deduplicateChangedAfterConsent: false,
       connectionBlocked: false,
-      exchangeFilesBlocked:
-        exchangeFilesProblems(EXCHANGE_FILES_DEFAULT).length > 0,
-      connectionTuningBlocked:
-        connectionTuningProblems({
-          ...CONNECTION_TUNING_DEFAULT,
-          peerTimeout: { magnitude: "soon", unit: "m" },
-        }).length > 0,
-      runDiagnosticsBlocked: false,
-      receiptsBlocked: false,
+      exchangeFilesProblems: exchangeFilesProblems(EXCHANGE_FILES_DEFAULT),
+      connectionTuningProblems: connectionTuningProblems({
+        ...CONNECTION_TUNING_DEFAULT,
+        peerTimeout: { magnitude: "soon", unit: "m" },
+      }),
+      runDiagnosticsProblems: [],
+      receiptsProblems: [],
     };
-    expect(stepBlocks.exchangeFilesBlocked).toBe(false);
-    expect(stepBlocks.connectionTuningBlocked).toBe(true);
+    expect(stepBlocks.exchangeFilesProblems).toEqual([]);
+    const [problem] = stepBlocks.connectionTuningProblems;
     expect(
       acceptorLaunchBlockedReason(
         satisfiableVerdict,
@@ -1596,7 +1596,7 @@ describe("acceptor launch gates", () => {
         stepBlocks,
       ),
     ).toBe(
-      "Resolve the connection-tuning settings above before you can start.",
+      `Resolve the connection-tuning settings above before you can start. The problem: ${problem}`,
     );
   });
 
@@ -1625,10 +1625,10 @@ describe("acceptor launch gates", () => {
           deduplicatePairRefused: false,
           deduplicateChangedAfterConsent: false,
           connectionBlocked: false,
-          exchangeFilesBlocked: false,
-          connectionTuningBlocked: false,
-          runDiagnosticsBlocked: false,
-          receiptsBlocked: false,
+          exchangeFilesProblems: [],
+          connectionTuningProblems: [],
+          runDiagnosticsProblems: [],
+          receiptsProblems: [],
           ...(statement !== undefined
             ? { signingIdentityDivergence: statement }
             : {}),
@@ -1656,10 +1656,10 @@ describe("acceptor launch gates", () => {
           deduplicatePairRefused: false,
           deduplicateChangedAfterConsent: false,
           connectionBlocked: false,
-          exchangeFilesBlocked: false,
-          connectionTuningBlocked: false,
-          runDiagnosticsBlocked: false,
-          receiptsBlocked: false,
+          exchangeFilesProblems: [],
+          connectionTuningProblems: [],
+          runDiagnosticsProblems: [],
+          receiptsProblems: [],
         },
       ),
     );
@@ -1682,10 +1682,10 @@ describe("acceptor launch gates", () => {
         deduplicatePairRefused: false,
         deduplicateChangedAfterConsent: false,
         connectionBlocked: true,
-        exchangeFilesBlocked: true,
-        connectionTuningBlocked: true,
-        runDiagnosticsBlocked: false,
-        receiptsBlocked: false,
+        exchangeFilesProblems: ["Say why."],
+        connectionTuningProblems: ["Say why."],
+        runDiagnosticsProblems: [],
+        receiptsProblems: [],
       }),
     ).toBe(
       "Set your columns to the missing field types above before you can start.",

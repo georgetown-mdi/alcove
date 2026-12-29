@@ -88,6 +88,7 @@ function refusalReason(error: string): string {
 function announcementFor(
   state: MountedConfigurationState,
   context: ConfigurationCheckContext,
+  needsSomething: boolean,
 ): string {
   switch (state.status) {
     case "opened": {
@@ -100,9 +101,7 @@ function announcementFor(
         configurationCheckUnfinishedRun(state) !== undefined
           ? UNFINISHED_RUN_TITLE
           : undefined,
-        configurationCheckWarnings(state).length > 0
-          ? NOTICES_TITLE
-          : undefined,
+        needsSomething ? NOTICES_TITLE : undefined,
       ].filter((title) => title !== undefined);
       return titles.length > 0
         ? titles.join(". ")
@@ -319,8 +318,11 @@ export function MountedConfigurationCard({
   onClose: () => void;
 }) {
   const context = { receipts, onReviewStep: false };
-  const announcement = useDeferredAnnouncement(announcementFor(state, context));
   const notices = mountedConfigurationNotices(state, disclosure, onWindows);
+  const warnings = [...notices.warnings, ...configurationCheckWarnings(state)];
+  const announcement = useDeferredAnnouncement(
+    announcementFor(state, context, warnings.length > 0),
+  );
   const offerable = mountedConfigurationOfferable(state, sealed);
   const withheld =
     sealed && (state.status === "unread" || state.status === "unavailable");
@@ -425,10 +427,7 @@ export function MountedConfigurationCard({
           )}
         </>
       )}
-      <NoticesAlert
-        notices={[...notices.warnings, ...configurationCheckWarnings(state)]}
-        color="warn"
-      />
+      <NoticesAlert notices={warnings} color="warn" />
       <NoticesAlert notices={notices.information} color="info" />
       {state.status === "refused" && (
         <Alert

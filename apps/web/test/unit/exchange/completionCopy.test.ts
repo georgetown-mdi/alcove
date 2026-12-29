@@ -24,6 +24,7 @@ import {
   UNTAKEN_RECORD_CONFIRM_TITLE,
   completionClusterReport,
   completionKeyExchangeReport,
+  completionLine,
   completionOutcome,
   leftBehindConfirm,
   untakenRecordConfirm,
@@ -113,6 +114,18 @@ describe("completionKeyExchangeReport", () => {
   test("states nothing where the outputs name no suite", () => {
     expect(completionKeyExchangeReport(matched(5))).toBeUndefined();
     expect(completionKeyExchangeReport(undefined)).toBeUndefined();
+  });
+});
+
+describe("completionLine", () => {
+  test("says how many warnings the run reported after its outcome", () => {
+    const plain = completionLine(matched(3), 0);
+    expect(completionLine(matched(3), 1)).toBe(
+      `${plain}. The exchange reported a warning.`,
+    );
+    expect(completionLine(counted(2), 2)).toBe(
+      `${completionLine(counted(2), 0)} The exchange reported 2 warnings.`,
+    );
   });
 });
 

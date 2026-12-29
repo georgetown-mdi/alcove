@@ -13,6 +13,8 @@ import { addSampleInputs } from "@psi/jobClient/workInputClient";
 import { Lobby } from "@exchange/Lobby";
 import { NewTabLink } from "@components/NewTabLink";
 import { SampleCsvLinks } from "@exchange/SampleCsvLinks";
+import { StatusRegion } from "@components/StatusRegion";
+import { afterRegionEmptied } from "@components/useDeferredAnnouncement";
 import { invitationPasteReview } from "@exchange/invitationFile";
 import styles from "@styles/app.module.css";
 import { useLobbyInvitation } from "@exchange/useLobbyInvitation";
@@ -62,7 +64,9 @@ export function ConsoleLobby({
   async function addSamples() {
     setAddingSamples(true);
     setSampleFailure(undefined);
-    const failure = sampleInputsFailure(await addSampleInputs());
+    const failure = sampleInputsFailure(
+      await afterRegionEmptied(addSampleInputs()),
+    );
     setAddingSamples(false);
     if (failure !== undefined) {
       setSampleFailure(failure);
@@ -128,12 +132,18 @@ export function ConsoleLobby({
         </>
       }
       exampleDataFailure={
-        sampleFailure !== undefined && (
-          <p className={`${styles.sub} ${styles.small}`} role="alert">
-            {sampleFailure} You can <SampleCsvLinks /> and put it in your
-            folder.
-          </p>
-        )
+        <>
+          <StatusRegion>
+            {sampleFailure !== undefined && (
+              <p className={`${styles.sub} ${styles.small}`}>{sampleFailure}</p>
+            )}
+          </StatusRegion>
+          {sampleFailure !== undefined && (
+            <p className={`${styles.sub} ${styles.small}`}>
+              You can <SampleCsvLinks /> and put it in your folder.
+            </p>
+          )}
+        </>
       }
       howItRuns="This console runs the exchange itself, over an SFTP server, a shared folder, or WebRTC, reading your file from your working folder. Over WebRTC your partner can use the public Alcove web app to invite you or to accept your invitation."
       relayPointer={CONSOLE_RELAY_POINTER}

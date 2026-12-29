@@ -664,6 +664,21 @@
   margin: 0 0 8px 0;
 }
 
+/* A heading that looks like the label or lead line it is set as, scoped under
+   .page to outweigh the .page h2 size and margin. */
+.page h2.stateLabel,
+.page h2.calloutLead {
+  margin: 0.5rem 0;
+}
+
+.page h2.stateLabel {
+  font-size: 11.5px;
+}
+
+.page h2.calloutLead {
+  font-size: inherit;
+}
+
 /* Relative so the visually hidden text inside a wide table is clipped with
    it, rather than widening the page at 320 px (WCAG 1.4.10). */
 .tableScroll {
@@ -824,6 +839,11 @@
   font-weight: 650;
   padding: 0;
   margin-bottom: 4px;
+}
+
+.page .fieldset legend h2 {
+  font-size: inherit;
+  margin: 0;
 }
 
 .dataTable .rowHeader {
@@ -1383,6 +1403,11 @@
 
 .savedRowLabel {
   font-weight: 600;
+}
+
+.page h2.savedRowLabel {
+  font-size: inherit;
+  margin: 0;
 }
 
 .savedRowActions {

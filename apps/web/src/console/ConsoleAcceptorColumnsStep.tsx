@@ -61,7 +61,7 @@ export function ConsoleAcceptorColumnsStep({
   receipts,
   onReceipts,
   keptFileKey,
-  receiptsBlocked,
+  receiptsProblems,
   signingProblem,
   onMakingSigningKey,
   ...step
@@ -96,8 +96,8 @@ export function ConsoleAcceptorColumnsStep({
   /** The fingerprint of the signing key the review step made for a kept
    * `alcove.yaml`. */
   keptFileKey: string | undefined;
-  /** Whether the receipts card's settings hold Start. */
-  receiptsBlocked: boolean;
+  /** What the receipts card holds that a run refuses. */
+  receiptsProblems: ReadonlyArray<string>;
   /** Why Start waits for the signing key or for signed receipts; absent where
    * it does not. */
   signingProblem: string | undefined;
@@ -173,17 +173,17 @@ export function ConsoleAcceptorColumnsStep({
           )}
         </>
       }
-      exchangeFilesBlocked={
-        fileHandlingOffered &&
-        exchangeFilesProblems(withRequiredRetain(exchangeFiles, splitPair))
-          .length > 0
+      exchangeFilesProblems={
+        fileHandlingOffered
+          ? exchangeFilesProblems(withRequiredRetain(exchangeFiles, splitPair))
+          : []
       }
-      connectionTuningBlocked={
-        connectionTuningProblems(connectionTuning, tuningCapabilities).length >
-        0
-      }
-      runDiagnosticsBlocked={runDiagnosticsProblems(runDiagnostics).length > 0}
-      receiptsBlocked={receiptsBlocked}
+      connectionTuningProblems={connectionTuningProblems(
+        connectionTuning,
+        tuningCapabilities,
+      )}
+      runDiagnosticsProblems={runDiagnosticsProblems(runDiagnostics)}
+      receiptsProblems={receiptsProblems}
       signingIdentityDivergence={signingProblem}
     />
   );

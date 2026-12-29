@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Link } from "@tanstack/react-router";
 
@@ -23,6 +23,10 @@ export function NotFound({ children }: { children?: ReactNode }) {
     };
   }, []);
 
+  // A page opened in a tab of its own has none to go back to.
+  const [canGoBack, setCanGoBack] = useState(false);
+  useEffect(() => setCanGoBack(window.history.length > 1), []);
+
   // Rendered outside any route layout, so it supplies its own <main> landmark
   // and padding.
   return (
@@ -33,9 +37,11 @@ export function NotFound({ children }: { children?: ReactNode }) {
           <Text c="dimmed">The page you are looking for does not exist.</Text>
         )}
         <Group gap="sm">
-          <Button variant="default" onClick={() => window.history.back()}>
-            Go back
-          </Button>
+          {canGoBack && (
+            <Button variant="default" onClick={() => window.history.back()}>
+              Go back
+            </Button>
+          )}
           <Button component={Link} to="/">
             Start over
           </Button>

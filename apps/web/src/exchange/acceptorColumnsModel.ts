@@ -39,6 +39,7 @@ import {
 import { blankColumnsProblem } from "@psi/blankColumns";
 import { defaultStandardizationForRows } from "@psi/authoring/advancedInvite";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
+import { heldByCard } from "@psi/firstProblemNamed";
 
 import { fieldCleaningCard } from "@psi/authoring/advancedInviteValidation";
 
@@ -620,18 +621,18 @@ interface AcceptorLaunchStepBlocks {
   /** What the connection still needs, where its card names one field to
    * fill in; the general sentence is used otherwise. */
   connectionHeld?: string;
-  /** A file-handling combination core refuses. */
-  exchangeFilesBlocked: boolean;
-  /** A connection-tuning value the run would refuse. Separate from
-   * {@link exchangeFilesBlocked} because the two are separate cards: folding them
+  /** What the file-handling card holds that a run refuses. */
+  exchangeFilesProblems: ReadonlyArray<string>;
+  /** What the connection-tuning card holds that a run refuses. Separate from
+   * {@link exchangeFilesProblems} because the two are separate cards: folding them
    * together would send the operator to the wrong one. */
-  connectionTuningBlocked: boolean;
-  /** An unconfirmed recovery sweep on the diagnostics-and-recovery card. A third
+  connectionTuningProblems: ReadonlyArray<string>;
+  /** What the diagnostics-and-recovery card waits for, an unconfirmed sweep. A third
    * separate card, gated separately for the same reason. */
-  runDiagnosticsBlocked: boolean;
-  /** A receipt-signing or retention choice the run itself would refuse. A fourth
+  runDiagnosticsProblems: ReadonlyArray<string>;
+  /** What the receipts card holds that a run refuses. A fourth
    * separate card, gated separately for the same reason. */
-  receiptsBlocked: boolean;
+  receiptsProblems: ReadonlyArray<string>;
   /** Why the signing identity and the name these terms state diverge, in the
    * console's own words, or undefined when they agree or nothing signs. Held as
    * its own SENTENCE rather than a flag, because neither remedy is a control on
@@ -649,10 +650,10 @@ const NO_STEP_BLOCKS: AcceptorLaunchStepBlocks = {
   deduplicatePairRefused: false,
   deduplicateChangedAfterConsent: false,
   connectionBlocked: false,
-  exchangeFilesBlocked: false,
-  connectionTuningBlocked: false,
-  runDiagnosticsBlocked: false,
-  receiptsBlocked: false,
+  exchangeFilesProblems: [],
+  connectionTuningProblems: [],
+  runDiagnosticsProblems: [],
+  receiptsProblems: [],
 };
 
 /**
@@ -831,17 +832,25 @@ function trailingStepBlockedReason(
       stepBlocks.connectionHeld ??
       "Set up the SFTP connection above before you can start."
     );
-  if (stepBlocks.exchangeFilesBlocked)
-    return "Resolve the file-handling settings above before you can start.";
-  if (stepBlocks.connectionTuningBlocked)
-    return "Resolve the connection-tuning settings above before you can start.";
-  if (stepBlocks.runDiagnosticsBlocked)
-    return "Resolve the diagnostics-and-recovery settings above before you can start.";
-  if (stepBlocks.receiptsBlocked)
-    return "Resolve the receipts-and-record-keeping settings above before you can start.";
-  if (stepBlocks.signingIdentityDivergence !== undefined)
-    return stepBlocks.signingIdentityDivergence;
-  return undefined;
+  return (
+    heldByCard(
+      stepBlocks.exchangeFilesProblems,
+      "Resolve the file-handling settings above before you can start.",
+    ) ??
+    heldByCard(
+      stepBlocks.connectionTuningProblems,
+      "Resolve the connection-tuning settings above before you can start.",
+    ) ??
+    heldByCard(
+      stepBlocks.runDiagnosticsProblems,
+      "Resolve the diagnostics-and-recovery settings above before you can start.",
+    ) ??
+    heldByCard(
+      stepBlocks.receiptsProblems,
+      "Resolve the receipts-and-record-keeping settings above before you can start.",
+    ) ??
+    stepBlocks.signingIdentityDivergence
+  );
 }
 
 /** Whether every authored cleaning step is well-formed, gating launch so a

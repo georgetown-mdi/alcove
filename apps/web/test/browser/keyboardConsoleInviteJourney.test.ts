@@ -481,7 +481,7 @@ test("console invite: a failed run and its retry, from the keyboard", async () =
   api.closeEvents();
   const retry = page.getByRole("button", { name: "Try again" });
   await expect.element(retry).toBeInTheDocument();
-  await expect.element(retry).not.toHaveAttribute("aria-haspopup");
+  await expect.element(retry).not.toHaveAttribute("data-asks-first");
   await expectStepAccessible(app.container);
   await tabTo(control("button", "Try again"));
 });

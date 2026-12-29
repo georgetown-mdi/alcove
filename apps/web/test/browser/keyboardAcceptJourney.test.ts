@@ -159,7 +159,9 @@ async function acceptByKeyboard(): Promise<void> {
       type: "text/csv",
     }),
   );
-  await expect.element(page.getByText("cohort_intake.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort_intake.csv", { exact: true }))
+    .toBeInTheDocument();
   await toggle(control("checkbox", /./));
   await typeInto(control("textbox", "Your name or agency"), "Sam Alvarez");
   await expect
@@ -183,7 +185,7 @@ test("accept: review, consent, columns and the result, from the keyboard", async
   await acceptByKeyboard();
   await expectHeadingFocused("Exchange complete");
   await expect
-    .element(page.getByText(/12.*matched records/))
+    .element(page.getByText(/^Exchange complete.*12.*matched records/))
     .toBeInTheDocument();
   await expectStepAccessible(app.container);
   await tabTo(control("link", "Download result: results.csv"));

@@ -1,6 +1,14 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -87,6 +95,57 @@ describe("a drop zone's file button", () => {
     await pick("clients.csv");
     await expect.poll(heldFile).toBe("clients.csv");
     await expect.poll(label).toBe("Your data file");
+  });
+
+  test("the file chosen is spoken after its name is shown, each time one is chosen", async () => {
+    app.render(createElement(Holder));
+    await expect.poll(input).not.toBeNull();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    await pick("clients.csv");
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual(["You chose clients.csv."]);
+    await pick("clients.csv");
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual(["You chose clients.csv.", "You chose clients.csv."]);
+    nameChosen("sample.csv");
+    await expect
+      .poll(() => listening.heard().at(-1), { timeout: 5000 })
+      .toBe("You chose sample.csv.");
+  });
+
+  test("a file being read is spoken once it is read, and one already there is not spoken", async () => {
+    app.render(zone({ chosenName: "clients.csv" }));
+    await expect.poll(input).not.toBeNull();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    app.render(zone({ chosenName: "clients.csv", loading: true }));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(listening.heard()).toEqual([]);
+    app.render(zone({ chosenName: "next.csv" }));
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual(["You chose next.csv."]);
+  });
+
+  test("the button whose file the page drops is replaced, unless it has the focus", async () => {
+    app.render(createElement(Holder));
+    await pick("clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
+    input().blur();
+    const before = input();
+    nameChosen(undefined);
+    await expect.poll(() => before.isConnected).toBe(false);
+
+    await pick("clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
+    const focused = input();
+    focused.focus();
+    nameChosen(undefined);
+    await expect.poll(heldFile).toBeUndefined();
+    expect(document.activeElement).toBe(focused);
   });
 
   test("a file the page has from elsewhere empties the input, and the label names it", async () => {

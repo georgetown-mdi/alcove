@@ -127,12 +127,14 @@ export function DirectServerSection({
     transport,
     transportReady,
     sharedFolderProblem,
-    exchangeFilesBlocked:
-      exchangeFilesProblems(withRequiredRetain(exchangeFiles, separateFolders))
-        .length > 0,
-    connectionTuningBlocked:
-      connectionTuningProblems(connectionTuning, tuningCapabilities).length > 0,
-    runDiagnosticsBlocked: runDiagnosticsProblems(runDiagnostics).length > 0,
+    exchangeFilesProblems: exchangeFilesProblems(
+      withRequiredRetain(exchangeFiles, separateFolders),
+    ),
+    connectionTuningProblems: connectionTuningProblems(
+      connectionTuning,
+      tuningCapabilities,
+    ),
+    runDiagnosticsProblems: runDiagnosticsProblems(runDiagnostics),
     splitDirectoryBlocked: splitDirectoryProblem !== undefined,
   });
   const canContinue = blockedReason === undefined;

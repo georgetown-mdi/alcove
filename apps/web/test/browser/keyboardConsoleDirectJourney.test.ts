@@ -146,7 +146,7 @@ test("console quick exchange: a stopped run and its start over, from the keyboar
     .element(page.getByRole("heading", { level: 1 }))
     .toMatchTextContent("Exchange stopped");
   const startOver = page.getByRole("button", { name: "Start over" });
-  await expect.element(startOver).not.toHaveAttribute("aria-haspopup");
+  await expect.element(startOver).not.toHaveAttribute("data-asks-first");
   await expectStepAccessible(app.container);
   await tabTo(control("button", "Start over"));
 });

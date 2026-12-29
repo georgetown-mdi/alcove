@@ -8,6 +8,7 @@ import {
 } from "@psi/transportChooser";
 import {
   receiptsHold,
+  receiptsProblems,
   signingIdentityDivergence,
   signingKeyInUse,
 } from "@psi/receiptsModel";
@@ -401,13 +402,12 @@ export function ConsoleReviewCreateSection({
     : undefined;
   // A combination core refuses is a form problem here, before the invitation is
   // sealed, rather than a job that fails at composition or at rendezvous.
-  const exchangeFilesBlocked =
-    fileSyncRun &&
-    connectionSettingsEditable &&
-    exchangeFilesProblems(withRequiredRetain(exchangeFiles, separateFolders))
-      .length > 0;
-  const runDiagnosticsBlocked =
-    fileSyncRun && runDiagnosticsProblems(runDiagnostics).length > 0;
+  const refusedFileHandling =
+    fileSyncRun && connectionSettingsEditable
+      ? exchangeFilesProblems(
+          withRequiredRetain(exchangeFiles, separateFolders),
+        )
+      : [];
   const receiptsHeldOn = exchangeFilesOffered
     ? receiptsHold(receipts, termsIdentity, makingSigningKey)
     : undefined;
@@ -417,9 +417,9 @@ export function ConsoleReviewCreateSection({
       : signingIdentityDivergence(receipts, termsIdentity)
     : undefined;
   const tuningCapabilities = connectionTuningCapabilitiesFor(transport);
-  const connectionTuningBlocked =
-    connectionSettingsEditable &&
-    connectionTuningProblems(connectionTuning, tuningCapabilities).length > 0;
+  const refusedTuning = connectionSettingsEditable
+    ? connectionTuningProblems(connectionTuning, tuningCapabilities)
+    : [];
   // The rendezvous and the retain-mode toggle are decided in separate places, so
   // a console provisioned with two filedrop mounts can outlive the retain
   // choice it required: hold the create here, where both are known, rather than
@@ -442,10 +442,15 @@ export function ConsoleReviewCreateSection({
     allowedRelaysBlocked: false,
     openedRelayBlocked,
     splitDirectoryProblem,
-    exchangeFilesBlocked,
-    connectionTuningBlocked,
-    runDiagnosticsBlocked,
-    receiptsBlocked: receiptsHeldOn === "settings",
+    exchangeFilesProblems: refusedFileHandling,
+    connectionTuningProblems: refusedTuning,
+    runDiagnosticsProblems: fileSyncRun
+      ? runDiagnosticsProblems(runDiagnostics)
+      : [],
+    receiptsProblems:
+      receiptsHeldOn === "settings"
+        ? receiptsProblems(receipts, termsIdentity)
+        : [],
     otherSettingsBlocked,
     signingIdentityDivergence: identityDivergence,
   };

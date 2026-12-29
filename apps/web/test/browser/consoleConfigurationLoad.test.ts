@@ -2679,9 +2679,7 @@ describe("the open configuration over the files it is derived across", () => {
     await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
     await loseTermsApply();
     const reads = configReads.length;
-    await expect
-      .element(reopenButton())
-      .toHaveAttribute("aria-haspopup", "dialog");
+    await expect.element(reopenButton()).toHaveAttribute("data-asks-first");
     await reopenButton().click();
     const dialog = page.getByRole("dialog");
     await expect
@@ -2771,7 +2769,9 @@ describe("the open configuration over the files it is derived across", () => {
       await loseTermsApply();
       const reads = configReads.length;
       const drops = credentialDrops.requests;
-      await expect.element(reopenButton()).not.toHaveAttribute("aria-haspopup");
+      await expect
+        .element(reopenButton())
+        .not.toHaveAttribute("data-asks-first");
       await reopenButton().click();
       await expect.element(unconfirmedApply()).not.toBeInTheDocument();
       expect(configReads).toHaveLength(reads + 1);

@@ -61,7 +61,7 @@ export async function createInvitation(
   });
   await chooseFile(inviter, "Your data file", inviterFile);
   await inviter
-    .getByText("fake_data_1.csv")
+    .getByText("fake_data_1.csv", { exact: true })
     .first()
     .waitFor({ timeout: LOAD_TIMEOUT_MS });
   await inviter
@@ -110,7 +110,7 @@ export async function acceptInvitation(
     .fill("Acceptor Org", { timeout: ACTION_TIMEOUT_MS });
   await acceptor.locator("input[type=file]").setInputFiles(acceptorFile);
   await acceptor
-    .getByText("fake_data_2.csv")
+    .getByText("fake_data_2.csv", { exact: true })
     .first()
     .waitFor({ timeout: LOAD_TIMEOUT_MS });
   await acceptor

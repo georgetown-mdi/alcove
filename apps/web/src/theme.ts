@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ComboboxChevron,
   Container,
   Modal,
   Paper,
@@ -223,6 +224,12 @@ export const mantineTheme: MantineThemeOverride = createTheme({
         shadow: "xl",
         radius: "var(--mantine-radius-default)",
         withBorder: true,
+      },
+    }),
+    // The arrow of a Select and of a NativeSelect, an unnamed image otherwise.
+    ComboboxChevron: ComboboxChevron.extend({
+      defaultProps: {
+        "aria-hidden": true,
       },
     }),
     Select: Select.extend({

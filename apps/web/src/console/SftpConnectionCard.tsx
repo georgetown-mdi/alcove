@@ -81,9 +81,13 @@ export function SftpConnectionCard({
 }) {
   const [formOpen, setFormOpen] = useState(false);
   const [saved, setSaved] = useState<SftpConnectionProjection>();
+  // Once the form has been open, a refusal comes back as a new alert, which
+  // speaks for itself.
+  const [formWasOpened, setFormWasOpened] = useState(false);
   const { triggerRef } = usePickerFocus(formOpen);
   const openForm = () => {
     setSaved(undefined);
+    setFormWasOpened(true);
     setFormOpen(true);
   };
 
@@ -97,7 +101,12 @@ export function SftpConnectionCard({
     directRefusal !== undefined ? "refused" : "ready";
   const ready = status === "ready";
 
-  const announcement = <SavedConnectionAnnouncement saved={saved} />;
+  const announcement = (
+    <SavedConnectionAnnouncement
+      saved={saved}
+      refusal={formWasOpened ? undefined : directRefusal}
+    />
+  );
 
   if (connection !== null && !formOpen)
     return (

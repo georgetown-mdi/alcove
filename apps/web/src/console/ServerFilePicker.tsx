@@ -172,6 +172,8 @@ export function ServerFilePicker({
   );
   const [selectedName, setSelectedName] = useState<string>();
   const [profile, setProfile] = useState<JobInputProfileResult | "loading">();
+  // The file "Use this file" took, until the next press.
+  const [chosen, setChosen] = useState<string>();
   const csvDelimiter =
     delimiter === undefined || !delimiter.ok ? undefined : delimiter.delimiter;
   const delimiterRefused = delimiter !== undefined && !delimiter.ok;
@@ -192,6 +194,7 @@ export function ServerFilePicker({
 
   const loadListing = useCallback(async () => {
     const id = ++listingId.current;
+    setChosen(undefined);
     setListing("loading");
     const result = await fetchJobInputs();
     if (mounted.current && id === listingId.current) setListing(result);
@@ -204,6 +207,7 @@ export function ServerFilePicker({
   const selectFile = useCallback(
     async (name: string) => {
       const id = ++profileId.current;
+      setChosen(undefined);
       setSelectedName(name);
       setProfile("loading");
       const result = await fetchJobInputProfile(name, csvDelimiter);
@@ -241,6 +245,7 @@ export function ServerFilePicker({
   function useProfiled(profiled: ProfiledJobInput) {
     onUse(profiled);
     cancelSelection();
+    setChosen(profiled.name);
   }
 
   const stageFocus = useStageFocus(
@@ -248,12 +253,15 @@ export function ServerFilePicker({
   );
 
   // One polite status region announces the last settled update: the profile result
-  // while confirming a file, otherwise the listing summary. Computed in render so the
-  // region re-announces exactly when the message text changes.
+  // while confirming a file, the file just chosen, otherwise the listing summary.
+  // Computed in render so the region re-announces exactly when the message text
+  // changes.
   const liveMessage =
     selectedName !== undefined
       ? profileLiveMessage(profile)
-      : listingLiveMessage(listing);
+      : chosen !== undefined
+        ? `You chose ${sanitizeForDisplay(chosen)}.`
+        : listingLiveMessage(listing);
 
   return (
     <Stack gap="md" mt="md">

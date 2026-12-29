@@ -29,6 +29,7 @@ import {
 import { CoordinationServerUnreachableError } from "@psi/transport/signalingAddress";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 import type { GeneratedInvitation, OpenedExchangeRun } from "@psi/invitation";
 import type { ComponentProps } from "react";
@@ -71,26 +72,27 @@ function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
 }
 
 describe("share screen reach warning", () => {
+  /** The box titled `title`, not the hidden region that speaks its title. */
+  const notice = (title: string) =>
+    page.getByText(title, { exact: true }).last();
+
   test("an invitation created on loopback says it only works on this device", async () => {
+    const status = listenForStatus();
     renderShareScreen("http://localhost:3000");
-    await expect
-      .element(page.getByText("This invitation only works on this device"))
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByRole("status", {
-          name: "This invitation only works on this device",
-        }),
-      )
-      .toBeInTheDocument();
+    const title = "This invitation only works on this device";
+    await expect.element(notice(title)).toBeVisible();
+    // The region is on the page before its text, which is the title alone.
+    expect(
+      page.getByTestId("limited-reach-announcement").element().textContent,
+    ).toBe("");
+    await expect.poll(() => status.heard()).toContain(title);
+    status.stop();
   });
 
   test("an invitation created on a private address says it only works on the local network", async () => {
     renderShareScreen("http://192.168.1.20:3000");
     await expect
-      .element(
-        page.getByText("This invitation only works on your local network"),
-      )
+      .element(notice("This invitation only works on your local network"))
       .toBeInTheDocument();
     expect(
       page.getByText("This invitation only works on this device").query(),
@@ -100,9 +102,7 @@ describe("share screen reach warning", () => {
   test("an invitation created on a .corp name says it only works on the local network", async () => {
     renderShareScreen("http://alcove.corp:3000");
     await expect
-      .element(
-        page.getByText("This invitation only works on your local network"),
-      )
+      .element(notice("This invitation only works on your local network"))
       .toBeInTheDocument();
     expect(app.container.textContent).toContain(
       "This page runs on an address only your network reaches",
@@ -120,12 +120,11 @@ describe("share screen reach warning", () => {
   test("a command-line partner is pointed at the code, which names no address", async () => {
     renderShareScreen("http://127.0.0.1:3000", true);
     await expect
-      .element(
-        page.getByText("Send your partner the invitation as text", {
-          exact: true,
-        }),
-      )
+      .element(notice("Send your partner the invitation as text"))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByTestId("limited-reach-announcement"))
+      .toHaveTextContent("Send your partner the invitation as text");
     expect(app.container.textContent).toContain(
       "The link opens only on this device.",
     );
@@ -302,6 +301,11 @@ describe("an unanswered coordination server the invitation names", () => {
     await expect
       .element(page.getByText(coordinationServerUnreachableMessage(SERVER)))
       .toBeVisible();
+    // The page's heading says that the run stopped, not that the invitation it
+    // still shows is ready.
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toHaveTextContent("Exchange stopped");
     await expect
       .element(page.getByRole("button", { name: "Try again" }))
       .toBeEnabled();

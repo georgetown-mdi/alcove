@@ -116,7 +116,9 @@ describe("the managed record a one-shot hand-off deposits", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -152,7 +154,9 @@ describe("the managed record a one-shot hand-off deposits", () => {
         { type: "text/csv" },
       ),
     );
-    await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("clients.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();
@@ -265,7 +269,9 @@ async function acceptAndStart(): Promise<void> {
       type: "text/csv",
     }),
   );
-  await expect.element(page.getByText("cohort.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("cohort.csv", { exact: true }))
+    .toBeInTheDocument();
   await page.getByRole("button", { name: "Accept and continue" }).click();
   await page.getByRole("button", { name: "Start exchange" }).click();
 }

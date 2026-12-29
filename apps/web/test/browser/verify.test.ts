@@ -47,11 +47,13 @@ import {
   fingerprintStart,
   getSigningIdentity,
 } from "@psi/signingIdentityStore";
+import { AFTER_FILE_DIALOG_MS } from "@components/useDeferredAnnouncement";
 import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 import styles from "@styles/app.module.css";
 
 import { clickSettled, disclosurePanelMoving } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 import { startPageTrace } from "./pageTrace";
 
 import type {
@@ -234,6 +236,65 @@ function agreedTermsFile(name: string, partnerTerms = PARTNER_TERMS): File {
   );
 }
 
+/** Holds every read of a file of this name, from here until the returned
+ * function is called. */
+function holdReads(name: string): () => void {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const realText = Blob.prototype.text;
+  const textSpy = vi.spyOn(Blob.prototype, "text").mockImplementation(function (
+    this: Blob,
+  ) {
+    const read = realText.call(this);
+    return this instanceof File && this.name === name
+      ? held.then(() => read)
+      : read;
+  });
+  onTestFinished(() => {
+    textSpy.mockRestore();
+  });
+  return release;
+}
+
+const CLEARED_AGREED_TERMS =
+  "Other files on this page were cleared: Agreed terms. Choose them again if you need them.";
+
+/** Loads the agreed terms and then the record, which clears them, and waits
+ * until both choices are spoken. */
+async function loadRecordOverAgreedTerms(record: ExchangeRecord) {
+  await mountVerifyScreen();
+  const listening = listenForStatus();
+  onTestFinished(() => listening.stop());
+  const said = () => listening.heard();
+  await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
+  await expect
+    .poll(said, { timeout: 5000 })
+    .toEqual(["You chose x.terms.json."]);
+  await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+  await expect
+    .poll(said, { timeout: 5000 })
+    .toEqual([
+      "You chose x.terms.json.",
+      `You chose rec.json. ${CLEARED_AGREED_TERMS}`,
+    ]);
+  return said;
+}
+
+/** Chooses another record under the name of the one on screen, past the upload
+ * helper's wait for a card of a new name. */
+async function chooseRecordAgain(record: ExchangeRecord): Promise<void> {
+  await userEvent.upload(
+    page.elementLocator(document.querySelectorAll('input[type="file"]')[0]),
+    jsonFile("rec.json", serializeExchangeRecord(record)),
+  );
+}
+
+/** Long enough for a choice to be spoken, were its file read. */
+const pastTheDialogWait = () =>
+  new Promise((resolve) => setTimeout(resolve, AFTER_FILE_DIALOG_MS + 200));
+
 const app = createAppMount();
 
 // A chosen-file card renders beside the dropzone that took the file, under the
@@ -267,8 +328,10 @@ async function uploadFile(
   // Resolved per call: a parse alert appearing or clearing re-indexes the
   // dropzone among its siblings, so a region locator built once goes stale.
   const cardsNamingFile = () =>
-    page.elementLocator(fileCardRegion(input)).getByText(file.name).elements()
-      .length;
+    page
+      .elementLocator(fileCardRegion(input))
+      .getByText(file.name, { exact: true })
+      .elements().length;
   if (cardsNamingFile() > 0)
     throw new Error(
       `re-uploading '${file.name}' would make the settle-wait vacuous; use a distinct filename`,
@@ -641,22 +704,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     const first = await buildFixture("Zmlyc3Q");
     const second = await buildFixture();
     // The first file's read is held open until the second has landed.
-    let releaseFirstRead = (): void => {};
-    const firstReadHeld = new Promise<void>((resolve) => {
-      releaseFirstRead = resolve;
-    });
-    const realText = Blob.prototype.text;
-    const textSpy = vi
-      .spyOn(Blob.prototype, "text")
-      .mockImplementation(function (this: Blob) {
-        const read = realText.call(this);
-        return this instanceof File && this.name === "first-record.json"
-          ? firstReadHeld.then(() => read)
-          : read;
-      });
-    onTestFinished(() => {
-      textSpy.mockRestore();
-    });
+    const releaseFirstRead = holdReads("first-record.json");
     await mountVerifyScreen();
 
     const recordInput = document.querySelectorAll('input[type="file"]')[0];
@@ -873,7 +921,9 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .element(page.getByText("This record could not be used"))
       .toBeInTheDocument();
     // The chosen file card stays: the input was not cleared.
-    await expect.element(page.getByText("rec.json")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("rec.json", { exact: true }))
+      .toBeInTheDocument();
     // Verify is gated: no valid record, so no verdict.
     await expect
       .element(page.getByRole("button", { name: "Verify" }))
@@ -888,6 +938,20 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .element(page.getByRole("button", { name: "Verify" }))
       .toBeEnabled();
+  });
+
+  test("a second record refused for the same reason takes the focus again, in a new alert", async () => {
+    await mountVerifyScreen();
+    const alert = () =>
+      page
+        .getByRole("alert")
+        .filter({ hasText: "This record could not be used" });
+    await uploadAt(0, jsonFile("first.json", "{ not json"));
+    await expect.element(alert()).toHaveFocus();
+    const first = alert().element();
+    await uploadAt(0, jsonFile("second.json", "{ not json"));
+    await expect.poll(() => first.isConnected).toBe(false);
+    await expect.element(alert()).toHaveFocus();
   });
 
   // A rejected read is named in the slot's alert, not left unhandled.
@@ -1089,15 +1153,86 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await uploadAt(3, csvFile("input.csv", INPUT_CSV));
     await uploadAt(4, csvFile("result.csv", RESULT_CSV));
     await uploadTo("Agreed terms", agreedTermsFile("rec.terms.json"));
+    const termsInput = () =>
+      document.querySelector('input[type="file"][aria-label^="Agreed terms"]');
+    const inputHoldingTheTerms = termsInput();
 
     // Swap in a different (still valid) record: the stale files from the
     // previous exchange must not silently feed the next verify.
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
     await uploadAt(0, jsonFile("rec2.json", serializeExchangeRecord(record)));
-    await expect.element(page.getByText("input.csv")).not.toBeInTheDocument();
-    await expect.element(page.getByText("result.csv")).not.toBeInTheDocument();
     await expect
-      .element(page.getByText("rec.terms.json"))
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toContain(
+        "You chose rec2.json. Other files on this page were cleared: Agreed terms, Your input CSV, and Your result CSV. Choose them again if you need them.",
+      );
+    expect(termsInput()).not.toBeNull();
+    expect(termsInput()).not.toBe(inputHoldingTheTerms);
+    expect(termsInput()?.getAttribute("aria-label")).toBe("Agreed terms");
+    await expect
+      .element(page.getByText("input.csv", { exact: true }))
       .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText("result.csv", { exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText("rec.terms.json", { exact: true }))
+      .not.toBeInTheDocument();
+  });
+
+  test("the notice of cleared files leaves the region once one of them is chosen again", async () => {
+    const { record } = await buildFixture();
+    const said = await loadRecordOverAgreedTerms(record);
+    const recordRegion = () =>
+      fileCardRegion(
+        document.querySelectorAll('input[type="file"]')[0],
+      ).querySelector('[role="status"]')?.textContent;
+    expect(recordRegion()).toContain(CLEARED_AGREED_TERMS);
+
+    await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
+    await expect.poll(recordRegion).toBe("");
+    await expect.poll(() => said().length, { timeout: 5000 }).toBe(3);
+    await pastTheDialogWait();
+    expect(said().slice(2)).toEqual(["You chose x.terms.json."]);
+    expect(recordRegion()).toBe("");
+  });
+
+  test("a second record of the same name says nothing until it is read, and no earlier notice", async () => {
+    const { record } = await buildFixture();
+    const said = await loadRecordOverAgreedTerms(record);
+
+    const releaseRead = holdReads("rec.json");
+    await chooseRecordAgain(record);
+    await pastTheDialogWait();
+    expect(said().slice(2)).toEqual([]);
+
+    releaseRead();
+    await expect
+      .poll(() => said().slice(2), { timeout: 5000 })
+      .toEqual(["You chose rec.json."]);
+  });
+
+  test("a slow second record that clears files says which once it is read", async () => {
+    const { record } = await buildFixture();
+    await mountVerifyScreen();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const said = () => listening.heard();
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await expect.poll(() => said().length, { timeout: 5000 }).toBe(1);
+    await uploadTo("Agreed terms", agreedTermsFile("x.terms.json"));
+    await expect.poll(() => said().length, { timeout: 5000 }).toBe(2);
+
+    const releaseRead = holdReads("rec.json");
+    await chooseRecordAgain(record);
+    await pastTheDialogWait();
+    expect(said().slice(2)).toEqual([]);
+
+    releaseRead();
+    await expect
+      .poll(() => said().slice(2), { timeout: 5000 })
+      .toEqual([`You chose rec.json. ${CLEARED_AGREED_TERMS}`]);
   });
 
   test("a signed receipt with both certificates anchored reaches the signed verified verdict", async () => {
@@ -1583,7 +1718,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       jsonFile("rec2.keys.json", serializeVerificationKeys(nextKeys)),
     );
     await expect
-      .element(page.getByText("alcove-receipt-x.json"))
+      .element(page.getByText("alcove-receipt-x.json", { exact: true }))
       .not.toBeInTheDocument();
 
     await clickSettled(

@@ -82,7 +82,12 @@ export function ImportSftpRelayQuestion({
   }
 
   return (
-    <Alert color="warn" title={SFTP_RELAY_IMPORT_TITLE} mb="sm">
+    <Alert
+      color="warn"
+      role="presentation"
+      title={SFTP_RELAY_IMPORT_TITLE}
+      mb="sm"
+    >
       <p className={styles.small}>{SFTP_RELAY_IMPORT_LEAD}</p>
       <TextInput
         label="SFTP relay url"

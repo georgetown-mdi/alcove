@@ -387,9 +387,26 @@ function recordsInCommon(count: number): string {
   return count === 1 ? "record in common." : "records in common.";
 }
 
-/** A completed run's headline, and the sentence a count-only or withheld run
- * adds to it. */
-function completionSentences(outputs: RunOutputs): {
+/** A completed run's headline, and what follows it: the sentence a count-only
+ * or withheld run adds, and the one on its `warnings`. */
+function completionSentences(
+  outputs: RunOutputs,
+  warnings: number,
+): {
+  headline: string;
+  detail?: string;
+} {
+  const { headline, detail } = outcomeSentences(outputs);
+  const details = [
+    ...(detail === undefined ? [] : [detail]),
+    ...(warnings === 0 ? [] : [`${runWarningsAnnouncement(warnings)}.`]),
+  ];
+  return details.length === 0
+    ? { headline }
+    : { headline, detail: details.join(" ") };
+}
+
+function outcomeSentences(outputs: RunOutputs): {
   headline: string;
   detail?: string;
 } {
@@ -417,16 +434,23 @@ function completionSentences(outputs: RunOutputs): {
   }
 }
 
-/** What the screen shows of a completed run, as one line to speak. */
-export function completionLine(outputs: RunOutputs): string {
-  const { headline, detail } = completionSentences(outputs);
+/** What the screen shows of a completed run, as one line to speak: its outcome,
+ * and how many warnings it reported. */
+export function completionLine(outputs: RunOutputs, warnings: number): string {
+  const { headline, detail } = completionSentences(outputs, warnings);
   return detail === undefined ? headline : `${headline}. ${detail}`;
 }
 
-/** {@link completionLine} as a page heading. The second sentence is out of
- * sight, since the box under the heading shows it. */
-export function CompletionHeading({ outputs }: { outputs: RunOutputs }) {
-  const { headline, detail } = completionSentences(outputs);
+/** {@link completionLine} as a page heading. What follows the headline is out of
+ * sight, since the boxes under the heading show it. */
+export function CompletionHeading({
+  outputs,
+  warnings,
+}: {
+  outputs: RunOutputs;
+  warnings: number;
+}) {
+  const { headline, detail } = completionSentences(outputs, warnings);
   return (
     <h1 tabIndex={-1}>
       {headline}
@@ -1158,8 +1182,9 @@ export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
  *
  * `to` marks a recovery that navigates away rather than re-running in
  * place; the confirmed and unconfirmed forms land in the same place either
- * way. The confirming form sets `aria-haspopup="dialog"`, since the two
- * forms share a label and only that attribute states which one is showing.
+ * way. The confirming form is marked `data-asks-first`, since the two forms
+ * share a label. It is not an `aria-haspopup`: a screen reader then says "pop
+ * up button" of what is a plain Try again to its reader.
  *
  * An open confirm outlives the state that opened it: if the record-offer
  * ask answers while the dialog is open, the dialog stays mounted and shows
@@ -1246,7 +1271,7 @@ export function FailureRecoveryButton({
         variant="light"
         className={styles.wrapLabel}
         mt="sm"
-        aria-haspopup="dialog"
+        data-asks-first
         onClick={() => setConfirming(true)}
       >
         {label}
@@ -1279,7 +1304,7 @@ export function FailureRecoveryButton({
  * distinct string: a region set to the text it already holds has not changed,
  * and a second identical value is silent.
  */
-function runWarningsAnnouncement(count: number): string {
+export function runWarningsAnnouncement(count: number): string {
   if (count === 0) return "";
   return count === 1
     ? "The exchange reported a warning"
@@ -1299,7 +1324,8 @@ function runWarningsAnnouncement(count: number): string {
  * the headline alone; the visible Alert holds the messages and takes
  * `role="presentation"` to displace the Alert's live-region default, which
  * would announce each message a second time. Nothing visible renders while no
- * warning has arrived.
+ * warning has arrived. `spoken` is false once the run is complete, where the
+ * completion line says it ({@link completionLine}).
  *
  * `notices` are the driver's `onNotice` lines, the relayed CLI lines it logs at
  * information level (`isRelayedInformationSource`) or, on a run in this
@@ -1310,12 +1336,14 @@ function runWarningsAnnouncement(count: number): string {
 export function RunWarningsAlert({
   warnings,
   notices = [],
+  spoken = true,
 }: {
   warnings: ReadonlyArray<string>;
   notices?: ReadonlyArray<string>;
+  spoken?: boolean;
 }) {
   const announcement = useDeferredAnnouncement(
-    runWarningsAnnouncement(warnings.length),
+    spoken ? runWarningsAnnouncement(warnings.length) : "",
   );
   return (
     <>

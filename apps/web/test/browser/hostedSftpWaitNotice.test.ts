@@ -226,7 +226,9 @@ describe("a hosted SFTP page while its run waits for the partner", () => {
     app.render(createElement(InviterScreen));
     await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
     await chooseInput();
-    await expect.element(page.getByText("cohort.csv")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("cohort.csv", { exact: true }))
+      .toBeInTheDocument();
     await page
       .getByRole("button", { name: "Continue to matching & sharing" })
       .click();

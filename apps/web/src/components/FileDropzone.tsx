@@ -1,25 +1,98 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { VisuallyHidden } from "@mantine/core";
 
 import { Dropzone } from "@mantine/dropzone";
 
 import styles from "@styles/app.module.css";
 
+import { AFTER_FILE_DIALOG_MS } from "./useDeferredAnnouncement";
+
 import type { DropzoneProps } from "@mantine/dropzone";
+
+/** One choice of a file with a drop zone: a new object each time, since a
+ * second file can have the same name. */
+export interface FileChoice {
+  name: string;
+  /** When it was chosen, on the `performance.now()` clock. */
+  chosenAt: number;
+}
+
+/**
+ * What the zone's status region says: the name of the chosen file, once the
+ * page has it, each time one is chosen, and `alsoSaid` after it. `picked` is
+ * the last choice made with the zone. `readFrom`, from a page that reads a file
+ * before it names it, is the choice its file was read from: nothing is said
+ * while that is not `picked`. Nothing is said of a file the page had when the
+ * zone was shown.
+ */
+function useChosenSpoken({
+  chosenName,
+  picked,
+  readFrom,
+  loading,
+  alsoSaid,
+}: {
+  chosenName: string | undefined;
+  picked: FileChoice | undefined;
+  readFrom: FileChoice | undefined;
+  loading: boolean;
+  alsoSaid: string | undefined;
+}): string {
+  const [spoken, setSpoken] = useState("");
+  const answered = useRef({ chosenName, picked });
+  useEffect(() => {
+    setSpoken("");
+    if (loading) return;
+    if (chosenName === undefined) {
+      answered.current = { chosenName, picked };
+      return;
+    }
+    // The page has not read the last choice yet.
+    if (readFrom !== undefined && picked !== undefined && readFrom !== picked)
+      return;
+    const last = answered.current;
+    if (
+      chosenName === last.chosenName &&
+      (picked === last.picked || picked?.name !== chosenName)
+    )
+      return;
+    // The dialog closed at the choice, so a read's time counts toward the wait.
+    const wait =
+      readFrom === undefined
+        ? AFTER_FILE_DIALOG_MS
+        : Math.max(
+            0,
+            readFrom.chosenAt + AFTER_FILE_DIALOG_MS - performance.now(),
+          );
+    const timer = setTimeout(() => {
+      answered.current = { chosenName, picked };
+      setSpoken(
+        `You chose ${chosenName}.${alsoSaid === undefined ? "" : ` ${alsoSaid}`}`,
+      );
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [chosenName, picked, readFrom, loading, alsoSaid]);
+  return spoken;
+}
 
 /**
  * A drop zone for one file. The file button inside it, not the zone around it,
  * takes the focus and the name: `label`. A browser says the name of the file an
  * input holds, so `label` has the chosen file's name only where the input does
  * not hold it, as for a dropped or a sample file. An input holding any other
- * file is emptied.
+ * file is emptied, and one whose file the page dropped is replaced: NVDA still
+ * read the old name from an emptied one.
  */
 export function FileDropzone({
   label,
   chosenName,
+  readFrom,
   prompt,
   maxMb,
   disabled = false,
   loading = false,
+  alsoSaid,
   onFile,
   onReject,
   ...zone
@@ -31,13 +104,29 @@ export function FileDropzone({
   label: string;
   /** The name of the file it holds. */
   chosenName: string | undefined;
+  /** For a page that reads a file before it names it, and shows no `loading`:
+   * the choice `chosenName` was read from. */
+  readFrom?: FileChoice | undefined;
   prompt: string;
   /** The largest file taken, in megabytes. */
   maxMb: number;
-  onFile: (file: File) => void;
+  /** What the choice of the file changed elsewhere on the page, as a sentence
+   * spoken after its name. */
+  alsoSaid?: string | undefined;
+  onFile: (file: File, choice: FileChoice) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [heldByInput, setHeldByInput] = useState(false);
+  const [picked, setPicked] = useState<FileChoice>();
+  const spoken = useChosenSpoken({
+    chosenName,
+    picked,
+    readFrom,
+    loading,
+    alsoSaid,
+  });
+  const [dropped, setDropped] = useState(0);
+  const namedBefore = useRef(chosenName);
 
   function matchInputToChosen() {
     const input =
@@ -50,11 +139,20 @@ export function FileDropzone({
   }
   // While a file is read, the input holds one the page does not name yet.
   useLayoutEffect(() => {
-    if (!loading) matchInputToChosen();
+    if (loading) return;
+    matchInputToChosen();
+    if (
+      chosenName === undefined &&
+      namedBefore.current !== undefined &&
+      root.current?.contains(document.activeElement) === false
+    )
+      setDropped((count) => count + 1);
+    namedBefore.current = chosenName;
   }, [chosenName, loading]);
 
-  return (
+  const zoneShown = (
     <Dropzone
+      key={dropped}
       {...zone}
       ref={root}
       className={styles.dropzone}
@@ -93,7 +191,9 @@ export function FileDropzone({
           input?.files?.item(0)?.name === chosenName
         )
           setHeldByInput(true);
-        onFile(file);
+        const choice = { name: file.name, chosenAt: performance.now() };
+        setPicked(choice);
+        onFile(file, choice);
       }}
       onReject={(rejections) => {
         matchInputToChosen();
@@ -107,5 +207,11 @@ export function FileDropzone({
       </p>
       <p className={styles.dropzoneMax}>(Max file size: {maxMb} MB)</p>
     </Dropzone>
+  );
+  return (
+    <>
+      {zoneShown}
+      <VisuallyHidden role="status">{spoken}</VisuallyHidden>
+    </>
   );
 }

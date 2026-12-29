@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { VisuallyHidden } from "@mantine/core";
+
 import {
   clearPendingInvitation,
   offerPendingInvitation,
@@ -17,6 +19,10 @@ import type { GeneratedInvitation, InviterRunBasis } from "@psi/invitation";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { PendingInvitation } from "@exchange/pendingInvitation";
 import type { ReactElement } from "react";
+
+/** What is spoken once the kept invitation is discarded. */
+export const INVITATION_DISCARDED =
+  "The invitation was discarded. Your partner's link will not connect.";
 
 /**
  * A hosted browser run keeps its invitation in this tab's session storage
@@ -44,6 +50,7 @@ export function useResumableInvitation({
   const [pending, setPending] = useState<PendingInvitation>();
   const [pendingElsewhere, setPendingElsewhere] = useState(false);
   const [pendingDropped, setPendingDropped] = useState(false);
+  const [discarded, setDiscarded] = useState(false);
   const [resumed, setResumed] = useState<{
     invitation: GeneratedInvitation;
     pending: PendingInvitation;
@@ -85,6 +92,9 @@ export function useResumableInvitation({
     resumeNotices:
       invitation === undefined ? (
         <>
+          <VisuallyHidden role="status">
+            {discarded && INVITATION_DISCARDED}
+          </VisuallyHidden>
           {pending !== undefined && (
             <ResumeInvitationOffer
               pending={pending}
@@ -97,6 +107,7 @@ export function useResumableInvitation({
                 clearPendingInvitation();
                 setPending(undefined);
                 setResumeTurnToken("");
+                setDiscarded(true);
               }}
             />
           )}

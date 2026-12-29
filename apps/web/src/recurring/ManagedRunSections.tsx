@@ -165,7 +165,12 @@ export function FolderWriteNote({ write }: FolderWriteNoteProps) {
 export function SavedExchangesFoot() {
   return (
     <div className={styles.workFoot}>
-      <Button component={Link} to="/saved" variant="default">
+      <Button
+        component={Link}
+        to="/saved"
+        activeOptions={{ exact: true }}
+        variant="default"
+      >
         Back to recurring exchanges
       </Button>
     </div>
@@ -195,7 +200,9 @@ export function WorkingFolderPrompt({ onGrant }: WorkingFolderPromptProps) {
 
   return (
     <div className={styles.callout}>
-      <p className={styles.calloutLead}>Choose this exchange&apos;s folder.</p>
+      <h2 className={styles.calloutLead}>
+        Choose this exchange&apos;s folder.
+      </h2>
       <p className={styles.small}>{WORKING_FOLDER_GRANT_NOTE}</p>
       <p className={`${styles.small} ${styles.sub}`}>
         {WORKING_FOLDER_SCOPE_NOTE}

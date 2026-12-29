@@ -500,7 +500,12 @@ describe("an attended run of an exchange holding no folder grant", () => {
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
     await expect
-      .element(page.getByText("Choose your input file."))
+      .element(
+        page.getByRole("heading", {
+          level: 2,
+          name: "Choose your input file.",
+        }),
+      )
       .toBeInTheDocument();
     const fileInput = document.querySelector('input[type="file"]');
     await userEvent.upload(

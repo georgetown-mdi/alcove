@@ -10,6 +10,7 @@ import {
   Stack,
   Text,
   Textarea,
+  VisuallyHidden,
 } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
@@ -54,6 +55,10 @@ import { commandBelow } from "@psi/oneOffCommand";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import styles from "@styles/app.module.css";
 
+import {
+  afterRegionEmptied,
+  useSpokenAfterOthers,
+} from "../components/useDeferredAnnouncement";
 import { BusyButton } from "../components/BusyButton";
 import { DisclosureSection } from "../components/DisclosureSection";
 import { NamedStepNumberInput } from "../components/NamedStepNumberInput";
@@ -394,6 +399,8 @@ export function ReceiptsCard({
   const choiceWithheldRef = useRef(false);
   choiceWithheldRef.current =
     requestProblem !== undefined || fileNamesAnotherKey || keyFolderMayBeShared;
+  // The host states what holds its step at the same moment.
+  const spokenFailure = useSpokenAfterOthers(failure?.message ?? "");
   const makingKey =
     resolving &&
     draft.identityLocation === undefined &&
@@ -478,7 +485,7 @@ export function ReceiptsCard({
     const earlier = running.current;
     let outcome: SigningFingerprintOutcome;
     if (earlier !== undefined && earlier.readsAt === identityLocationKey)
-      outcome = await earlier.answer;
+      outcome = await afterRegionEmptied(earlier.answer);
     else {
       await earlier?.answer;
       if (!fingerprintRequests.isCurrent(request)) return;
@@ -486,13 +493,15 @@ export function ReceiptsCard({
         setResolving(false);
         return;
       }
-      outcome = await send(
-        () =>
-          resolveSigningFingerprint(identity, {
-            ...(location !== undefined ? { identityLocation: location } : {}),
-            ...(sharedFolders !== undefined ? { sharedFolders } : {}),
-          }),
-        identityLocationKey,
+      outcome = await afterRegionEmptied(
+        send(
+          () =>
+            resolveSigningFingerprint(identity, {
+              ...(location !== undefined ? { identityLocation: location } : {}),
+              ...(sharedFolders !== undefined ? { sharedFolders } : {}),
+            }),
+          identityLocationKey,
+        ),
       );
     }
     if (!fingerprintRequests.isCurrent(request)) return;
@@ -628,8 +637,11 @@ export function ReceiptsCard({
                 </>
               )}
               <StatusRegion>
-                {draft.ownFingerprint !== undefined && (
+                {draft.ownFingerprint !== undefined && !resolving && (
                   <Text size="xs" c="dimmed" className={styles.wrapLongText}>
+                    <VisuallyHidden>
+                      Your fingerprint is {draft.ownFingerprint}.{" "}
+                    </VisuallyHidden>
                     {justCreated
                       ? "Your signing key was made"
                       : "Your signing key was already set up"}
@@ -654,24 +666,24 @@ export function ReceiptsCard({
                   {SIGNING_IDENTITY_DIVERGENCE_POINTER}
                 </Text>
               )}
-              {failure !== undefined && (
-                <>
+              <StatusRegion>
+                {spokenFailure !== "" && (
                   <Text
-                    role="alert"
+                    data-testid="signing-key-refusal"
                     c="error"
                     size="sm"
                     className={styles.wrapLongText}
                     style={{ whiteSpace: "pre-line" }}
                   >
-                    {failure.message}
+                    {spokenFailure}
                   </Text>
-                  {failure.command !== undefined && (
-                    <OneOffCommandLines
-                      command={failure.command}
-                      ariaLabel="fingerprint command"
-                    />
-                  )}
-                </>
+                )}
+              </StatusRegion>
+              {failure?.command !== undefined && (
+                <OneOffCommandLines
+                  command={failure.command}
+                  ariaLabel="fingerprint command"
+                />
               )}
             </Stack>
 

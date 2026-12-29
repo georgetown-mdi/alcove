@@ -31,6 +31,7 @@ import {
   SplitDirectoryField,
 } from "@components/SftpServerFields";
 import { BusyButton } from "@components/BusyButton";
+import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
@@ -136,6 +137,12 @@ export function SftpAuthoringForm({
   const [advancedOpen, setAdvancedOpen] = useState(initial.port !== "");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+  const pressedSaveRef = useRef<Element>(null);
+  useEffect(() => {
+    if (submitError !== undefined && focusNotMovedFrom(pressedSaveRef.current))
+      submitErrorRef.current?.focus();
+  }, [submitError]);
   const separateFolders = values.outboundDirectory !== undefined;
 
   // Revealing the form leaves keyboard focus on document.body; send it to the
@@ -345,6 +352,8 @@ export function SftpAuthoringForm({
 
       {submitError !== undefined && (
         <Alert
+          ref={submitErrorRef}
+          tabIndex={-1}
           role="alert"
           color="error"
           icon={<IconAlertCircle aria-hidden />}
@@ -355,7 +364,13 @@ export function SftpAuthoringForm({
       )}
 
       <Group gap="sm">
-        <BusyButton busy={submitting} onClick={() => void submit()}>
+        <BusyButton
+          busy={submitting}
+          onClick={(event) => {
+            pressedSaveRef.current = event.currentTarget;
+            void submit();
+          }}
+        >
           {openedFile === undefined ? "Save connection" : "Use this connection"}
         </BusyButton>
         <Button variant="default" onClick={onCancel} disabled={submitting}>
@@ -561,31 +576,29 @@ type ProbeState =
   | ({ phase: "error" } & ProbeErrorCopy);
 
 /**
- * What the probe's polite region says in each phase. Fixed sentences that
- * interpolate nothing, so the announced run is the console's own voice by
- * construction rather than by an escaping argument -- the peer's own bytes and
- * the diagnosis they belong to stay on the visible surfaces below. A phase
+ * What the probe's polite region says in each phase: fixed sentences that
+ * interpolate no value, a failure's with the sentences that give its reason
+ * ({@link ProbeErrorCopy}), so the announced run is the console's own voice by
+ * construction. The peer's own bytes stay on the visible surface below. A phase
  * change has to transit a distinct value: a region set to the text it already
  * holds has not changed, and a repeated outcome would be silent.
  */
-const PROBE_ANNOUNCEMENT: Record<ProbeState["phase"], string> = {
+const PROBE_ANNOUNCEMENT: Record<
+  Exclude<ProbeState["phase"], "error">,
+  string
+> = {
   idle: "",
   probing: "Reading the fingerprint from the server...",
   presented:
     "The server presented a fingerprint. Compare it with the value whoever " +
     "runs the server published.",
-  error: "Reading the fingerprint failed. You can still paste it above.",
 };
 
-/**
- * Whether a settle destroyed the operator's focus anchor, which is the only
- * thing a focus move here repairs -- announcing is the polite region's job. The
- * probe can run for ~15 s, and an operator who moved to another field while it
- * ran must not be yanked back to the result.
- */
-function focusAnchorLost(anchor: HTMLElement | null): boolean {
-  const active = document.activeElement;
-  return active === null || active === document.body || active === anchor;
+function probeAnnouncement(state: ProbeState): string {
+  return state.phase === "error"
+    ? `Reading the fingerprint failed. ${state.spoken} You can still paste ` +
+        "the fingerprint above."
+    : PROBE_ANNOUNCEMENT[state.phase];
 }
 
 /**
@@ -618,7 +631,7 @@ function HostKeyProbe({
   // Names the presented panel from its own visible lead line, so the panel that
   // focus lands on has something to say for itself.
   const presentedLabelId = useId();
-  const announcement = useDeferredAnnouncement(PROBE_ANNOUNCEMENT[state.phase]);
+  const announcement = useDeferredAnnouncement(probeAnnouncement(state));
   // Dismissing the presented result unmounts its focused button, so focus is
   // returned to the probe trigger (mirroring the fill path, which sends focus to
   // the fingerprint field). The flag arms the restoration for the idle render the
@@ -645,7 +658,7 @@ function HostKeyProbe({
   useEffect(() => {
     const restoreTrigger = restoreTriggerFocusRef.current;
     restoreTriggerFocusRef.current = false;
-    if (!focusAnchorLost(triggerRef.current)) return;
+    if (!focusNotMovedFrom(triggerRef.current)) return;
     if (state.phase === "presented") presentedRef.current?.focus();
     else if (
       state.phase === "error" ||
@@ -874,7 +887,15 @@ const PROBE_PEER_ANSWER_SHAPE_COPY: Record<ProbePeerAnswerShape, string> = {
  */
 interface ProbeErrorCopy {
   message: string;
+  /** What the announcing region says for `message`: a sentence fixed in this
+   * repository, holding no value from outside it. */
+  spoken: string;
   peerExcerpt?: string;
+}
+
+/** The copy of a failure whose sentence is fixed here, spoken as it is shown. */
+function spokenAsShown(message: string): ProbeErrorCopy {
+  return { message, spoken: message };
 }
 
 /**
@@ -891,27 +912,27 @@ interface ProbeErrorCopy {
  */
 export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
   if (answer.kind === "connectionsRefused")
-    return {
-      message:
-        `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
+    return spokenAsShown(
+      `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
         SFTP_CONNECTIONS_REFUSED_REMEDY,
-    };
+    );
   if (answer.kind === "closedUnanswered")
-    return {
-      message:
-        "The server accepted the connection and then closed it without " +
+    return spokenAsShown(
+      "The server accepted the connection and then closed it without " +
         "identifying itself. An SSH server sends its identification string " +
         "first, so the connection was most likely stopped in front of the " +
         "server - a firewall or gateway that does not allow this machine's " +
         "address is the usual cause. Ask whoever administers the server " +
         "whether this machine may reach the SFTP port.",
-    };
+    );
   return {
-    message:
+    ...spokenAsShown(
       `${PROBE_PEER_ANSWER_SHAPE_COPY[answer.shape]} Check that the address ` +
-      "and port name the SFTP service, and that no proxy stands in front of " +
-      "them. An SSH server with a long banner, or one that identifies itself " +
-      "late, reads this way too. The first bytes it sent are shown below.",
+        "and port name the SFTP service, and that no proxy stands in front " +
+        "of them. An SSH server with a long banner, or one that identifies " +
+        "itself late, reads this way too. The first bytes it sent are shown " +
+        "below.",
+    ),
     peerExcerpt: answer.excerpt,
   };
 }
@@ -922,33 +943,33 @@ export function probePeerAnswerCopy(answer: ProbePeerAnswer): ProbeErrorCopy {
 function probeErrorCopy(result: ProbeSftpHostKeyResult): ProbeErrorCopy {
   switch (result.kind) {
     case "invalid":
-      return { message: result.message };
-    case "busy":
       return {
-        message:
-          "Another read is already running; wait a moment and try again.",
+        message: result.message,
+        spoken: "The console refused the server address or port.",
       };
+    case "busy":
+      return spokenAsShown(
+        "Another read is already running; wait a moment and try again.",
+      );
     case "unreachable":
       // A probe the console diagnosed says what answered instead; without one
       // the address really is all there is to check.
       return result.peerAnswer !== undefined
         ? probePeerAnswerCopy(result.peerAnswer)
-        : {
-            message:
-              "Could not reach the server to read its fingerprint. Check the " +
+        : spokenAsShown(
+            "Could not reach the server to read its fingerprint. Check the " +
               "address and that the server is reachable.",
-          };
+          );
     case "timeout":
-      return { message: "Reading the fingerprint took too long. Try again." };
+      return spokenAsShown("Reading the fingerprint took too long. Try again.");
     case "disabled":
-      return {
-        message:
-          "Reading the fingerprint from the server is not available here.",
-      };
+      return spokenAsShown(
+        "Reading the fingerprint from the server is not available here.",
+      );
     case "ok":
     case "error":
-      return {
-        message: "Could not read the fingerprint from the server. Try again.",
-      };
+      return spokenAsShown(
+        "Could not read the fingerprint from the server. Try again.",
+      );
   }
 }

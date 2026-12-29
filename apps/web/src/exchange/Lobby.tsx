@@ -36,7 +36,7 @@ export interface LobbyProps {
   exampleDataPending?: boolean;
   /** What the example-data link does, in the sentences after it. */
   exampleDataNote: ReactNode;
-  /** The alert for example data that could not be set up. */
+  /** What the page says where example data could not be set up. */
   exampleDataFailure?: ReactNode;
   /** How this app runs an exchange, after how the matching works. */
   howItRuns: string;
@@ -161,8 +161,8 @@ export function Lobby({
             inherit
             component="button"
             type="button"
-            disabled={exampleDataPending}
-            onClick={onExampleData}
+            aria-disabled={exampleDataPending}
+            onClick={exampleDataPending ? undefined : onExampleData}
           >
             See how it works with example data
           </Anchor>

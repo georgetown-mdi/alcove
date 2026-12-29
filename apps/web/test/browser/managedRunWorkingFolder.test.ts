@@ -92,7 +92,12 @@ describe("an exchange holding no working folder", () => {
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
     await expect
-      .element(page.getByText("Choose this exchange's folder."))
+      .element(
+        page.getByRole("heading", {
+          level: 2,
+          name: "Choose this exchange's folder.",
+        }),
+      )
       .toBeInTheDocument();
     await expect
       .element(

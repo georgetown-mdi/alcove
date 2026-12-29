@@ -146,7 +146,9 @@ async function openReview(relay?: OwnRelayEntry) {
     ),
     new File([INVITER_CSV], "clients.csv", { type: "text/csv" }),
   );
-  await expect.element(page.getByText("clients.csv")).toBeInTheDocument();
+  await expect
+    .element(page.getByText("clients.csv", { exact: true }))
+    .toBeInTheDocument();
   await page
     .getByRole("button", { name: "Continue to matching & sharing" })
     .click();

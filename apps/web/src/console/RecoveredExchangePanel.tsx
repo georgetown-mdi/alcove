@@ -46,6 +46,7 @@ import {
   RunDownloads,
   RunWarningsAlert,
   recoveredExchangeHeading,
+  runWarningsAnnouncement,
   untakenRecordConfirm,
 } from "@exchange/RunSurface";
 import { RecordDownload } from "@exchange/RecordDownload";
@@ -268,7 +269,15 @@ function RecoveryPanel({
   found,
   gone,
 }: {
-  found: { label: string; heading: string; body: ReactNode } | undefined;
+  found:
+    | {
+        label: string;
+        heading: string;
+        /** Spoken after the heading, for what the body shows. */
+        spokenDetail?: string;
+        body: ReactNode;
+      }
+    | undefined;
   gone: string | undefined;
 }) {
   const panelRef = useRef<HTMLElement>(null);
@@ -284,7 +293,12 @@ function RecoveryPanel({
     >
       <div role="status">
         {found !== undefined ? (
-          <h2 style={{ marginTop: 0 }}>{found.heading}</h2>
+          <h2 style={{ marginTop: 0 }}>
+            {found.heading}
+            {found.spokenDetail !== undefined && (
+              <VisuallyHidden>. {found.spokenDetail}</VisuallyHidden>
+            )}
+          </h2>
         ) : (
           gone !== undefined && (
             <VisuallyHidden component="p">{gone}</VisuallyHidden>
@@ -647,7 +661,11 @@ export function RecoveredExchangePanel({
             }}
           />
         ))}
-      <RunWarningsAlert warnings={warnings} notices={notices} />
+      <RunWarningsAlert
+        warnings={warnings}
+        notices={notices}
+        spoken={runState !== "finished"}
+      />
       <StatusPanel
         run={run}
         outputs={outputs}
@@ -716,6 +734,10 @@ export function RecoveredExchangePanel({
       found={{
         label: "Recovered exchange",
         heading: recoveredExchangeHeading(runState),
+        ...(runState === "finished" &&
+          warnings.length > 0 && {
+            spokenDetail: `${runWarningsAnnouncement(warnings.length)}.`,
+          }),
         body,
       }}
     />

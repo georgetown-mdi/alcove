@@ -122,7 +122,9 @@ export function ManagedConfigurationSurface({
           />
         </div>
         <p className={styles.small}>
-          <Link to="/saved">Back to recurring exchanges</Link>
+          <Link to="/saved" activeOptions={{ exact: true }}>
+            Back to recurring exchanges
+          </Link>
         </p>
       </main>
     </AppPage>

@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import {
   Alert,
@@ -23,6 +23,7 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { OWN_RELAY_REFUSED_PREFIX } from "@alcove/console-job-api/signalingServer";
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
+import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
 
 import {
@@ -282,6 +283,15 @@ export function SignalingServerCard({
   const [justSet, setJustSet] = useState(false);
   const { triggerRef } = usePickerFocus(server === null || editing);
   const { fieldRef, focusFieldNext } = useOpenCloseFocus<HTMLInputElement>();
+  const formRef = useRef<HTMLDivElement>(null);
+  const [focusError, setFocusError] = useState(false);
+  const pressedSetRef = useRef<Element>(null);
+  useEffect(() => {
+    if (!focusError) return;
+    setFocusError(false);
+    if (!focusNotMovedFrom(pressedSetRef.current)) return;
+    formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [focusError]);
 
   function changeRelay(change: Partial<OwnRelayDraft>) {
     setRelay((draft) => ({ ...draft, ...change }));
@@ -315,6 +325,7 @@ export function SignalingServerCard({
     const read = ownRelayFromDraft(relay);
     if (!read.ok) {
       setRelayProblems(relayProblemsOf(read));
+      setFocusError(true);
       return;
     }
     setRelayProblems(NO_RELAY_PROBLEMS);
@@ -333,6 +344,7 @@ export function SignalingServerCard({
       onSet(result.server);
       return;
     }
+    setFocusError(true);
     if (
       result.kind === "refused" &&
       result.message.startsWith(OWN_RELAY_REFUSED_PREFIX)
@@ -459,7 +471,7 @@ export function SignalingServerCard({
   }
 
   return (
-    <Stack gap="xs" mt="xs">
+    <Stack ref={formRef} gap="xs" mt="xs">
       <VisuallyHidden role="status" />
       <TextInput
         ref={fieldRef}
@@ -485,7 +497,10 @@ export function SignalingServerCard({
           size="xs"
           busy={saving}
           disabled={address.trim() === ""}
-          onClick={() => void save()}
+          onClick={(event) => {
+            pressedSetRef.current = event.currentTarget;
+            void save();
+          }}
         >
           Set address and relay
         </BusyButton>

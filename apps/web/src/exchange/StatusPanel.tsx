@@ -52,13 +52,16 @@ const SPOKEN_CLEAR_MS = 2000;
 function useSpokenProgress(
   run: ExchangeRun,
   outputs: RunOutputs | undefined,
+  warnings: number,
 ): string {
   const [spoken, setSpoken] = useState("");
   const mounted = useRef(false);
   const spokenKey = useRef<number>(undefined);
   const clearTimer = useRef<number>(undefined);
   const label =
-    outputs === undefined ? currentStageLabel(run) : completionLine(outputs);
+    outputs === undefined
+      ? currentStageLabel(run)
+      : completionLine(outputs, warnings);
   const key = outputs === undefined ? matchingKeyNumber(run) : undefined;
   useEffect(() => () => window.clearTimeout(clearTimer.current), []);
   useEffect(() => {
@@ -104,17 +107,20 @@ export function StatusPanel({
   run,
   outputs,
   halted,
+  warnings = 0,
   beside = false,
 }: {
   run: ExchangeRun;
   /** What the run produced; undefined until it completes. */
   outputs: RunOutputs | undefined;
   halted: boolean;
+  /** How many warnings the run reported, which its completion line says. */
+  warnings?: number;
   beside?: boolean;
 }) {
   const done = outputs !== undefined;
   const [historyOpen, setHistoryOpen] = useState(false);
-  const spoken = useSpokenProgress(run, outputs);
+  const spoken = useSpokenProgress(run, outputs, warnings);
   const percent = progressPercent(run);
   const lastVisit = run.visits[run.visits.length - 1];
   const progressClock = useProgressClock(run);

@@ -664,7 +664,7 @@ describe("console SFTP accept: the connection the console holds", () => {
     api.closeEvents();
     await expect
       .element(page.getByRole("button", { name: "Try again" }))
-      .not.toHaveAttribute("aria-haspopup");
+      .not.toHaveAttribute("data-asks-first");
 
     await page.getByRole("button", { name: "Try again" }).click();
     await vi.waitFor(() =>

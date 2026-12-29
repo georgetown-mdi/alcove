@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Alert, Anchor, Button, FileButton, Loader } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Button,
+  FileButton,
+  Loader,
+  VisuallyHidden,
+} from "@mantine/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { alertRoleFor } from "@theme";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
@@ -34,6 +40,10 @@ import { HOME_HEADLINE } from "@exchange/homeCopy";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 import { RECURRING_SETUP_HREF } from "@web/recurringSetup";
 
+import {
+  AFTER_FILE_DIALOG_MS,
+  useSpokenAfterOthers,
+} from "@components/useDeferredAnnouncement";
 import { AppPage } from "@components/AppPage";
 import { AsyncConfirmButton } from "@components/AsyncConfirmButton";
 import { BusyButton } from "@components/BusyButton";
@@ -62,6 +72,14 @@ import {
   storedCopyTakeLabel,
 } from "./managedImportFailure";
 import {
+  ImportSftpRelayQuestion,
+  SFTP_RELAY_IMPORT_TITLE,
+} from "./ImportSftpRelayQuestion";
+import {
+  ImportSigningIdentityQuestion,
+  SIGNING_IDENTITY_IMPORT_TITLE,
+} from "./ImportSigningIdentityQuestion";
+import {
   LATER_VERSION_RECORD_NOTE,
   SAVED_EXCHANGES_FAILED_LEAD,
   STATE_UNREADABLE_NOTE,
@@ -74,9 +92,8 @@ import {
   managedImportFileChoice,
   pairImportedNotice,
 } from "./managedImportFiles";
+import { importedSentence, noteImported } from "./importedExchange";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
-import { ImportSftpRelayQuestion } from "./ImportSftpRelayQuestion";
-import { ImportSigningIdentityQuestion } from "./ImportSigningIdentityQuestion";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedImportGrantNotice } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
@@ -308,7 +325,9 @@ function SavedExchangesList({
         {rows.map((row) => (
           <li key={row.id} className={styles.savedRow}>
             <div className={styles.savedRowMain}>
-              <p className={styles.savedRowLabel}>{exchangeName(row.label)}</p>
+              <h2 className={styles.savedRowLabel}>
+                {exchangeName(row.label)}
+              </h2>
               <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel} - {row.status}
               </p>
@@ -693,7 +712,7 @@ function RecoveryListing({
       {rows.map((row) => (
         <li key={row.id} className={styles.savedRow}>
           <div className={styles.savedRowMain}>
-            <p className={styles.savedRowLabel}>{row.label}</p>
+            <h2 className={styles.savedRowLabel}>{row.label}</h2>
             {!row.unreadable && (
               <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel}
@@ -818,9 +837,14 @@ function ImportExchangeFile() {
     answerSftpRelay,
     dismiss,
   } = useImportFile();
+  const spoken = useSpokenAfterOthers(
+    importOutcomeSpoken(outcome),
+    AFTER_FILE_DIALOG_MS,
+  );
 
   return (
     <div className={styles.importSection}>
+      <VisuallyHidden role="status">{spoken}</VisuallyHidden>
       <p className={styles.calloutLead}>Import an exchange.</p>
       <p className={styles.small}>{IMPORT_FILE_CHOICES}</p>
       <p className={`${styles.small} ${styles.sub}`}>{KEY_FILE_CHOOSER_NOTE}</p>
@@ -865,7 +889,12 @@ function ImportExchangeFile() {
  * with the way onward, the refusal, or a question for the operator. */
 type ImportOutcome =
   | { kind: "none" }
-  | { kind: "grant-notice"; id: string; notice: ManagedImportGrantNotice }
+  | {
+      kind: "grant-notice";
+      id: string;
+      label: string;
+      notice: ManagedImportGrantNotice;
+    }
   | { kind: "failure"; failure: ImportFailureAlert }
   /** The listed exchanges a backup may be a copy of, and the file to replace
    * one of them with, or import beside them all, on the operator's word. */
@@ -1028,9 +1057,15 @@ function useImportFile(): {
                 kept,
               );
         if (notice !== undefined) {
-          setOutcome({ kind: "grant-notice", id: record.id, notice });
+          setOutcome({
+            kind: "grant-notice",
+            id: record.id,
+            label: record.label,
+            notice,
+          });
           return;
         }
+        noteImported(record.id);
         await navigate({ to: "/saved/$id", params: { id: record.id } });
       } catch (error) {
         if (error instanceof ManagedImportLiveCopyError)
@@ -1134,6 +1169,44 @@ function useImportFile(): {
   };
 }
 
+/** What the import control's status region says of an outcome whose alert has no
+ * voice of its own: that the exchange was imported, or what the control asks or
+ * would not do. */
+function importOutcomeSpoken(outcome: ImportOutcome): string {
+  switch (outcome.kind) {
+    case "none":
+      return "";
+    case "grant-notice":
+      return `${importedSentence(outcome.label)} ${outcome.notice.title}.`;
+    case "live-copy":
+      return `${LIVE_COPY_IMPORT_TITLE}.`;
+    case "stored-copy":
+      return `${STORED_COPY_IMPORT_TITLE}.`;
+    case "signing-identity":
+      return `${SIGNING_IDENTITY_IMPORT_TITLE}.`;
+    case "sftp-relay":
+      return `${SFTP_RELAY_IMPORT_TITLE}.`;
+    case "failure":
+      return outcome.failure.color === "error"
+        ? ""
+        : `${outcome.failure.title}. ${outcome.failure.reason}`;
+  }
+}
+
+/** Why nothing was imported. An error speaks for itself, and the control's
+ * status region speaks any other ({@link importOutcomeSpoken}). */
+function ImportFailure({ failure }: { failure: ImportFailureAlert }) {
+  const shown = { title: failure.title, children: failure.reason, mb: "sm" };
+  switch (failure.color) {
+    case "error":
+      return <Alert {...shown} color="error" role="alert" />;
+    case "warn":
+      return <Alert {...shown} color="warn" role="presentation" />;
+    case "info":
+      return <Alert {...shown} color="info" role="presentation" />;
+  }
+}
+
 /** The alerts an import control shows under its lead: the grant notice with its
  * button onward, the question a possible copy of a listed exchange asks, and the
  * refusal. */
@@ -1157,7 +1230,12 @@ function ImportOutcomeAlerts({
   return (
     <>
       {storedCopy !== undefined && (
-        <Alert color="info" title={STORED_COPY_IMPORT_TITLE} mb="sm">
+        <Alert
+          color="info"
+          role="presentation"
+          title={STORED_COPY_IMPORT_TITLE}
+          mb="sm"
+        >
           <p className={styles.small}>
             {storedCopyImportReason(storedCopy.copies)}
           </p>
@@ -1188,7 +1266,12 @@ function ImportOutcomeAlerts({
         </Alert>
       )}
       {liveCopy !== undefined && (
-        <Alert color="info" title={LIVE_COPY_IMPORT_TITLE} mb="sm">
+        <Alert
+          color="info"
+          role="presentation"
+          title={LIVE_COPY_IMPORT_TITLE}
+          mb="sm"
+        >
           <p className={styles.small}>
             {liveCopyImportReason(liveCopy.copies)}
           </p>
@@ -1221,6 +1304,7 @@ function ImportOutcomeAlerts({
       {grantNotice !== undefined && (
         <Alert
           color="warn"
+          role="presentation"
           title={grantNotice.notice.title}
           mb="sm"
           classNames={{ body: styles.wrapLongText }}
@@ -1244,16 +1328,7 @@ function ImportOutcomeAlerts({
           </Button>
         </Alert>
       )}
-      {failure !== undefined && (
-        <Alert
-          color={failure.color}
-          role={alertRoleFor(failure.color)}
-          title={failure.title}
-          mb="sm"
-        >
-          {failure.reason}
-        </Alert>
-      )}
+      {failure !== undefined && <ImportFailure failure={failure} />}
     </>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button, Group, Stack, Text } from "@mantine/core";
 
+import { BusyButton } from "@components/BusyButton";
+import { StatusRegion } from "@components/StatusRegion";
 import { runExchangeRelayCheck } from "@psi/transport/exchangeRelayCheck";
 import styles from "@styles/app.module.css";
 
@@ -106,6 +108,10 @@ export function ExchangeRelayCheckReport({
  * what to change. A change of the hosts closes it and aborts a check still
  * running, as unmounting does, so the hosts shown are always the ones a
  * start contacts and a result is shown only under the hosts it checked.
+ *
+ * One button stays through every step, so a press keeps the focus and the
+ * status region before it speaks the answer. The list of hosts takes the focus
+ * instead, since the same button then starts the check.
  */
 export function ExchangeRelayCheck({
   subject,
@@ -144,6 +150,17 @@ export function ExchangeRelayCheck({
       ? CLOSED
       : entered;
   const statement = exchangeRelayCheckStatement(subject.hosts);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const hostsRef = useRef<HTMLParagraphElement>(null);
+  const cancelled = useRef(false);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (state.step === "hosts" && panel?.contains(document.activeElement))
+      hostsRef.current?.focus();
+    if (state.step === "closed" && cancelled.current)
+      panel?.querySelector("button")?.focus();
+    cancelled.current = false;
+  }, [state.step]);
 
   if (!exchangeRelayCheckOffered(subject.hosts)) return null;
 
@@ -170,34 +187,30 @@ export function ExchangeRelayCheck({
     }
   }
 
-  const intro = (
-    <Text size="sm">
-      {EXCHANGE_RELAY_CHECK_INTRO}
-      {scope !== undefined && ` ${scope}`}
-    </Text>
-  );
-
-  switch (state.step) {
-    case "closed":
-      return (
-        <Stack gap="xs" mt="xs">
-          {intro}
-          <Group>
-            <Button
-              variant="default"
-              onClick={() => setState({ step: "hosts", hostsKey })}
-            >
-              {EXCHANGE_RELAY_CHECK_OPEN_LABEL}
-            </Button>
-          </Group>
-        </Stack>
-      );
-    case "hosts":
-    case "checking": {
-      const checking = state.step === "checking";
-      return (
-        <Stack gap="xs" mt="xs">
-          <Text size="sm">{statement.contactedHeading}</Text>
+  const { step } = state;
+  const hostsShown = step === "hosts" || step === "checking";
+  const action = hostsShown
+    ? { label: RELAY_CHECK_START_LABEL, run: () => void start() }
+    : {
+        label:
+          step === "closed"
+            ? EXCHANGE_RELAY_CHECK_OPEN_LABEL
+            : RELAY_CHECK_AGAIN_LABEL,
+        run: () => setState({ step: "hosts", hostsKey }),
+      };
+  return (
+    <Stack gap="xs" mt="xs" ref={panelRef}>
+      {step === "closed" && (
+        <Text size="sm">
+          {EXCHANGE_RELAY_CHECK_INTRO}
+          {scope !== undefined && ` ${scope}`}
+        </Text>
+      )}
+      {hostsShown && (
+        <>
+          <Text size="sm" ref={hostsRef} tabIndex={-1}>
+            {statement.contactedHeading}
+          </Text>
           <HostList hosts={statement.contacted} />
           {statement.notContacted !== undefined && (
             <>
@@ -206,47 +219,42 @@ export function ExchangeRelayCheck({
             </>
           )}
           <Text size="sm">{statement.closing}</Text>
-          <Group>
-            <Button loading={checking} onClick={() => void start()}>
-              {RELAY_CHECK_START_LABEL}
-            </Button>
-            {!checking && (
-              <Button variant="default" onClick={() => setState(CLOSED)}>
-                {RELAY_CHECK_CANCEL_LABEL}
-              </Button>
-            )}
-          </Group>
-          {checking && (
-            <Text size="sm" role="status">
-              {EXCHANGE_RELAY_CHECK_RUNNING}
-            </Text>
-          )}
-        </Stack>
-      );
-    }
-    case "done":
-    case "error":
-      return (
-        <Stack gap="xs" mt="xs">
-          <div role="status">
-            {state.step === "done" ? (
-              <ExchangeRelayCheckReport
-                verdict={exchangeRelayCheckVerdict(state.lines)}
-                lines={state.lines}
-              />
-            ) : (
-              <Text size="sm">{EXCHANGE_RELAY_CHECK_ERROR}</Text>
-            )}
-          </div>
-          <Group>
-            <Button
-              variant="default"
-              onClick={() => setState({ step: "hosts", hostsKey })}
-            >
-              {RELAY_CHECK_AGAIN_LABEL}
-            </Button>
-          </Group>
-        </Stack>
-      );
-  }
+        </>
+      )}
+      <StatusRegion>
+        {state.step === "checking" && (
+          <Text size="sm">{EXCHANGE_RELAY_CHECK_RUNNING}</Text>
+        )}
+        {state.step === "done" && (
+          <ExchangeRelayCheckReport
+            verdict={exchangeRelayCheckVerdict(state.lines)}
+            lines={state.lines}
+          />
+        )}
+        {state.step === "error" && (
+          <Text size="sm">{EXCHANGE_RELAY_CHECK_ERROR}</Text>
+        )}
+      </StatusRegion>
+      <Group>
+        <BusyButton
+          {...(hostsShown ? {} : { variant: "default" })}
+          busy={step === "checking"}
+          onClick={action.run}
+        >
+          {action.label}
+        </BusyButton>
+        {step === "hosts" && (
+          <Button
+            variant="default"
+            onClick={() => {
+              cancelled.current = true;
+              setState(CLOSED);
+            }}
+          >
+            {RELAY_CHECK_CANCEL_LABEL}
+          </Button>
+        )}
+      </Group>
+    </Stack>
+  );
 }

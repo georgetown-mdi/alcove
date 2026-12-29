@@ -7,6 +7,7 @@ import {
   Stack,
   Text,
   TextInput,
+  VisuallyHidden,
 } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 
@@ -15,6 +16,7 @@ import styles from "@styles/app.module.css";
 
 import { DisclosureSection } from "@components/DisclosureSection";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
+import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import {
   EXCHANGE_FILES_HEADING,
@@ -22,6 +24,7 @@ import {
   PEER_ID_LABEL,
   RETAIN_FILES_LABEL,
   RETAIN_MODE_BILATERAL_NOTICE,
+  TIMESTAMPS_LABEL,
   WRITE_WITHOUT_RENAMING_LABEL,
   WRITE_WITHOUT_RENAMING_NOTICE,
   exchangeFilesFieldProblems,
@@ -36,6 +39,10 @@ const TOGGLE_CHOICES: ReadonlyArray<{ value: FileSyncToggle; label: string }> =
     { value: "on", label: "On" },
     { value: "off", label: "Off" },
   ];
+
+const RETAIN_MODE_BILATERAL_TITLE = "Both sides must set this";
+
+const WRITE_WITHOUT_RENAMING_TITLE = "Only safe on some shared folders";
 
 const RETAIN_ONLY_INTRO =
   "Turn this on when you need a permanent record of the exchange.";
@@ -64,11 +71,10 @@ function draftSummary(draft: ExchangeFilesDraft): string {
  *
  * Two behaviors belong to {@link exchangeFilesModel}, not to this component:
  * retain mode's implications are resolved by core (so the card
- * states no rule of its own), and an inadmissible combination is reported in
- * core's own words as a form problem, before the run, rather than as a failed
- * job. The card renders the retain-mode bilateral notice the moment retain is
- * switched on, so the operator learns their partner must match while they can
- * still tell them.
+ * states no rule of its own), and an inadmissible combination is reported as a
+ * form problem, before the run, rather than as a failed job. The card renders
+ * the retain-mode bilateral notice the moment retain is switched on, so the
+ * operator learns their partner must match while they can still tell them.
  *
  * The web app's SFTP inviter shows the card with `retainOnly`, which offers
  * keeping the files and none of the other settings. The bilateral notice is
@@ -97,6 +103,15 @@ export function ExchangeFilesCard({
   const retainRequired = retainRequiredReason !== undefined;
   const shown = withRequiredRetain(draft, retainRequired);
   const problems = exchangeFilesFieldProblems(shown);
+  const saysBothSides = shown.retainFiles && !retainOnly;
+  const saysOnlySomeFolders = draft.writeWithoutRenaming && !retainOnly;
+  // Keeping every file can hold the host's step at the same moment.
+  const spokenTitles = useSpokenAfterOthers(
+    [
+      ...(saysBothSides ? [`${RETAIN_MODE_BILATERAL_TITLE}.`] : []),
+      ...(saysOnlySomeFolders ? [`${WRITE_WITHOUT_RENAMING_TITLE}.`] : []),
+    ].join(" "),
+  );
   const set = <TField extends keyof ExchangeFilesDraft>(
     key: TField,
     value: ExchangeFilesDraft[TField],
@@ -111,6 +126,7 @@ export function ExchangeFilesCard({
       headingOrder={2}
     >
       <Stack gap="md" mt="sm">
+        <VisuallyHidden role="status">{spokenTitles}</VisuallyHidden>
         <Text size="sm" c="dimmed">
           {retainOnly
             ? RETAIN_ONLY_INTRO
@@ -140,11 +156,12 @@ export function ExchangeFilesCard({
 
         {retainRequired && <Text size="sm">{retainRequiredReason}</Text>}
 
-        {shown.retainFiles && !retainOnly && (
+        {saysBothSides && (
           <Alert
+            role="presentation"
             color="info"
             icon={<IconInfoCircle aria-hidden />}
-            title="Both sides must set this"
+            title={RETAIN_MODE_BILATERAL_TITLE}
             classNames={{ body: styles.wrapLongText }}
           >
             {RETAIN_MODE_BILATERAL_NOTICE}
@@ -154,7 +171,7 @@ export function ExchangeFilesCard({
         {!retainOnly && (
           <>
             <NativeSelect
-              label="Timestamped filenames"
+              label={TIMESTAMPS_LABEL}
               description={
                 "Adds a timestamp and a counter to each file this side writes. " +
                 "Required by keeping every file, and by naming this party below."
@@ -227,11 +244,12 @@ export function ExchangeFilesCard({
               }
             />
 
-            {draft.writeWithoutRenaming && (
+            {saysOnlySomeFolders && (
               <Alert
+                role="presentation"
                 color="info"
                 icon={<IconInfoCircle aria-hidden />}
-                title="Only safe on some shared folders"
+                title={WRITE_WITHOUT_RENAMING_TITLE}
               >
                 {WRITE_WITHOUT_RENAMING_NOTICE}
               </Alert>

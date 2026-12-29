@@ -79,10 +79,12 @@ describe("the probe's peer-answer copy names what answered", () => {
   });
 
   test("a server refusing connections states the catalog's sentence and remedy, and quotes nothing", () => {
+    const sentence =
+      `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
+      SFTP_CONNECTIONS_REFUSED_REMEDY;
     expect(probePeerAnswerCopy({ kind: "connectionsRefused" })).toEqual({
-      message:
-        `${failureCauseSentence({ kind: "sftp-connections-refused" })} ` +
-        SFTP_CONNECTIONS_REFUSED_REMEDY,
+      message: sentence,
+      spoken: sentence,
     });
   });
 

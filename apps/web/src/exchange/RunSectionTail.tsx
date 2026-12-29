@@ -139,14 +139,24 @@ export function RunSectionTail({
 }) {
   const done = outputs !== undefined;
   const settled = done || endedByFailure(failure);
+  const shownWarnings = runWarningsToShow(
+    warnings,
+    awaitingPartner(run) && !settled,
+  );
   return (
     <>
       {done && <DonePanel outputs={outputs} finishedAt={run.finishedAt} />}
       <RunWarningsAlert
-        warnings={runWarningsToShow(warnings, awaitingPartner(run) && !settled)}
+        warnings={shownWarnings}
         notices={notices}
+        spoken={!done}
       />
-      <StatusPanel run={run} outputs={outputs} halted={failure !== undefined} />
+      <StatusPanel
+        run={run}
+        outputs={outputs}
+        halted={failure !== undefined}
+        warnings={shownWarnings.length}
+      />
       {done && (
         <RunDownloads outputs={outputs} heading="h2" onDownload={onDownload} />
       )}

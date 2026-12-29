@@ -17,6 +17,16 @@ function headingsAbove(node: HTMLElement): Array<HTMLElement> {
 }
 
 /**
+ * Whether the focus is still on `pressed`, or on nothing. A move made when a
+ * press is answered goes ahead only then: a person who has moved on to another
+ * control keeps their place.
+ */
+export function focusNotMovedFrom(pressed: Element | null): boolean {
+  const active = document.activeElement;
+  return active === null || active === document.body || active === pressed;
+}
+
+/**
  * Focus the heading `node` stood under, once the commit that is removing it
  * is done and where that left the focus on nothing. Call it while `node` is
  * still in the page.

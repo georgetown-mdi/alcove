@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { Alert, Button } from "@mantine/core";
+import { Alert, Button, VisuallyHidden } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
@@ -8,6 +8,7 @@ import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
 import { dateTimeLabel, invitationUsable } from "@psi/formatting";
 import { mintedInvitation } from "@psi/invitation";
 import styles from "@styles/app.module.css";
+import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
   CopyRow,
@@ -225,7 +226,7 @@ export function InviterExchangeSection({
     heldRun?.heading ??
     (phase === "done"
       ? "Exchange complete"
-      : failure !== undefined && !invitationShown
+      : failure !== undefined
         ? stoppedHeading
         : phase === "running"
           ? "Exchange in progress"
@@ -431,31 +432,43 @@ function LimitedReachAlert({
   partnerAcceptsByCli: boolean;
 }) {
   const reach = invitationReach(link);
-  if (reach === "anywhere") return null;
   const where = reach === "thisComputer" ? "this device" : "your local network";
-  if (partnerAcceptsByCli)
-    return (
-      <Alert
-        color="info"
-        icon={<IconInfoCircle aria-hidden />}
-        title="Send your partner the invitation as text"
-        role="status"
-        mb="md"
-      >
-        {`The link opens only on ${where}.`}
-      </Alert>
-    );
+  const title =
+    reach === "anywhere"
+      ? ""
+      : partnerAcceptsByCli
+        ? "Send your partner the invitation as text"
+        : `This invitation only works on ${where}`;
+  const announcement = useDeferredAnnouncement(title);
+  if (reach === "anywhere") return null;
   return (
-    <Alert
-      color="warn"
-      icon={<IconAlertTriangle aria-hidden />}
-      title={`This invitation only works on ${where}`}
-      role="status"
-      mb="md"
-    >
-      {reach === "thisComputer"
-        ? "This page runs on your own device, so a partner on another device cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
-        : "This page runs on an address only your network reaches, so a partner outside it cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."}
-    </Alert>
+    <>
+      <VisuallyHidden role="status" data-testid="limited-reach-announcement">
+        {announcement}
+      </VisuallyHidden>
+      {partnerAcceptsByCli ? (
+        <Alert
+          color="info"
+          icon={<IconInfoCircle aria-hidden />}
+          title={title}
+          role="presentation"
+          mb="md"
+        >
+          {`The link opens only on ${where}.`}
+        </Alert>
+      ) : (
+        <Alert
+          color="warn"
+          icon={<IconAlertTriangle aria-hidden />}
+          title={title}
+          role="presentation"
+          mb="md"
+        >
+          {reach === "thisComputer"
+            ? "This page runs on your own device, so a partner on another device cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."
+            : "This page runs on an address only your network reaches, so a partner outside it cannot accept. To exchange with them, create the invitation on an Alcove site both of you can reach."}
+        </Alert>
+      )}
+    </>
   );
 }

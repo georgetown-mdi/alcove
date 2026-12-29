@@ -349,7 +349,7 @@ export async function expectOwnRunGone(
 ): Promise<void> {
   await expectGoneAlert(folderLeft, "Try again");
   const retry = page.getByRole("button", { name: "Try again" });
-  await expect.element(retry).not.toHaveAttribute("aria-haspopup");
+  await expect.element(retry).not.toHaveAttribute("data-asks-first");
   await retry.click();
   await expectOwnExchangeStarted(api);
   expect(api.captured.filter((r) => r.method === "DELETE")).toEqual([]);
@@ -368,7 +368,7 @@ export async function expectGoneRunStartedOver(
   const label = "Start over with a fresh invitation";
   await expectGoneAlert(true, note + label);
   const startOver = page.getByRole(role, { name: label });
-  await expect.element(startOver).not.toHaveAttribute("aria-haspopup");
+  await expect.element(startOver).not.toHaveAttribute("data-asks-first");
   // The stubbed router's Link is a plain anchor, which would leave the test.
   window.addEventListener("click", (event) => event.preventDefault(), {
     capture: true,

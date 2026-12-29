@@ -25,6 +25,9 @@ The transform is applied once per fragment, at the sink that shows it, to the fr
 Every escape doubles a literal backslash, so a value escaped at two altitudes reaches the operator with a backslash count that no longer matches the bytes it names - one backslash in a partner filename shown as four, in a message telling the operator to go and delete that file.
 The two altitudes are therefore assigned rather than left to each call site: a fragment interpolated into an `Error` message or `cause` is composed raw and escaped once by `sanitizeErrorForDisplay` where the error is rendered (which also caps each cause-chain link and strips PEM/OpenSSH private-key blocks).
 A value that reaches a log, a console, or a UI element without ever becoming an `Error` is escaped by `sanitizeForDisplay` at that call site, which is its sink.
+The web app's chosen-file card and drop zone show and speak the name of a file the user picked in the browser as it is, and the saved exchanges list and the import do the same for the name of a saved exchange.
+Such a name is shown as it is so that a user can recognize the file or the exchange.
+It can hold text another person chose (a partner's copy of a file, an imported exchange), and bidi and confusable characters in it are not neutralized.
 A fragment bound for a log or prompt sink takes both halves in one call, `redactAndSanitizeForDisplay`, which redacts and then escapes -- the same single escape, not a second altitude.
 The page the web app shows after an unexpected error (`apps/web/src/components/DefaultCatchBoundary.tsx`) shows the error only as `sanitizeErrorForDisplay` renders it: its message and cause chain, escaped and with private-key blocks redacted, and never its stack.
 `apps/web/test/browser/defaultCatchBoundary.test.ts` pins the escape, the redaction, and the absence of the stack.

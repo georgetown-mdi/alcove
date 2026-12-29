@@ -86,6 +86,7 @@ import type {
 import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { FileChoice } from "@components/FileDropzone";
 import type { FileRejection } from "@mantine/dropzone";
 import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
 import type { StatusColour } from "@theme";
@@ -136,43 +137,73 @@ const DROPZONE_KINDS = {
   },
 } as const;
 
-// What a dropzone shows for the file it holds: its name, and nothing else. The
-// impossible `text` member is the enforcement -- a document's own text is read,
-// parsed, and dropped inside the handler, and this makes the shape that held
-// it alongside the name unassignable to any slot on this page rather than
-// merely unused. It does not stop a future author declaring a new member.
-interface ChosenFile {
-  name: string;
+// What the page keeps of a file it has read: the dropzone's choice of it, which
+// has its name and nothing of its content. The impossible `text` member is the
+// enforcement -- a document's own text is read, parsed, and dropped inside the
+// handler, and this makes the shape that held it alongside the name
+// unassignable to any slot on this page rather than merely unused. It does not
+// stop a future author declaring a new member.
+interface ChosenFile extends FileChoice {
   text?: never;
 }
 
 interface ParsedRecordState {
   file: ChosenFile;
+  /** Which read of the slot this is. */
+  read: number;
+  /** The labels of the files this one cleared. */
+  cleared: ReadonlyArray<string>;
   record?: ExchangeRecord;
   alert?: string;
 }
 
 interface ParsedKeysState {
   file: ChosenFile;
+  /** Which read of the slot this is. */
+  read: number;
+  /** The labels of the files this one cleared. */
+  cleared: ReadonlyArray<string>;
   keys?: VerificationKeys;
   alert?: string;
 }
 
 interface ParsedAgreedTermsState {
   file: ChosenFile;
+  /** Which read of the slot this is. */
+  read: number;
   agreedTerms?: AgreedTerms;
   alert?: string;
 }
 
 interface ParsedSignedRecordState {
   file: ChosenFile;
+  /** Which read of the slot this is. */
+  read: number;
   record?: DualSignedRecord;
   carriedTermsSetAside?: boolean;
   alert?: string;
 }
 
+const AGREED_TERMS_LABEL = "Agreed terms";
+const INPUT_CSV_LABEL = "Your input CSV";
+const RESULT_CSV_LABEL = "Your result CSV";
+const SIGNED_RECEIPT_LABEL = "Signed receipt";
+
 const ONE_CSV_NOTICE =
   "Supply both the input and the result to open the commitments, or neither.";
+
+/** What is spoken of the files a new exchange's record or keys cleared, by the
+ * labels of their dropzones; undefined where it cleared none, and once the page
+ * holds a file in one of those dropzones again. */
+function clearedSentence(
+  cleared: ReadonlyArray<string> = [],
+  held: ReadonlyArray<string>,
+): string | undefined {
+  if (cleared.length === 0 || cleared.some((label) => held.includes(label)))
+    return undefined;
+  const listed = new Intl.ListFormat("en-US").format(cleared);
+  return `Other files on this page were cleared: ${listed}. Choose them again if you need them.`;
+}
 
 /** Shown at both call sites the one-CSV state reaches: the re-supply section
  * that owns the two inputs, and the work foot, where it says why a run that
@@ -227,6 +258,8 @@ function VerifyFileInput({
   label,
   hint,
   chosenName,
+  readFrom,
+  cleared,
   onFile,
 }: {
   kind: keyof typeof DROPZONE_KINDS;
@@ -234,13 +267,27 @@ function VerifyFileInput({
   hint: string;
   /** The name of the file the dropzone holds, the one thing it shows of it. */
   chosenName: string | undefined;
-  onFile: (file: File) => void;
+  /** Where the page reads the file before it names it: the choice the name was
+   * read from. */
+  readFrom?: FileChoice | undefined;
+  /** What the choice of this file cleared, spoken after its name. */
+  cleared?: string | undefined;
+  onFile: (file: File, choice: FileChoice) => void;
 }) {
   const { accept, maxSize, noun } = DROPZONE_KINDS[kind];
   const maxMb = maxSize / 1024 ** 2;
-  const [rejectionMessage, setRejectionMessage] = useState<string>();
+  // The count makes a second refusal in the same words a new alert.
+  const [rejection, setRejection] = useState<{
+    message: string;
+    count: number;
+  }>();
+  const rejected = useRef(0);
   function handleReject(rejections: Array<FileRejection>) {
-    setRejectionMessage(fileRejectionMessage(rejections, { maxMb, noun, log }));
+    rejected.current += 1;
+    setRejection({
+      message: fileRejectionMessage(rejections, { maxMb, noun, log }),
+      count: rejected.current,
+    });
   }
   return (
     <div>
@@ -253,19 +300,21 @@ function VerifyFileInput({
       <FileDropzone
         label={label}
         chosenName={chosenName}
+        readFrom={readFrom}
         prompt="Drag the file here, or select to browse"
         maxMb={maxMb}
-        onFile={(file) => {
-          setRejectionMessage(undefined);
-          onFile(file);
+        onFile={(file, choice) => {
+          setRejection(undefined);
+          onFile(file, choice);
         }}
+        alsoSaid={cleared}
         onReject={handleReject}
         accept={[...accept]}
         maxSize={maxSize}
       />
-      {rejectionMessage !== undefined && (
-        <Text role="alert" c="error" size="sm" mt="xs">
-          {rejectionMessage}
+      {rejection !== undefined && (
+        <Text key={rejection.count} role="alert" c="error" size="sm" mt="xs">
+          {rejection.message}
         </Text>
       )}
       {chosenName !== undefined && (
@@ -281,12 +330,13 @@ function VerifyFileInput({
 }
 
 /** A dashed inset for a designed parse-failure alert, focused when it appears so
- * the failure is announced without clearing the input. */
+ * the failure is announced without clearing the input. Keyed by the read it
+ * answers, so that the same refusal of another file is announced too. */
 function ParseAlert({ title, message }: { title: string; message: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
-  }, [message]);
+  }, []);
   return (
     <Alert
       role="alert"
@@ -572,6 +622,19 @@ export function VerifyReceiptScreen() {
     setVerifyError(undefined);
   }
 
+  // The labels of the files the page holds beside the record and its keys. The
+  // ref is for a read that settles after they changed.
+  const held = [
+    ...(agreedTerms !== undefined ? [AGREED_TERMS_LABEL] : []),
+    ...(inputCsv !== undefined ? [INPUT_CSV_LABEL] : []),
+    ...(resultCsv !== undefined ? [RESULT_CSV_LABEL] : []),
+    ...(signedRecord !== undefined ? [SIGNED_RECEIPT_LABEL] : []),
+  ];
+  const heldForExchange = useRef<ReadonlyArray<string>>([]);
+  useEffect(() => {
+    heldForExchange.current = held;
+  });
+
   // A newly loaded record or keys file starts a possibly different exchange, so
   // every input belonging to the previous one is cleared: the re-supplied files
   // and the agreed-terms file (which open that record's commitments and
@@ -582,13 +645,17 @@ export function VerifyReceiptScreen() {
   // across a partner's exchanges, and one belonging elsewhere reaches neither
   // certificate in the record, which the verdict reports as an unmatched
   // anchor.
-  function clearExchangeScopedInputs() {
+  //
+  // Gives back the labels of the files it cleared.
+  function clearExchangeScopedInputs(): ReadonlyArray<string> {
+    const cleared = heldForExchange.current;
     signedRecordReads.invalidate();
     agreedTermsReads.invalidate();
     setAgreedTerms(undefined);
     setInputCsv(undefined);
     setResultCsv(undefined);
     setSignedRecord(undefined);
+    return cleared;
   }
 
   // Where keyToFillIn gives no key the operator chooses, since nothing outside
@@ -608,56 +675,55 @@ export function VerifyReceiptScreen() {
     };
   }, []);
 
-  async function onRecordFile(file: File) {
+  async function onRecordFile(file: File, choice: FileChoice) {
     const read = recordReads.next();
     invalidateVerdicts();
     const parsed = await readAndParse(file, parseRecordDocument);
     if (!recordReads.isCurrent(read)) return;
-    clearExchangeScopedInputs();
-    const chosen = { name: file.name };
-    if (parsed.kind === "ok")
-      setRecord({ file: chosen, record: parsed.record });
-    else setRecord({ file: chosen, alert: parsed.message });
+    const cleared = clearExchangeScopedInputs();
+    const chosen = { file: choice, read, cleared };
+    if (parsed.kind === "ok") setRecord({ ...chosen, record: parsed.record });
+    else setRecord({ ...chosen, alert: parsed.message });
     invalidateVerdicts();
   }
 
-  async function onKeysFile(file: File) {
+  async function onKeysFile(file: File, choice: FileChoice) {
     const read = keysReads.next();
     invalidateVerdicts();
     const parsed = await readAndParse(file, parseKeysDocument);
     if (!keysReads.isCurrent(read)) return;
-    clearExchangeScopedInputs();
-    const chosen = { name: file.name };
-    if (parsed.kind === "ok") setKeys({ file: chosen, keys: parsed.keys });
-    else setKeys({ file: chosen, alert: parsed.message });
+    const cleared = clearExchangeScopedInputs();
+    const chosen = { file: choice, read, cleared };
+    if (parsed.kind === "ok") setKeys({ ...chosen, keys: parsed.keys });
+    else setKeys({ ...chosen, alert: parsed.message });
     invalidateVerdicts();
   }
 
-  async function onAgreedTermsFile(file: File) {
+  async function onAgreedTermsFile(file: File, choice: FileChoice) {
     const read = agreedTermsReads.next();
     invalidateVerdicts();
     const parsed = await readAndParse(file, parseAgreedTermsDocument);
     if (!agreedTermsReads.isCurrent(read)) return;
-    const chosen = { name: file.name };
+    const chosen = { file: choice, read };
     if (parsed.kind === "ok")
-      setAgreedTerms({ file: chosen, agreedTerms: parsed.agreedTerms });
-    else setAgreedTerms({ file: chosen, alert: parsed.message });
+      setAgreedTerms({ ...chosen, agreedTerms: parsed.agreedTerms });
+    else setAgreedTerms({ ...chosen, alert: parsed.message });
     invalidateVerdicts();
   }
 
-  async function onSignedRecordFile(file: File) {
+  async function onSignedRecordFile(file: File, choice: FileChoice) {
     const read = signedRecordReads.next();
     invalidateVerdicts();
     const parsed = await readAndParse(file, parseSignedRecordDocument);
     if (!signedRecordReads.isCurrent(read)) return;
-    const chosen = { name: file.name };
+    const chosen = { file: choice, read };
     if (parsed.kind === "ok")
       setSignedRecord({
-        file: chosen,
+        ...chosen,
         record: parsed.record,
         carriedTermsSetAside: parsed.carriedTermsSetAside,
       });
-    else setSignedRecord({ file: chosen, alert: parsed.message });
+    else setSignedRecord({ ...chosen, alert: parsed.message });
     invalidateVerdicts();
   }
 
@@ -880,10 +946,13 @@ export function VerifyReceiptScreen() {
           label="Exchange record"
           hint="The shareable record: alcove-record-<time>.json"
           chosenName={record?.file.name}
-          onFile={(file) => void onRecordFile(file)}
+          readFrom={record?.file}
+          cleared={clearedSentence(record?.cleared, held)}
+          onFile={(file, choice) => void onRecordFile(file, choice)}
         />
         {record?.alert !== undefined && (
           <ParseAlert
+            key={record.read}
             title="This record could not be used"
             message={record.alert}
           />
@@ -894,10 +963,13 @@ export function VerifyReceiptScreen() {
           label="Verification keys"
           hint="The private keys: alcove-record-<time>.keys.json"
           chosenName={keys?.file.name}
-          onFile={(file) => void onKeysFile(file)}
+          readFrom={keys?.file}
+          cleared={clearedSentence(keys?.cleared, held)}
+          onFile={(file, choice) => void onKeysFile(file, choice)}
         />
         {keys?.alert !== undefined && (
           <ParseAlert
+            key={keys.read}
             title="These keys could not be used"
             message={keys.alert}
           />
@@ -905,13 +977,15 @@ export function VerifyReceiptScreen() {
 
         <VerifyFileInput
           kind="terms"
-          label="Agreed terms"
+          label={AGREED_TERMS_LABEL}
           hint="Optional. Both parties' linkage terms, your copy or your partner's: alcove-record-<time>.terms.json"
           chosenName={agreedTerms?.file.name}
-          onFile={(file) => void onAgreedTermsFile(file)}
+          readFrom={agreedTerms?.file}
+          onFile={(file, choice) => void onAgreedTermsFile(file, choice)}
         />
         {agreedTerms?.alert !== undefined && (
           <ParseAlert
+            key={agreedTerms.read}
             title="These agreed terms could not be used"
             message={agreedTerms.alert}
           />
@@ -957,7 +1031,7 @@ export function VerifyReceiptScreen() {
               focusRef={outcomeRef}
             />
             <div className={styles.stateInset}>
-              <p className={styles.stateLabel}>What was checked</p>
+              <h2 className={styles.stateLabel}>What was checked</h2>
               <Stack gap="xs">
                 {verdict.commitments.map((row) => (
                   <VerdictCheckRow key={row.label} row={row} />
@@ -992,9 +1066,9 @@ export function VerifyReceiptScreen() {
               focusRef={verdict === undefined ? outcomeRef : undefined}
             />
             <div className={styles.stateInset}>
-              <p className={styles.stateLabel}>
+              <h2 className={styles.stateLabel}>
                 What the signatures and certificates show
-              </p>
+              </h2>
               <Stack gap="md">
                 {signedVerdict.parties.map((party) => (
                   <SignedPartySection key={party.label} party={party} />
@@ -1043,14 +1117,14 @@ export function VerifyReceiptScreen() {
             </Text>
             <VerifyFileInput
               kind="csv"
-              label="Your input CSV"
+              label={INPUT_CSV_LABEL}
               hint="The input file you contributed to this exchange"
               chosenName={inputCsv?.name}
               onFile={(file) => onCsvFile(file, setInputCsv)}
             />
             <VerifyFileInput
               kind="csv"
-              label="Your result CSV"
+              label={RESULT_CSV_LABEL}
               hint="The result file you retained from this exchange"
               chosenName={resultCsv?.name}
               onFile={(file) => onCsvFile(file, setResultCsv)}
@@ -1101,13 +1175,15 @@ export function VerifyReceiptScreen() {
             </Text>
             <VerifyFileInput
               kind="json"
-              label="Signed receipt"
+              label={SIGNED_RECEIPT_LABEL}
               hint="The receipt both parties signed: alcove-receipt-<time>.json"
               chosenName={signedRecord?.file.name}
-              onFile={(file) => void onSignedRecordFile(file)}
+              readFrom={signedRecord?.file}
+              onFile={(file, choice) => void onSignedRecordFile(file, choice)}
             />
             {signedRecord?.alert !== undefined && (
               <ParseAlert
+                key={signedRecord.read}
                 title="This signed receipt could not be used"
                 message={signedRecord.alert}
               />

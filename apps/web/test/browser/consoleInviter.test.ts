@@ -95,6 +95,7 @@ import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { expectSharedFolderPartnerNote } from "./sharedFolderPartnerNote";
+import { listenForStatus } from "./spokenStatus";
 import { mintedInvitationResponse } from "./consoleMint";
 import { reachReviewCreate as reachSharedReviewCreate } from "./acceptFixtures";
 
@@ -666,7 +667,7 @@ async function turnLocklessRendezvousOn() {
 async function awaitStraightThroughRecovery(label: string): Promise<void> {
   await expect
     .element(page.getByRole("button", { name: label }))
-    .not.toHaveAttribute("aria-haspopup");
+    .not.toHaveAttribute("data-asks-first");
 }
 
 describe("console inviter file picker states", () => {
@@ -1441,9 +1442,9 @@ describe("console inviter file-handling gate", () => {
     );
     await expect
       .element(
-        page.getByText("retain_files requires timestamp_in_filename", {
-          exact: false,
-        }),
+        page.getByText(
+          /^"Keep every exchange file" needs timestamped filenames\./,
+        ),
       )
       .toBeInTheDocument();
     await expect
@@ -1454,13 +1455,15 @@ describe("console inviter file-handling gate", () => {
     // Shown beside the action, and voiced for a screen reader at the button.
     await expect
       .element(
-        page.getByText("Resolve the file-handling settings above to continue."),
+        page.getByText(
+          /^Resolve the file-handling settings above to continue\. The problem: "Keep every exchange file" needs/,
+        ),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "Resolve the file-handling settings above before you can create.",
+          /^Resolve the file-handling settings above before you can create\. The problem: "Keep every exchange file" needs/,
         ),
       )
       .toBeInTheDocument();
@@ -1513,14 +1516,14 @@ describe("console inviter diagnostics gate", () => {
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above to continue.",
+          /^Resolve the diagnostics-and-recovery settings above to continue\. The problem: /,
         ),
       )
       .toBeInTheDocument();
     await expect
       .element(
         page.getByText(
-          "Resolve the diagnostics-and-recovery settings above before you can create.",
+          /^Resolve the diagnostics-and-recovery settings above before you can create\. The problem: /,
         ),
       )
       .toBeInTheDocument();
@@ -2372,12 +2375,19 @@ describe("console inviter mint and run", () => {
       .element(warningsRegion)
       .toMatchTextContent("The exchange reported a warning");
 
-    // The result completes the run on the console's endpoint.
+    // The result completes the run on the console's endpoint. Its one spoken
+    // line has the warning in it, which its own region no longer says.
+    const status = listenForStatus();
     api.emitEvent({ v: 1, type: "result", resultWritten: true });
     api.closeEvents();
     await expect
       .element(page.getByRole("heading", { level: 1 }))
       .toMatchTextContent("Exchange complete");
+    await expect
+      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .toMatch(/^Exchange complete.*The exchange reported a warning\.$/m);
+    status.stop();
+    expect(warningsRegion.element().textContent).toBe("");
   });
 
   test("a filedrop invitation holds the shared folder's name the console reported", async () => {
@@ -2451,7 +2461,7 @@ describe("console inviter mint and run", () => {
 function ledgerHowItRuns(): string | null | undefined {
   const ledger = document.querySelector('aside[aria-label="This exchange"]');
   const row = Array.from(ledger?.querySelectorAll("dt") ?? []).find(
-    (term) => term.childNodes[0].textContent === "How it runs",
+    (term) => term.childNodes[0].childNodes[0].textContent === "How it runs",
   );
   return row?.nextElementSibling?.textContent;
 }
@@ -2617,7 +2627,7 @@ describe("console inviter run teardown and abandonment", () => {
     await page
       .getByRole("button", { name: "Create invitation", exact: true })
       .click();
-    await expectOwnRunLost(api, "Your invitation is ready");
+    await expectOwnRunLost(api, "Exchange may still be running");
     await expect
       .element(page.getByRole("heading", { name: "Share this invitation" }))
       .toBeInTheDocument();
@@ -3811,11 +3821,12 @@ describe("console inviter exchange record on a terminated run", () => {
     app.render(createElement(ConsoleInviterScreen));
     await runToExchangeFailure(api);
 
-    // The recovery advertises the dialog it opens, which is how this test presses
-    // the confirming form without racing the ask it is holding open.
-    await expect
-      .element(page.getByRole("button", { name: "Try again" }))
-      .toHaveAttribute("aria-haspopup", "dialog");
+    // The recovery is marked while it asks first, which is how this test presses
+    // the confirming form without racing the ask it is holding open. A screen
+    // reader is not told of a pop up.
+    const retry = page.getByRole("button", { name: "Try again" });
+    await expect.element(retry).toHaveAttribute("data-asks-first");
+    await expect.element(retry).not.toHaveAttribute("aria-haspopup");
     await page.getByRole("button", { name: "Try again" }).click();
     await expect
       .element(page.getByText(PENDING_RECORD_CONFIRM_BODY))
@@ -3896,7 +3907,7 @@ describe("console inviter exchange record on a terminated run", () => {
 
     await expect
       .element(page.getByRole("button", { name: "Try again" }))
-      .toHaveAttribute("aria-haspopup", "dialog");
+      .toHaveAttribute("data-asks-first");
     await page.getByRole("button", { name: "Try again" }).click();
     await expect
       .element(page.getByText(PENDING_RECORD_CONFIRM_BODY))

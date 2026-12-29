@@ -51,8 +51,8 @@ export const SWEEP_RETAIN_ESCALATION_NOTICE =
 
 /** The problem shown while the sweep is on and unconfirmed. */
 export const SWEEP_UNCONFIRMED_PROBLEM =
-  "Confirm that no other session is using this folder before clearing its " +
-  "leftover files.";
+  "Clearing deletes the leftover files. Confirm that no other session is " +
+  "using this folder.";
 
 /** What the console says about a debug-level log before the operator asks for
  * one; the CLI creates the file owner-only for the same reason. */
