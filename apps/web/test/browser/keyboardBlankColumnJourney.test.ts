@@ -39,6 +39,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { expectConsole } from "./expectedConsole";
 import { expectStepAccessible } from "./stepChecks";
+import { listenForStatus } from "./spokenStatus";
 
 import type * as FileCoverageModule from "@exchange/useFileCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -386,6 +387,38 @@ test("accept: the blank column holds the start until it may be blank", async () 
   await expectStepAccessible(app.container);
   await activate(control("button", "Start exchange"));
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+});
+
+test("accept: the verdict states the blank column, spoken once and last", async () => {
+  const spoken = listenForStatus();
+  await acceptToColumns();
+  const verdict = page.getByTestId("verdict");
+  await expect
+    .element(verdict)
+    .toMatchTextContent("A column used for matching is blank");
+  await expect.element(verdict).toMatchTextContent(PROBLEM);
+  expect(verdict.element().textContent).not.toContain("keys can match");
+  await vi.waitFor(
+    () =>
+      expect(
+        spoken
+          .heard()
+          .filter((text) => /columns (will be )?sent|for matching/.test(text)),
+      ).toEqual([
+        expect.stringMatching(/columns (will be )?sent/),
+        expect.stringMatching(/^Problem: Column "\u2068ssn\u2069" produces no/),
+      ]),
+    { timeout: 3000 },
+  );
+
+  await toggle(mayBeBlank);
+  await expect.element(verdict).toMatchTextContent(/All \d+ keys can match/);
+  await vi.waitFor(() =>
+    expect(spoken.heard().at(-1)).toMatch(
+      /^All \d+ linkage keys can be satisfied by your columns\.$/,
+    ),
+  );
+  spoken.stop();
 });
 
 test.each(["pending", "failed"] as const)(

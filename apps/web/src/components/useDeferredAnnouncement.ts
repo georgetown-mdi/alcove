@@ -8,6 +8,10 @@ export const ARRIVAL_DELAY_MS = 250;
  * closed by then, and the button the focus is back on has been read. */
 export const AFTER_FILE_DIALOG_MS = 1000;
 
+/** How long a line that must be heard waits for the others of its page: the
+ * columns a page sends are spoken 600 ms after it arrives. */
+export const AFTER_OTHER_LINES_MS = 1000;
+
 /**
  * Defer a polite live-region message so a value already present on MOUNT is
  * still announced. A live region that arrives with its text is treated by

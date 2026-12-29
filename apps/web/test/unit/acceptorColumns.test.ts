@@ -14,6 +14,7 @@ import { runPipeline } from "@alcove/standardization/standardization";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  acceptorBlankColumnsVerdict,
   acceptorCleaningAttention,
   acceptorColumnsEditorState,
   acceptorDisclosedColumns,
@@ -464,6 +465,25 @@ describe("acceptor verdict (re-shown, not re-derived)", () => {
     expect(verdict.announcement).toBe(
       "All 2 linkage keys can be satisfied by your columns.",
     );
+  });
+
+  test("a blank column takes the place of an all-clear verdict, and of no other", () => {
+    const blank = [{ name: "first_name", type: "first_name" }];
+    const over = (columns: Array<string>) =>
+      acceptorVerdict(
+        columns,
+        nameTerms,
+        editorFor(columns, nameTerms).editorState,
+      );
+    const covered = over(["first_name", "last_name"]);
+    expect(acceptorBlankColumnsVerdict(covered, [])).toBeUndefined();
+    const stated = acceptorBlankColumnsVerdict(covered, blank);
+    expect(stated?.title).toBe("A column used for matching is blank");
+    expect(stated?.message).toContain("produces no first name in any row");
+    expect(stated?.announcement).toBe(`Problem: ${stated?.message}`);
+    expect(
+      acceptorBlankColumnsVerdict(over(["first_name", "notes"]), blank),
+    ).toBeUndefined();
   });
 
   test("a file that read as one column states the delimiter remedy", () => {

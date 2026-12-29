@@ -24,10 +24,14 @@ import {
 } from "@alcove/core/consent/declaredNameBound";
 import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentFacts";
 
+import {
+  AFTER_OTHER_LINES_MS,
+  ARRIVAL_DELAY_MS,
+  useSpokenAfterOthers,
+} from "@components/useDeferredAnnouncement";
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { CopyableCode } from "@components/CopyableCode";
 import { MetadataGrid } from "@components/MetadataGrid";
-import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useOnlineStatus } from "@components/useOnlineStatus";
 
 import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
@@ -39,6 +43,7 @@ import {
   keptColumnsReviewLine,
 } from "./keptConfigurationReviewModel";
 import {
+  acceptorBlankColumnsVerdict,
   acceptorDisclosedColumns,
   acceptorKeptLaunchBlockedReason,
   acceptorLaunchBlockedReason,
@@ -243,8 +248,10 @@ export function AcceptorColumnsStep({
     headingRef.current?.focus();
   }, []);
 
-  const deferredVerdictAnnouncement = useDeferredAnnouncement(
-    verdict.announcement,
+  const blankVerdict = acceptorBlankColumnsVerdict(verdict, stoppedByBlank);
+  const spokenVerdict = useSpokenAfterOthers(
+    blankVerdict?.announcement ?? verdict.announcement,
+    blankVerdict === undefined ? ARRIVAL_DELAY_MS : AFTER_OTHER_LINES_MS,
   );
 
   const online = useOnlineStatus();
@@ -471,6 +478,15 @@ export function AcceptorColumnsStep({
               key. Map more columns below, or agree new terms with your partner.
               {verdict.delimiterRemedy !== "" && ` ${verdict.delimiterRemedy}`}
             </Alert>
+          ) : blankVerdict !== undefined ? (
+            <Alert
+              role="presentation"
+              color="warn"
+              icon={<IconAlertTriangle aria-hidden />}
+              title={blankVerdict.title}
+            >
+              {blankVerdict.message}
+            </Alert>
           ) : (
             <Alert
               role="presentation"
@@ -503,7 +519,7 @@ export function AcceptorColumnsStep({
           aria-atomic="true"
           data-testid="verdict-announcement"
         >
-          {deferredVerdictAnnouncement}
+          {spokenVerdict}
         </VisuallyHidden>
 
         {/* A warning, not an error: the remedy is the partner's, not a column
@@ -745,11 +761,17 @@ export function AcceptorColumnsStep({
             mid-session -- an edit above closing the gate the operator just opened --
             is an empty -> non-empty transition it announces, where a region mounting
             with its text already in place is announced unreliably. Same contract as
-            the verdict's own region above. */}
+            the verdict's own region above, which speaks the blank columns: this line
+            is no live region while it holds that same sentence. */}
         <p
           id={launchBlockedReasonId}
           className={`${styles.small} ${styles.sub}`}
-          role="status"
+          role={
+            blankVerdict !== undefined &&
+            launchBlockedReason === blankVerdict.message
+              ? undefined
+              : "status"
+          }
           data-testid="launch-blocked-reason"
         >
           {launchBlockedReason}
