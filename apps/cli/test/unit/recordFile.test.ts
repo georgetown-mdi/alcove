@@ -182,7 +182,7 @@ test("writeExchangeRecord is non-fatal when the destination is unwritable", () =
     );
   }).not.toThrow();
   expect(written?.kind).toBe("failed");
-  const failure = written?.kind === "failed" ? written.message : undefined;
+  const failure = written?.kind === "failed" ? written.message.text : undefined;
   expect(failure).toContain("the exchange record could not be written to");
   expect(failure).toContain(recordFilePath);
   expect(failure).toContain("the exchange completed, so do not run it again");
@@ -277,7 +277,7 @@ test("a terminated run's lost record is not reported as a completed exchange", (
     "test",
   );
   expect(written.kind).toBe("failed");
-  const failure = written.kind === "failed" ? written.message : undefined;
+  const failure = written.kind === "failed" ? written.message.text : undefined;
   expect(failure).toContain("the exchange record could not be written to");
   expect(failure).toContain("disclosed before it failed");
   expect(failure).not.toContain("the exchange completed");

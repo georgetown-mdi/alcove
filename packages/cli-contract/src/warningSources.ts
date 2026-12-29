@@ -43,3 +43,26 @@ export const WARNING_SOURCES = [
 
 /** One {@link WARNING_SOURCES} value; see that list. */
 export type WarningSource = (typeof WARNING_SOURCES)[number];
+
+/**
+ * The sources whose message marks a value only this party chose, a path of its
+ * own. A `warning` event's `unescapedMessageSpans` is written and relayed on
+ * these alone. A source whose message holds the partner's text beside a path
+ * the CLI marked belongs here; one with no such path does not.
+ */
+export const WARNING_SOURCES_WITH_OWN_TEXT = [
+  "partnerCertificatePinned",
+  "undeclaredColumns",
+  "terminatedRunRecord",
+  "persistenceLoss",
+  "logFileLoss",
+  "runFilesInSharedFolder",
+  "unfinishedRun",
+] as const satisfies ReadonlyArray<WarningSource>;
+
+/** Whether `source` is one of {@link WARNING_SOURCES_WITH_OWN_TEXT}. */
+export function isWarningSourceWithOwnText(source: unknown): boolean {
+  return (WARNING_SOURCES_WITH_OWN_TEXT as ReadonlyArray<unknown>).includes(
+    source,
+  );
+}

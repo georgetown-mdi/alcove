@@ -30,6 +30,7 @@ import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
 import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { ExchangeDriverEvents } from "@psi/exchangeDriver";
 import type { ExchangeRun } from "./exchangeRun";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
@@ -127,7 +128,7 @@ export function runStateEvents(
     onWarningWithdrawn: (message) =>
       setWarnings((current) => withdrawRunWarning(current, message)),
     ...(setNotices !== undefined && {
-      onNotice: (message: string) =>
+      onNotice: (message: string | MessageWithOperatorText) =>
         setNotices((current) => appendSanitizedRunWarning(current, message)),
     }),
     onResolvedMatching: (matching) =>

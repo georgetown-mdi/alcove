@@ -231,22 +231,6 @@ describe("the stream field", () => {
       },
     ],
     [
-      "username",
-      {
-        kind: "sftp-sign-in-refused",
-        username: "ana\u202e\u001b[2J",
-        credential: "password",
-      },
-    ],
-    [
-      "username",
-      {
-        kind: "sftp-sign-in-unfinished",
-        username: "ana\u202e\u001b[2J",
-        credential: "password",
-      },
-    ],
-    [
       "path",
       { kind: "sftp-folder-missing", path: "/exchange/\u001b[2Jcounty" },
     ],
@@ -259,6 +243,22 @@ describe("the stream field", () => {
       }),
     });
   });
+
+  it.each(["sftp-sign-in-refused", "sftp-sign-in-unfinished"] as const)(
+    "states the SFTP username of %s as typed, its control characters replaced",
+    (kind) => {
+      const stated = (username: string) =>
+        failureCauseStreamField({ kind, username });
+      expect(stated("COUNTY\\ana")).toEqual({
+        kind,
+        username: "COUNTY\\ana",
+      });
+      expect(stated("COUNTY\\ana\u001b[2J")).toEqual({
+        kind,
+        username: "COUNTY\\ana<1b>[2J",
+      });
+    },
+  );
 
   it.each(["own", "invitation"] as const)(
     "states an %s relay as the source of a failed relay connection",

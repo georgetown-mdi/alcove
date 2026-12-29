@@ -17,6 +17,7 @@ import {
   type ConfigDocumentFailure,
 } from "./configDocument.ts";
 import { errnoClause } from "./configInPlaceEdit.ts";
+import { withOwnPathMarked } from "./ownPathError.ts";
 import { pathForSystem } from "./realPath.ts";
 
 /** What {@link readConfigAsWritten} returns. */
@@ -143,7 +144,7 @@ export function configLoadFailure(err: unknown, configFile: string): unknown {
     configFile,
   )} could not be loaded`;
   return keepOperatorSuppliedText(
-    new UsageError(message.text, { cause: err }),
+    new UsageError(message.text, { cause: withOwnPathMarked(err) }),
     message,
   );
 }

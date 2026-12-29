@@ -8,6 +8,7 @@ import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentit
 import { unfinishedRunSentences } from "@alcove/failure-causes/checkProblem";
 import { shownPath } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
@@ -184,7 +185,7 @@ export function ownUnfinishedRunNote(
         }
         log.warn(
           `the note that this run is about to send data could not be saved ` +
-            `to ${location} (${sanitizeErrorForDisplay(err)}). The run goes ` +
+            `to ${location} (${sanitizeErrorForDisplay(withOwnPathMarked(err))}). The run goes ` +
             "on. If it is killed before it ends, there may be no file saying " +
             "that data may have gone out.",
         );
@@ -202,7 +203,7 @@ export function ownUnfinishedRunNote(
         if (!isFileThere(notePath)) return;
         log.warn(
           `this run's note at ${location} could not be removed ` +
-            `(${sanitizeErrorForDisplay(err)}). Delete it: this run ended, ` +
+            `(${sanitizeErrorForDisplay(withOwnPathMarked(err))}). Delete it: this run ended, ` +
             "and the next run would report that its record was not saved.",
         );
       }

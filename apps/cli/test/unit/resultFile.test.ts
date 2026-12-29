@@ -3,7 +3,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { UsageError } from "@alcove/errors/errors";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndRenderWarning,
+  redactAndSanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { recordFilePathIn } from "../../src/recordFile";
@@ -217,6 +220,14 @@ describe("preflightOutputFolder", () => {
 });
 
 describe("runFilesInSharedFolderWarnings", () => {
+  /** The warnings as the terminal shows them. */
+  const shownWarnings = (
+    ...run: Parameters<typeof runFilesInSharedFolderWarnings>
+  ): Array<string> =>
+    runFilesInSharedFolderWarnings(...run).map((warning) =>
+      redactAndRenderWarning(warning),
+    );
+
   const SHARED_KEY_ACCOUNT =
     "Your partner can read its private key and sign as you, and may already " +
     "have a copy. To replace it, move its file out of the shared folder, make " +
@@ -233,7 +244,7 @@ describe("runFilesInSharedFolderWarnings", () => {
   test("an output folder inside the shared folder is named, with its remedy", () => {
     const shared = sharedFolder();
     const output = path.join(shared, "results");
-    const warnings = runFilesInSharedFolderWarnings({
+    const warnings = shownWarnings({
       connection: { channel: "filedrop", path: shared },
       output,
       writeRecord: true,
@@ -251,7 +262,7 @@ describe("runFilesInSharedFolderWarnings", () => {
     const inbound = sharedFolder();
     const outbound = path.join(dir, "outbound");
     const keyFilePath = path.join(inbound, ".alcove.key");
-    const warnings = runFilesInSharedFolderWarnings({
+    const warnings = shownWarnings({
       connection: {
         channel: "filedrop",
         inboundPath: inbound,
@@ -272,7 +283,7 @@ describe("runFilesInSharedFolderWarnings", () => {
   test("a signing identity file inside the shared folder is named", () => {
     const shared = sharedFolder();
     const signingIdentityFilePath = path.join(shared, "identity.json");
-    const warnings = runFilesInSharedFolderWarnings({
+    const warnings = shownWarnings({
       connection: { channel: "filedrop", path: shared },
       output: path.join(dir, "results"),
       writeRecord: true,
@@ -299,7 +310,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       fs.mkdirSync(path.dirname(key), { recursive: true });
       fs.writeFileSync(key, "PRIVATE");
       expect(
-        runFilesInSharedFolderWarnings({
+        shownWarnings({
           connection: { channel: "filedrop", path: shared },
           output: undefined,
           writeRecord: false,
@@ -330,7 +341,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       fs.writeFileSync(inUse, "PRIVATE");
       fs.writeFileSync(leftover, "OLD");
       const warnings = () =>
-        runFilesInSharedFolderWarnings({
+        shownWarnings({
           connection: { channel: "filedrop", path: shared },
           output: undefined,
           writeRecord: false,
@@ -364,7 +375,7 @@ describe("runFilesInSharedFolderWarnings", () => {
     const shared = sharedFolder();
     const leftover = path.join(shared, "old.json");
     fs.writeFileSync(leftover, "OLD");
-    const warnings = runFilesInSharedFolderWarnings({
+    const warnings = shownWarnings({
       connection: { channel: "filedrop", path: shared },
       output: undefined,
       writeRecord: false,
@@ -386,7 +397,7 @@ describe("runFilesInSharedFolderWarnings", () => {
     const link = path.join(dir, "link");
     for (const key of [signsWith, other]) fs.writeFileSync(key, key);
     fs.symlinkSync(shared, link, "junction");
-    const warnings = runFilesInSharedFolderWarnings({
+    const warnings = shownWarnings({
       connection: { channel: "filedrop", path: shared },
       output: undefined,
       writeRecord: false,
@@ -417,7 +428,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       fs.writeFileSync(inUse, "PRIVATE");
       fs.writeFileSync(copy, "PRIVATE");
       fs.writeFileSync(leftover, "OLD");
-      const warnings = runFilesInSharedFolderWarnings({
+      const warnings = shownWarnings({
         connection: { channel: "filedrop", path: shared },
         output: undefined,
         writeRecord: false,
@@ -438,7 +449,7 @@ describe("runFilesInSharedFolderWarnings", () => {
   test("a log file inside a split-directory outbound folder is named", () => {
     const outbound = sharedFolder();
     const logFilePath = path.join(outbound, "alcove.log");
-    const warnings = runFilesInSharedFolderWarnings({
+    const warnings = shownWarnings({
       connection: {
         channel: "filedrop",
         inboundPath: path.join(dir, "inbound"),
@@ -472,7 +483,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       try {
         process.chdir(shared);
         warnings = [
-          ...runFilesInSharedFolderWarnings({
+          ...shownWarnings({
             connection,
             output: path.join(link, "results"),
             writeRecord: true,
@@ -480,7 +491,7 @@ describe("runFilesInSharedFolderWarnings", () => {
             signingIdentityFilePath: path.join(link, "identity.json"),
             logFilePath: path.join(link, "alcove.log"),
           }),
-          ...runFilesInSharedFolderWarnings({
+          ...shownWarnings({
             connection,
             output: undefined,
             writeRecord: true,
@@ -506,7 +517,7 @@ describe("runFilesInSharedFolderWarnings", () => {
   test("a signing identity file and a log file outside the shared folder get no warning", () => {
     const shared = sharedFolder();
     expect(
-      runFilesInSharedFolderWarnings({
+      shownWarnings({
         connection: { channel: "filedrop", path: shared },
         output: path.join(dir, "results"),
         writeRecord: true,
@@ -524,7 +535,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       process.chdir(shared);
       const connection = { channel: "filedrop", path: shared };
       expect(
-        runFilesInSharedFolderWarnings({
+        shownWarnings({
           connection,
           output: undefined,
           writeRecord: true,
@@ -532,7 +543,7 @@ describe("runFilesInSharedFolderWarnings", () => {
         }),
       ).toHaveLength(1);
       expect(
-        runFilesInSharedFolderWarnings({
+        shownWarnings({
           connection,
           output: undefined,
           writeRecord: false,
@@ -551,7 +562,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       const link = path.join(dir, "link");
       fs.symlinkSync(shared, link);
       expect(
-        runFilesInSharedFolderWarnings({
+        shownWarnings({
           connection: { channel: "filedrop", path: shared },
           output: path.join(link, "results"),
           writeRecord: true,
@@ -564,7 +575,7 @@ describe("runFilesInSharedFolderWarnings", () => {
   test("files beside the shared folder, or on another channel, get no warning", () => {
     const shared = sharedFolder();
     expect(
-      runFilesInSharedFolderWarnings({
+      shownWarnings({
         connection: { channel: "filedrop", path: shared },
         output: path.join(dir, "shared-results"),
         writeRecord: true,
@@ -572,7 +583,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       }),
     ).toEqual([]);
     expect(
-      runFilesInSharedFolderWarnings({
+      shownWarnings({
         connection: { channel: "sftp" },
         output: path.join(shared, "results"),
         writeRecord: true,

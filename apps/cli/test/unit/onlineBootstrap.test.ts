@@ -4389,7 +4389,7 @@ describe("runOnlineBootstrap", () => {
         ),
       ).toEqual([
         expect.objectContaining({
-          message: notice?.replaceAll("\\", "\\\\"),
+          message: notice,
           unescapedMessage: notice,
         }),
       ]);

@@ -40,13 +40,13 @@ export function toStreamCount(value: number): number {
 }
 
 /**
- * A path only this party chooses, as it was typed: a program can open it, and a
- * page shows a Windows path with single backslashes. Control characters and
- * line separators are replaced, and a second pass changes nothing more in a path
- * within the cap.
+ * A value only this party chooses, a path or its SFTP username, as it was
+ * typed: a program can open the path, and a page shows a Windows one with
+ * single backslashes. Control characters and line separators are replaced, and a
+ * second pass changes nothing more in a value within the cap.
  */
-function ownPathField(path: string): string {
-  return redactAndRenderOperatorSuppliedText(operatorSuppliedText(path), {
+export function ownValueField(value: string): string {
+  return redactAndRenderOperatorSuppliedText(operatorSuppliedText(value), {
     maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
   });
 }
@@ -218,8 +218,8 @@ function matchesFailureFields(
 /**
  * The stream field for each cause kind: the kind's facts copied one by one, so
  * nothing beyond them widens the line, a path or host a partner can choose
- * escaped as the stream's other free text is, a path only this party chooses as
- * typed, and a wait or age floored to a whole count. Total over
+ * escaped as the stream's other free text is, a path or username only this party
+ * chooses as typed, and a wait or age floored to a whole count. Total over
  * `FailureCauseKind`, so a cause the catalog adds fails to compile here until
  * it has a row.
  */
@@ -298,7 +298,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
           stage: cause.stage,
         },
   "key-file-unusable": (cause) => {
-    const path = ownPathField(cause.path);
+    const path = ownValueField(cause.path);
     return cause.problem === "unreadable"
       ? {
           kind: "key-file-unusable",
@@ -444,16 +444,12 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   }),
   "sftp-sign-in-refused": ({ username, credential }) => ({
     kind: "sftp-sign-in-refused",
-    username: redactAndSanitizeForDisplay(username, {
-      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-    }),
+    username: ownValueField(username),
     ...(credential === undefined ? {} : { credential }),
   }),
   "sftp-sign-in-unfinished": ({ username, credential, timedOutMs }) => ({
     kind: "sftp-sign-in-unfinished",
-    username: redactAndSanitizeForDisplay(username, {
-      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-    }),
+    username: ownValueField(username),
     ...(credential === undefined ? {} : { credential }),
     ...(timedOutMs === undefined
       ? {}
@@ -496,7 +492,7 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
       : { kind: "result-not-delivered", failure: cause.failure },
   "result-file-not-written": ({ path }) => ({
     kind: "result-file-not-written",
-    path: ownPathField(path),
+    path: ownValueField(path),
   }),
   // The term is a configuration key the CLI read off its own schema; a value
   // outside the validator's pattern still reaches the stream escaped and cut.

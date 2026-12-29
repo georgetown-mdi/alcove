@@ -67,6 +67,22 @@ describe("a refused sign-in", () => {
     });
   });
 
+  test.each(["sign-in-refused", "sign-in-dropped"] as const)(
+    "shows the username of %s as typed and escapes the server's text",
+    (ending) => {
+      const username = "COUNTY\\ana";
+      const failure = explainDialFailure(
+        new Error("getConnection: refused by a\\b"),
+        { ...SERVER, username },
+        ending,
+      );
+      const shown = sanitizeErrorForDisplay(failure);
+      expect(shown).toContain(username);
+      expect(shown).not.toContain("COUNTY\\\\ana");
+      expect(shown).toContain("a\\\\b");
+    },
+  );
+
   test("strips a private key pasted as the username", () => {
     const failure = explainDialFailure(
       REFUSED,

@@ -7,12 +7,14 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { describeUndeclaredColumns } from "@alcove/linkage-terms/metadata";
+import { redactAndRenderWarning } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SENT_COLUMNS_LABEL } from "./termsUpdateLabels";
 import { dateTimeLabel } from "./formatting";
 
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { PreparedExchange } from "@alcove/core/exchange";
 
@@ -26,17 +28,20 @@ import type { PreparedExchange } from "@alcove/core/exchange";
  * driver `onWarning` slot folds through this function; the seat warning-sink
  * lint rule (`apps/web/eslint.config.js`) holds that routing. `maxLength` is a
  * whole-message composition budget, not the per-value default -- see
- * docs/spec/DISPLAY_ESCAPE.md, "Display sanitization escape format".
+ * docs/spec/DISPLAY_ESCAPE.md, "Display sanitization escape format". A message
+ * that marks this party's own paths shows those as typed and escapes the rest.
  */
 export function appendSanitizedRunWarning<TWarning extends string>(
   current: ReadonlyArray<TWarning>,
-  message: string,
+  message: string | MessageWithOperatorText,
 ): Array<TWarning | Displayable> {
   return [
     ...current,
-    sanitizeForDisplay(message, {
-      maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    }),
+    typeof message === "string"
+      ? sanitizeForDisplay(message, {
+          maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+        })
+      : redactAndRenderWarning(message),
   ];
 }
 

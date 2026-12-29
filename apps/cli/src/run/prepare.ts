@@ -15,8 +15,12 @@ import {
 import { selectRunRelay } from "@alcove/core/relayCredential";
 import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { markOwnValue } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  redactAndRenderWarning,
+  redactPrivateKeyMaterial,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
@@ -370,14 +374,14 @@ export function warnUndeclaredColumns(params: {
 }): boolean {
   const { prepared, alreadyWarned, log, emit, configuration } = params;
   if (alreadyWarned) return alreadyWarned;
-  const undeclaredNotice = undeclaredColumnsNotice(prepared, configuration);
-  if (undeclaredNotice === undefined) return alreadyWarned;
-  log.info(
-    redactAndSanitizeForDisplay(undeclaredNotice, {
-      maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    }),
-  );
-  emit((e) => e.warning("undeclaredColumns", undeclaredNotice));
+  const text = undeclaredColumnsNotice(prepared, configuration);
+  if (text === undefined) return alreadyWarned;
+  const notice =
+    configuration === undefined
+      ? text
+      : markOwnValue(text, redactPrivateKeyMaterial(configuration.path));
+  log.info(redactAndRenderWarning(notice));
+  emit((e) => e.warning("undeclaredColumns", notice));
   return true;
 }
 
@@ -816,11 +820,7 @@ export async function prepareTransport(
   });
   const payloadSendNotice = payloadSendBeyondConfigurationNotice(prepared);
   if (payloadSendNotice !== undefined) {
-    log.warn(
-      redactAndSanitizeForDisplay(payloadSendNotice, {
-        maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-      }),
-    );
+    log.warn(redactAndRenderWarning(payloadSendNotice));
     emit((e) => e.warning("payloadSendBeyondConfiguration", payloadSendNotice));
   }
   const checked = await checkRunLocalInputs({
@@ -845,7 +845,7 @@ export async function prepareTransport(
     logFilePath:
       logFile === undefined ? undefined : normalizeLogFilePath(logFile),
   })) {
-    log.warn(warning);
+    log.warn(redactAndRenderWarning(warning));
     emit((e) => e.warning("runFilesInSharedFolder", warning));
   }
   if (writeRecord) {
@@ -857,8 +857,11 @@ export async function prepareTransport(
     });
     const left = readUnfinishedRunNote(build.unfinishedRunNotePath);
     if (left !== undefined) {
-      const notice = unfinishedRunNotice(left, "run");
-      log.warn(notice);
+      const notice = markOwnValue(
+        unfinishedRunNotice(left, "run"),
+        shownPath(left.path),
+      );
+      log.warn(redactAndRenderWarning(notice));
       emit((e) => e.warning("unfinishedRun", notice));
     }
   }

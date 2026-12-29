@@ -27,6 +27,7 @@ import { stringify as stringifyYaml } from "yaml";
 
 import {
   UNESCAPED_MESSAGE_FIELD,
+  UNESCAPED_MESSAGE_SPANS_FIELD,
   buildSynthesizedWarningEvent,
   validateAndSanitizeEvent,
 } from "@jobs/cliDriver";
@@ -34,8 +35,13 @@ import {
   createFetchJobApiClient,
   createServerJobReattachDriver,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JobManager } from "@jobs/jobManager";
+import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { configurationSaveWarnings } from "@console/mountedConfiguration";
 import { editOwnSettings } from "@jobs/ownSettingsEdit";
@@ -342,6 +348,91 @@ describe("each CLI warning source renders in a console seat escaped once", () =>
     expect(relayed).toHaveLength(CLI_WARNING_TEXT.length + 1);
     for (const event of relayed)
       expect(event).not.toHaveProperty(UNESCAPED_MESSAGE_FIELD);
+  });
+});
+
+describe("a warning that names this side's own path beside a partner's text", () => {
+  const OWN_PATH = "C:\\work\\results";
+  const message = messageWithOperatorText`the output folder ${operatorSuppliedText(
+    OWN_PATH,
+  )} is inside the shared folder ${PARTNER_VALUE}`;
+  const asTyped = `the output folder ${OWN_PATH} is inside the shared folder ${ESCAPED_ONCE}`;
+  const escapedWhole = renderedOnce(message.text);
+
+  test("shows its path as typed and escapes the partner's text once", async () => {
+    const { record, id } = await runJob(
+      "own-path",
+      cliWarningLine("runFilesInSharedFolder", message.text, {
+        [UNESCAPED_MESSAGE_SPANS_FIELD]: message.spans,
+      }),
+    );
+    expect(relayedWarnings(record)[0]).not.toHaveProperty(
+      UNESCAPED_MESSAGE_SPANS_FIELD,
+    );
+    expect(await seatWarnings(id, await sseBody(id))).toEqual([asTyped]);
+  });
+
+  test.each<[string, string, Record<string, unknown>]>([
+    [
+      "a source whose message marks no own path",
+      "termsExchange",
+      { [UNESCAPED_MESSAGE_SPANS_FIELD]: message.spans },
+    ],
+    [
+      "parts that do not join back to the message",
+      "runFilesInSharedFolder",
+      {
+        [UNESCAPED_MESSAGE_SPANS_FIELD]: [
+          { text: `${message.text}.`, operatorSupplied: true },
+        ],
+      },
+    ],
+    [
+      "parts that are malformed",
+      "runFilesInSharedFolder",
+      {
+        [UNESCAPED_MESSAGE_SPANS_FIELD]: [
+          { text: message.text, operatorSupplied: "true" },
+        ],
+      },
+    ],
+    [
+      "parts under the relay's own field name",
+      "runFilesInSharedFolder",
+      {
+        [WARNING_MESSAGE_SPANS_FIELD]: [
+          { text: message.text, operatorSupplied: true },
+        ],
+      },
+    ],
+  ])("is escaped whole with %s", async (_label, source, extra) => {
+    const { record, id } = await runJob(
+      "own-path-refused",
+      cliWarningLine(source, message.text, extra),
+    );
+    const [event] = relayedWarnings(record);
+    expect(event).not.toHaveProperty(WARNING_MESSAGE_SPANS_FIELD);
+    expect(event).not.toHaveProperty(UNESCAPED_MESSAGE_SPANS_FIELD);
+    expect(await seatWarnings(id, await sseBody(id))).toEqual([escapedWhole]);
+  });
+
+  test("is escaped whole where the relay redacts or cuts the text", () => {
+    const key =
+      "-----BEGIN OPENSSH PRIVATE KEY-----\nc2VjcmV0\n-----END OPENSSH PRIVATE KEY-----";
+    for (const text of [
+      `at ${key}`,
+      "x".repeat(WARNING_MESSAGE_MAX_DISPLAY_LENGTH + 1),
+    ]) {
+      const event = validateAndSanitizeEvent({
+        v: 1,
+        type: "warning",
+        source: "runFilesInSharedFolder",
+        [UNESCAPED_MESSAGE_FIELD]: text,
+        [UNESCAPED_MESSAGE_SPANS_FIELD]: [{ text, operatorSupplied: true }],
+      });
+      expect(event?.message).not.toBe(text);
+      expect(event).not.toHaveProperty(WARNING_MESSAGE_SPANS_FIELD);
+    }
   });
 });
 

@@ -42,7 +42,7 @@ import {
   readInvitation,
   refuseUnprovidingInvitation,
 } from "./invitationDecode";
-import { sentenceWithOwnPath } from "./ownPathSentence";
+import { sentenceWithOwnValue } from "./ownValueSentence";
 import { parseSensitiveJson, type SensitiveFileLabel } from "./sensitiveFile";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -66,6 +66,7 @@ import {
   warnIfFileOverPermissive,
   writeFileOwnerOnly,
 } from "@alcove/party-files/fileUtils";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 import type { KeyStore } from "./keyStore";
@@ -196,7 +197,7 @@ function keyFileUnusableError(
 ): UsageError {
   const file = pathForSystem(keyFilePath);
   const cause = { kind: "key-file-unusable", path: file, ...failure } as const;
-  const message = sentenceWithOwnPath(cause);
+  const message = sentenceWithOwnValue(cause);
   return markFailureCause(
     keepOperatorSuppliedText(new UsageError(message.text, options), message),
     cause,
@@ -231,7 +232,7 @@ function keyFileReadError(keyFilePath: string, err: unknown): UsageError {
     return keyFileUnusableError(
       keyFilePath,
       { problem: isLink(keyFilePath) ? "not-a-file" : "missing" },
-      { cause: err },
+      { cause: withOwnPathMarked(err) },
     );
   if (isNotAFile(keyFilePath))
     return keyFileUnusableError(keyFilePath, { problem: "not-a-file" });
@@ -243,7 +244,7 @@ function keyFileReadError(keyFilePath: string, err: unknown): UsageError {
       problem: "unreadable",
       ...(PERMISSION_ERROR_CODES.has(code) && { accessRefused: true }),
     },
-    { cause: err },
+    { cause: withOwnPathMarked(err) },
   );
 }
 

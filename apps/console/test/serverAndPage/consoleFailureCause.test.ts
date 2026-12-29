@@ -42,6 +42,7 @@ import {
   proxyFailureSteps,
   useEnvironmentProxy,
 } from "@alcove/connection-settings/environmentProxy";
+import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
@@ -720,6 +721,49 @@ describe("a console run that failed on a catalog cause", () => {
         { channel: "filedrop" },
       ).message,
     ).toContain(failureCauseSentence(missing));
+  });
+
+  // The system's own error behind the cause names the same folder.
+  test("a Windows path of this party's own is shown as typed in the system's error too", () => {
+    const folder = "C:\\work\\results";
+    const lost = { kind: "result-file-not-written", path: folder } as const;
+    const link = `ENOSPC, open '${folder}\\out.csv'`;
+    expect(
+      failureFor(
+        "output",
+        relayedFromCli({
+          report: `${failureCauseSentence(lost)}\ncaused by: ${link}`,
+          cause: failureCauseStreamField(lost),
+          exitCode: 73,
+        }),
+        { channel: "filedrop" },
+      ).reportedCause,
+    ).toBe(`${failureCauseSentence(lost)}\ncaused by: ${link}`);
+  });
+
+  test("a cause a server or a partner has a part in leaves the chain escaped", () => {
+    const cause = {
+      kind: "sftp-sign-in-refused",
+      username: "COUNTY\\ana",
+    } as const;
+    const event = validateAndSanitizeEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: `${failureCauseSentence(cause)}\ncaused by: denied COUNTY\\ana`,
+      cause: failureCauseStreamField(cause),
+      exitCode: 69,
+    });
+    expect(event?.[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
+      sanitizeForDisplay(failureCauseSentence(cause)),
+      "denied COUNTY\\\\ana",
+    ]);
+    // The page states the cause itself, with the username as typed.
+    expect(
+      failureFor("exchange", relayedTerminalErrorOf(event!), {
+        channel: "sftp",
+      }).message,
+    ).toContain(failureCauseSentence(cause));
   });
 
   test("any other lost write keeps the command-line tool's next step in the report", () => {

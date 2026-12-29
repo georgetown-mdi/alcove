@@ -22,11 +22,12 @@ import { replaceControlsInResultCell } from "@alcove/untrusted-text/sanitizeForD
 import { settleWithinCeiling, type CeilingOutcome } from "./ceiling";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { missingDrive, noDriveSentences } from "../missingDrive";
-import { sentenceWithOwnPath } from "../ownPathSentence";
+import { sentenceWithOwnValue } from "../ownValueSentence";
 import { InputNotFoundError, withExitCode } from "./exit";
 import { writePromptLine } from "./prompt";
 import { UNAVAILABLE_EXIT_CODE } from "@alcove/cli-contract";
 import { createOwnerOnlyWriteStream } from "@alcove/party-files/fileUtils";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 /**
@@ -111,7 +112,10 @@ function inputStatError(rawInput: string, err: unknown): Error {
   }
   const message = messageWithOperatorText`${operatorSuppliedText(input)} cannot be read (${code ?? "unknown error"})`;
   return withExitCode(
-    keepOperatorSuppliedText(new Error(message.text, { cause: err }), message),
+    keepOperatorSuppliedText(
+      new Error(message.text, { cause: withOwnPathMarked(err) }),
+      message,
+    ),
     UNAVAILABLE_EXIT_CODE,
   );
 }
@@ -489,10 +493,10 @@ function resultFileNotWritten(output: string, error: unknown): Error {
     kind: "result-file-not-written",
     path: redactPrivateKeyMaterial(path.dirname(pathForSystem(output))),
   } as const;
-  const message = sentenceWithOwnPath(cause);
+  const message = sentenceWithOwnValue(cause);
   return markFailureCause(
     keepOperatorSuppliedText(
-      new Error(message.text, { cause: error }),
+      new Error(message.text, { cause: withOwnPathMarked(error) }),
       message,
     ),
     cause,

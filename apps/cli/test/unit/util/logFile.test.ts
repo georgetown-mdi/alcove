@@ -256,6 +256,43 @@ test("configureLogFile: lines lost after the run-end report are summarized once 
   ]);
 });
 
+test.skipIf(process.platform === "win32")(
+  "configureLogFile: both lost-line reports replace what could drive a terminal in the log file's path",
+  () => {
+    const dir = path.join(tmpDir, "a\u001b[2J\u2028b");
+    fs.mkdirSync(dir);
+    const openSpy = vi.spyOn(fs, "openSync");
+    const sink = configureLogFile(`${dir}\\lost.log`);
+    const logFd = openSpy.mock.results[0].value as number;
+    openSpy.mockRestore();
+    const realWriteSync = fs.writeSync;
+    const writeSpy = vi.spyOn(fs, "writeSync").mockImplementation(((
+      fd: number,
+      ...args: never[]
+    ) => {
+      if (fd === logFd) throw new Error("EIO: i/o error, write");
+      return (realWriteSync as (...a: unknown[]) => number)(fd, ...args);
+    }) as typeof fs.writeSync);
+    const { stderrWrites, restore } = captureStdio();
+    try {
+      sink.writePlain("lost");
+      sink.close();
+    } finally {
+      restore();
+      writeSpy.mockRestore();
+    }
+    const shown = `${tmpDir}/a<1b>[2J<2028>b/lost.log`;
+    expect(stderrWrites).toEqual([
+      `log file ${shown} write error: EIO: i/o error, write. Lines that ` +
+        "cannot be written to it are counted, and the count is reported " +
+        "before the command ends.\n",
+      `1 diagnostic line could not be written to log file ${shown}, and the ` +
+        "file is missing them. Check the disk or mount holding the file " +
+        "before the next run.\n",
+    ]);
+  },
+);
+
 test("configureLogFile: a sink that lost nothing reports nothing", () => {
   const sink = configureLogFile(path.join(tmpDir, "whole.log"));
   const { stderrWrites, restore } = captureStdio();

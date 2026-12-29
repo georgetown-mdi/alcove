@@ -1,11 +1,13 @@
 import { errorMessage } from "@alcove/errors/errors";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import {
+  displaySpansOf,
   operatorSuppliedSpans,
   operatorSuppliedValue,
 } from "./operatorSuppliedText.ts";
 import type {
   DisplaySpan,
+  MessageWithOperatorText,
   OperatorSuppliedText,
 } from "./operatorSuppliedText.ts";
 import {
@@ -17,6 +19,7 @@ import {
   renderOperatorSuppliedSpanText,
   replaceControlCharactersForDisplay,
   sanitizeForDisplay,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "./sanitizeForDisplay.ts";
 import type {
   Displayable,
@@ -254,6 +257,24 @@ export function redactAndRenderOperatorSuppliedText(
 }
 
 /**
+ * {@link redactAndSanitizeForDisplay} for a whole warning, under the one budget
+ * every warning sink applies ({@link WARNING_MESSAGE_MAX_DISPLAY_LENGTH}): a
+ * span the operator supplied is rendered as typed and every other escaped. A
+ * plain string is escaped whole, and so is a message whose joined text
+ * redaction changes, since a key block can cross spans.
+ */
+export function redactAndRenderWarning(
+  message: string | MessageWithOperatorText,
+): Displayable {
+  const spans = displaySpansOf(message);
+  const text = spans.map((span) => span.text).join("");
+  const options = { maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH };
+  return holdsPrivateKeyMaterial(text)
+    ? redactAndSanitizeForDisplay(text, options)
+    : renderSpans(spans, options);
+}
+
+/**
  * Where the display form of a message whose line breaks are its own is kept
  * for {@link sanitizeErrorForDisplay} to read.
  *
@@ -408,24 +429,35 @@ export function sanitizeKeepingLineBreaks(
 }
 
 /**
- * Escape one link span by span: operator-supplied spans render as typed, every
+ * Escape one message span by span: operator-supplied spans render as typed, every
  * other span is escaped.
  *
- * The budget is the link's, spent in span order; the first span that does not
- * fit is cut and marked and the rest dropped. Redaction runs per span, so a
- * `BEGIN` marker in an operator's path costs that path and not the sentence
- * telling them what to do. `keepsLineBreaks` keeps the breaks of the escaped
- * spans; one inside an operator-supplied span becomes its marker either way.
+ * The budget is the message's, spent in span order; the first span that does not
+ * fit is cut and marked and the rest dropped. Redaction runs per span, so on
+ * an error link that keeps no line breaks of its own a `BEGIN` marker in an
+ * operator's path costs that path and not the sentence telling them what to
+ * do; {@link redactAndRenderWarning} redacts the joined text instead.
+ * `redacts` is false for text already redacted.
+ * `keepsLineBreaks` keeps the breaks of the escaped spans; one inside an
+ * operator-supplied span becomes its marker either way.
  */
 function renderSpans(
   spans: ReadonlyArray<DisplaySpan>,
-  keepsLineBreaks = false,
-): string {
+  {
+    keepsLineBreaks = false,
+    maxLength = COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+    redacts = true,
+  }: {
+    keepsLineBreaks?: boolean;
+    maxLength?: number;
+    redacts?: boolean;
+  } = {},
+): Displayable {
   let rendered = "";
   for (const span of spans) {
-    const room = COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH - rendered.length;
+    const room = maxLength - rendered.length;
     if (room <= 0) break;
-    const text = redactPrivateKeyMaterial(span.text);
+    const text = redacts ? redactPrivateKeyMaterial(span.text) : span.text;
     const shown = span.operatorSupplied
       ? renderOperatorSuppliedSpanText(text, { maxLength: room })
       : keepsLineBreaks
@@ -435,7 +467,7 @@ function renderSpans(
     // The render truncated and marked this span; no room is left for the rest.
     if (shown.length > room) break;
   }
-  return rendered;
+  return rendered as Displayable;
 }
 
 /**
@@ -453,7 +485,7 @@ function renderKeptLines(
   return spans !== undefined &&
     kept === message &&
     !holdsPrivateKeyMaterial(message)
-    ? renderSpans(spans, true)
+    ? renderSpans(spans, { keepsLineBreaks: true })
     : renderFirstPartyLineBreaks(kept);
 }
 
@@ -630,6 +662,24 @@ export function sanitizeErrorForDisplayWithStep(
     : `${rendered.slice(0, at)} ${step}${rendered.slice(at)}`;
 }
 
+/** `link` split at every place it names `ownPath`, each with a backslash
+ * directly after it, as spans the operator supplied. */
+function spansNaming(link: string, ownPath: string): Array<DisplaySpan> {
+  const spans: Array<DisplaySpan> = [];
+  let from = 0;
+  for (;;) {
+    const at = link.indexOf(ownPath, from);
+    if (at === -1) break;
+    let end = at + ownPath.length;
+    if (link[end] === "\\") end += 1;
+    spans.push({ text: link.slice(from, at), operatorSupplied: false });
+    spans.push({ text: link.slice(at, end), operatorSupplied: true });
+    from = end;
+  }
+  spans.push({ text: link.slice(from), operatorSupplied: false });
+  return spans;
+}
+
 /**
  * Take a chain {@link sanitizeErrorForDisplay} already rendered and return its
  * links, each escaped and bounded as that renderer bounds them (at most
@@ -655,15 +705,28 @@ export function sanitizeErrorForDisplayWithStep(
  * It escapes and does not redact: redaction already ran at composition and per
  * link, and another pass would give a planted marker a second chance to
  * consume the recovery text behind it.
+ *
+ * `ownPath` is a path only this party chose, for a chain that holds no partner
+ * or server text: it is rendered as typed wherever a link names it, with the
+ * separator in front of a file name in it. A caller whose chain can hold such
+ * text leaves it out.
  */
-export function sanitizeErrorChainLinks(rendered: string): Array<string> {
+export function sanitizeErrorChainLinks(
+  rendered: string,
+  ownPath?: string,
+): Array<string> {
   const links = rendered.split(ERROR_CAUSE_SEPARATOR);
   const kept = links.slice(0, MAX_ERROR_CAUSE_DEPTH);
   const last = kept.length - 1;
   const arrivedElided = kept[last].endsWith(ELISION_SUFFIX);
   if (arrivedElided) kept[last] = kept[last].slice(0, -ELISION_SUFFIX.length);
   const escaped = kept.map((link) =>
-    sanitizeKeepingLineBreaks(link, COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH),
+    ownPath === undefined || ownPath === ""
+      ? sanitizeKeepingLineBreaks(link, COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH)
+      : renderSpans(spansNaming(link, ownPath), {
+          keepsLineBreaks: true,
+          redacts: false,
+        }),
   );
   // Appended after the escape and the cap, as the renderer does.
   if (arrivedElided || links.length > MAX_ERROR_CAUSE_DEPTH)

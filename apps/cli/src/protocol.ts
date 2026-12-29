@@ -62,6 +62,7 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
+  redactAndRenderWarning,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -101,6 +102,7 @@ import {
   type ErrorPhase,
 } from "@alcove/cli-contract";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -504,13 +506,6 @@ const SINGLE_PASS_STAGE_DEFINITIONS: ExchangeStageDefinition[] = [
   },
 ];
 
-/** A notice as stderr shows it: redacted and escaped at the warning budget. */
-function shownNotice(message: string) {
-  return redactAndSanitizeForDisplay(message, {
-    maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  });
-}
-
 /**
  * The callback a signing run gives core for a first-contact pin: record it
  * into `configPath` and state it, with the qualifier where the pinned
@@ -530,7 +525,7 @@ export function partnerCertificatePinHandler(
       configPath,
       selfSignature,
     );
-    log.info(shownNotice(message));
+    log.info(redactAndRenderWarning(message));
     emit((e) => e.partnerCertificatePinned(message, selfSignature));
   };
 }
@@ -1225,7 +1220,7 @@ async function clearRotationInFlightMarker(
     log.info(
       `${keyStoreWords(keyStore.kind).lead}${location} still records this ` +
         "key exchange as in flight, because removing " +
-        `that record failed: ${sanitizeErrorForDisplay(err)}`,
+        `that record failed: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`,
     );
   }
 }
@@ -1450,7 +1445,7 @@ async function runConfigWrite(params: {
     log.error(
       "writing the configuration after the terms exchange failed; the " +
         "rotated key is saved and the exchange will continue: " +
-        sanitizeErrorForDisplay(writeErr),
+        sanitizeErrorForDisplay(withOwnPathMarked(writeErr)),
     );
     // A supervisor that discards stderr on a run that completes would
     // otherwise have nothing to tell it the setup is half provisioned.
@@ -1622,7 +1617,7 @@ async function authenticateRun(params: {
           log.warn(
             "could not remove the previous shared secret from " +
               `${keyStoreWords(keyStore.kind).lead}${location}: ` +
-              sanitizeErrorForDisplay(failure),
+              sanitizeErrorForDisplay(withOwnPathMarked(failure)),
           );
         }
       },

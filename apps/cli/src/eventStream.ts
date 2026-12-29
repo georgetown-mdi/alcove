@@ -6,10 +6,7 @@ import {
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import {
-  FAILURE_CAUSE_PATH_MAX_LENGTH,
-  failureCauseOf,
-} from "@alcove/failure-causes/failureCause";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   classifyFailure,
   isTrustBoundaryFailure,
@@ -17,7 +14,9 @@ import {
 } from "@alcove/core/failureClass";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { onProxyNotice } from "@alcove/connection-settings/environmentProxy";
+import { displaySpansOf } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
+  redactAndRenderWarning,
   redactAndSanitizeForDisplay,
   redactAndFitUnescaped,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -37,6 +36,7 @@ import type {
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import {
   EVENT_RESULT_CLUSTER_SHAPES_MAX,
@@ -47,7 +47,9 @@ import {
   WARNING_EVENT_ML_DSA_87_NOT_CHECKED,
   failureCauseStreamField,
   isProgressPercent,
+  isWarningSourceWithOwnText,
   ownProgressStep,
+  ownValueField,
   toStreamCount,
 } from "@alcove/cli-contract";
 import type {
@@ -204,12 +206,21 @@ export function buildOwnProgressEvent(
 /**
  * Build a warning event from the notice that raised it and its message.
  * `source` is required rather than defaulted so a new warning site cannot
- * compile until it chooses a {@link WARNING_SOURCES} value.
+ * compile until it chooses a {@link WARNING_SOURCES} value. The spans `message`
+ * marks as this party's own are read only on a source in
+ * `WARNING_SOURCES_WITH_OWN_TEXT`; on any other the text is escaped whole.
  */
 export function buildWarningEvent(
   source: WarningSource,
-  message: string,
+  message: string | MessageWithOperatorText,
 ): WarningEvent {
+  const text = typeof message === "string" ? message : message.text;
+  const composed = isWarningSourceWithOwnText(source) ? message : text;
+  const unescapedMessage = redactAndFitUnescaped(
+    text,
+    WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  );
+  const spans = displaySpansOf(composed);
   return {
     v: EVENT_STREAM_VERSION,
     type: "warning",
@@ -221,13 +232,14 @@ export function buildWarningEvent(
     // warning-composition budget (WARNING_MESSAGE_MAX_DISPLAY_LENGTH) rather
     // than the per-value default. Full rationale: docs/spec/CLI_EVENTS.md
     // (the `warning` message field).
-    message: redactAndSanitizeForDisplay(message, {
-      maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    }),
-    unescapedMessage: redactAndFitUnescaped(
-      message,
-      WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    ),
+    message: redactAndRenderWarning(composed),
+    unescapedMessage,
+    // Spans describe the text only where neither redaction nor the cut
+    // changed it.
+    ...(unescapedMessage === text &&
+      spans.some((span) => span.operatorSupplied) && {
+        unescapedMessageSpans: spans,
+      }),
   };
 }
 
@@ -248,7 +260,7 @@ function mlDsa87SelfSignatureField(
  * ML-DSA-87 self-signature was not checked.
  */
 export function buildPartnerCertificatePinnedEvent(
-  message: string,
+  message: string | MessageWithOperatorText,
   selfSignature: PinnedCertificateSelfSignature,
 ): WarningEvent {
   return {
@@ -335,9 +347,7 @@ export function buildResultEvent(
           matchedRows: toStreamCount(table.matchedRows),
           ...(table.resultPath !== undefined
             ? {
-                resultPath: redactAndSanitizeForDisplay(table.resultPath, {
-                  maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
-                }),
+                resultPath: ownValueField(table.resultPath),
               }
             : {}),
         }
@@ -604,9 +614,10 @@ class EventStreamWriter {
     }
     if (event.type === "result" || event.type === "error")
       this.terminated = true;
-    // Two fields hold text no escape has touched (a warning's
-    // `unescapedMessage`, a fill warning's `columns`), so the line is encoded
-    // to printable ASCII rather than left to `JSON.stringify` alone.
+    // Three fields hold text no escape has touched (a warning's
+    // `unescapedMessage` and its spans, a fill warning's `columns`), so the
+    // line is encoded to printable ASCII rather than left to `JSON.stringify`
+    // alone.
     const line = asciiSafeJsonText(JSON.stringify(event)) + "\n";
     const buf = Buffer.from(line, "utf8");
     let offset = 0;
@@ -644,13 +655,19 @@ export interface EventStreamEmitter {
   partnerProgress(percent: number | undefined): void;
   /** What is shown of this party's own step, or `undefined` to clear it. */
   ownProgress(shown: ShownStepProgress | undefined): void;
-  warning(source: WarningSource, message: string): void;
+  warning(
+    source: WarningSource,
+    message: string | MessageWithOperatorText,
+  ): void;
   payloadReceiveTaken(
     message: Displayable,
     shownColumns: readonly string[],
     columnCount: number,
   ): void;
-  logFileLoss(message: string, lostLines: number): void;
+  logFileLoss(
+    message: string | MessageWithOperatorText,
+    lostLines: number,
+  ): void;
   /**
    * An `invitationRelayEnrollment` warning, holding `secretKind` where the run
    * enrolls both its current and its previous secret.
@@ -664,7 +681,7 @@ export interface EventStreamEmitter {
    * where the pinned certificate's ML-DSA-87 self-signature was not checked.
    */
   partnerCertificatePinned(
-    message: string,
+    message: string | MessageWithOperatorText,
     selfSignature: PinnedCertificateSelfSignature,
   ): void;
   metrics(
@@ -812,7 +829,7 @@ export function emitTo(
  * handler's `process.exit` is never raced.
  */
 export function reportPersistenceLoss(
-  notice: string,
+  notice: string | MessageWithOperatorText,
   eventStream: EventStreamEmitter | undefined,
 ): void {
   eventStream?.warning("persistenceLoss", notice);

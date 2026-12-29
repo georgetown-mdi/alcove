@@ -9,6 +9,7 @@ import type {
   StageDefinition,
 } from "./exchangeLifecycle";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { PsiProgress } from "@alcove/core/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
@@ -56,7 +57,7 @@ export interface ExchangeDriverEvents<
    * Optional -- a consumer with no warning surface omits it -- and never
    * terminal: the run still ends in exactly one `onResult`/`onError`, though a
    * teardown notice can arrive after it. */
-  onWarning?: (message: string) => void;
+  onWarning?: (message: string | MessageWithOperatorText) => void;
   /** A notice raised through {@link onWarning} that no longer describes the
    * run, such as a wait it has come out of. Raised by the in-browser driver
    * alone. Optional. */
@@ -67,7 +68,7 @@ export interface ExchangeDriverEvents<
    * from the in-browser driver, which path carries the exchange. Optional: a
    * consumer that omits it gets the line through `onWarning`, so it is never
    * dropped. */
-  onNotice?: (message: string) => void;
+  onNotice?: (message: string | MessageWithOperatorText) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once by the in-browser driver at the post-terms, pre-round boundary
    * {@link runExchangeLifecycle} names it at, so the consumer states the pair on

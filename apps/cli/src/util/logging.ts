@@ -18,7 +18,15 @@ import {
   setDiagnosticSink,
   setLogLevel,
 } from "@alcove/untrusted-text/logger";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  redactAndRenderWarning,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   restrictNewFileToOwnerOnWindows,
   stripExtendedAcls,
@@ -334,7 +342,9 @@ export function configureLogFile(logFilePath: string): LogSink {
         loss.lost++;
         if (loss.lost === 1)
           writeStderrLine(
-            `log file ${normalized} write error: ` +
+            redactAndRenderWarning(
+              messageWithOperatorText`log file ${operatorSuppliedText(normalized)} write error: `,
+            ) +
               sanitizeErrorForDisplay(err) +
               ". Lines that cannot be written to it are counted, and the " +
               "count is reported before the command ends.\n",
@@ -492,7 +502,7 @@ let activeLogFile: ActiveLogFile | undefined;
  * whatever was lost after that.
  */
 export function takeLogFileLossReport():
-  { notice: string; lostLines: number } | undefined {
+  { notice: MessageWithOperatorText; lostLines: number } | undefined {
   return activeLogFile === undefined
     ? undefined
     : summarizeLogFileLoss(activeLogFile.loss);
@@ -500,15 +510,16 @@ export function takeLogFileLossReport():
 
 function summarizeLogFileLoss(
   loss: LogFileLoss,
-): { notice: string; lostLines: number } | undefined {
+): { notice: MessageWithOperatorText; lostLines: number } | undefined {
   if (loss.lost === loss.reported) return undefined;
   const lostLines = loss.lost - loss.reported;
   loss.reported = loss.lost;
-  const notice =
-    `${lostLines} diagnostic ${lostLines === 1 ? "line" : "lines"} could not ` +
-    `be written to log file ${loss.path}, and the file is missing them. ` +
-    "Check the disk or mount holding the file before the next run.";
-  writeStderrLine(`${notice}\n`);
+  const notice = messageWithOperatorText`${lostLines} diagnostic ${
+    lostLines === 1 ? "line" : "lines"
+  } could not be written to log file ${operatorSuppliedText(
+    loss.path,
+  )}, and the file is missing them. Check the disk or mount holding the file before the next run.`;
+  writeStderrLine(`${redactAndRenderWarning(notice)}\n`);
   return { notice, lostLines };
 }
 

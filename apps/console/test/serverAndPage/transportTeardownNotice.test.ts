@@ -31,6 +31,7 @@ import type {
   ServerJobExchangeDriverConfig,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { JobRecord } from "@jobs/jobManager";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // A transport close that overran its ceiling leaves this party's protocol files
@@ -338,7 +339,7 @@ describe("the console reads that report off the job's status", () => {
     const { client } = terminalThenStatus(
       finalStatus({ transportTeardownOverran: true }),
     );
-    const warnings: Array<string> = [];
+    const warnings: Array<string | MessageWithOperatorText> = [];
     const results: Array<unknown> = [];
 
     await createServerJobExchangeDriver(driverConfig(), client).run({
@@ -356,19 +357,20 @@ describe("the console reads that report off the job's status", () => {
     // seat would render it.
     expect(results).toHaveLength(1);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("protocol files");
-    expect(warnings[0]).toContain(`"${SWEEP_CONTROL_LABEL}"`);
+    const notice = String(warnings[0]);
+    expect(notice).toContain("protocol files");
+    expect(notice).toContain(`"${SWEEP_CONTROL_LABEL}"`);
     // The console's own copy, not a relay of the CLI's: the flag behind the
     // control and the CLI's own sentences stay out of it.
-    expect(warnings[0]).not.toContain("--sweep-exchange-files");
-    expect(warnings[0].length).toBeLessThanOrEqual(
+    expect(notice).not.toContain("--sweep-exchange-files");
+    expect(notice.length).toBeLessThanOrEqual(
       WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
     );
   });
 
   test("a final status without the report raises no notice", async () => {
     const { client, asks } = terminalThenStatus(finalStatus());
-    const warnings: Array<string> = [];
+    const warnings: Array<string | MessageWithOperatorText> = [];
 
     await createServerJobExchangeDriver(driverConfig(), client).run({
       signal: new AbortController().signal,
@@ -393,7 +395,7 @@ describe("the console reads that report off the job's status", () => {
       ERROR_EVENT,
     );
     const sequence: Array<string> = [];
-    const warnings: Array<string> = [];
+    const warnings: Array<string | MessageWithOperatorText> = [];
 
     await createServerJobExchangeDriver(driverConfig(), client).run({
       signal: new AbortController().signal,
@@ -408,12 +410,12 @@ describe("the console reads that report off the job's status", () => {
     });
 
     expect(sequence).toEqual(["error", "warning"]);
-    expect(warnings[0]).toContain("protocol files");
+    expect(String(warnings[0])).toContain("protocol files");
   });
 
   test("a run that failed and reported no overrun is told nothing extra", async () => {
     const { client, asks } = terminalThenStatus(finalStatus(), ERROR_EVENT);
-    const warnings: Array<string> = [];
+    const warnings: Array<string | MessageWithOperatorText> = [];
     const errors: Array<unknown> = [];
 
     await createServerJobExchangeDriver(driverConfig(), client).run({
@@ -439,7 +441,7 @@ describe("the console reads that report off the job's status", () => {
       finalStatus({ exitReconciled: false }),
       finalStatus({ transportTeardownOverran: true }),
     ]);
-    const warnings: Array<string> = [];
+    const warnings: Array<string | MessageWithOperatorText> = [];
 
     await raiseTeardownLeftoverFilesNotice(
       client,
@@ -452,7 +454,7 @@ describe("the console reads that report off the job's status", () => {
 
     expect(asks).toHaveLength(3);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("protocol files");
+    expect(String(warnings[0])).toContain("protocol files");
   });
 
   test("an abort while waiting stops the asks and says nothing", async () => {
@@ -460,7 +462,7 @@ describe("the console reads that report off the job's status", () => {
     const { client, asks } = terminalThenStatus(
       finalStatus({ exitReconciled: false }),
     );
-    const warnings: Array<string> = [];
+    const warnings: Array<string | MessageWithOperatorText> = [];
 
     await raiseTeardownLeftoverFilesNotice(
       client,
@@ -483,7 +485,7 @@ describe("the console reads that report off the job's status", () => {
     const { client, asks } = terminalThenStatus(
       finalStatus({ exitReconciled: false }),
     );
-    const warnings: Array<string> = [];
+    const warnings: Array<string | MessageWithOperatorText> = [];
 
     await raiseTeardownLeftoverFilesNotice(
       client,

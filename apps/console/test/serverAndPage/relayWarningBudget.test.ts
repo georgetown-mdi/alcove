@@ -178,7 +178,8 @@ async function warningsAtSeat(
     onStage: () => undefined,
     onResult: () => undefined,
     onError: () => undefined,
-    onWarning: (message) => delivered.push(message),
+    onWarning: (message) =>
+      delivered.push(typeof message === "string" ? message : message.text),
   });
   return delivered;
 }

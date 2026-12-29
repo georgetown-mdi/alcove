@@ -14,6 +14,7 @@ import type {
 } from "@alcove/core/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
+import type { DisplaySpan } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import type { WarningSource } from "./warningSources.ts";
 
@@ -129,6 +130,12 @@ export interface WarningEvent extends EventBase {
    * text is in `columns`.
    */
   unescapedMessage?: string;
+  /**
+   * {@link unescapedMessage} in parts, each saying whether this party chose
+   * its bytes, for a consumer that shows its own paths as typed. Present only
+   * where one part is, on a source in `WARNING_SOURCES_WITH_OWN_TEXT`.
+   */
+  unescapedMessageSpans?: ReadonlyArray<DisplaySpan>;
   /** Lines the `--log-file` could not take; `logFileLoss` only. */
   lostLines?: number;
   /**
@@ -250,7 +257,8 @@ export interface ResultEvent extends EventBase {
   intersectionCount?: number;
   /** Matched rows; present exactly when {@link resultWritten} is true. */
   matchedRows?: number;
-  /** The result file's absolute path, escaped; absent for stdout. */
+  /** The result file's absolute path as typed, control characters replaced;
+   * absent for stdout. */
   resultPath?: string;
   /**
    * Whether {@link intersectionCount} is the partner's report rather than this
