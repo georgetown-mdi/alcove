@@ -163,7 +163,7 @@ function warnIfDefaultKeyFileConflicts(
 const keyFilesLeftReadable = new Set<string>();
 
 /** Whether no file is at `filePath`, links followed; `false` where that cannot
- * be told, so a file that cannot be looked at is still warned about. */
+ * be told, leaving the file to the permission check. */
 function isRemoved(filePath: string): boolean {
   try {
     fs.statSync(filePath);

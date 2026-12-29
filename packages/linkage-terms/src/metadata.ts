@@ -29,11 +29,13 @@ import type { SemanticType } from "./semanticType.ts";
  * - `payload` -- transmitted to the partner for matched members.
  * - `ignored` -- never linked, never an identifier, never transmitted as
  *   payload, regardless of `isPayload`. {@link inferMetadata} assigns it only
- *   under the `direct` mode, to an identifier-typed column after the first
- *   and to a short name column beside a fuller one
- *   ({@link TypeMeta.shortAliases}); {@link inferMetadataForEveryColumn}
- *   assigns it to those columns in both modes, and to each column that
- *   inference does not recognize outside the `direct` mode.
+ *   under the `direct` mode, to an identifier-typed column after the first,
+ *   to a short name column beside a fuller one
+ *   ({@link TypeMeta.shortAliases}), and to a person-identifying name behind
+ *   a `#` ({@link typeMetaBehindNumberSign});
+ *   {@link inferMetadataForEveryColumn} assigns it to the first two in both
+ *   modes, to the third under `direct`, and to each column that inference
+ *   does not recognize outside the `direct` mode.
  *
  * Two independent axes, each checked explicitly rather than inferred from
  * `type` alone:

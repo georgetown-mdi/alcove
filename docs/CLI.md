@@ -1104,7 +1104,7 @@ It asks and refuses nothing. The lines print on standard error, terminal or not,
 
 An unattended run -- no terminal on stdin, or an `INPUT_FILE` of `-` -- whose `--log-file` already holds the same display writes it to the log file alone, so a scheduler that mails standard error mails the display only when it changes. How far back the run looks: [CLI_EVENTS.md](spec/CLI_EVENTS.md#disclosure-digest).
 
-On a quick exchange the display is the only statement of what is sent, since nothing was written down: every column Alcove does not recognize as a linkage key or an id column is sent. To change that, author a configuration ([`alcove init`](#initialization)) and run [`alcove exchange`](#recurring-exchange).
+On a quick exchange the display is the only statement of what is sent, since nothing was written down: every column Alcove does not recognize as a linkage key or an id column is sent, except one named for an identifier behind a `#`, such as `#ssn`. To change that, author a configuration ([`alcove init`](#initialization)) and run [`alcove exchange`](#recurring-exchange).
 
 ### Your partner's first payload columns
 

@@ -2400,10 +2400,10 @@ declared-only inference leaves: the inferred
 metadata has no entry for it, so the run does not index by it or send it, and
 matches on it only when a standardization transform names it as its `input`. What a party sends is exactly what its metadata declares.
 Declared-only, every inferred entry has `is_payload: false`, so the run sends no column until a `metadata` block declares one sent.
-In direct mode a column is sent when neither the tables nor the `identifier` rule above types it, and every other column infers `is_payload: false`.
+In direct mode a column is sent when neither the tables, the `identifier` rule, nor the `#` rule above types it, and every other column infers `is_payload: false`.
 A column is a linkage key only when its lookup key is a name in the tables,
-so in direct mode a linkage column under any other name, such as `Given`
-or `Mailing Zip`, infers `role: payload` and is sent. The
+so in direct mode a linkage column under any other name the `#` rule does not
+hold back, such as `Given` or `Mailing Zip`, infers `role: payload` and is sent. The
 run names its undeclared columns before it connects; the operator-facing
 detail is in [Input metadata](../EXCHANGE_REFERENCE.md#input-metadata).
 
