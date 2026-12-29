@@ -731,7 +731,6 @@ export function AcceptorScreen({
                 dispatch({ type: "blank-column-allowed", column, allowed }),
             },
             stoppedByBlank,
-            blankCheckUnderWay: ratesPending,
           }),
           onMetadataChange: changeMetadata,
           onRemap: remapColumn,

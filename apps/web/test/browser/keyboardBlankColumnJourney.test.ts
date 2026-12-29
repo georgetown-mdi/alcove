@@ -1,6 +1,13 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -22,6 +29,7 @@ import {
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { OFFLINE_EXCHANGE_REASON } from "@psi/offlineExchangeGate";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { WebInviterScreen } from "@web/WebInviterScreen";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -38,6 +46,7 @@ import {
 } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
+import { restoreConnectivity, setConnectivity } from "./connectivity";
 import { expectConsole } from "./expectedConsole";
 import { expectStepAccessible } from "./stepChecks";
 import { listenForStatus } from "./spokenStatus";
@@ -425,21 +434,21 @@ test("accept: the verdict states the blank column, spoken once and last", async 
 
   await toggle(mayBeBlank);
   await expect.element(verdict).toMatchTextContent(/All \d+ keys can match/);
-  await vi.waitFor(() =>
-    expect(spoken.heard().at(-1)).toMatch(
-      /^All \d+ linkage keys can be satisfied by your columns\.$/,
-    ),
-  );
+  await expect
+    .poll(() => spoken.heard().at(-1), { timeout: 5000 })
+    .toMatch(/^All \d+ linkage keys can be satisfied by your columns\.$/);
   spoken.stop();
 });
 
-test("accept: an edit of another column does not say the blank column again", async () => {
-  const spoken = listenForStatus();
+test("accept: a check that does not end speaks what the page says, not the old problem", async () => {
   await acceptToColumns();
-  const problems = () =>
-    spoken.heard().filter((text) => text.startsWith("Problem: "));
-  await expect.poll(problems, { timeout: 5000 }).toHaveLength(1);
-  const before = spoken.heard().length;
+  const region = () =>
+    page.getByTestId("verdict-announcement").element().textContent;
+  await expect.poll(region, { timeout: 5000 }).toContain(`Problem: ${PROBLEM}`);
+
+  sweep.held = "pending";
+  onTestFinished(restoreConnectivity);
+  setConnectivity(false);
   await userEvent.click(
     page.getByRole("combobox", {
       name: `How column ${isolatedColumnName("first_name")} is used`,
@@ -449,12 +458,10 @@ test("accept: an edit of another column does not say the blank column again", as
   await userEvent.click(
     page.getByRole("option", { name: "Used to match - sent to your partner" }),
   );
-  await new Promise((resolve) => setTimeout(resolve, 2500));
-  expect(problems()).toHaveLength(1);
-  expect(spoken.heard().slice(before)).not.toContainEqual(
-    expect.stringContaining("can be satisfied by your columns"),
-  );
-  spoken.stop();
+  await expect
+    .poll(region, { timeout: 5000 })
+    .toMatch(/^All \d+ linkage keys can be satisfied by your columns\. /);
+  expect(region().endsWith(` ${OFFLINE_EXCHANGE_REASON}`)).toBe(true);
 });
 
 test.each(["pending", "failed"] as const)(

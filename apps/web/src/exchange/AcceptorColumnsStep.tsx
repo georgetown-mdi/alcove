@@ -26,7 +26,6 @@ import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentF
 
 import {
   AFTER_OTHER_LINES_MS,
-  ARRIVAL_DELAY_MS,
   useSpokenAfterOthers,
 } from "@components/useDeferredAnnouncement";
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
@@ -112,38 +111,6 @@ function MarkedColumnList({ names }: { names: Array<string> }) {
 }
 
 /**
- * The sentence that says what holds Start, tied to the button by `id`, and the
- * region that speaks it: always there, ahead of its text, and after the
- * verdict, which can change at the same moment. `spoken` is undefined where the
- * verdict's region speaks the reason.
- */
-function LaunchBlockedLine({
-  id,
-  reason,
-  spoken,
-}: {
-  id: string;
-  reason: string | undefined;
-  spoken: string | undefined;
-}) {
-  const announcement = useSpokenAfterOthers(spoken ?? "", AFTER_OTHER_LINES_MS);
-  return (
-    <>
-      <VisuallyHidden role="status" data-testid="launch-blocked-announcement">
-        {announcement}
-      </VisuallyHidden>
-      <p
-        id={id}
-        className={`${styles.small} ${styles.sub}`}
-        data-testid="launch-blocked-reason"
-      >
-        {reason}
-      </p>
-    </>
-  );
-}
-
-/**
  * The acceptor's "Confirm your columns" work surface (step 3 of 3). Presentational
  * over the shared column-step state the console owns -- the verdict, mapper, and
  * gate view-models come in derived from {@link acceptorColumnsModel}, and edits go
@@ -179,7 +146,6 @@ export function AcceptorColumnsStep({
   keptConfiguration,
   blankColumns,
   stoppedByBlank = [],
-  blankCheckUnderWay = false,
   onMetadataChange,
   onRemap,
   onReset,
@@ -260,10 +226,6 @@ export function AcceptorColumnsStep({
   blankColumns?: BlankColumnsControl;
   /** The blank columns that hold the start. */
   stoppedByBlank?: ReadonlyArray<BlankMatchingColumn>;
-  /** Whether a sweep of the file for blank columns is under way: it holds
-   * nothing, and what was spoken of the last one's stands until it ends, so
-   * that the same problem is not spoken again. */
-  blankCheckUnderWay?: boolean;
   onMetadataChange: (next: Metadata) => void;
   /** Bind a missing field type, or one missing common ID field, to a chosen
    * column, forcing role linkage. */
@@ -286,25 +248,6 @@ export function AcceptorColumnsStep({
   }, []);
 
   const blankVerdict = acceptorBlankColumnsVerdict(verdict, stoppedByBlank);
-  // The blank columns the verdict's region has spoken, while it holds them.
-  const lastSpokenBlank = useRef<ReadonlyArray<BlankMatchingColumn>>([]);
-  const spokenBlank = blankCheckUnderWay
-    ? lastSpokenBlank.current
-    : stoppedByBlank;
-  const spokenBlankVerdict = acceptorBlankColumnsVerdict(verdict, spokenBlank);
-  const spokenVerdict = useSpokenAfterOthers(
-    spokenBlankVerdict?.announcement ?? verdict.announcement,
-    spokenBlankVerdict === undefined ? ARRIVAL_DELAY_MS : AFTER_OTHER_LINES_MS,
-  );
-  useEffect(() => {
-    const announcementOver = (blank: ReadonlyArray<BlankMatchingColumn>) =>
-      acceptorBlankColumnsVerdict(verdict, blank)?.announcement;
-    if (spokenVerdict === announcementOver(spokenBlank))
-      lastSpokenBlank.current = spokenBlank;
-    else if (spokenVerdict !== announcementOver(lastSpokenBlank.current))
-      lastSpokenBlank.current = [];
-  });
-
   const online = useOnlineStatus();
 
   const mapperEntries = acceptorMapperEntries(
@@ -377,8 +320,11 @@ export function AcceptorColumnsStep({
   // do. The reason IS the gate: the button is disabled exactly while there is a
   // sentence to describe it with, so no state can disable it silently.
   const launchBlockedReasonId = useId();
-  const blockedReasonOver = (blank: ReadonlyArray<BlankMatchingColumn>) =>
-    acceptorLaunchBlockedReason(verdict, editorState, linkageTerms, {
+  const launchBlockedReason = acceptorLaunchBlockedReason(
+    verdict,
+    editorState,
+    linkageTerms,
+    {
       // An accept ends in a live two-party session however it runs, so the
       // launch is held while the browser reports no network -- named in the same
       // line every other blocker speaks through.
@@ -394,30 +340,40 @@ export function AcceptorColumnsStep({
       ...(signingIdentityDivergence !== undefined
         ? { signingIdentityDivergence }
         : {}),
-      blankColumns: blank,
-    });
-  const launchBlockedReason = blockedReasonOver(stoppedByBlank);
+      blankColumns: stoppedByBlank,
+    },
+  );
   const launchDisabled = launchBlockedReason !== undefined;
-  // The verdict's region speaks the blank columns.
-  const spokenReason = blockedReasonOver(spokenBlank);
-  const spokenBlockedReason =
-    spokenReason === spokenBlankVerdict?.message ? undefined : spokenReason;
+  const keptLaunchBlockedReason = acceptorKeptLaunchBlockedReason({
+    offline: !online,
+    deduplicatePairRefused,
+    deduplicateChangedAfterConsent,
+    connectionBlocked,
+    ...(connectionHeld !== undefined ? { connectionHeld } : {}),
+    exchangeFilesProblems: [],
+    connectionTuningProblems,
+    runDiagnosticsProblems,
+    receiptsProblems: [],
+  });
+  // One live region for the verdict and what holds Start, as shown: the two can
+  // change at the same moment, when one region could cut the other off.
+  const announcement = useSpokenAfterOthers(
+    keptConfiguration !== undefined
+      ? (keptLaunchBlockedReason ?? "")
+      : [
+          blankVerdict?.announcement ?? verdict.announcement,
+          ...(launchBlockedReason !== undefined &&
+          launchBlockedReason !== blankVerdict?.message
+            ? [launchBlockedReason]
+            : []),
+        ].join(" "),
+    AFTER_OTHER_LINES_MS,
+  );
 
   // Over a kept alcove.yaml, the file's own columns and cleaning govern the
   // run, so the step shows what the CLI's review stated of them and offers
   // no control the run would ignore.
   if (keptConfiguration !== undefined) {
-    const keptLaunchBlockedReason = acceptorKeptLaunchBlockedReason({
-      offline: !online,
-      deduplicatePairRefused,
-      deduplicateChangedAfterConsent,
-      connectionBlocked,
-      ...(connectionHeld !== undefined ? { connectionHeld } : {}),
-      exchangeFilesProblems: [],
-      connectionTuningProblems,
-      runDiagnosticsProblems,
-      receiptsProblems: [],
-    });
     return (
       <>
         <button type="button" className={styles.backlink} onClick={onBack}>
@@ -464,11 +420,16 @@ export function AcceptorColumnsStep({
           >
             Start exchange
           </Button>
-          <LaunchBlockedLine
+          <VisuallyHidden role="status" data-testid="verdict-announcement">
+            {announcement}
+          </VisuallyHidden>
+          <p
             id={launchBlockedReasonId}
-            reason={keptLaunchBlockedReason}
-            spoken={keptLaunchBlockedReason}
-          />
+            className={`${styles.small} ${styles.sub}`}
+            data-testid="launch-blocked-reason"
+          >
+            {keptLaunchBlockedReason}
+          </p>
         </div>
       </>
     );
@@ -560,7 +521,7 @@ export function AcceptorColumnsStep({
             />
           </div>
         )}
-        {/* The verdict's announcement channel: a stable polite region whose deferred
+        {/* The step's announcement channel: a stable polite region whose deferred
             text reaches assistive tech without fighting the heading focus on mount. */}
         <VisuallyHidden
           role="status"
@@ -568,7 +529,7 @@ export function AcceptorColumnsStep({
           aria-atomic="true"
           data-testid="verdict-announcement"
         >
-          {spokenVerdict}
+          {announcement}
         </VisuallyHidden>
 
         {/* A warning, not an error: the remedy is the partner's, not a column
@@ -805,11 +766,13 @@ export function AcceptorColumnsStep({
           resets={ACCEPTOR_RESET_STATEMENT}
           onReset={onReset}
         />
-        <LaunchBlockedLine
+        <p
           id={launchBlockedReasonId}
-          reason={launchBlockedReason}
-          spoken={spokenBlockedReason}
-        />
+          className={`${styles.small} ${styles.sub}`}
+          data-testid="launch-blocked-reason"
+        >
+          {launchBlockedReason}
+        </p>
       </div>
     </>
   );

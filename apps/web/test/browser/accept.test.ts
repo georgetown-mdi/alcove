@@ -1396,13 +1396,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .toBeEnabled();
   });
 
-  test("the blocked-reason region is mounted and silent while nothing blocks launch", async () => {
-    // The region exists before it has anything to say: assistive tech observes a
-    // live region from the moment it is in the document, so a reason that arrives
-    // later is an empty -> non-empty transition rather than a region mounting with
-    // its text already in place, which is announced unreliably.
+  test("the step's region is mounted before its text, and says nothing holds the launch where nothing does", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
-    const region = page.getByTestId("launch-blocked-announcement");
+    const region = page.getByTestId("verdict-announcement");
     await expect.element(region).toBeInTheDocument();
     expect(region.element().getAttribute("role")).toBe("status");
     expect(region.element().textContent).toBe("");
@@ -1410,11 +1406,14 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeEnabled();
     expect(start.element().getAttribute("aria-describedby")).toBeNull();
+    await expect
+      .poll(() => region.element().textContent, { timeout: 3000 })
+      .toBe("All 2 linkage keys can be satisfied by your columns.");
   });
 
   test("a reason arising mid-session appears in the region already mounted", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
-    const region = page.getByTestId("launch-blocked-announcement").element();
+    const region = page.getByTestId("verdict-announcement").element();
     expect(region.textContent).toBe("");
 
     // Retype both matching columns to Other: no key can match, so a gate the
@@ -1441,10 +1440,13 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // avoid, and an identity check is the only thing that tells the two apart.
     const reason =
       "Set your columns to the missing field types above before you can start.";
-    await expect.poll(() => region.textContent, { timeout: 3000 }).toBe(reason);
-    expect(page.getByTestId("launch-blocked-announcement").element()).toBe(
-      region,
-    );
+    await expect
+      .poll(() => region.textContent, { timeout: 3000 })
+      .toBe(
+        "This file cannot match yet. No agreed linkage key can be satisfied " +
+          `by your columns yet. ${reason}`,
+      );
+    expect(page.getByTestId("verdict-announcement").element()).toBe(region);
     const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeDisabled();
     const line = page.getByTestId("launch-blocked-reason").element();
@@ -2523,7 +2525,7 @@ describe("acceptor columns step: an invitation that lists no columns to receive"
   });
 });
 
-describe("acceptor columns step: what is spoken of a blank column", () => {
+describe("acceptor columns step: what its live region says", () => {
   const columns = ["first_name", "last_name"];
   const columnsState = acceptorInitialColumnsState(columns);
   const editorState = acceptorColumnsEditorState(columnsState, acceptorTerms, [
@@ -2534,7 +2536,7 @@ describe("acceptor columns step: what is spoken of a blank column", () => {
   const step = (
     holds: Pick<
       ComponentProps<typeof AcceptorColumnsStep>,
-      "stoppedByBlank" | "blankCheckUnderWay" | "connectionBlocked"
+      "stoppedByBlank" | "connectionBlocked" | "deduplicatePairRefused"
     >,
   ) =>
     app.render(
@@ -2553,11 +2555,17 @@ describe("acceptor columns step: what is spoken of a blank column", () => {
         ...holds,
       }),
     );
-  const PROBLEM = /^Problem: .*last_name/;
+  const PROBLEM =
+    `Problem: Column "${isolatedColumnName("last_name")}" produces no last ` +
+    "name in any row, so it cannot be used for matching. Choose a corrected " +
+    'file, or tick "May be blank" beside the column.';
   const ALL_MATCH = "All 2 linkage keys can be satisfied by your columns.";
-  const past = (milliseconds: number) =>
-    new Promise((resolve) => setTimeout(resolve, milliseconds));
+  const reasonShown = () =>
+    page.getByTestId("launch-blocked-reason").element().textContent;
+  const spoken = () =>
+    new Promise((resolve) => setTimeout(resolve, AFTER_OTHER_LINES_MS + 500));
 
+  /** What is heard from here on, but for the columns that will be sent. */
   function listen(): () => Array<string> {
     const listening = listenForStatus();
     onTestFinished(() => listening.stop());
@@ -2567,48 +2575,37 @@ describe("acceptor columns step: what is spoken of a blank column", () => {
         .filter((text) => !text.startsWith("No columns will be"));
   }
 
-  test("allowing it speaks the reason that waited behind it", async () => {
+  test("allowing a blank column speaks the reason that waited behind it", async () => {
     step({ stoppedByBlank: blank, connectionBlocked: true });
     const heard = listen();
-    const reason = page.getByTestId("launch-blocked-reason");
-    await expect.element(reason).toMatchTextContent(/last_name/);
-    const region = page.getByTestId("launch-blocked-announcement").element();
-    await past(AFTER_OTHER_LINES_MS + 500);
-    expect(heard()).toEqual([expect.stringMatching(PROBLEM)]);
+    await spoken();
+    expect(heard()).toEqual([PROBLEM]);
+    const region = page.getByTestId("verdict-announcement").element();
 
     step({ stoppedByBlank: [], connectionBlocked: true });
-    await expect.element(reason).not.toMatchTextContent(/last_name/);
-    const waiting = reason.element().textContent;
-    expect(waiting).not.toBe("");
-    await past(AFTER_OTHER_LINES_MS + 500);
-    expect(heard().slice(1)).toEqual([ALL_MATCH, waiting]);
-    expect(page.getByTestId("launch-blocked-announcement").element()).toBe(
-      region,
-    );
+    await spoken();
+    expect(reasonShown()).toContain("SFTP connection");
+    expect(heard().slice(1)).toEqual([`${ALL_MATCH} ${reasonShown()}`]);
+    expect(page.getByTestId("verdict-announcement").element()).toBe(region);
   });
 
-  test("a sweep that finds it again says nothing again, and one that does not says so", async () => {
-    step({ stoppedByBlank: blank, connectionBlocked: true });
+  test("a reason ranked above the blank column comes after it, in one text", async () => {
+    step({ stoppedByBlank: blank, deduplicatePairRefused: true });
     const heard = listen();
-    await past(AFTER_OTHER_LINES_MS + 500);
-    expect(heard()).toEqual([expect.stringMatching(PROBLEM)]);
+    await spoken();
+    expect(reasonShown()).toContain("duplicate-matching settings");
+    expect(heard()).toEqual([`${PROBLEM} ${reasonShown()}`]);
+  });
 
-    const sweeping = {
-      stoppedByBlank: [],
-      blankCheckUnderWay: true,
-      connectionBlocked: true,
-    };
-    step(sweeping);
-    await past(AFTER_OTHER_LINES_MS + 500);
-    step({ stoppedByBlank: blank, connectionBlocked: true });
-    await past(AFTER_OTHER_LINES_MS + 500);
-    expect(heard()).toHaveLength(1);
-
-    step(sweeping);
-    await past(100);
+  test("a check that finds the blank column again has it spoken again, once", async () => {
+    step({ stoppedByBlank: blank });
+    const heard = listen();
+    await spoken();
     step({ stoppedByBlank: [] });
-    await past(AFTER_OTHER_LINES_MS + 500);
-    expect(heard().slice(1)).toEqual([ALL_MATCH]);
+    await spoken();
+    step({ stoppedByBlank: blank });
+    await spoken();
+    expect(heard()).toEqual([PROBLEM, ALL_MATCH, PROBLEM]);
   });
 });
 
