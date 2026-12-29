@@ -92,6 +92,7 @@
   "pages_deploy.yaml": {
     "build-and-test": "contents: read",
     "check-security-txt": "contents: read",
+    "check-served-assets": "contents: read",
     "deploy": "contents: read",
     "hosted-manifest": "contents: read",
     "hosted-manifest-publish": "contents: write",
@@ -143,6 +144,7 @@
     "build": "contents: read, packages: write",
     "chart": "contents: read, id-token: write, packages: write",
     "check-security-txt": "contents: read",
+    "check-served-assets": "contents: read",
     "cli": "contents: read",
     "dockerhub": "attestations: write, id-token: write, packages: read",
     "dry-run": "contents: read",
