@@ -47,6 +47,7 @@ import {
   buildAuthoringRequest,
   passphraseChosen,
   sameSftpServer,
+  savedFingerprintsHeld,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormErrors,
@@ -63,6 +64,7 @@ import type {
   SftpDirectoriesMismatch,
   SftpFormError,
   SftpFormField,
+  SftpFormWithHeldFingerprints,
 } from "./sftpConnectionForm";
 import type {
   ProbePeerAnswer,
@@ -100,10 +102,6 @@ export const FINGERPRINT_OF_ANOTHER_SERVER =
  * click. No invitation field can ever flow into the username, credential, or
  * fingerprint: those start empty, or as the operator's own saved connection
  * holds them.
- *
- * The fingerprints the form opens with belong to the host and port it opens
- * with. Changing either takes them out of the field and says so
- * ({@link withFingerprintsOfItsServer}).
  */
 export function SftpAuthoringForm({
   initial,
@@ -141,7 +139,10 @@ export function SftpAuthoringForm({
   onCancel: () => void;
 }) {
   const [opened] = useState<SftpConnectionFormValues>(initial);
-  const [values, setValues] = useState<SftpConnectionFormValues>(initial);
+  const [{ values, held }, setForm] = useState<SftpFormWithHeldFingerprints>({
+    values: initial,
+    held: [],
+  });
   const formRef = useRef<HTMLDivElement>(null);
   // The errors the last press of Save found. One is shown until its field no
   // longer has it, and a new one waits for the next press, so none appears
@@ -202,17 +203,20 @@ export function SftpAuthoringForm({
   }, [focusError]);
 
   const update = (patch: Partial<SftpConnectionFormValues>): void => {
-    setValues((current) => ({ ...current, ...patch }));
+    setForm((current) => ({
+      ...current,
+      values: { ...current.values, ...patch },
+    }));
     setSubmitError(undefined);
   };
   const updateServer = (
     change: (current: SftpConnectionFormValues) => SftpConnectionFormValues,
   ): void =>
-    setValues((current) =>
-      withFingerprintsOfItsServer(current, change(current), opened),
+    setForm((current) =>
+      withFingerprintsOfItsServer(current, change(current.values), opened),
     );
   const fingerprintRemoved =
-    opened.hostKeyFingerprint !== "" &&
+    savedFingerprintsHeld(held, opened).length > 0 &&
     values.hostKeyFingerprint.trim() === "" &&
     !sameSftpServer(values, opened);
   const removalAnnouncement = useDeferredAnnouncement(
@@ -254,8 +258,7 @@ export function SftpAuthoringForm({
     <Stack ref={formRef} gap="sm" mt="xs">
       {isEdit && (
         <Text size="sm" c="dimmed">
-          Choose how Alcove signs in and its credential again. This page never
-          receives the credential you saved.
+          Choose the sign-in method and credential again.
         </Text>
       )}
       {openedFile !== undefined && (
@@ -317,8 +320,7 @@ export function SftpAuthoringForm({
         <DirectoriesMismatchWarning
           mismatch={directoriesMismatch}
           onUseInvitation={() => {
-            setValues(withLocatorDirectories(values, invitation.locator));
-            setSubmitError(undefined);
+            update(withLocatorDirectories(values, invitation.locator));
           }}
         />
       )}

@@ -1019,7 +1019,7 @@ describe("console SFTP connection authoring", () => {
       .toHaveFocus();
     // The re-enter note is for the edit case only, not a fresh add.
     expect(
-      page.getByText("never receives the credential", { exact: false }).query(),
+      page.getByText("method and credential again", { exact: false }).query(),
     ).toBeNull();
   });
 
@@ -1037,9 +1037,7 @@ describe("console SFTP connection authoring", () => {
     await reachReviewCreate();
     await page.getByRole("button", { name: "Edit connection" }).click();
     await expect
-      .element(
-        page.getByText("never receives the credential", { exact: false }),
-      )
+      .element(page.getByText("method and credential again", { exact: false }))
       .toBeInTheDocument();
     await expect
       .element(page.getByLabelText("Username"))
@@ -1102,6 +1100,30 @@ describe("console SFTP connection authoring", () => {
 
     await userEvent.fill(address, "sftp.example.gov");
     await expect.element(fingerprint).toHaveValue(FINGERPRINT);
+    await expect.element(announcement).toBeEmptyDOMElement();
+  });
+
+  test("a saved fingerprint the operator deleted stays deleted when they return to the saved port", async () => {
+    const second = PROBE_FINGERPRINT;
+    stubJobApi({
+      sftp: { ...SAVED_CONNECTION, hostKeyFingerprint: [FINGERPRINT, second] },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    const port = page.getByLabelText("Port");
+    const fingerprint = page.getByLabelText("Server fingerprint");
+    const announcement = page.getByTestId("fingerprint-removed-announcement");
+    await expect.element(fingerprint).toHaveValue(`${FINGERPRINT}, ${second}`);
+
+    await userEvent.fill(fingerprint, second);
+    await userEvent.fill(port, "2200");
+    await expect.element(fingerprint).toHaveValue("");
+    await expect
+      .element(announcement)
+      .toMatchTextContent(FINGERPRINT_OF_ANOTHER_SERVER);
+    await userEvent.fill(port, "2222");
+    await expect.element(fingerprint).toHaveValue(second);
     await expect.element(announcement).toBeEmptyDOMElement();
   });
 

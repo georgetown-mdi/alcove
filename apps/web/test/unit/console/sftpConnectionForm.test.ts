@@ -34,6 +34,7 @@ import type {
   SftpCredentialSource,
   SftpEndpointLocator,
   SftpFormField,
+  SftpFormWithHeldFingerprints,
 } from "@console/sftpConnectionForm";
 
 // A valid literal OpenSSH SHA256 host-key fingerprint (matches core's regex).
@@ -1251,10 +1252,22 @@ describe("the form that edits a saved connection", () => {
 describe("a saved fingerprint and the server it belongs to", () => {
   const TYPED = `SHA256:${"I".repeat(43)}`;
   const opened = validForm({ port: "2022" });
-  const change = (
-    current: SftpConnectionFormValues,
-    patch: Partial<SftpConnectionFormValues>,
-  ) => withFingerprintsOfItsServer(current, { ...current, ...patch }, opened);
+  const SECOND = `SHA256:${"E".repeat(43)}`;
+  // Each patch in turn, as the form makes it: one of the host or port through
+  // withFingerprintsOfItsServer, any other to the values alone.
+  const edited = (
+    from: SftpConnectionFormValues,
+    ...patches: ReadonlyArray<Partial<SftpConnectionFormValues>>
+  ): SftpConnectionFormValues =>
+    patches.reduce<SftpFormWithHeldFingerprints>(
+      (form, patch) => {
+        const next = { ...form.values, ...patch };
+        return "host" in patch || "port" in patch
+          ? withFingerprintsOfItsServer(form, next, from)
+          : { ...form, values: next };
+      },
+      { values: from, held: [] },
+    ).values;
 
   test("the same server is the same host and port, whichever way each is written", () => {
     expect(
@@ -1274,29 +1287,80 @@ describe("a saved fingerprint and the server it belongs to", () => {
   test.each([{ host: "sftp.other.example" }, { port: "22" }, { host: "" }])(
     "is removed when the server changes: %o",
     (patch) => {
-      expect(change(opened, patch).hostKeyFingerprint).toBe("");
+      expect(edited(opened, patch).hostKeyFingerprint).toBe("");
     },
   );
 
   test("comes back with the server it belongs to", () => {
-    const moved = change(opened, { host: "sftp.other.example" });
-    expect(change(moved, { host: opened.host })).toEqual(opened);
+    expect(
+      edited(opened, { host: "sftp.other.example" }, { host: opened.host }),
+    ).toEqual(opened);
+  });
+
+  const AWAY = { port: "2200" };
+  const BACK = { port: "2022" };
+  const field = (...entries: ReadonlyArray<string>) => ({
+    hostKeyFingerprint: entries.join(", "),
+  });
+  test.each<{
+    name: string;
+    edits: ReadonlyArray<Partial<SftpConnectionFormValues>>;
+    holds: ReadonlyArray<string>;
+  }>([
+    {
+      name: "both come back where none was deleted",
+      edits: [AWAY, BACK],
+      holds: [FINGERPRINT, SECOND],
+    },
+    {
+      name: "one the operator deleted stays deleted",
+      edits: [field(SECOND), AWAY, BACK],
+      holds: [SECOND],
+    },
+    {
+      name: "one deleted stays deleted over a second change and return",
+      edits: [field(SECOND), AWAY, BACK, AWAY, BACK],
+      holds: [SECOND],
+    },
+    {
+      name: "none comes back where the operator deleted them all",
+      edits: [field(), AWAY, BACK],
+      holds: [],
+    },
+    {
+      name: "one typed beside them stays, and they come back beside it",
+      edits: [field(SECOND, TYPED), AWAY, BACK],
+      holds: [SECOND, TYPED],
+    },
+    {
+      name: "one typed beside them and deleted for the other server stays deleted",
+      edits: [field(SECOND, TYPED), AWAY, field(), BACK],
+      holds: [SECOND],
+    },
+  ])("of two saved, $name", ({ edits, holds }) => {
+    const both = validForm({ port: "2022", ...field(FINGERPRINT, SECOND) });
+    expect(edited(both, ...edits)).toEqual({ ...both, ...field(...holds) });
   });
 
   test("one typed for the new server stays, on the way back too", () => {
-    const moved = change(opened, { host: "sftp.other.example" });
-    const typed = { ...moved, hostKeyFingerprint: TYPED };
-    expect(change(typed, { host: "sftp.third.example" })).toMatchObject({
-      hostKeyFingerprint: TYPED,
-    });
-    expect(change(typed, { host: opened.host })).toMatchObject({
-      hostKeyFingerprint: TYPED,
-    });
+    for (const host of ["sftp.third.example", opened.host])
+      expect(
+        edited(
+          opened,
+          { host: "sftp.other.example" },
+          { hostKeyFingerprint: TYPED },
+          { host },
+        ),
+      ).toMatchObject({ host, hostKeyFingerprint: TYPED });
   });
 
-  test("a change of anything else keeps it", () => {
+  test("a change of the paste's other parts keeps it", () => {
     expect(
-      change(opened, { username: "other", remoteDirectory: "/x" }),
+      edited(opened, {
+        host: opened.host,
+        username: "other",
+        remoteDirectory: "/x",
+      }),
     ).toMatchObject({ hostKeyFingerprint: FINGERPRINT });
   });
 });
