@@ -331,8 +331,8 @@ const librarySourceRestrictedSyntax = [
   ...noBareStringLengthBound,
 ];
 
-// The named-import route to the raw YAML parsers, closed across
-// packages/core/src. Factored out so the narrower core block below that sets
+// The named-import route to the raw YAML parsers, closed across every library
+// package's src/. Factored out so the narrower core block below that sets
 // its own no-restricted-imports options can re-carry it.
 const coreYamlRawParserImportBan = {
   name: "yaml",
@@ -515,7 +515,7 @@ export default tseslint.config(
       ],
       // no-restricted-properties (a property-access ban, not a CallExpression
       // selector) so the ban also catches an alias, a computed access, and a
-      // destructure -- same form as packages/core/src's ban below.
+      // destructure -- same form as the library packages' ban below.
       "no-restricted-properties": [
         "error",
         {

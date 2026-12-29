@@ -24,6 +24,7 @@ on:
       - ".github/workflows/psi_reader_fuzz.yaml"
       - "packages/core/test/fuzz/**"
       - "packages/psi/src/testing/candidateSetBounds.ts"
+      - "packages/psi/src/testing/countOnlyIndexTable.ts"
       - "packages/psi/src/testing/fixedKeyPsiLibrary.ts"
       - "packages/psi/src/testing/matchedListPartFrames.ts"
       - "packages/testkit/src/mulberry32.ts"

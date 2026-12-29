@@ -31,8 +31,8 @@ export const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,3}-alcove\.\d{1,4}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const TARBALL = /^openmined-psi\.js-.+\.tgz$/;
 const LOCK_ENTRY = "node_modules/@openmined/psi.js";
-const CORE_MANIFEST = "packages/core/package.json";
-const CORE_SPEC = /^file:\.\.\/\.\.\/lib\/openmined-psi\.js-(.+)\.tgz$/;
+const PSI_MANIFEST = "packages/psi/package.json";
+const PSI_SPEC = /^file:\.\.\/\.\.\/lib\/openmined-psi\.js-(.+)\.tgz$/;
 
 /**
  * The one entry of `identities`, as the three fields a marker records: the
@@ -63,6 +63,7 @@ export const REFERENCE_FILES = [
   "apps/cli/package.json",
   "apps/web/package.json",
   "packages/core/package.json",
+  "packages/psi/package.json",
   "packages/testkit/vectors/psi-prebuild-manifest.json",
 ];
 
@@ -85,12 +86,12 @@ export function revendor({ root, version, sourceDigest }) {
     );
   }
 
-  const spec = JSON.parse(readFileSync(join(root, CORE_MANIFEST), "utf8"))
+  const spec = JSON.parse(readFileSync(join(root, PSI_MANIFEST), "utf8"))
     .dependencies?.["@openmined/psi.js"];
-  const oldVersion = typeof spec === "string" && spec.match(CORE_SPEC)?.[1];
+  const oldVersion = typeof spec === "string" && spec.match(PSI_SPEC)?.[1];
   if (!oldVersion) {
     throw new Error(
-      `${CORE_MANIFEST} does not name a lib/ tarball for @openmined/psi.js (found ${JSON.stringify(spec)})`,
+      `${PSI_MANIFEST} does not name a lib/ tarball for @openmined/psi.js (found ${JSON.stringify(spec)})`,
     );
   }
   if (oldVersion === version) {

@@ -1,6 +1,6 @@
 // Which relay registrar a CLI run registers at (infra/relay/README.md, The
 // registrar). The request, its answer classification, and the enrollment made
-// with the relay-owner token are core's (`relayRegistrarClient.ts`), shared
+// with the relay-owner token are @alcove/relay's (`relayRegistrarClient.ts`), shared
 // with the web app, and re-exported here.
 
 import { hasMintedTurnEntry } from "@alcove/connection-settings/connection";

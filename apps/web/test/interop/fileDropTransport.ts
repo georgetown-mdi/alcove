@@ -59,7 +59,7 @@ function chunksAfter(
  * connection on.
  *
  * The shipped client is the CLI's `LocalFSClient`, out of reach because
- * apps/web may not import apps/cli (eslint.boundaries.mjs) and core owns
+ * apps/web may not import apps/cli (eslint.boundaries.mjs) and @alcove/file-sync owns
  * `FileSyncConnection` but no filesystem client for it. So this class
  * supplies its own, scoped to exactly what `FileSyncConnection` calls.
  *

@@ -74,7 +74,7 @@ import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 /**
  * The pure model behind the "Verify an exchange record" console: it turns each
  * supplied JSON document into either a named parse failure or a parsed artifact,
- * and each of core's two verification reports -- the unsigned
+ * and each of the two verification reports -- the unsigned
  * {@link RecordVerificationReport} and the {@link DualSignedRecordVerificationReport}
  * -- into a plain-language verdict view-model. It is React-free and free of any I/O,
  * so the copy discipline the console requires -- the accurate ambiguity of a failed
@@ -379,7 +379,7 @@ export interface VerdictViewModel {
 }
 
 // The verbatim headline copy per outcome. The failed headline states the accurate
-// ambiguity core's own type docs require (recordVerification.ts): a commitment
+// ambiguity the report's own type docs require (recordVerification.ts): a commitment
 // mismatch means the record was altered OR the keys/input/result do not belong to
 // this exchange -- cryptographically indistinguishable -- so it never asserts
 // "tampered" alone. A failure holding no commitment mismatch at all takes

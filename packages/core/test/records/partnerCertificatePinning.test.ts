@@ -821,7 +821,7 @@ describe("a run that does not sign in band presents no certificate", () => {
 });
 
 describe("every terms-time pin refusal states its own next step and condition", () => {
-  // Each of the five is raised with core's `markStatesItsOwnNextStep` mark,
+  // Each of the five is raised with the `markStatesItsOwnNextStep` mark,
   // whose two-state convention is that an error holds it exactly when its
   // message holds the step to take. What the mark buys is a display layer
   // showing the refusal instead of fixed copy for its category -- the CLI's

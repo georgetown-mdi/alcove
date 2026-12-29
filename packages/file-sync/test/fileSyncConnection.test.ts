@@ -2420,7 +2420,7 @@ test("close() does not hang or throw when the server withholds the end() callbac
 
 test("close() bounds a withheld end() by the teardown budget, not the peer budget", async () => {
   // The transport's own close is not a peer round trip the exchange depends on:
-  // the result is already computed and persisted by teardown, so core's wait for
+  // the result is already computed and persisted by teardown, so the wait for
   // it is the short CONNECTION_CLOSE_TIMEOUT_MS rather than a fresh
   // inactivityTimeoutMs. With an inactivity budget far above it, a transport whose end() never
   // settles must not park teardown for the inactivity budget.

@@ -23,8 +23,8 @@ import {
 
 import type { DataConnection } from "peerjs";
 
-// What core's shared webrtcInboundFrameFixtures cannot reach: how the read
-// installed over PeerJS's `_handleDataMessage` hands on what core's reassembler
+// What the shared webrtcInboundFrameFixtures cannot reach: how the read
+// installed over PeerJS's `_handleDataMessage` hands on what the reassembler
 // returns, and how it fails. Every bound and every refusal the reassembler
 // applies is driven through this read by webrtcInboundParity.test.ts.
 

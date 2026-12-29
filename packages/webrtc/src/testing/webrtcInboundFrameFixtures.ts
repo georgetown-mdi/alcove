@@ -2,7 +2,7 @@
 // verdict each one must draw.
 //
 // The structural pre-scan (packages/connection/src/binaryPackBounds.ts)
-// decides what a frame costs and which rule refuses it, and core's reassembler
+// decides what a frame costs and which rule refuses it, and the reassembler
 // (webrtcInboundBounds.ts) calls that scan on each datagram and on each frame its
 // chunks assemble into. Each transport reads its data channel through that
 // reassembler in a receive path of its own, so this set is driven through each
@@ -88,7 +88,7 @@ const BACKED_ELEMENTS = 1000;
  * element per byte of. */
 const TOTAL_ELEMENTS_TRAILER = 1024;
 
-/** BinaryPack-encode one value with the real packer, not core's own encoder
+/** BinaryPack-encode one value with the real packer, not this package's encoder
  * (`packValue`). `pack` returns a promise only for a `Blob` input, which no fixture
  * is, so the synchronous branch is the only reachable one -- asserted rather than
  * assumed, since an awaited-by-accident promise would put `[object Promise]` in a

@@ -333,6 +333,7 @@ export function readPartFrame(
   try {
     return {
       header,
+      // eslint-disable-next-line no-restricted-properties -- a frame this process built, read back by a test helper
       body: JSON.parse(
         new TextDecoder("utf-8", { fatal: true }).decode(bodyBytes),
       ),

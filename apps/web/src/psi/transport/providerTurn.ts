@@ -337,7 +337,7 @@ export interface RunProviderTurn {
   /** The key's API token, read as the run mints; undefined where none is
    * held. */
   readToken: () => string | undefined | Promise<string | undefined>;
-  /** How the mint is sent; core's default when unset. */
+  /** How the mint is sent; `@alcove/relay`'s default when unset. */
   transport?: TurnProviderTransport;
   /** The run's own signal, which ends the mint. */
   signal?: AbortSignal;

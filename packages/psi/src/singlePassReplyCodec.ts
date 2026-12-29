@@ -10,7 +10,7 @@ import { MAX_INT32 } from "./singlePassIndexTable.ts";
 // distinct-value index table). Endianness is fixed explicitly so the frame is
 // byte-for-byte identical across machines; Int32 covers the -1 marker and every
 // value index.
-/** Exported for the wire-message test. */
+/** @internal exported for the wire-message test. */
 export function encodeInt32LE(values: ArrayLike<number>): Uint8Array {
   const bytes = new Uint8Array(values.length * 4);
   writeInt32LE(new DataView(bytes.buffer), 0, values);
@@ -52,7 +52,7 @@ function uint32Field(what: string, value: number): number {
 // Decode a little-endian Int32 frame (see encodeInt32LE). A length that is not a
 // whole number of int32s is a protocol error, not a silent truncation; reads
 // through a DataView so a non-aligned buffer cannot fault.
-/** Exported for the wire-message test. */
+/** @internal exported for the wire-message test. */
 export function decodeInt32LE(bytes: Uint8Array): Int32Array {
   if (bytes.byteLength % 4 !== 0)
     throw new PartnerProtocolRefusalError(
@@ -80,7 +80,7 @@ export function decodeInt32LE(bytes: Uint8Array): Int32Array {
 // declared width and read the same way on both sides with no wire flag
 // (getSortedDistinctValueIndices, and decodeFixedWidthIndexTable /
 // decodeRaggedIndexTable). See docs/spec/PROTOCOL.md.
-/** Exported for the wire-message test. */
+/** @internal exported for the wire-message test. */
 export function encodeSinglePassReply(
   setup: Uint8Array,
   response: Uint8Array,
@@ -112,7 +112,7 @@ export function encodeSinglePassReply(
 // Split a combined single-pass reply frame (see encodeSinglePassReply) back into
 // its parts. A frame too short for a length it declares is a protocol error, not a
 // silent under-read; reads through a DataView so a non-aligned buffer cannot fault.
-/** Exported for the wire-message test. */
+/** @internal exported for the wire-message test. */
 export function decodeSinglePassReply(bytes: Uint8Array): {
   setup: Uint8Array;
   response: Uint8Array;
@@ -166,7 +166,7 @@ export function singlePassReplyTailBytes(indexWords: number): number {
 
 // The reply's last two fields, the record count and the index table, as a
 // reply in parts sends them: the tail of encodeSinglePassReply's frame.
-/** Exported for the wire-message test. */
+/** @internal exported for the wire-message test. */
 export function encodeSinglePassReplyTail(
   numRecords: number,
   distinctValueIndices: ArrayLike<number>,
@@ -204,6 +204,7 @@ export function decodeSinglePassReplyTail(bytes: Uint8Array): {
  * response, and the tail, each sent as a PSI set is, in parts of at most
  * `payloadBytes` set bytes under the part header (docs/spec/LINKAGE_MESSAGES.md,
  * Single-pass messages in parts).
+ * @internal
  */
 export function* singlePassReplyParts(
   setup: Uint8Array,

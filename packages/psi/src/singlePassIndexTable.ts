@@ -210,7 +210,7 @@ export function getDistinctValuesAndIndices(
 //     indices, so each cell is re-sorted after it -- the ordering is a
 //     property of the SORTED indices the receiver validates, not of the
 //     build order they came from.
-/** Exported for the index-table layout conformance vectors. */
+/** @internal exported for the index-table layout conformance vectors. */
 export function getSortedDistinctValueIndices(
   columns: Array<LocalKeyColumn>,
   permutation: Array<number>,
@@ -255,7 +255,7 @@ export function getSortedDistinctValueIndices(
 // per (key, record). A frame carrying any other number of words is a clean
 // protocol error rather than a wrong reconstruction. subarray returns a view over
 // the decoded frame rather than a copy, so nothing is duplicated here.
-/** Exported for the index-table layout conformance vectors. */
+/** @internal exported for the index-table layout conformance vectors. */
 export function decodeFixedWidthIndexTable(
   participantId: string,
   words: Int32Array,
@@ -298,6 +298,8 @@ export function decodeFixedWidthIndexTable(
  * cell's indices strictly ascending (which also rejects a repeat) and
  * inside the value bound, and the words ending exactly at the last index
  * word. `maxInt32Offset` is lowered only by tests.
+ *
+ * @internal exported for the malformed-frame wire-message tests.
  */
 export function decodeRaggedIndexTable(
   participantId: string,

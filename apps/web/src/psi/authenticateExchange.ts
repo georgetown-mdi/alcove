@@ -35,7 +35,7 @@ export interface AuthenticatedExchange extends AuthResult {
 }
 
 /**
- * Run core's P-256 (NNpsk0) authenticated key exchange
+ * Run @alcove/session's P-256 (NNpsk0) authenticated key exchange
  * ({@link authenticateConnection}, shared with the CLI) over the data channel
  * before any PSI frame, offering suite 4 where this page's Web Crypto has
  * ML-KEM-1024, requesting application-layer encryption, and wrap the

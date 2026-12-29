@@ -162,7 +162,8 @@ export function repositoryRoot() {
  * What this check reads, relative to `root`, for `npm run check:changed`:
  * `inputs`, each guarded tsconfig with the tsconfigs it extends and each
  * vitest config a guarded run loads, the root run's project configs included,
- * with the reporters it names, and the manifests that say how each one loads;
+ * with the reporters it names, the webrtc package, whose code the web app's
+ * config runs, and the manifests that say how each one loads;
  * and `addedOrDeletedInputs`, the source trees it lists, where only an added or
  * deleted file changes what it reports.
  */
@@ -197,6 +198,7 @@ export async function configIntegrityInputs(root = repositoryRoot()) {
       ...tsconfigs,
       ...vitestConfigs,
       ...reporters,
+      "packages/webrtc/src/**",
       ...workspaceFiles(root, "package.json"),
     ],
     addedOrDeletedInputs: filesIn(

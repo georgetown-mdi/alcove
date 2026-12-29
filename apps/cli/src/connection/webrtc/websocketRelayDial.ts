@@ -36,7 +36,7 @@ export function websocketRelayNeedsSecretMessage(
 
 /**
  * Resolve every WebSocket relay a run lists (`selectRunRelay(...).websocket`
- * in core: the connection's own `websocket_relay`, then the invitation's,
+ * in @alcove/relay: the connection's own `websocket_relay`, then the invitation's,
  * less those `allowed_relays` leaves out) into what its socket is dialed
  * with, before anything is dialed: the relay key derived from the current
  * shared secret, and the exchange id that key is enrolled under at that

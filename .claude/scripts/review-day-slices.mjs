@@ -101,7 +101,8 @@ const BOUNDARIES = [
   {
     id: "L2-protocol",
     paths: [
-      "packages/core/src/psi/",
+      "packages/psi/src/",
+      "packages/session/src/",
       "packages/core/src/exchange/",
       "packages/core/src/exchange.ts",
       "packages/core/src/consent/",
@@ -159,18 +160,16 @@ const BOUNDARIES = [
   {
     id: "L2-webrtc",
     paths: [
-      "packages/core/src/connection/",
       "packages/connection/src/",
+      "packages/relay/src/",
+      "packages/webrtc/src/",
       "apps/web/src/psi/transport/",
       "apps/web/src/psi/workers/",
       "apps/cli/src/connection/webrtc/",
       "apps/cli/src/webrtcPeerRole.ts",
       "apps/cli/src/transportTeardown.ts",
     ],
-    except: [
-      "packages/core/src/connection/fileSync*",
-      "packages/connection/src/fileSync*",
-    ],
+    except: ["packages/connection/src/fileSync*"],
     specs: ["WEBRTC_TRANSPORT", "TRANSPORT_BOUNDS", "TRANSPORT_LIVENESS"].map(
       spec,
     ),
@@ -181,7 +180,7 @@ const BOUNDARIES = [
     id: "L2-sftp",
     paths: [
       "apps/cli/src/connection/",
-      "packages/core/src/connection/fileSync*",
+      "packages/file-sync/src/",
       "packages/connection/src/fileSync*",
       "apps/cli/src/hostKeyTrust.ts",
       "apps/cli/src/literalCredentials.ts",
@@ -298,6 +297,8 @@ const BOUNDARIES = [
     id: "L2-input",
     paths: [
       "packages/core/src/records/",
+      "packages/records/src/",
+      "packages/signing/src/",
       "packages/standardization/src/",
       "packages/core/src/config/",
       "packages/document-schema/src/",

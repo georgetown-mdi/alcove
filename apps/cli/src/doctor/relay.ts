@@ -90,7 +90,7 @@ import type {
 // first TURN url the run lists, every WebSocket relay it dials, and the
 // invitation's registrar only where the run enrolls there. It runs only when
 // the operator names it. The plan, the host statement and each check's
-// headline are composed in core (relayCheck.ts).
+// headline are composed in @alcove/relay (relayCheck.ts).
 // Contract: docs/spec/CLI_DOCTOR.md; operator page: docs/CLI.md, Checking the
 // relay of a WebRTC exchange.
 

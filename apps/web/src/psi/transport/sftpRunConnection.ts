@@ -1,5 +1,5 @@
 /**
- * The run connection of a browser SFTP exchange: core's file-sync connection
+ * The run connection of a browser SFTP exchange: the file-sync connection
  * over the browser SFTP transport, which reaches the server through its SFTP
  * relay (docs/spec/SFTP_CONNECTION.md, The browser SFTP path). The hosted
  * inviter and acceptor load it on demand, so a page that runs no SFTP

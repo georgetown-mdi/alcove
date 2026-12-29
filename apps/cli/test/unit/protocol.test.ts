@@ -434,8 +434,8 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
 // Replace the SFTP adapter with a transport mock whose connect() drives the
 // configured hostVerifier with a fixed ssh-ed25519 key blob (as ssh2 would)
 // and rejects with ssh2's host-denied message when the verifier refuses, the
-// same harness core's fileSyncConnection host-key tests use. This exercises
-// the real host-key verification wrap in core with no live SSH connection;
+// same harness the fileSyncConnection host-key tests use. This exercises
+// the real host-key verification wrap with no live SSH connection;
 // only the sftp-channel test below constructs this class.
 vi.mock("../../src/connection/ssh2SftpAdapter", () => {
   // A raw OpenSSH ssh-ed25519 host-key blob: uint32 len + "ssh-ed25519" +

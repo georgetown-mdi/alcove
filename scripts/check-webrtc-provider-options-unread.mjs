@@ -8,17 +8,17 @@
 // Scans CLI_FILES, every file under apps/cli/src/connection/webrtc/ (the CLI's
 // transport), checked against the directory listing; CORE_FILES, the framing,
 // bounded reassembly and relay fallback race the CLI's transport uses, which
-// live in core, each checked to exist; and WEB_FILES, rendezvous.ts,
-// managedRendezvous.ts and peerMessageConnection.ts plus every local module they
-// import statically, one hop out, checked against their import statements
-// through `ts.resolveModuleName`; and MANAGED_RECORD_FILES, the writes of the
-// saved exchange record that those imports do not reach, read from the
-// directory by the managedRecord prefix. A file outside these lists is
-// unexamined, not cleared. Fails on drift in the CLI or web list, and on a
-// property access, a literal bracket access or a destructured key naming
-// `providerOptions` or `provider_options`. A mention in a comment or string is
-// not a read; a computed key and a renamed re-export are not seen. Exit 0
-// clean, 1 on a finding. Why the web set is a list:
+// live in @alcove/webrtc and @alcove/relay, each checked to exist; and
+// WEB_FILES, rendezvous.ts, managedRendezvous.ts and peerMessageConnection.ts
+// plus every local module they import statically, one hop out, checked against
+// their import statements through `ts.resolveModuleName`; and
+// MANAGED_RECORD_FILES, the writes of the saved exchange record that those
+// imports do not reach, read from the directory by the managedRecord prefix. A
+// file outside these lists is unexamined, not cleared. Fails on drift in the
+// CLI or web list, and on a property access, a literal bracket access or a
+// destructured key naming `providerOptions` or `provider_options`. A mention in
+// a comment or string is not a read; a computed key and a renamed re-export are
+// not seen. Exit 0 clean, 1 on a finding. Why the web set is a list:
 // docs/notes/repo-check-scripts.md.
 
 import ts from "typescript";
@@ -36,7 +36,7 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The CLI's WebRTC transport; its framing, bounded reassembly and relay fallback race live in core, under `CORE_FILES`. */
+/** The CLI's WebRTC transport; its framing, bounded reassembly and relay fallback race live in `@alcove/webrtc` and `@alcove/relay`, under `CORE_FILES`. */
 export const CLI_WEBRTC_DIR = "apps/cli/src/connection/webrtc";
 
 /** `CLI_WEBRTC_DIR`'s files, repository-relative, held to the real listing. */
@@ -53,7 +53,7 @@ export const CLI_FILES = [
   "apps/cli/src/connection/webrtc/weriftPeer.ts",
 ];
 
-/** The framing, bounded reassembly and relay fallback race in core that the CLI's transport uses, repository-relative; each must exist. */
+/** The framing, bounded reassembly and relay fallback race in `@alcove/webrtc` and `@alcove/relay` that the CLI's transport uses, repository-relative; each must exist. */
 export const CORE_FILES = [
   "packages/webrtc/src/peerjsWire.ts",
   "packages/relay/src/relayFallback.ts",

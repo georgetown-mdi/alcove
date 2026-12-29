@@ -16,7 +16,7 @@ Every change that adds or modifies a control specified here is subject to the ex
 The [SFTP session heartbeat](TRANSPORT_LIVENESS.md#sftp-session-heartbeat-and-tcp-keepalive) keeps a *friendly* server from dropping a quiet session, but some servers enforce a **max-session or idle cap the operator cannot change** (observed at ~10 minutes; an observation on one service that was not repeated as of 2026-09-29) and drop the one long-lived session regardless.
 Under the persistent-single-session model this adapter runs by default, that drop would otherwise be terminal: the next operation fails and the exchange aborts.
 Mid-exchange session recovery is the robustness floor beneath that model: on a **clean session loss** the adapter transparently re-dials and re-issues the operation before failing terminally.
-It is adapter-local - core's rendezvous, `fileSyncConnection`, and `send()` are unchanged.
+It is adapter-local - `@alcove/file-sync`'s rendezvous, `fileSyncConnection`, and `send()` are unchanged.
 The `connection_per_poll` mode is a separate thing that composes with it, releasing the session at the poll loop's idle boundaries rather than holding one for the whole exchange; when that mode's session exists, and the idle stretches one still spans, are in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#session-lifetime-across-an-idle-boundary).
 What is counted, capped, exempt and bounded is this section's, and the tables below hold it: a new bound, trigger or exemption appends a row rather than a clause to a paragraph.
 
@@ -97,7 +97,7 @@ Held by `apps/cli/test/integration/refusedSignIn.test.ts` and, against a real `s
 
 **One recovery round per operation invocation.**
 Re-dial once (that one `connect()` internally makes up to `max_reconnect_attempts` dial attempts), re-issue once; if the re-issued operation also hits a clean loss it rejects terminally rather than looping.
-The whole operation-plus-re-dial is enclosed by `boundTransport`'s per-operation `inactivityTimeoutMs` budget in core (a `Promise.race`), so no bespoke total-time timer is added here.
+The whole operation-plus-re-dial is enclosed by `boundTransport`'s per-operation `inactivityTimeoutMs` budget in `@alcove/file-sync` (a `Promise.race`), so no bespoke total-time timer is added here.
 Core's three tight teardown budgets - the terminal-frame drain and the connection's own final close, both specified in [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#phase-3----cleanup-and-close), plus the abort-marker write (`ABORT_MARKER_WRITE_BUDGET_MS`, ~5 s) - are `Promise.race` bounds of the same kind, so a re-dial during teardown cannot overrun them.
 The close is the last of the three to run, and short enough to abandon core's wait on a teardown re-dial still in flight; and `end()` latches a `closing` flag that suppresses any further re-dial once teardown has begun.
 
@@ -125,7 +125,7 @@ A new bound appends a row.
 
 **The accounting unit is one lost session, not one interrupted operation.**
 A session is a generation: established by a dial, ended by exactly one recorded cause, and never replaced while it is still live.
-A drop tears every operation the adapter has on the wire, so a concurrent fan of them -- a `send()` resuming from the protocol continuation alongside the poll cycle's own operations, or the rendezvous sweep in core fanning the rejecting `delete` out -- all enter recovery together over the one session they lost.
+A drop tears every operation the adapter has on the wire, so a concurrent fan of them -- a `send()` resuming from the protocol continuation alongside the poll cycle's own operations, or the rendezvous sweep in `@alcove/file-sync` fanning the rejecting `delete` out -- all enter recovery together over the one session they lost.
 The transition queue serializes their re-dial requests: the first to reach the front finds that generation still live and charges it, the rest find it already ended and charge nothing, and the drop costs one handshake whichever of them dialed.
 The charge is made by the transition that ends a generation and never by an operation arm that merely observes one gone.
 This side's own ends -- the `connection_per_poll` idle release, the connection's terminal close, a fatal SFTP protocol error -- are each charged where they happen, and a generation still live when a recovery re-dial reaches its critical section is one the partner took.
@@ -275,7 +275,7 @@ A partner that drops the SFTP session while withholding its connection close pro
 And core's own `send()`-alongside-`poll()` interleaving, driven across a sweep of cut points, put two operations on the wire at the tear in only some of them and reached this window in none, so what the shapes above measure is the adapter's behavior under such concurrency and not a demonstration that the poll loop produces it at a drop.
 The numbers, the cut positions, and the pairs the runs did not reach are in [SFTP_STACK.md](SFTP_STACK.md#keepalive-concurrent-operations-and-the-put-stream).
 
-A second concurrency is core's per-operation `inactivityTimeoutMs` budget (a `Promise.race` in `boundTransport`), which can reject a stalled operation to the caller while the adapter operation keeps running, so an abandoned operation may still be inside its re-dial's `connect()` when the aborting caller reaches `close()` -> `end()`.
+A second concurrency is `@alcove/file-sync`'s per-operation `inactivityTimeoutMs` budget (a `Promise.race` in `boundTransport`), which can reject a stalled operation to the caller while the adapter operation keeps running, so an abandoned operation may still be inside its re-dial's `connect()` when the aborting caller reaches `close()` -> `end()`.
 Both share the one `Ssh2SftpClient`, and a fresh handshake must never overlap `end()`'s `client.end()`.
 Two guards close that.
 (1) Both take the adapter's session-transition lock (below), so `end()` runs behind the re-dial rather than under it; the post-re-dial `closing` check then reports the original loss rather than re-issuing into a closing adapter, and teardown's own place in the queue is what ends whatever session that re-dial established, so none outlives the close.
@@ -373,7 +373,7 @@ It is not retain-gated and must not become so: a `temp-*.tmp` is a failed in-fli
 `safeDelete` is a general transport method: core calls it with the shared rendezvous lock path, and with names read back from a listing of the directory the peer writes into.
 A record is keyed on a path and re-issued at an arbitrary later point, so admitting one of those would let a transiently-failed delete remove whatever has since come to occupy that name -- a fresh authenticated abort marker the peer wrote in the interim, say, turning a fast `PeerAbortError` into a wait to the peer-inactivity ceiling.
 Both temp shapes have a per-file v4 UUID, so the path a re-issue reaches is the file it was issued for or nothing at all.
-The recognizer is core's own (`isProtocolTempName`, which spans both shapes), not a copy in the transport, so the two cannot drift; the basename is what decides.
+The recognizer is `@alcove/file-sync`'s own (`isProtocolTempName`, which spans both shapes), not a copy in the transport, so the two cannot drift; the basename is what decides.
 (The entry sweep applies a narrower predicate -- it excludes the hello shape, which may belong to a concurrently starting peer; see [FILE_SYNC.md](FILE_SYNC.md).
 So the only hello temp that ever reaches this record is one this party wrote itself, from the write's own failure path, never a name read back from a listing.)
 Every other path `safeDelete` is handed keeps the plain best-effort behavior -- issued once, never recorded -- which is also what bounds what an adversary can do to the record: the only names that consume it are protocol temps.
@@ -467,7 +467,7 @@ It bounds the wait and not the transition being waited on.
 A ceiling on the dial would make a teardown's wait the dial's whole budget -- `(max_reconnect_attempts + 1)` attempts at `server_connect_timeout_ms` plus the inter-attempt delays, about two minutes at the defaults and unbounded above as the operator raises that timeout.
 It would also rest on an assumption about when ssh2 arms its connect deadline rather than on a number the adapter owns.
 The value sits above the 6 s a legitimate release can spend (`CLIENT_CLOSE_TIMEOUT_MS` then `FORCED_CLOSE_TIMEOUT_MS`), so a teardown queued behind a normal release does not give up on it -- a relationship between three constants, held by a unit test that drives a release's whole close budget with a teardown queued behind it rather than by the arithmetic.
-It owes nothing to the budget `end()`'s caller holds, which can sit on either side of it: core's own `min(CONNECTION_CLOSE_TIMEOUT_MS, inactivityTimeoutMs)` is under this bound exactly where `inactivity_timeout_ms` is below 10 s and above it at `inactivity_timeout_ms = 10_500` (`CONNECTION_CLOSE_TIMEOUT_MS` being 30 s), and `inactivity_timeout_ms` accepts any positive integer up to its ceiling, which leaves both sides of that crossover reachable.
+It owes nothing to the budget `end()`'s caller holds, which can sit on either side of it: `@alcove/file-sync`'s own `min(CONNECTION_CLOSE_TIMEOUT_MS, inactivityTimeoutMs)` is under this bound exactly where `inactivity_timeout_ms` is below 10 s and above it at `inactivity_timeout_ms = 10_500` (`CONNECTION_CLOSE_TIMEOUT_MS` being 30 s), and `inactivity_timeout_ms` accepts any positive integer up to its ceiling, which leaves both sides of that crossover reachable.
 Abandoning core's wait closes nothing in any case: the destroy is what closes the transport, and it runs off the abandon's own timer whether or not anything is still waiting on `end()`, so a caller that gave up is still left an exited process rather than a half-open socket.
 That timer is left ref'd as the safe default and pinned as such by a unit case, so the ref cannot be dropped silently; unlike the forced close's ref, though, no process-exit difference behind it is measured, the transition being waited on being itself parked on a ref'd socket handle in every state driven.
 

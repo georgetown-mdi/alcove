@@ -31,8 +31,8 @@ import type {
 // reassembler refuses, a refusal the two attribute to different rules, and a rule
 // that fires on a whole frame but not on the same frame arriving in chunks.
 //
-// The set itself is in core's testing/ folder, shared with the web app's receive
-// path, which is held to it the same way (apps/web/test/unit/psi/
+// The set itself is in @alcove/webrtc's testing/ folder, shared with the web
+// app's receive path, which is held to it the same way (apps/web/test/unit/psi/
 // webrtcInboundParity.test.ts) -- so the two transports' verdicts are compared
 // against one reference and therefore against each other. The assertion driving
 // the reassembler lives in this app's test tree so that the reassembler and the

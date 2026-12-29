@@ -29,7 +29,7 @@ import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 function readVectors(name: string): unknown {
   return JSON.parse(
     readFileSync(
-      new URL(`../../../testkit/vectors/${name}`, import.meta.url),
+      new URL(`../../testkit/vectors/${name}`, import.meta.url),
       "utf8",
     ),
   );

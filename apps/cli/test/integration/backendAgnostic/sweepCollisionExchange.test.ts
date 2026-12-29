@@ -268,7 +268,7 @@ test("a sequential both-sides sweep fails both parties, and a plain re-run then 
 test("a sequential one-sided sweep clears the residue and completes the exchange", async () => {
   // The arm the one-party recovery rests on. The residue is what makes the
   // sweep critical rather than a no-op over an empty directory: a leftover
-  // lock is a protocol file the unflagged entry guard refuses (core's
+  // lock is a protocol file the unflagged entry guard refuses (@alcove/file-sync's
   // fileSyncRendezvous.test.ts pins that refusal), so this exchange completes
   // only because the first party cleared it -- and the second party, entering
   // afterwards with no flag, is not broken by having had its slate cleaned.

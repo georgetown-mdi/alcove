@@ -13,7 +13,7 @@ import type {
 import type { WorkerFailureEvents } from "./workerEventError";
 
 /**
- * The browser spawn adapter for core's PSI worker boundary: it wires a Web
+ * The browser spawn adapter for the PSI worker boundary: it wires a Web
  * Worker into @alcove/psi's {@link WorkerPsiEngine}, so a PSI round's masking runs off
  * the main thread and the tab stays responsive, as the CLI's `worker_threads`
  * offload does. {@link psiCrypto.worker} is the worker entry. Only bytes, value

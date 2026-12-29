@@ -231,7 +231,7 @@ export function probeDiagnosisJsonLine(
 }
 
 /** The human-readable summary, mirroring the trust-prompt copy in
- * hostKeyTrust.ts. `keyType` is the server's choice within core's bound, so it
+ * hostKeyTrust.ts. `keyType` is the server's choice within the library's bound, so it
  * is escaped before display like sftpSession.ts; the fingerprint is base64
  * and format-validated, and the host -- already a bare address -- is escaped
  * defensively too, both ahead of the out-of-band verification step so neither

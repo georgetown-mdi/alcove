@@ -1,5 +1,5 @@
 // The web app's WebRTC data-channel inbound bound (docs/spec/TRANSPORT_BOUNDS.md):
-// every datagram PeerJS's data channel delivers is read through core's bounded
+// every datagram PeerJS's data channel delivers is read through the bounded
 // reassembler, `BoundedInboundFrames`, the one the CLI and both WebSocket relay
 // paths read through, so every inbound path applies one set of bounds in one
 // set of words.

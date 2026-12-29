@@ -484,7 +484,7 @@ function forwardingCloseError(
   }
 }
 
-/** What {@link parkWebSocketRelayConnection} returns: core's parked relay. */
+/** What {@link parkWebSocketRelayConnection} returns. */
 export type ParkedWebSocketRelayConnection = ParkedRelay;
 
 /**

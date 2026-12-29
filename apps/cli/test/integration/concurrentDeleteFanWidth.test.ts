@@ -47,7 +47,7 @@ import { connectParty, type ConnectedParty } from "../sftpServer/connectParty";
 
 const TEST_TIMEOUT_MS = 300_000;
 
-/** The widest fan core's entry sweep can build: two full listings, merged. */
+/** The widest fan the entry sweep can build: two full listings, merged. */
 const SPLIT_SCOPE_FAN_WIDTH = 2 * MAX_DIRECTORY_ENTRIES;
 
 // The ladder. The first three rungs are the widths the shared-client listener

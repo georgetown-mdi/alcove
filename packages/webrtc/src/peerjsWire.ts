@@ -33,8 +33,8 @@ import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
  */
 
 /**
- * Byte length past which PeerJS splits a packed message into chunks
- * (`peerjs`'s `util.chunkedMTU`), defined in core beside the send-side frame
+ * Byte length past which PeerJS splits a packed message into chunks (`peerjs`'s
+ * `util.chunkedMTU`), defined in @alcove/connection beside the send-side frame
  * check that charges for it. Well under the 65,536-byte SCTP message ceiling
  * both peers negotiate, so it is a PeerJS convention rather than a transport
  * limit -- which is exactly why it has to be matched: a browser peer

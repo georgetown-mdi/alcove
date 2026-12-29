@@ -142,7 +142,9 @@ export const webConfigImageLoadInputs = (root) => ({
       readFileSync(resolve(root, DOCKERFILE), "utf8"),
     ).flatMap((copy) => copy.sources),
     ...workspaceFiles(root, "package.json"),
-    ...packageSourceInputs("packages/core"),
+    ...["packages/core", "packages/relay", "packages/webrtc"].flatMap(
+      packageSourceInputs,
+    ),
   ],
   addedOrDeletedInputs: filesIn([WEB_TEST_TREE]),
 });

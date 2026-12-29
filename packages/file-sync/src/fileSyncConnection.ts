@@ -170,7 +170,7 @@ function withTransportBudgetVoid(
 // docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
 /** @internal */
 export const TERMINAL_FRAME_DRAIN_TIMEOUT_MS = 1000 * 60;
-// Teardown bound on core's wait for the transport's end(), applied as
+// Teardown bound on the wait for the transport's end(), applied as
 // min(this, inactivityTimeoutMs). It abandons the wait only; a session-holding
 // transport bounds its own close below this (FileTransportClient.end). Not a
 // config setting. See docs/spec/FILE_SYNC_RUN.md#phase-3----cleanup-and-close.
@@ -336,7 +336,7 @@ export interface FileTransportClient {
    * Ends the connection. Must return within seconds and may return without a
    * clean close: a session-holding transport bounds its own wait for the other
    * side and closes from its own. Best-effort: {@link FileSyncConnection.close}
-   * logs a rejection at debug and proceeds. Core's own bound
+   * logs a rejection at debug and proceeds. This side's own bound
    * ({@link CONNECTION_CLOSE_TIMEOUT_MS}) abandons the wait only.
    */
   end: () => Promise<void>;

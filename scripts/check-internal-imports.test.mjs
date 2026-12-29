@@ -18,6 +18,7 @@ const SCRIPT = resolve(
 
 const LIBRARY = {
   "packages/core/package.json": '{ "name": "@alcove/core" }',
+  "packages/session/package.json": '{ "name": "@alcove/session" }',
   "packages/session/src/kex.ts": `
 /** Runs the handshake. */
 export function runKex() {}
@@ -38,13 +39,13 @@ const listed = 1;
 export { listed };
 `,
   "packages/core/src/plain.ts": "export const plain = 1;\n",
-  "packages/core/src/again.ts": `
+  "packages/session/src/again.ts": `
 import { LABEL } from "./kex.ts";
 export { LABEL };
 export { computeKexKeys as keys, runKex } from "./kex.ts";
 export * as schedule from "./kex.ts";
 `,
-  "packages/core/src/star.ts": 'export * from "./again.ts";\n',
+  "packages/session/src/star.ts": 'export * from "./again.ts";\n',
   "packages/core/src/testing/samples.ts": "export const sample = 1;\n",
 };
 
@@ -76,7 +77,7 @@ describe("shipped source importing a library's names", () => {
   it.each([
     'import { runKex } from "@alcove/session/kex";',
     'import type { runKex } from "@alcove/session/kex";',
-    'export { runKex } from "@alcove/core/again";',
+    'export { runKex } from "@alcove/session/again";',
     'import * as plain from "@alcove/core/plain";',
     'export * from "@alcove/core/plain";',
     'import "@alcove/session/kex";',
@@ -104,13 +105,13 @@ describe("shipped source importing a library's names", () => {
     ['import type { Schedule } from "@alcove/session/kex";', "Schedule"],
     ['import { type Schedule } from "@alcove/session/kex";', "Schedule"],
     ['export { LABEL } from "@alcove/session/kex";', "LABEL"],
-    ['import { LABEL } from "@alcove/core/again";', "LABEL"],
-    ['import { keys } from "@alcove/core/again";', "keys"],
-    ['import { schedule } from "@alcove/core/again";', "schedule"],
-    ['import { keys } from "@alcove/core/star";', "keys"],
+    ['import { LABEL } from "@alcove/session/again";', "LABEL"],
+    ['import { keys } from "@alcove/session/again";', "keys"],
+    ['import { schedule } from "@alcove/session/again";', "schedule"],
+    ['import { keys } from "@alcove/session/star";', "keys"],
     ['import * as kex from "@alcove/session/kex";', "computeKexKeys"],
     ['import type * as kex from "@alcove/session/kex";', "computeKexKeys"],
-    ['export * from "@alcove/core/star";', "keys"],
+    ['export * from "@alcove/session/star";', "keys"],
     ['const { LABEL: l } = await import("@alcove/session/kex");', "LABEL"],
     [
       'const { runKex, ...rest } = await import("@alcove/session/kex");',

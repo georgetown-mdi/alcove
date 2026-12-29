@@ -11,7 +11,7 @@ channel, and what a clean close has to do before it tears the channel down.
 Two implementations speak this wire and must agree on every line of it: the web
 app, which runs the PeerJS client in the browser (`apps/web/src/psi/`), and the
 CLI, which drives werift's `RTCPeerConnection` directly instead of running
-PeerJS. The CLI's framing and bounded reassembly are Alcove's own, in core
+PeerJS. The CLI's framing and bounded reassembly are Alcove's own
 (`packages/webrtc/src/peerjsWire.ts` and `webrtcInboundBounds.ts`);
 the werift socket and the broker client stay with the CLI transport
 (`apps/cli/src/connection/webrtc/`). None of it is

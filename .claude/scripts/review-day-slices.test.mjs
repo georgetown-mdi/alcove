@@ -400,7 +400,7 @@ describe("plan.json", () => {
   function windowWithEverySelector() {
     const { fixture, base } = baseRepo();
     fixture.write(
-      "packages/core/src/psi/frameReader.ts",
+      "packages/psi/src/frameReader.ts",
       "export function parseReaderFrame(text) {\n  return JSON.parse(text);\n}\n",
     );
     fixture.write("docs/GUIDE.md", "# Guide\n\nRun it.\n");
@@ -457,19 +457,19 @@ describe("plan.json", () => {
         id: "owed-1",
         selector: "owed",
         lens: 2,
-        files: ["packages/core/src/psi/frameReader.ts"],
+        files: ["packages/psi/src/frameReader.ts"],
       },
       {
         id: "census-1",
         selector: "census",
         lens: 2,
-        files: ["packages/core/src/psi/frameReader.ts"],
+        files: ["packages/psi/src/frameReader.ts"],
       },
       {
         id: "hot-1",
         selector: "hot",
         lens: 4,
-        files: ["packages/core/src/psi/frameReader.ts", "tools/idle.mjs"],
+        files: ["packages/psi/src/frameReader.ts", "tools/idle.mjs"],
       },
       {
         id: "outward-1",
@@ -481,13 +481,13 @@ describe("plan.json", () => {
         id: "stale-spec-1",
         selector: "stale-spec",
         lens: 1,
-        files: ["docs/spec/FRAMES.md", "packages/core/src/psi/frameReader.ts"],
+        files: ["docs/spec/FRAMES.md", "packages/psi/src/frameReader.ts"],
       },
     ]);
     const census = plan.slices.find((slice) => slice.id === "census-1");
     expect(census.boundary).toBe("L2-protocol");
     expect(census.kinds).toEqual({
-      "packages/core/src/psi/frameReader.ts": ["deserializer"],
+      "packages/psi/src/frameReader.ts": ["deserializer"],
     });
     const spec = plan.slices.find((slice) => slice.id === "stale-spec-1");
     expect(spec.statements).toEqual([
@@ -495,11 +495,11 @@ describe("plan.json", () => {
         path: "docs/spec/FRAMES.md",
         line: 3,
         names: ["parseReaderFrame"],
-        code: { "packages/core/src/psi/frameReader.ts": ["parseReaderFrame"] },
+        code: { "packages/psi/src/frameReader.ts": ["parseReaderFrame"] },
       },
     ]);
     expect(spec.regions).toEqual({
-      "packages/core/src/psi/frameReader.ts": [[1, 3]],
+      "packages/psi/src/frameReader.ts": [[1, 3]],
     });
     const total =
       Math.round(

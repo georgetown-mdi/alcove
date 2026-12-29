@@ -607,8 +607,8 @@ reporting a pass with no tests run.
 
 One piece of the web party is the harness's rather than the app's, because the
 app has no counterpart it could use: the file-drop directory client.
-`FileSyncConnection` lives in core but its filesystem client (`LocalFSClient`)
-lives in `apps/cli`, which `apps/web` may not import. The harness supplies one
+`FileSyncConnection` lives in `packages/file-sync` but its filesystem client
+(`LocalFSClient`) lives in `apps/cli`, which `apps/web` may not import. The harness supplies one
 scoped to what the file-sync protocol calls, not a second copy of the shipped
 client's hardening.
 
@@ -1363,7 +1363,8 @@ A nightly leg mutates four security-bearing files --
 `packages/file-sync/src/abortMarker.ts`,
 `packages/session/src/encryptedMessageConnection.ts`, and
 `packages/connection/src/chunkedAead.ts` -- and runs against every mutant
-the tests of `packages/core`'s unit tier that reach it. It measures something
+the unit tests of `packages/core` and of the packages that hold them that reach
+it (`include` in `packages/core/vitest.stryker.config.ts`). It measures something
 the coverage report above cannot: a line can be executed by a test that passes
 just as happily when the line's behavior is changed, and the mutation score
 counts only the mutants some test actually distinguishes. That is the gap it

@@ -329,6 +329,7 @@ describe("bundleNoticesInputs", () => {
       "packages/core/tsconfig*.json",
       "packages/*/tsconfig*.json",
       "apps/*/tsconfig*.json",
+      "packages/webrtc/src/**",
       "NOTICE",
     ]);
     expect(newPackageImports).toBe(true);

@@ -325,7 +325,7 @@ function isBoundedString(value: unknown, maxLength: number): value is string {
   return typeof value === "string" && value.length <= maxLength;
 }
 
-/** The longest file name kept. Core bounds its own file names at
+/** The longest file name kept. Alcove bounds its own file names at
  * MAX_FILE_NAME_BYTES UTF-8 bytes; the browser hands a file name over as code
  * points, so this bound reuses the number in that unit. */
 const MAX_FILE_NAME_CODE_POINTS = MAX_FILE_NAME_BYTES;

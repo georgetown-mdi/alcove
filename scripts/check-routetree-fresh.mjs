@@ -81,7 +81,9 @@ export const routeTreeInputs = async (root) => {
         "apps/web/src/routes",
         ...SOURCE_PACKAGES.map((name) => `packages/${name}/src`),
       ]),
-      ...packageSourceInputs("packages/core"),
+      ...["packages/core", "packages/relay", "packages/webrtc"].flatMap(
+        packageSourceInputs,
+      ),
       ...workspaceFiles(root, "package.json"),
       ...workspaceFiles(root, "tsconfig*.json"),
     ],

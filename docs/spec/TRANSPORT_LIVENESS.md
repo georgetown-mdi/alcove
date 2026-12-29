@@ -138,7 +138,7 @@ It introduces no new required configuration.
 
 ## Browser SFTP transport liveness
 
-The web app's SFTP file transport ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)) holds the per-operation bounds above at the same figures, read from core (`packages/file-sync/src/transportOperationBounds.ts`).
+The web app's SFTP file transport ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)) holds the per-operation bounds above at the same figures, read from `@alcove/file-sync` (`packages/file-sync/src/transportOperationBounds.ts`).
 Each fails with a terminal `TransportOperationStalledError`.
 
 - **`list()`**: **16,384 READDIR round-trips** and **60 seconds** over the whole listing.
@@ -157,7 +157,7 @@ The second covers SFTP's INIT and VERSION exchange.
 Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase, except one during the sign-in, which rejects with a `BrowserSshSignInUnfinishedError`.
 The transport makes one dial attempt, and `end()` closes the session and the relay socket at once without waiting on the server.
 
-It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), core's one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
+It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), `@alcove/file-sync`'s one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
 
 - A beat is one REALPATH of `.`, sent once the session has had no operation in flight for **60 seconds**, and every 60 seconds after while it stays idle.
 - An operation in flight, or a beat not yet answered, holds the next beat off; each operation's end restarts the idle interval.

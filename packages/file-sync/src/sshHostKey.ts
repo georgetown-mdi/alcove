@@ -98,6 +98,7 @@ function fromBase64Unpadded(b64: string): Uint8Array {
  *
  * @param keyBlob - raw blob from ssh2's `hostVerifier`; `hostHash` must not be
  *   set, since it makes ssh2 pass a pre-hashed key.
+ * @internal
  */
 export async function computeHostKeyFingerprint(
   keyBlob: Uint8Array<ArrayBuffer>,

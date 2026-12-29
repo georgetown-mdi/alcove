@@ -65,7 +65,7 @@ interface ReceiptBundle {
 function readJson<T>(name: string): T {
   return JSON.parse(
     readFileSync(
-      new URL(`../../../testkit/vectors/${name}`, import.meta.url),
+      new URL(`../../testkit/vectors/${name}`, import.meta.url),
       "utf8",
     ),
   ) as T;

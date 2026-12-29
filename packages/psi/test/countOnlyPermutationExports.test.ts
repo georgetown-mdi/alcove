@@ -7,10 +7,7 @@ import { describe, expect, test } from "vitest";
 // A file of its own, so that importing every module another workspace can,
 // which loads nearly all of core, stays out of the engine's own tests.
 
-const sourceDirectory = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../src",
-);
+const sourceDirectory = join(dirname(fileURLToPath(import.meta.url)), "../src");
 
 describe("the count-only-permuted engine's package surface", () => {
   test("no module outside internal/ exports pi, sigma or the replay", async () => {
@@ -18,7 +15,7 @@ describe("the count-only-permuted engine's package surface", () => {
       recursive: true,
       encoding: "utf8",
     }).filter((name) => name.endsWith(".ts") && !name.startsWith("internal/"));
-    expect(importable).toContain("psi/psiEngine.ts");
+    expect(importable).toContain("psiEngine.ts");
     for (const name of importable) {
       const module = await import(join(sourceDirectory, name));
       for (const secret of [

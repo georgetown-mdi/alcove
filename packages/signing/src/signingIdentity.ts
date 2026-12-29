@@ -755,7 +755,7 @@ async function assertCanSignFor(
 
 /**
  * Import a signing identity's private keys, non-extractable, as the handle
- * core signs with. The caller has already loaded the document through
+ * a receipt is signed with. The caller has already loaded the document through
  * {@link parseSigningIdentity}, which checks each key against its
  * certificate.
  *

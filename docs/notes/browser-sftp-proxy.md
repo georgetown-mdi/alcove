@@ -192,7 +192,7 @@ The CLI adapter's transport [memory](../spec/TRANSPORT_BOUNDS.md) and [liveness]
 ### Host-key verification
 
 [Host-key verification](../spec/SFTP_CONNECTION.md#sftp-host-key-verification) is scoped to the CLI `sftp` channel, so a browser path needs a client that exposes the raw host-key blob before authentication.
-Core's fingerprint computation and match run on WebCrypto (`packages/file-sync/src/sshHostKey.ts`), so the comparison can run in the tab, and the CLI's first-use prompt becomes a confirm step.
+`@alcove/file-sync`'s fingerprint computation and match run on WebCrypto (`packages/file-sync/src/sshHostKey.ts`), so the comparison can run in the tab, and the CLI's first-use prompt becomes a confirm step.
 With a raw relay the browser observes the real server's key, so cross-party host-key reconciliation works as on the CLI.
 With a terminating proxy the browser observes none and reconciles to no divergence (`packages/core/src/hostKeyReconciliation.ts`), losing the check that catches a one-sided interception.
 
@@ -347,7 +347,7 @@ How that reads for each proxy shape:
   A terminating proxy also holds the SFTP credential and reads every file: the rendezvous files, the handshake frames and abort marker outside the wrap, and on a quick exchange everything.
 - **The wrap.**
   The `sftp` channel requests the wrap whatever the client, so any browser SFTP path, not only a terminating one, needs the web side to apply it on `sftp`, as it does on `webrtc`.
-  Core's wrap runs on WebCrypto (`packages/session/src/encryptedMessageConnection.ts`), and the web application runs it on every WebRTC exchange.
+  `@alcove/session`'s wrap runs on WebCrypto (`packages/session/src/encryptedMessageConnection.ts`), and the web application runs it on every WebRTC exchange.
 - **Quick exchanges.**
   A quick exchange relies on SSH alone, which a raw relay leaves intact; a terminating proxy could read it, so a quick exchange would be refused there.
 

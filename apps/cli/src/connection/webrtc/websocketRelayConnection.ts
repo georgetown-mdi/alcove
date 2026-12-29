@@ -388,7 +388,7 @@ function controlFrameType(text: string): "paired" | "start" | undefined {
   return type === "paired" || type === "start" ? type : undefined;
 }
 
-/** What {@link parkWebSocketRelay} returns: core's parked relay. */
+/** What {@link parkWebSocketRelay} returns. */
 export type ParkedWebSocketRelay = ParkedRelay;
 
 /**

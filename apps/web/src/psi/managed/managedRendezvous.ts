@@ -309,7 +309,7 @@ export interface ManagedRunRelayPlanOptions {
 export interface ManagedProviderTurnDependencies {
   /** The token stored for the record `id`; the store's when unset. */
   readToken?: (id: string) => Promise<string | undefined>;
-  /** How the mint is sent; core's default when unset. */
+  /** How the mint is sent; `@alcove/relay`'s default when unset. */
   transport?: TurnProviderTransport;
 }
 

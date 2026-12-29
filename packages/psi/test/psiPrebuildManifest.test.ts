@@ -3,11 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, test } from "vitest";
 
-import {
-  compareVersion,
-  maxGlibcFloor,
-  readTgz,
-} from "./utils/prebuildTarball.ts";
+import { compareVersion, maxGlibcFloor, readTgz } from "./prebuildTarball.ts";
 
 // Guards the vendored @openmined/psi.js native prebuild tarball against
 // silent drift. The sha256 sidecar (verified in CI before npm ci) proves
@@ -36,7 +32,7 @@ const manifest = JSON.parse(
   ),
 ) as Manifest;
 
-// Repo root is three levels up from packages/core/test/.
+// Repo root is three levels up from packages/psi/test/.
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const tarballName = manifest.tarball.split("/").pop() as string;
 const entries = readTgz(`${repoRoot}${manifest.tarball}`);
@@ -76,7 +72,7 @@ describe("vendored PSI prebuild tarball manifest", () => {
     expect(
       readFileSync(`${repoRoot}lib/${tarballName}.sha256`, "utf8"),
     ).toContain(tarballName);
-    for (const pkg of ["apps/cli", "apps/web", "packages/core"]) {
+    for (const pkg of ["apps/cli", "apps/web", "packages/psi"]) {
       const dep = (
         JSON.parse(readFileSync(`${repoRoot}${pkg}/package.json`, "utf8")) as {
           dependencies?: Record<string, string>;

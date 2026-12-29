@@ -1,4 +1,4 @@
-// Replaces PeerJS's recursive BinaryPack encode step with core's iterative
+// Replaces PeerJS's recursive BinaryPack encode step with Alcove's iterative
 // encoder, so a large matched set cannot overflow the sender's stack after the
 // PSI compute. Chunking and buffering stay with PeerJS. See
 // docs/spec/WEBRTC_TRANSPORT.md#outbound-encoding.

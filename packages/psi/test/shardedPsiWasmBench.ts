@@ -21,7 +21,7 @@ import type { PsiChunkRange } from "../src/psiChunks.ts";
 // Evaluation prototype for parallelizing the single-threaded WebAssembly PSI
 // engine by splitting the value set across worker_threads workers, each holding
 // its own WASM instance built from the SAME key bytes. Nothing here
-// is on the production path: the shipped engine (packages/core/src/psi) is
+// is on the production path: the shipped engine (packages/psi/src) is
 // untouched, and this module exists to measure the arm and to show its output
 // is byte-identical to the single-threaded engine's. Masking is one independent
 // curve multiplication per value

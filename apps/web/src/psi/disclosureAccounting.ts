@@ -116,7 +116,7 @@ export interface RecoveredDisclosureAccounting {
   entries: ReadonlyArray<unknown>;
 }
 
-/** The envelope validator. The entries are validated one by one through core's own
+/** The envelope validator. The entries are validated one by one through
  * {@link parseExchangeRecord} rather than a schema restated here, so a stored entry
  * is held to the exchange-record format itself and this module cannot drift from
  * it. */
