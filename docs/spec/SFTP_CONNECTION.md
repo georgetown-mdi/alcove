@@ -343,8 +343,8 @@ The rule is the same at a run's first connection, at a re-dial after a lost sess
 - **A refusal for another reason than the credential** cannot be told apart where the server answers it as a refused sign-in, and it ends the attempts too. The next run signs in afresh.
 
 Three limits. One sign-in can offer the password twice, once under each method, where `keyboard_interactive` is set.
-On the command line, where a server breaks the SSH protocol during the sign-in and this side closes the connection for it, the message still says that the server closed the connection.
-The `caused by:` line of the message and of the `error` event holds the server's own disconnect text, escaped, so a server can write back there what it was offered.
+On the command line, the message says that the server closed the connection also where the network was lost during the sign-in, or where the server broke the SSH protocol and this side closed the connection for it.
+The `caused by:` line of the message and of the `error` event shows the server's own disconnect text, escaped.
 
 Held by `apps/cli/test/integration/sftpFailureCauses.test.ts` (the whole command on both server backends, by connections made), `apps/cli/test/integration/refusedSignIn.test.ts` (each of the three places, for a refusal and a dropped connection, the server that never answers, the key that cannot sign, and the host key changed at a second key exchange, by passwords the server was offered) and `apps/cli/test/integration/droppedSignIn.test.ts` (a real `sshd` with `MaxAuthTries 1` at each of the three places, by the sign-ins it logged, and a connection lost before the key exchange, which is tried again); the server's words, by `apps/cli/test/unit/connection/sftpServerLost.test.ts`.
 

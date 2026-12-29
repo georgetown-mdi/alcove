@@ -96,7 +96,7 @@ A new bound appends a row.
 | bound | value | scope | protects against |
 | --- | --- | --- | --- |
 | `max_reconnect_attempts` (dialing loop) | operator, default `DEFAULT_MAX_RECONNECT_ATTEMPTS` | one `connect()` | a server unreachable at dial time |
-| failed sign-ins (refused, not finished by the server, or a key this side cannot sign with) | 1 | the connection, its teardown included | an account locked by repeated sign-ins |
+| failed sign-ins (refused, not finished by the server, a key this side cannot sign with, or a host key refused at a second key exchange before the sign-in succeeds) | 1 | the connection, its teardown included | an account locked by repeated sign-ins |
 | `max_reconnect_attempts` (cumulative mid-exchange) | the same number, a separate tally | the exchange | a session-capping server burning handshakes forever |
 | `TRANSITION_ACQUIRE_TIMEOUT_MS` | 10 s | one queued session-transition acquire | a transition parked behind another indefinitely |
 | `CLIENT_CLOSE_TIMEOUT_MS` | 5 s | the idle release's `end()` wait, and the terminal close's | a partner that accepts the disconnect and withholds the close |

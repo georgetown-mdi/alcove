@@ -38,8 +38,7 @@ const FAILED_SIGN_INS: ReadonlySet<DialEnding | undefined> = new Set([
   "sign-in-timed-out",
 ]);
 
-/** Whether the ending is that of a sign-in that did not succeed, which the
- * failure is then named for. */
+/** Whether the ending is that of a sign-in that did not succeed. */
 export const isFailedSignIn = (ending: DialEnding | undefined): boolean =>
   FAILED_SIGN_INS.has(ending);
 
