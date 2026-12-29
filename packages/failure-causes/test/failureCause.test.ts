@@ -937,7 +937,7 @@ describe("the failure-cause catalog", () => {
       "No host key is pinned for the SFTP server, and this run cannot ask anyone to trust the key the server presents, so it did not connect.",
       "The SFTP server's host key was not trusted, so this run sent no credential and pinned nothing.",
       "This run could not read the SFTP server's host key, so it pinned nothing and sent no credential.",
-      `The SFTP server presented a host key with fingerprint SHA256:${"A".repeat(43)}, which is not the one this exchange expects, so this run did not sign in.`,
+      `The SFTP server presented a host key with fingerprint SHA256:${"A".repeat(43)}, which is not the one this exchange expects, so this run ended without connecting to that server again.`,
       "The SFTP server never identified itself: it accepted the connection and closed it having sent nothing, so the connection was most likely stopped in front of the server.",
       "The SFTP server did not identify itself: the first bytes it sent were an HTTP response, not an SSH identification string - most likely a web server, or a proxy or gateway intercepting this port.",
       "The SFTP server did not identify itself: the first bytes it sent were a TLS alert record, not an SSH identification string - most likely a service speaking TLS, or a TLS-terminating proxy.",

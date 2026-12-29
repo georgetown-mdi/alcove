@@ -2118,6 +2118,32 @@ test("the step for a key file saved where a file appeared at the configuration p
   }
 });
 
+test.each([
+  { state: "configuration-kept" },
+  { state: "configuration-not-written", writeFailed: false },
+  { state: "configuration-appeared-late", retryCannotReconnect: false },
+] as const)(
+  "a changed host key is confirmed before the step for a key file saved before its configuration ($state)",
+  (setup) => {
+    const state = {
+      ...setup,
+      keyPath: "/k/.alcove.key",
+      configPath: "/k/alcove.yaml",
+    };
+    const err = markKeyFileSavedConfigNotWritten(
+      markFailureCause(new Error("refused key"), CHANGED_HOST_KEY),
+      state,
+    );
+    expect(renderFailureForOperator(err)).toBe(
+      `refused key\n${remedyForCause(CHANGED_HOST_KEY)}\n` +
+        keyFileSavedConfigNotWrittenRemedy(state, {
+          kind: "failed",
+          errorStatesItsStep: false,
+        }),
+    );
+  },
+);
+
 test("the step for a key file saved before its configuration takes a catalog remedy's place beneath the error", () => {
   const cause = SAMPLES["folder-missing"][0];
   const err = markKeyFileSavedConfigNotWritten(

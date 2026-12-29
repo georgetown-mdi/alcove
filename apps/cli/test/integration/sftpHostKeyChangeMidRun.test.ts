@@ -10,13 +10,15 @@ import { HostKeyRefusedError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
-import { hostKeyRefusedAtTeardownWarning } from "../../src/connection/sftpAdapterWarnings";
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
+import { saveKeyFile } from "../../src/keyFile";
+import { fileKeyStore } from "../../src/keyStore";
+import { runProtocol } from "../../src/protocol";
 import { describeCliRun, startCli } from "../cliProcess";
 import { inProcessOnly } from "../sftpBackendGate";
 import { startInProcessSftpServer } from "../sftpServer";
 import { serverAuth } from "../sftpServer/testContext";
-import { waitFor } from "../support";
+import { preparedFor, waitFor } from "../support";
 import type { InProcessSftpServer } from "../sftpServer";
 
 /**
@@ -27,6 +29,8 @@ import type { InProcessSftpServer } from "../sftpServer";
  */
 
 const TEST_TIMEOUT_MS = 90_000;
+// 32 zero bytes as base64url: a valid shared secret.
+const SHARED_SECRET = "A".repeat(43);
 const MODES = [
   { mode: "one held session", perPoll: false },
   { mode: "a connection per poll", perPoll: true },
@@ -42,6 +46,8 @@ interface ChangingServer {
   change: (options?: { closeWithKey?: boolean }) => void;
   /** Connections taken since the change. */
   dialsSinceChange: () => number;
+  /** Connections open now. */
+  connectionsOpen: () => number;
   /** Packets the parties have sent, as read here. */
   requests: () => number;
   stop: () => Promise<void>;
@@ -100,6 +106,7 @@ async function startChangingServer(): Promise<ChangingServer> {
       for (const outbound of pairs.values()) outbound.destroy();
     },
     dialsSinceChange: () => dials,
+    connectionsOpen: () => pairs.size,
     requests: () => requests,
     stop: async () => {
       for (const inbound of pairs.keys()) inbound.destroy();
@@ -266,6 +273,7 @@ for (const { mode, perPoll } of MODES) {
           failures[0],
           await firstConnectionRefusal(server, folder),
         );
+        expect(receiver.hostKeyRefusal).toBe(failures[0]);
       } finally {
         receiver.stop();
         await receiver.close().catch(() => {});
@@ -291,15 +299,8 @@ for (const { mode, perPoll } of MODES) {
         await conn.open(connectionTo(server, folder));
         conn.armAbort(new Uint8Array(32).fill(1), new Uint8Array(32).fill(2));
         server.change();
-        const [, logs] = await withCapturedLogs(async () => {
-          await conn.writeAbortMarker().catch(() => {});
-          await conn.close();
-        });
-        expect(
-          logs.filter(({ message }) =>
-            message.includes(hostKeyRefusedAtTeardownWarning()),
-          ),
-        ).toHaveLength(1);
+        await conn.writeAbortMarker().catch(() => {});
+        await conn.close();
         expect(server.dialsSinceChange()).toBe(1);
         expect(server.replacement.authenticationEvents()).toBe(0);
         expectSameRefusal(
@@ -313,7 +314,119 @@ for (const { mode, perPoll } of MODES) {
     },
     TEST_TIMEOUT_MS,
   );
+
+  inProcessOnly(
+    `a host key that changes once the exchange completed, with ${mode}, is warned of once and changes no outcome`,
+    async () => {
+      const server = await startChangingServer();
+      const work = await fsp.mkdtemp(path.join(os.tmpdir(), "alcove-rekey-"));
+      const folder = `${server.original.handle.remoteRoot}/completed`;
+      await fsp.mkdir(
+        path.join(server.original.handle.backingDir, "completed"),
+      );
+      const party = (name: string, port: number, atOutput?: () => unknown) => {
+        const keyFile = path.join(work, `${name}.key`);
+        saveKeyFile(keyFile, { sharedSecret: SHARED_SECRET });
+        const connection = connectionTo(server, folder);
+        return runProtocol({
+          connection: {
+            ...connection,
+            server: { ...connection.server, port },
+            options: {
+              pollIntervalMs: 20,
+              peerTimeoutMs: 20_000,
+              inactivityTimeoutMs: 20_000,
+              connectionPerPoll: perPoll,
+            },
+          },
+          auth: {
+            sharedSecret: SHARED_SECRET,
+            keyStore: fileKeyStore(keyFile),
+          },
+          prepared: preparedFor(name),
+          output: path.join(work, name),
+          verbosity: -1,
+          loggerName: `rekey-${name}`,
+          fileSyncRuntime: {
+            onOutputComplete: async () => {
+              await atOutput?.();
+              return { persisted: true };
+            },
+          },
+        });
+      };
+      try {
+        const [results, logs] = await withCapturedLogs(() =>
+          Promise.all([
+            party("changed", server.port, async () => {
+              server.change();
+              await waitFor(
+                () =>
+                  server.dialsSinceChange() > 0 &&
+                  server.connectionsOpen() === 0,
+                { timeoutMs: 20_000 },
+              );
+            }),
+            party("partner", server.original.handle.port),
+          ]),
+        );
+        expect(results.map(({ outcome }) => outcome)).toEqual([
+          "completed",
+          "completed",
+        ]);
+        expect(
+          logs.filter(({ message }) =>
+            message.includes(server.replacement.handle.hostKeyFingerprint),
+          ),
+        ).toEqual([
+          {
+            level: "WARN",
+            message: expect.stringContaining("with the server's administrator"),
+          },
+        ]);
+        expect(server.dialsSinceChange()).toBe(1);
+        expect(server.replacement.authenticationEvents()).toBe(0);
+      } finally {
+        await server.stop();
+        await fsp.rm(work, { recursive: true, force: true });
+      }
+    },
+    TEST_TIMEOUT_MS,
+  );
 }
+
+inProcessOnly(
+  "a host key that changes on an open connection no operation follows is read as the connection closes",
+  async () => {
+    const srv = await startInProcessSftpServer();
+    const { host, port, usera, remoteRoot } = srv.handle;
+    const conn = new FileSyncConnection(new SSH2SFTPClientAdapter(), {
+      verbose: -1,
+    });
+    try {
+      await conn.open({
+        channel: "sftp",
+        server: { host, port, ...serverAuth(usera), path: remoteRoot },
+      });
+      await withCapturedLogs(
+        async () => {
+          srv.changeHostKeyOnOpenConnections();
+          await srv.acceptedConnectionsClosed();
+          await conn.close();
+        },
+        () => true,
+      );
+      expect(failureCauseOf(conn.hostKeyRefusal)?.kind).toBe(
+        "sftp-host-key-changed",
+      );
+      expect(srv.sessionControls.handshakeCount()).toBe(1);
+    } finally {
+      await conn.close().catch(() => {});
+      await srv.stop();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
 
 inProcessOnly(
   "a host key and a disconnect that arrive together end the run on the host key",

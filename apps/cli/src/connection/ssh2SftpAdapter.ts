@@ -120,7 +120,6 @@ import {
   cycleRedialDeclinedWarning,
   deadSessionOperationError,
   forcedIdleReleaseWarning,
-  hostKeyRefusedAtTeardownWarning,
   hostKeyRefusedLaterError,
   idleReleaseDeclinedWarning,
   idleReleaseDidNotCloseWarning,
@@ -1107,10 +1106,6 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   }
 
   private explainHostKeyRefusal(error: unknown): unknown {
-    // A teardown's failures are not the run's to report, so the changed key is
-    // stated here as well.
-    if (this.session.isTearingDown || this.session.isClosing)
-      this.log.warn(hostKeyRefusedAtTeardownWarning());
     const explain = this.originalConnectOptions?.["explainHostKeyRefusal"] as
       ExplainHostKeyRefusal | undefined;
     return explain?.(error) ?? error ?? hostKeyRefusedLaterError();
@@ -2274,6 +2269,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // close above waits the drain out first, so what is dropped here is only
       // what a transport this side could not close still had to say.
       this.wireTrace?.detach();
+      // No operation may have followed a refused key, so it is read here too.
+      await this.hostKeyRefusal();
     }
   }
 

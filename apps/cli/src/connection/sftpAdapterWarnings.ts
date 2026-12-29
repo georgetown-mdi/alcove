@@ -33,19 +33,6 @@ export function hostKeyRefusedLaterError(): Error {
 }
 
 /**
- * Stated where a run already ending meets a host key it refuses: a teardown's
- * failures do not change what the run reports.
- */
-export function hostKeyRefusedAtTeardownWarning(): string {
-  return (
-    "While this run was ending, the SFTP server presented a host key that " +
-    "does not match the pinned one, so this run does not connect to it " +
-    "again. Confirm the server's key with its administrator before the next " +
-    "run."
-  );
-}
-
-/**
  * `list()` and `createExclusive()` both run only after `connect()` has already
  * verified the 'sftp' session and every method it drives (see the guard there),
  * so a falsy session at either site means the connection was closed or dropped

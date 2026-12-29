@@ -1170,10 +1170,10 @@ export function failureRemedy(err: unknown): string | undefined {
 }
 
 // Kinds whose remedy answers terms this run did not take, the memory it
-// lacked, a wait or rename a setting changes, or the folder the results file
-// could not be written in, which an online setup's step
-// for what it saved does not address, so that step follows the remedy rather
-// than taking its place.
+// lacked, a wait or rename a setting changes, the folder the results file
+// could not be written in, or a host key to confirm before another run, which
+// an online setup's step for what it saved does not address, so that step
+// follows the remedy rather than taking its place.
 const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
   "terms-change-not-taken",
   "payload-columns-declined",
@@ -1181,6 +1181,7 @@ const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
   "inactivity-limit-reached",
   "rename-refused",
   "result-file-not-written",
+  "sftp-host-key-changed",
 ]);
 
 /**
@@ -1417,6 +1418,24 @@ export function configurationStepIncomplete(
 }
 
 /**
+ * The warning for a host key the SFTP server presented and this side refused,
+ * on a run that ends on something else: a completed exchange, a signal, or a
+ * failure reported before the refusal.
+ */
+export function hostKeyRefusedWarning(refusal: unknown): string {
+  const cause = failureCauseOf(refusal);
+  const happened =
+    cause === undefined
+      ? "The SFTP server presented a host key this run could not check, so " +
+        "it ended without connecting to that server again."
+      : failureCauseSentence(cause);
+  return (
+    `${happened} Confirm that key with the server's administrator before the ` +
+    "next run."
+  );
+}
+
+/**
  * How a run ended: on a failure, whose message or fixed next step states a step
  * of its own or not, or on a signal. `authenticationFailed` marks a failure
  * that began the key exchange and failed to authenticate (exit 77), and never a
@@ -1612,6 +1631,11 @@ function configurationInPlaceStep(
   const place = `${keyStoreWords(state.keyStoreKind).place} ${location}`;
   const both = filesInPlace(state);
   if (state.state === "partner-ended") {
+    const hostKeyFirst =
+      ending.kind === "failed" && ending.hostKeyRefused === true
+        ? "Before you do anything else, confirm the SFTP server's host key " +
+          "with its administrator. "
+        : "";
     const startOver = state.accepting
       ? `run 'alcove accept' on the new invitation your partner sends, ` +
         `which replaces the key ${place} in place`
@@ -1623,7 +1647,8 @@ function configurationInPlaceStep(
         `from ${config}`;
     return (
       `Your partner ended the exchange after the terms were exchanged. The ` +
-      `${both}. If your partner's run says to start again from a new ` +
+      `${both}. ${hostKeyFirst}` +
+      `If your partner's run says to start again from a new ` +
       `invitation, ${startOver}. Otherwise, retry with 'alcove exchange'.`
     );
   }

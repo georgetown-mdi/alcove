@@ -78,7 +78,8 @@ The rule is the same at a re-dial after a lost session, at a `connection_per_pol
 - **What is raised** is a `HostKeyRefusedError`. Core builds it in one place (`installEnforcingVerifier` in `packages/core/src/internal/connection/sftpSession.ts`) and passes the adapter the function that returns it as `explainHostKeyRefusal`, on the connect options a re-dial keeps.
 - **No connection follows it.** The adapter keeps the failure, and every later operation, a teardown's and the abort marker's included, gets it without a dial. Every operation the same connection had outstanding rejects with it too.
 - **Core lets it through.** The file-sync callers that retry or absorb a failed operation rethrow it (`fileSyncMessageLoop.ts`, `fileSyncRendezvous.ts`, `abortMarker.ts`), as they do a `UsageError`, and the key exchange does not report it as a partner not verified.
-- **A run that had already failed ends on it too**, where the abort marker's write is what meets the changed key: the run exits 77 with this cause, and logs its first failure at error level ahead of it (`runProtocol` in `apps/cli/src/protocol.ts`). A completed exchange, and a run a signal stopped, keep their own outcome, and the adapter logs a warning that names the refused key.
+- **A run that had already failed ends on it too**, where the abort marker's write, or an operation before it, is what meets the changed key: the run exits 77 with this cause, and logs its first failure at error level ahead of it (`runProtocol` in `apps/cli/src/protocol.ts`). The run states its next steps only once the marker's write has ended, so none tells the operator to run again before the key is confirmed.
+- **Any other run keeps its own outcome and is warned.** For a completed exchange, a run a signal stopped, and a failed run whose teardown is what meets the changed key, `runProtocol` reads the refusal once the connection is closed and logs one warning with the refused key's fingerprint, whatever the moment of the refusal. The adapter's `end()` waits for the checks begun on the connection, so a key refused with no operation after it is read too. A teardown that reaches its ceiling is not waited for past it, so a refusal after that is not stated.
 
 Held by `apps/cli/test/integration/sftpHostKeyChangeMidRun.test.ts`, in both session modes, by the connections and sign-ins the changed server received, and the run's ending by `apps/cli/test/unit/protocol.test.ts`.
 
@@ -107,6 +108,7 @@ A new bound appends a row.
 | --- | --- | --- | --- |
 | `max_reconnect_attempts` (dialing loop) | operator, default `DEFAULT_MAX_RECONNECT_ATTEMPTS` | one `connect()` | a server unreachable at dial time |
 | failed sign-ins (refused, not finished by the server, a key this side cannot sign with, or a host key refused at a second key exchange before the sign-in succeeds) | 1 | the connection, its teardown included | an account locked by repeated sign-ins |
+| refused host keys (at any key exchange of a run) | 1 | the connection, its teardown included | further connections to a server that has shown a key the pins do not allow |
 | `max_reconnect_attempts` (cumulative mid-exchange) | the same number, a separate tally | the exchange | a session-capping server burning handshakes forever |
 | `TRANSITION_ACQUIRE_TIMEOUT_MS` | 10 s | one queued session-transition acquire | a transition parked behind another indefinitely |
 | `CLIENT_CLOSE_TIMEOUT_MS` | 5 s | the idle release's `end()` wait, and the terminal close's | a partner that accepts the disconnect and withholds the close |
