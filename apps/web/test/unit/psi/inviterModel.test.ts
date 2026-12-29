@@ -649,6 +649,10 @@ describe("review and create", () => {
     expect(byLabel.get("Cleaning")?.value).toMatch(
       /^\d+ fields?, filled in from your file$/,
     );
+    expect(byLabel.get("Duplicate matches")?.value).toBe(
+      "No more than one of your records matches one partner record",
+    );
+    expect(byLabel.get("Duplicate matches")?.changeTarget).toBe("keys");
     expect(byLabel.get("Matching keys")?.value).toMatch(
       /^\d+ keys?, tried in order$/,
     );
@@ -662,6 +666,50 @@ describe("review and create", () => {
     expect(byLabel.get("Results go to")?.value).toBe("You and your partner");
     expect(byLabel.get("Results go to")?.changeTarget).toBe("columns");
     expect(byLabel.get("How it runs")?.value).toBe("Live, in this browser");
+  });
+
+  test("check-your-answers says when several records can match and when the cleaning was edited", () => {
+    const editor = editorFromCsv("Dana", csv);
+    const [first, ...others] = editor.draft.standardization;
+    const edited = {
+      ...editor,
+      draft: {
+        ...editor.draft,
+        deduplicate: true,
+        standardization: [{ ...first, steps: [] }, ...others],
+      },
+    };
+    const rows = answersRows(edited, csv, "browser", "browser");
+    expect(rowOf(rows, "Duplicate matches").value).toBe(
+      "Several of your records can match one partner record",
+    );
+    expect(rowOf(rows, "Cleaning").value).toMatch(/^\d+ fields?, set by you$/);
+  });
+
+  test("leaving a column out, or sending it, does not read as cleaning of one's own", () => {
+    const cleaningOf = (editor: InviterEditor) =>
+      rowOf(answersRows(editor, csv, "browser", "browser"), "Cleaning").value;
+    const seeded = editorFromCsv("Dana", csv);
+    const fields = seeded.draft.standardization.length;
+    expect(cleaningOf(seeded)).toBe(
+      `${fields} fields, filled in from your file`,
+    );
+    for (const use of ["ignored", "payload"] as const)
+      expect(
+        cleaningOf(editorWithColumnDisclosure(seeded, csv, "dob", use).editor),
+      ).toBe(`${fields - 1} fields, filled in from your file`);
+    for (const change of [{ maxPeoplePerValue: 40 }, { steps: [] }])
+      expect(
+        cleaningOf({
+          ...seeded,
+          draft: {
+            ...seeded.draft,
+            standardization: seeded.draft.standardization.map((entry) =>
+              entry.output === "first_name" ? { ...entry, ...change } : entry,
+            ),
+          },
+        }),
+      ).toBe(`${fields} fields, set by you`);
   });
 
   test("the answers and the summary name no sent column where only the inviter receives results", () => {

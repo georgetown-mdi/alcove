@@ -143,6 +143,8 @@ export function AcceptorExchangeSection({
   if (heldRun?.reattachedRun === true && failure !== undefined)
     return heldRun.failed(retryable ? onTryAgain : undefined);
 
+  const matchingLine = run.matching && describeResolvedMatching(run.matching);
+
   return (
     <>
       <h1 tabIndex={-1} ref={headingRef}>
@@ -150,9 +152,9 @@ export function AcceptorExchangeSection({
       </h1>
       {/* Run status rather than a notice: the pair the terms exchange fixed
           is shown beneath the heading from the moment it is known until the
-          run completes. */}
-      {phase !== "done" && run.matching !== undefined && (
-        <p className={styles.sub}>{describeResolvedMatching(run.matching)}</p>
+          run completes, where a party turned deduplication on. */}
+      {phase !== "done" && matchingLine !== undefined && (
+        <p className={styles.sub}>{matchingLine}</p>
       )}
       {runNotice}
       {failure !== undefined && (

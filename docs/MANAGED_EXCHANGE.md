@@ -40,6 +40,12 @@ exchange keeps, in this browser only:
 Nothing is kept on a server. [Removing the
 exchange](#removing-a-managed-exchange) erases all of it.
 
+An exchange you gave no label is listed as "(unnamed exchange)" until it has run
+in this browser. After that, the list and the exchange's page show the name your
+partner gave in the last run here, marked as not verified. The name is only
+shown: it does not become the label, and file names, notifications and the
+question before a removal do not use it.
+
 ### When a column name stops the save
 
 The stored record bounds the length of every column name the exchange declares,
@@ -1317,8 +1323,8 @@ same pick as the `alcove.yaml`. The file chooser may hide it until hidden files
 are shown, since its name starts with a dot; one exported from this browser is
 `alcove.key`, which is not hidden. The pair lands as an exchange that
 runs here, and the import names each setting of the file it keeps with no
-control here, `metadata` and `standardization` among them, in the file's own
-snake_case. Before the first run here, stop the scheduled command-line run of
+control here: its column types and cleaning steps in those words, and any other
+in the file's own snake_case. Before the first run here, stop the scheduled command-line run of
 the same exchange: each run on either side changes the shared secret, and the
 copy that falls behind can no longer connect to your partner. The pair import:
 

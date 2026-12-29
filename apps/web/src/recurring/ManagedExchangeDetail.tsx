@@ -60,6 +60,7 @@ import {
   lastRunMayHaveSentPayload,
   linkageTermsRows,
   partnerFingerprintRows,
+  partnerNameRow,
   relayRegistrationOffered,
   runHistoryEntries,
   scheduleView,
@@ -301,6 +302,7 @@ export function ManagedExchangeDetail({
       />
       <ConfigurationView
         record={record}
+        accountingRead={accountingRead}
         onReinviteToChangeTerms={onReinviteToChangeTerms}
         canReinvite={canReinvite}
         runInFlight={runInFlight}
@@ -432,6 +434,7 @@ export function ConfigRowList({ rows }: { rows: ReadonlyArray<ConfigRow> }) {
  */
 function ConfigurationView({
   record,
+  accountingRead,
   onReinviteToChangeTerms,
   canReinvite,
   runInFlight,
@@ -441,6 +444,7 @@ function ConfigurationView({
   reinviteFailure,
 }: {
   record: ManagedExchangeRecord;
+  accountingRead: DisclosureAccountingRead | undefined;
   onReinviteToChangeTerms: () => void;
   canReinvite: boolean;
   runInFlight: boolean;
@@ -463,6 +467,7 @@ function ConfigurationView({
               ]
             : []),
           ...connectionRows(record.exchangeFile),
+          partnerNameRow(accountingRead),
           ...partnerFingerprintRows(record.exchangeFile),
           ...linkageTermsRows(record.exchangeFile),
         ]}
@@ -1113,7 +1118,7 @@ function RunHistory({ record }: { record: ManagedExchangeRecord }) {
       )}
       {entries.length === 0 ? (
         <p className={styles.small}>
-          No finished run yet. Finished runs will appear here.
+          No run since you saved it. Runs appear here when they end.
         </p>
       ) : (
         <>

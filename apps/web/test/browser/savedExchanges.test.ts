@@ -60,6 +60,7 @@ import {
   KEY_FILE_ALONE_REASON,
   PAIR_IMPORTED_NOTICE,
 } from "@recurring/managedImportFiles";
+import { PARTNER_NAME_NOTE, SIDE_LABELS } from "@recurring/managedDetailModel";
 import {
   SFTP_RELAY_IMPORT_TITLE,
   SFTP_SIDE_MISSING,
@@ -69,14 +70,15 @@ import {
   getManagedSftpClientKey,
 } from "@psi/managed/managedSftpClientKey";
 import { SFTP_RELAY_BLANK_SAVE } from "@web/SftpRelaySetting";
-import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
 import { WebLobby } from "@web/WebLobby";
 import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
+import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
+import { disclosureRecord } from "../utils/disclosureFixtures";
 import { repeatedMisses } from "../utils/repeatedMisses";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -271,9 +273,12 @@ describe("lobby: the recurring-exchange pointer is gated on a saved exchange", (
     // eviction leaves no rows yet is exactly when a backup import matters.
     await expect
       .element(
-        page.getByText("Have a backup file from a saved exchange?", {
-          exact: false,
-        }),
+        page.getByText(
+          "Have a backup file or an alcove.yaml from a saved exchange?",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     // Nothing to run again, so that framing is not offered.
@@ -424,6 +429,81 @@ describe("saved list route: the always-list surface", () => {
       expect(row.getByRole("heading", { level: 2 }).element().textContent).toBe(
         name,
       );
+    }
+  });
+
+  test("a row with no label is called by its partner's unverified name once it has run here, but its removal is not", async () => {
+    const stored = await createRunnableExchange(newExchange({ label: "" }));
+    await appendDisclosureRecordToStore(
+      stored.id,
+      await disclosureRecord({ partnerIdentity: "River\u202ebend" }),
+    );
+
+    app.render(createElement(SavedExchanges));
+
+    const shown = "River\\u202ebend";
+    const row = page.getByRole("listitem").filter({ hasText: shown });
+    await expect
+      .element(row.getByRole("heading", { level: 2, name: shown }))
+      .toBeInTheDocument();
+    await expect.element(row.getByText(PARTNER_NAME_NOTE)).toBeInTheDocument();
+    const controlName = `(unnamed exchange) with ${shown}, a name not verified`;
+    for (const button of ["Open exchange", "Remove"])
+      await expect
+        .element(
+          row.getByRole("button", {
+            name: `${button}: ${controlName}`,
+            exact: true,
+          }),
+        )
+        .toBeInTheDocument();
+    await row.getByRole("button", { name: `Remove: ${controlName}` }).click();
+    await expect
+      .element(page.getByText("Remove this exchange?", { exact: false }))
+      .toBeInTheDocument();
+    expect((await getManagedExchange(stored.id))?.label).toBe("");
+  });
+
+  test("a partner's name equal to another exchange's label gives the two rows different control names", async () => {
+    const opensAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const ids: Array<string> = [];
+    for (const label of ["Riverbend", ""]) {
+      const stored = await createRunnableExchange(newExchange({ label }));
+      await putManagedExchange({
+        ...stored,
+        ...repeatedMisses(schedule(-60 * 60 * 1000, { nextWindow: opensAt }), [
+          "no-partner",
+          "no-partner",
+        ]),
+      });
+      ids.push(stored.id);
+    }
+    await appendDisclosureRecordToStore(
+      ids[1],
+      await disclosureRecord({ partnerIdentity: "Riverbend" }),
+    );
+
+    app.render(createElement(SavedExchanges));
+
+    for (const name of [
+      "Riverbend",
+      "(unnamed exchange) with Riverbend, a name not verified",
+    ]) {
+      for (const button of ["Open exchange", "Remove"])
+        await expect
+          .element(
+            page.getByRole("button", {
+              name: `${button}: ${name}`,
+              exact: true,
+            }),
+          )
+          .toBeInTheDocument();
+      for (const link of ["Not backed up - back up now", "Compare schedules"])
+        await expect
+          .element(
+            page.getByRole("link", { name: `${link}: ${name}`, exact: true }),
+          )
+          .toBeInTheDocument();
     }
   });
 

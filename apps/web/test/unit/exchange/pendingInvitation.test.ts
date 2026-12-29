@@ -3,10 +3,14 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  CSV_LINE_BYTE_CEILING,
+  CsvLineByteCeilingError,
+  CsvRowParseError,
+} from "@alcove/csv/file";
+import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/core/records/signingIdentity";
-import { CSV_LINE_BYTE_CEILING } from "@alcove/csv/file";
 import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/core/config/invitation";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
@@ -358,6 +362,34 @@ describe("the invitation kept for a resume", () => {
         Readable.from('first_name,last_name,dob\n"Alice,Smith,1990-01-02\n'),
       ),
     ).toEqual({ kind: "unreadable" });
+  });
+
+  const failingWith = (error: Error) =>
+    new Readable({
+      read() {
+        this.destroy(error);
+      },
+    });
+
+  test.each([
+    new CsvLineByteCeilingError("a line is too long"),
+    new CsvRowParseError("a quote is not closed"),
+  ])("a read refused with $name says the file is not a CSV", async (error) => {
+    const pending = await pendingFor(await mint());
+    expect(await resumeFromChosenFile(pending, failingWith(error))).toEqual({
+      kind: "unreadable",
+    });
+  });
+
+  test("a file that could not be loaded is said to be gone, not a bad CSV", async () => {
+    const pending = await pendingFor(await mint());
+    const gone = failingWith(new TypeError("network error"));
+    expect(await resumeFromChosenFile(pending, gone)).toEqual({
+      kind: "not-loaded",
+      message:
+        "The file may have been moved or deleted since you chose it. Choose " +
+        "it again, or discard the invitation and create a new one.",
+    });
   });
 
   test("a single-column file, whose parse reports no delimiter, resumes", async () => {

@@ -11,6 +11,10 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  DISCLOSURE_ACCOUNTING_VERSION,
+  appendDisclosureRecord,
+} from "@psi/disclosureAccounting";
+import {
   appendDisclosureRecordToStore,
   readDisclosureAccounting,
   resetDisclosureAccounting,
@@ -19,9 +23,9 @@ import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
-import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { PARTIAL_DISCLOSURE_LABEL } from "@recurring/disclosureAccountingModel";
+import { PARTNER_NAME_NOTE } from "@recurring/managedDetailModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import { disclosureRecord } from "../utils/disclosureFixtures";
@@ -117,6 +121,28 @@ afterEach(async () => {
   await flushPendingUpdates();
   app.unmount();
   await clearManagedExchanges();
+});
+
+test("the page of an exchange with no label leads with its partner's unverified name once it has run here", async () => {
+  const created = await createManagedExchange(newExchange({ label: "" }));
+  const heading = page.getByRole("heading", { level: 1 });
+  app.render(createElement(ManagedRunSurface, { id: created.id }));
+  await expect.element(heading).toHaveTextContent("Run this exchange");
+  await flushPendingUpdates();
+  app.unmount();
+
+  reads.mockResolvedValue({
+    kind: "accounting",
+    accounting: appendDisclosureRecord(
+      undefined,
+      await disclosureRecord({ partnerIdentity: "River\u202ebend" }),
+    ),
+  });
+  app.render(createElement(ManagedRunSurface, { id: created.id }));
+  await expect.element(heading).toHaveTextContent("River\\u202ebend");
+  await expect
+    .element(page.getByText(PARTNER_NAME_NOTE).first())
+    .toBeInTheDocument();
 });
 
 /**

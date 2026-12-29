@@ -44,6 +44,11 @@ function backupLocationClause(
     : `, written to the folder ${savedAs.folderName} as ${savedAs.fileName}`;
 }
 
+/** What the panel says where the exchange has a signing key. */
+export const BACKUP_LEAVES_SIGNING_KEY_NOTE =
+  "The signing key is not in this file. To run the exchange on another " +
+  "device, load the key there from its own file.";
+
 interface BackupPanelProps {
   marker: ManagedBackupMarker | undefined;
   busy: boolean;
@@ -55,6 +60,9 @@ interface BackupPanelProps {
   /** Whether this copy has a schedule on, which the notice beside the download
    * names. */
   scheduleOn: boolean;
+  /** Whether the exchange signs its receipts with a signing key this browser
+   * keeps, which the backup leaves out. */
+  signsReceipts: boolean;
   /** Why no backup of this exchange can be made, shown in place of the
    * download; absent where one can. */
   refusal?: string;
@@ -86,6 +94,7 @@ export function BackupPanel({
   failed,
   runInFlight,
   scheduleOn,
+  signsReceipts,
   refusal,
   onBackUp,
 }: BackupPanelProps) {
@@ -115,6 +124,9 @@ export function BackupPanel({
         shared secret in plain text, so keep it where only you can read it and
         never send it unencrypted.
       </p>
+      {signsReceipts && (
+        <p className={styles.small}>{BACKUP_LEAVES_SIGNING_KEY_NOTE}</p>
+      )}
       <p className={styles.small}>{runElsewhereNotice(scheduleOn)}</p>
       <p className={styles.small}>{EXPORT_LEAVES_ACCOUNTING_NOTE}</p>
       {failed && (

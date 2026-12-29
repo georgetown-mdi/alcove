@@ -30,6 +30,7 @@ import {
   PENDING_INVITATION_DROPPED_KEY,
   PENDING_INVITATION_STORAGE_KEY,
 } from "./pendingInvitationKey";
+import { fileReadFailureMessage } from "./fileReadFailure";
 
 import type {
   Metadata,
@@ -673,10 +674,19 @@ export function onInvitationExpiry(
   return stop;
 }
 
+/** The names of the errors a read gives where the file's content is not a CSV
+ * it can read. Compared by name: a parse in a worker rebuilds its error. */
+const CSV_CONTENT_ERRORS: ReadonlySet<string> = new Set([
+  "CsvLineByteCeilingError",
+  "CsvRowParseError",
+]);
+
 /** What reading the file chosen again for a resume found. */
 export type ResumeFileOutcome =
   | { kind: "resumed"; invitation: GeneratedInvitation }
-  /** The file could not be read, or its parse reported a fault. */
+  /** The file could not be loaded; `message` says why and what to do. */
+  | { kind: "not-loaded"; message: string }
+  /** The file was loaded and could not be read as a CSV. */
   | { kind: "unreadable" }
   /** The file's columns, in order, or its number of rows differ from the
    * file the invitation was created from. */
@@ -706,7 +716,15 @@ export async function resumeFromChosenFile(
     });
   } catch (error) {
     whenDiagnostic(() => log.warn("resume file read failed:", error));
-    return { kind: "unreadable" };
+    if (error instanceof Error && CSV_CONTENT_ERRORS.has(error.name))
+      return { kind: "unreadable" };
+    return {
+      kind: "not-loaded",
+      message: fileReadFailureMessage(
+        error,
+        "Choose it again, or discard the invitation and create a new one.",
+      ),
+    };
   }
   // A single-column file reports UndetectableDelimiter, and the invitation's
   // own read accepted it; any other code is a fault.

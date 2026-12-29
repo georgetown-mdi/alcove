@@ -868,8 +868,9 @@ async function runExchangeStage(params: {
         // Each party's deduplicate value comes from its own document, so the
         // pair -- and the cardinality it resolves to -- exists only now. Stated
         // on an info line rather than on the warning channel
-        // below: it is what every run proceeds on, not an exception to it.
-        log.info(describeResolvedMatching(runShape));
+        // below: it is what the run proceeds on, not an exception to it.
+        const resolvedMatching = describeResolvedMatching(runShape);
+        if (resolvedMatching !== undefined) log.info(resolvedMatching);
 
         // What the agreed terms actually resolved to, named here because
         // nothing earlier states it: the consent surfaces show each

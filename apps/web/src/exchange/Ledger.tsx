@@ -1,4 +1,4 @@
-import { Fragment, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { IconInfoCircle } from "@tabler/icons-react";
 
@@ -49,7 +49,8 @@ function shareBarRows(
  * named empty state ("None", "Nothing - matching only"), rendered in the
  * placeholder voice; with neither the row shows the not-set mark. `shareBar`
  * holds the producer's marker for the narrow condensed bar (see
- * {@link shareBarRows}).
+ * {@link shareBarRows}). `info` replaces the heading's shared explanation
+ * where the row needs its own.
  */
 interface LedgerRow {
   label: string;
@@ -57,6 +58,7 @@ interface LedgerRow {
   muted?: string;
   reference?: string;
   shareBar?: boolean;
+  info?: string;
 }
 
 /** The explanation for a ledger heading, or undefined when it has none. */
@@ -230,15 +232,18 @@ function LedgerStanding({
   );
 }
 
-/** A row's value, a list one entry to a line. */
+/** A row's value. A list is a list element of its own, each entry's wrapped
+ * lines indented under its first, so a long partner-written entry cannot pass
+ * for a further entry or another row. */
 function LedgerValue({ value }: { value: string | ReadonlyArray<string> }) {
   if (typeof value === "string") return value;
-  return value.map((line, index) => (
-    <Fragment key={line}>
-      {index > 0 && <br />}
-      {line}
-    </Fragment>
-  ));
+  return (
+    <ul className={styles.ledgerValueList}>
+      {value.map((entry, index) => (
+        <li key={index}>{entry}</li>
+      ))}
+    </ul>
+  );
 }
 
 /** The ledger's fact rows as a definition list. */
@@ -246,7 +251,7 @@ function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
   return (
     <dl>
       {rows.map((row) => {
-        const info = headingInfoFor(row.label);
+        const info = row.info ?? headingInfoFor(row.label);
         return (
           <div key={row.label} className={styles.ledgerRow}>
             <dt>

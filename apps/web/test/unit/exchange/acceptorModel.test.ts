@@ -217,42 +217,45 @@ describe("acceptor ledger rows", () => {
     );
   });
 
-  test("per-key matched-on rows are numbered and state each key's fields in plain words", () => {
-    // The key's own name is partner-authored shorthand ("LN + FN + DOB"), so
-    // each row states the fields the terms panel lists under the key instead.
-    const rows = acceptorLedgerRows(makeToken(), HOW_IT_RUNS);
-    expect(rowValue(rows, "Matched on")).toEqual([
-      "1. SSN - date of birth - last name",
-      "2. last name - date of birth - ZIP",
-    ]);
+  test("matched-on rows are numbered and show the names the inviter gave the keys", () => {
+    const token = makeToken();
+    const rows = acceptorLedgerRows(token, HOW_IT_RUNS);
+    expect(rowValue(rows, "Matched on")).toEqual(
+      token.linkageTerms.linkageKeys.map(
+        (key, index) => `${index + 1}. ${key.name}`,
+      ),
+    );
   });
 
-  test("a matched-on row carries the key's either-order and less-certain marks", () => {
+  test("the matched-on heading says the partner named the keys and where their fields are", () => {
+    const info = acceptorLedgerRows(makeToken(), HOW_IT_RUNS).find(
+      ({ label }) => label === "Matched on",
+    )?.info;
+    expect(info).toContain("Your partner named them");
+    expect(info).toContain("Matching strategies");
+  });
+
+  test("a matched-on row shows a long key name cut short and a hostile one escaped", () => {
+    const element = { field: "ssn" };
     const rows = acceptorLedgerRows(
       makeToken({
-        linkageFields: [
-          { name: "first_name", type: "first_name" },
-          { name: "last_name", type: "last_name" },
-          { name: "dob", type: "date_of_birth" },
-        ],
         linkageKeys: [
+          { name: "K".repeat(5000), elements: [element] },
           {
-            name: "swap(LN, FN) + DOB",
-            elements: [
-              { field: "last_name" },
-              { field: "first_name" },
-              { field: "dob" },
-            ],
-            swap: ["last_name", "first_name"],
+            name: "SSN\u202e\nResults go to: You only",
+            elements: [element, { field: "dob" }],
           },
         ],
       }),
       HOW_IT_RUNS,
     );
-    expect(rowValue(rows, "Matched on")).toEqual([
-      "1. last name - first name - date of birth (matched in either order) " +
-        "(less certain)",
-    ]);
+    const names = rowValue(rows, "Matched on") ?? [];
+    expect(names).toHaveLength(2);
+    const [long, hostile] = names;
+    expect(long).toMatch(/^1\. K+/);
+    expect(long.length).toBeLessThanOrEqual("1. ".length + 64);
+    expect(hostile).toMatch(/^2\. SSN/);
+    expect(hostile).not.toMatch(/[\u202a-\u202e\u2066-\u2069\n\r]/u);
   });
 
   test("the expiry row is the absolute decoded moment, not a relative phrase", () => {
@@ -641,6 +644,32 @@ describe("acceptor completion ledger", () => {
     expect(rowValue(rows, "You received")).toBe(
       "0 records in common - the size of the overlap only, no matched rows " +
         "and no shared columns",
+    );
+  });
+
+  test("a count of one is stated in the singular", () => {
+    const received = (outcome: Parameters<typeof acceptorDoneLedgerRows>[1]) =>
+      rowValue(
+        acceptorDoneLedgerRows(
+          makeToken({ payload: { send: [], receive: [] } }),
+          outcome,
+          NON_DISCLOSING_METADATA,
+          HOW_IT_RUNS,
+        ),
+        "You received",
+      );
+    expect(
+      received({
+        kind: "counted",
+        intersectionCount: 1,
+        countReportedByPartner: false,
+      }),
+    ).toBe(
+      "1 record in common - the size of the overlap only, no matched rows " +
+        "and no shared columns",
+    );
+    expect(received({ kind: "matched", matchedRecordCount: 1 })).toBe(
+      "1 matched row",
     );
   });
 

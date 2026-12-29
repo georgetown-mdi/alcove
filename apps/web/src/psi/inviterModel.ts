@@ -9,6 +9,7 @@ import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
 } from "@alcove/core/consent/consentFacts";
+
 import {
   authoredLinkageFields,
   precisionFloorSelectionStatement,
@@ -18,6 +19,7 @@ import {
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
@@ -32,6 +34,7 @@ import {
   notAllowedBlank,
   sweptBlankColumns,
 } from "./blankColumns";
+import { builtInCleaningMatch, isBuiltInCleaning } from "./builtInCleaning";
 
 import {
   COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
@@ -39,8 +42,14 @@ import {
   buildAdvancedTerms,
   commonIdNames,
   commonIdsToBind,
+  inferDateInputFormat,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
+
+import {
+  DUPLICATE_MATCHES_LABEL,
+  OWN_DUPLICATE_MATCHES,
+} from "./deduplicateChoice";
 
 import { directionForOutput } from "./authoring/advancedInviteTypes";
 import { firstProblemNamed } from "./firstProblemNamed";
@@ -63,6 +72,7 @@ import {
   identifierProblem,
   identifiersStoppedSending,
   metadataLabelingRows,
+  seedRows,
   stoppedSendingNotice,
 } from "./inviterEditor";
 
@@ -306,6 +316,38 @@ export function openedTermsStated(
  * check-your-answers row, so the two surfaces cannot disagree. */
 function cleaningFact({ standardization }: StatedTerms): string {
   return countedNoun(standardization.length, "field");
+}
+
+/** Whether each field `stated` cleans has the cleaning Alcove fills in for it
+ * and its column, and each field a key reads is cleaned. Which columns are used
+ * is not a matter of cleaning, so a column left out changes nothing here. */
+function cleaningIsFilledIn(
+  csv: AcquiredCsv,
+  { linkageTerms, metadata, standardization }: StatedTerms,
+): boolean {
+  const cleaned = new Map(
+    standardization.map((entry) => [entry.output, entry]),
+  );
+  const read = referencedLinkageFieldNames(linkageTerms.linkageKeys);
+  return authoredLinkageFields(metadata, standardization)
+    .filter(({ name }) => cleaned.has(name) || read.has(name))
+    .every(({ name, type }) => {
+      const cleaning = cleaned.get(name);
+      const column = metadata.find((each) => each.name === cleaning?.input);
+      return isBuiltInCleaning(
+        builtInCleaningMatch(type, cleaning ?? {}, {
+          columnType: column?.type,
+          dateInputFormat:
+            column?.type === "date_of_birth"
+              ? inferDateInputFormat(
+                  [column],
+                  seedRows(csv),
+                  csv.dateInputFormats,
+                )
+              : undefined,
+        }),
+      );
+    });
 }
 
 /** The key-count summary ("2 keys") shared by the Customize fact and the
@@ -888,7 +930,11 @@ export function answersRows(
     },
     {
       label: "Cleaning",
-      value: `${cleaningFact(stated)}, filled in from your file`,
+      value: `${cleaningFact(stated)}, ${
+        cleaningIsFilledIn(csv, stated)
+          ? "filled in from your file"
+          : "set by you"
+      }`,
       changeTarget: "cleaning",
     },
     {
@@ -908,6 +954,12 @@ export function answersRows(
     {
       label: "Rules selected",
       value: rulesSelectedFact(editor),
+      changeTarget: "keys",
+    },
+    {
+      label: DUPLICATE_MATCHES_LABEL,
+      value:
+        OWN_DUPLICATE_MATCHES[terms.deduplicate ? "allowed" : "notAllowed"],
       changeTarget: "keys",
     },
     {

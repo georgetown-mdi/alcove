@@ -5,6 +5,7 @@ import {
 import { describe, expect, test } from "vitest";
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 
 import {
   DEFAULT_RELAY_REFUSAL_CAUSES,
@@ -20,6 +21,7 @@ import {
   lastRunMayHaveSentPayload,
   linkageTermsRows,
   partnerFingerprintRows,
+  partnerNameRow,
   relayRegistrationOffered,
   runHistoryEntries,
   scheduleView,
@@ -44,6 +46,7 @@ import type {
   ManagedHeldAppUpdate,
 } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { StandardizationTransformation } from "@alcove/linkage-terms/standardizationSchema";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The pure derivation behind the managed exchange detail view, tested in Node: the
@@ -161,12 +164,12 @@ describe("partnerFingerprintRows", () => {
 // escaping does not touch: a bidi override, a zero-width joiner, or a homoglyph
 // renders as the term the reader expects while being another string. Escaping is
 // pinned here, in the model, rather than in the component.
-describe("the configuration rows escape what somebody else authored", () => {
-  // Written as escapes rather than literals: a raw bidi override in a source file
-  // is itself the hazard these deliveries measure.
-  const RLO = "\u202e";
-  const ZWJ = "\u200d";
+// Written as escapes rather than literals: a raw bidi override in a source file
+// is itself the hazard these deliveries measure.
+const RLO = "\u202e";
+const ZWJ = "\u200d";
 
+describe("the configuration rows escape what somebody else authored", () => {
   test("a hostile identity, key name, and legal reference are escaped", () => {
     // The zero-width joiner throughout rather than the override: every value
     // these rows render is schema-shaped -- the identity is a free-text field a
@@ -261,6 +264,196 @@ describe("linkageTermsRows renders configuration for both sides", () => {
     expect(acceptor.map((row) => row.label)).toEqual(
       inviter.map((row) => row.label),
     );
+  });
+});
+
+describe("linkageTermsRows states what a saved exchange runs with", () => {
+  const rowsOf = (file: Partial<ReturnType<typeof exchangeFile>>) => {
+    const rows = linkageTermsRows({ ...exchangeFile(), ...file });
+    return (label: string) => rows.find((row) => row.label === label);
+  };
+
+  test("the cleaning of each field, in words and escaped", () => {
+    const row = rowsOf({
+      standardization: [
+        {
+          output: "first_name",
+          input: `given${RLO}`,
+          steps: [{ function: "to_upper_case" }],
+        },
+        { output: "ssn", input: "ssn", steps: [] },
+      ],
+    })("Cleaning");
+    expect(row?.values).toEqual([
+      "First name, from column given\\u202e: 1 step, not the built-in ones; " +
+        "does not drop values beside certain last names",
+      "Social Security number, from column ssn: no cleaning",
+    ]);
+  });
+
+  const cleaningOf = (
+    output: string,
+    change: Partial<StandardizationTransformation> = {},
+    dateInputFormat?: string,
+  ) => {
+    const columns = (["ssn", "first_name", "date_of_birth"] as const).map(
+      (type) => ({
+        name: type,
+        type,
+        role: "linkage" as const,
+        isPayload: false,
+      }),
+    );
+    const builtIn = getDefaultStandardization(columns, linkageTerms, {
+      dateInputFormat,
+    }).find((entry) => entry.output === output);
+    if (builtIn === undefined) throw new Error(`no cleaning for ${output}`);
+    const [value] =
+      rowsOf({ standardization: [{ ...builtIn, ...change }] })("Cleaning")
+        ?.values ?? [];
+    return value.slice(value.indexOf(": ") + 2);
+  };
+  const dobField = linkageTerms.linkageFields.find(
+    ({ type }) => type === "date_of_birth",
+  )?.name;
+
+  test("cleaning Alcove filled in is called that, whatever the date layout", () => {
+    expect(cleaningOf("ssn")).toBe("Alcove's built-in cleaning");
+    expect(cleaningOf("first_name")).toBe("Alcove's built-in cleaning");
+    expect(cleaningOf("ssn4")).toBe("Alcove's built-in cleaning");
+    expect(cleaningOf(dobField ?? "", {}, "YYYY-MM-DD")).toBe(
+      "Alcove's built-in cleaning",
+    );
+  });
+
+  test("a shared-value limit or last-name rule of one's own is stated", () => {
+    expect(cleaningOf("ssn", { maxPeoplePerValue: 3 })).toBe(
+      "the built-in steps; drops a value shared by more than 3 people",
+    );
+    expect(cleaningOf("ssn", { maxPeoplePerValue: undefined })).toBe(
+      "the built-in steps; keeps a value however many people share it",
+    );
+    expect(cleaningOf("first_name", { nullIfLastName: undefined })).toBe(
+      "the built-in steps; does not drop values beside certain last names",
+    );
+    expect(
+      cleaningOf("first_name", {
+        nullIfLastName: { values: ["PAT"], lastNames: ["ROE"] },
+      }),
+    ).toBe(
+      "the built-in steps; drops certain values beside certain last names",
+    );
+  });
+
+  test("a field with no steps is uncleaned only where nothing drops a value", () => {
+    expect(cleaningOf("ssn", { steps: [] })).toBe(
+      "drops a value shared by more than 1 person",
+    );
+    expect(cleaningOf("first_name", { steps: [] })).toBe(
+      "drops certain values beside certain last names",
+    );
+    expect(
+      cleaningOf("first_name", {
+        steps: [],
+        nullIfLastName: { values: [], lastNames: ["DOE"] },
+      }),
+    ).toBe("no cleaning");
+  });
+
+  test("a value the canonical encoding refuses is not the built-in one", () => {
+    expect(
+      cleaningOf("first_name", {
+        nullIfLastName: { values: ["\ud800"], lastNames: ["DOE"] },
+      }),
+    ).toBe(
+      "the built-in steps; drops certain values beside certain last names",
+    );
+  });
+
+  test("a field the terms do not declare is named as written, escaped", () => {
+    expect(
+      rowsOf({
+        standardization: [{ output: `x${ZWJ}`, input: "c", steps: [] }],
+      })("Cleaning")?.values,
+    ).toEqual(["x\\u200d, from column c: no cleaning"]);
+  });
+
+  test("a document with no cleaning says where it comes from", () => {
+    expect(rowsOf({ standardization: undefined })("Cleaning")?.muted).toBe(
+      "Filled in from your file at each run",
+    );
+  });
+
+  test("the columns received, and that none arrive where the terms give no result", () => {
+    const receiving = {
+      ...linkageTerms,
+      payload: { send: [], receive: [{ name: `score${ZWJ}` }] },
+    };
+    const values = rowsOf({ linkageTerms: receiving })(
+      "Columns you receive",
+    )?.values;
+    expect(values).toEqual(["score\\u200d"]);
+    expect(
+      rowsOf({
+        linkageTerms: {
+          ...receiving,
+          output: { expectsOutput: false, shareWithPartner: true },
+        },
+      })("Columns you receive")?.muted,
+    ).toBe("None");
+    expect(
+      rowsOf({ linkageTerms: { ...receiving, payload: undefined } })(
+        "Columns you receive",
+      )?.muted,
+    ).toBe("Whatever your partner sends in the next run");
+  });
+
+  test("each side's duplicate matches, the partner's only where it is held", () => {
+    const none = rowsOf({});
+    expect(none("Duplicate matches")?.value).toBe(
+      "No more than one of your records matches one partner record",
+    );
+    expect(none("Your partner's duplicate matches")).toBeUndefined();
+    const both = rowsOf({
+      linkageTerms: { ...linkageTerms, deduplicate: true },
+      expectedPartnerDeduplicate: true,
+    });
+    expect(both("Duplicate matches")?.value).toBe(
+      "Several of your records can match one partner record",
+    );
+    expect(both("Your partner's duplicate matches")?.value).toBe(
+      "Several of your partner's records can match one of yours",
+    );
+  });
+});
+
+describe("partnerNameRow", () => {
+  const accounting = (...names: Array<string | undefined>) =>
+    ({
+      kind: "accounting",
+      accounting: {
+        version: "1",
+        entries: names.map((partnerIdentity) => ({ partnerIdentity })),
+      },
+    }) as unknown as Parameters<typeof partnerNameRow>[0];
+
+  test("shows the newest run's name, escaped and marked as not verified", () => {
+    const row = partnerNameRow(accounting("Old name", `Riverbend${RLO}`));
+    expect(row.value).toBe("Riverbend\\u202e");
+    expect(row.note).toContain("Alcove has not verified it.");
+  });
+
+  test("says what is missing where there is no name", () => {
+    expect(partnerNameRow(accounting(undefined)).muted).toBe(
+      UNNAMED_PARTY_LABEL,
+    );
+    expect(partnerNameRow(accounting("Riverbend", " ")).muted).toBe(
+      UNNAMED_PARTY_LABEL,
+    );
+    expect(partnerNameRow({ kind: "none" }).muted).toBe(
+      "Shown after the next run in this browser",
+    );
+    expect(partnerNameRow(undefined).muted).toBe("Reading the last run");
   });
 });
 

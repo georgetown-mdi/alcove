@@ -771,7 +771,8 @@ export function InvitationTerms({
   // frame, not a direction, so it has its own tier with a fixed "Legal
   // agreement" aria-label distinct from its lead heading.
 
-  // The fields with a partner-authored allowedCharacters class stay
+  // The fields with an allowedCharacters class the built-in terms do not set
+  // (summarizeInvitation leaves a built-in one out) stay
   // always-visible: a partner-defined character-class constraint applies to a
   // linkage field, so the acceptor must be on notice before consenting rather than
   // finding it dimmed inside the collapsed "Other details" disclosure. The class is

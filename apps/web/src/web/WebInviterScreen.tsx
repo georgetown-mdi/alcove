@@ -88,7 +88,9 @@ import { HOSTED_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { InviterSteps } from "@exchange/InviterSteps";
 import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
 import { YourFileSection } from "@exchange/YourFileSection";
+import { inviterRetryOffered } from "@exchange/InviterExchangeSection";
 import { mintPlanFor } from "@exchange/mintPlan";
+import { onInvitationExpiry } from "@exchange/pendingInvitation";
 import { turnTokenSave } from "@exchange/oneOffTurnKey";
 import { useHostedSftpRun } from "@exchange/hostedSftpRun";
 
@@ -101,16 +103,18 @@ import {
 import { useInviterSteps } from "@exchange/useInviterSteps";
 
 import {
-  RECURRING_SETUP_NOTE,
-  arrivedForRecurringSetup,
-} from "./recurringSetup";
-import {
+  LIVE_INVITATION_KEPT,
   SAVED_INVITATION_KEPT,
   SAVED_INVITATION_REPLACED,
   SAVED_LATE_REPLACED,
+  SEPARATOR_PROBLEM,
   WEB_INVITER_SCREEN_INITIAL,
   webInviterScreenReducer,
 } from "./webInviterScreenModel";
+import {
+  RECURRING_SETUP_NOTE,
+  arrivedForRecurringSetup,
+} from "./recurringSetup";
 import { DroppedFileIntake } from "./DroppedFileIntake";
 import { ManageExchangeOffer } from "./ManageExchangeOffer";
 import { SamplePartnerFileStatus } from "./SamplePartnerFileStatus";
@@ -536,6 +540,15 @@ export function WebInviterScreen() {
     void recordSampleInvitation(minted.encoded, minted.expires);
   }, [invitation, demoActive]);
 
+  const [lapsedInvitation, setLapsedInvitation] = useState<typeof invitation>();
+  useEffect(() => {
+    const minted = mintedInvitation(invitation);
+    if (minted === undefined) return;
+    return onInvitationExpiry(minted.expires, () =>
+      setLapsedInvitation(invitation),
+    );
+  }, [invitation]);
+
   // The live exchange itself, armed exactly where the unload guard of
   // `useInviterSteps` disarms and held until the run settles: this browser
   // listens from the mint onward, an unload ends the session for BOTH parties,
@@ -699,6 +712,7 @@ export function WebInviterScreen() {
   // view of the file.
   async function mintOrRouteToSave(): Promise<void> {
     if (editor === undefined || sourceFile === undefined) return;
+    if (!delimiterResolution.ok) return;
     if (termsHoldCreate(editor, coverageProblems)) return;
     // The create gate holds a refused Allowed relays line; repeated here so no
     // invitation names relays the field does not show.
@@ -830,14 +844,28 @@ export function WebInviterScreen() {
   const linkable = editor !== undefined && draftCanBeMatched(editor.draft);
   const fileReady = name.trim().length > 0 && linkable;
   const sealed = editor?.sealed === true;
+  const invitationReplacedByCreate =
+    invitation !== undefined &&
+    invitation !== lapsedInvitation &&
+    outputs === undefined &&
+    (failure === undefined || inviterRetryOffered(invitation, failure)) &&
+    chosenRunMode !== "save-file";
   const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
   // The coverage problem is file-dependent (the full-CSV sweep), so it lives
   // beside the draft-validation spineProblems rather than inside it; merged here
   // so the work-column Problems block, the create gate, and its status line all
   // see one problem list.
-  const openProblems = sealed
-    ? []
-    : [...spineProblems(editor), ...coverageProblems];
+  // The file step states a refused separator beside its field.
+  const separatorHolds =
+    !delimiterResolution.ok &&
+    editor !== undefined &&
+    section !== "file" &&
+    section !== "share" &&
+    section !== "save";
+  const openProblems = [
+    ...(separatorHolds ? [SEPARATOR_PROBLEM] : []),
+    ...(sealed ? [] : [...spineProblems(editor), ...coverageProblems]),
+  ];
   if (resumedRun !== undefined) return resumedRun;
 
   return (
@@ -907,11 +935,13 @@ export function WebInviterScreen() {
             {...step}
             onCreate={() => void create()}
             notice={
-              savedExchange !== undefined
-                ? SAVED_INVITATION_KEPT
-                : savedReplaced
-                  ? SAVED_INVITATION_REPLACED
-                  : undefined
+              invitationReplacedByCreate
+                ? LIVE_INVITATION_KEPT
+                : savedExchange !== undefined
+                  ? SAVED_INVITATION_KEPT
+                  : savedReplaced
+                    ? SAVED_INVITATION_REPLACED
+                    : undefined
             }
             sftpSaveFilePreferred={sftpSaveFilePreferred}
             exchangeFiles={exchangeFiles}

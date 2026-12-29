@@ -18,6 +18,7 @@ import { managedRecordFixture as record } from "../../utils/managedRecordFixture
 import { repeatedMisses } from "../../utils/repeatedMisses";
 
 import type {
+  ManagedExchangeLastRun,
   ManagedExchangeRecord,
   ManagedExchangeSchedule,
 } from "@psi/managed/managedExchangeRecord";
@@ -35,8 +36,20 @@ describe("savedExchangeRow", () => {
   test("names the side and a status with no finished run", () => {
     const row = savedExchangeRow(record({ side: "inviter" }), undefined, NOW);
     expect(row.sideLabel).toBe("You sent the invitation");
-    expect(row.status).toBe("No finished run yet");
+    expect(row.status).toBe("No run since you saved it");
     expect(row.expired).toBe(false);
+  });
+
+  test("an exchange that ran before its last run was dropped is not called never run", () => {
+    const statusAfter = (entry: ManagedExchangeLastRun) =>
+      savedExchangeRow(record({ recentRuns: [entry] }), undefined, NOW).status;
+    const at = "2026-07-10T09:00:00.000Z";
+    expect(statusAfter({ at, outcome: "succeeded" })).toBe(
+      "No run since the new invitation",
+    );
+    expect(
+      statusAfter({ at, outcome: "failed", failureKind: "terms-change" }),
+    ).toBe("No run since this exchange was last changed");
   });
 
   test("the acceptor side is named for the operator", () => {

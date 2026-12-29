@@ -99,8 +99,9 @@ function countOnlyLedgerValue(
   intersectionCount: number,
   countReportedByPartner: boolean,
 ): string {
+  const records = intersectionCount === 1 ? "record" : "records";
   return (
-    `${formatCount(intersectionCount)} records in ` +
+    `${formatCount(intersectionCount)} ${records} in ` +
     `common - the size of the overlap only, ${COUNT_ONLY_NO_TABLE}` +
     (countReportedByPartner ? "; reported by your partner" : "")
   );
@@ -175,7 +176,8 @@ export function settledReceiveValue(
     case "matched":
       return outcome.matchedRecordCount === undefined
         ? uncountedMatchedValue(matchedRowsSuffix)
-        : `${formatCount(outcome.matchedRecordCount)} matched rows${matchedRowsSuffix}`;
+        : `${formatCount(outcome.matchedRecordCount)} matched ` +
+            `${outcome.matchedRecordCount === 1 ? "row" : "rows"}${matchedRowsSuffix}`;
   }
 }
 

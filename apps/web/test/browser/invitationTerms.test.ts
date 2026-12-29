@@ -100,7 +100,7 @@ const terms: LinkageTerms = {
     {
       name: "first_name",
       type: "first_name",
-      constraints: { allowedCharacters: "A-Z " },
+      constraints: { allowedCharacters: "A-Z'" },
     },
     { name: "last_name", type: "last_name" },
     { name: "dob", type: "date_of_birth" },
@@ -1498,7 +1498,7 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
   }
 
   test("the constraint is shown always-visible, outside the 'Other details' disclosure", async () => {
-    // The module terms have a first_name field with allowedCharacters "A-Z ".
+    // The module terms have a first_name field with allowedCharacters "A-Z'".
     await render(terms);
     await expect.element(toggle("Other details")).toBeInTheDocument();
 
@@ -1507,7 +1507,7 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
     const constraints = group(GROUP);
     await expect.element(constraints).toBeInTheDocument();
     expect(constraints.element().textContent).toContain("First name");
-    expect(constraints.element().textContent).toContain("A-Z ");
+    expect(constraints.element().textContent).toContain("A-Z'");
 
     // ... and OUTSIDE the "Other details" panel, which holds its collapsed content
     // even while hidden: the class is not also dimmed there.
@@ -1525,7 +1525,9 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
     await expect.element(constraints).toBeInTheDocument();
     const classNode = Array.from(
       constraints.element().querySelectorAll("*"),
-    ).find((el) => el.children.length === 0 && el.textContent.trim() === "A-Z");
+    ).find(
+      (el) => el.children.length === 0 && el.textContent.trim() === "A-Z'",
+    );
     expect(classNode).toBeTruthy();
     // A known non-dimmed core line: the always-visible "Matching on ..." summary is
     // a plain size="sm" Text in the core, so its resolved color is the body text
@@ -1581,6 +1583,24 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
     );
     // The class is not dressed up as a plain-language "limited to" guarantee.
     expect(constraints.element().textContent).not.toContain("limited to");
+  });
+
+  test("no constraints group where the only class is the built-in one", async () => {
+    await render({
+      ...terms,
+      linkageFields: terms.linkageFields.map((field) =>
+        field.name === "first_name"
+          ? {
+              name: "first_name",
+              type: "first_name",
+              constraints: { allowedCharacters: "A-Z " },
+            }
+          : field,
+      ),
+    });
+    await expect.element(toggle("Other details")).toBeInTheDocument();
+    expect(group(GROUP).query()).toBeNull();
+    expect(app.container.textContent).not.toContain("A-Z");
   });
 
   test("no constraints group when no field declares an allowed-character class", async () => {

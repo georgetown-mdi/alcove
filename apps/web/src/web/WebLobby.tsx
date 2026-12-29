@@ -106,8 +106,8 @@ export function WebLobby() {
           )}
           {hasSavedExchanges === undefined ? null : hasSavedExchanges ? (
             <p className={`${styles.sub} ${styles.small}`}>
-              Saved an exchange to run again? Run it or restore it from a backup
-              file on the{" "}
+              Saved an exchange to run again? Run it, or restore it from a
+              backup file or an alcove.yaml, on the{" "}
               <Anchor inherit component={Link} to="/saved">
                 Recurring exchanges
               </Anchor>{" "}
@@ -115,7 +115,8 @@ export function WebLobby() {
             </p>
           ) : (
             <p className={`${styles.sub} ${styles.small}`}>
-              Have a backup file from a saved exchange? Restore it on the{" "}
+              Have a backup file or an alcove.yaml from a saved exchange?
+              Restore it on the{" "}
               <Anchor inherit component={Link} to="/saved">
                 Recurring exchanges
               </Anchor>{" "}

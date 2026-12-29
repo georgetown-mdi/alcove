@@ -1,5 +1,6 @@
 import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/linkage-terms/linkageTermsSchema";
+import { clipToRenderedCost } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -18,7 +19,6 @@ import {
   settledReceiveValue,
 } from "@psi/ledger";
 import { dateTimeLabel } from "@psi/formatting";
-import { keyFieldsLine } from "@psi/keyFieldsLine";
 
 import {
   TRANSPORT_LEDGER_LABELS,
@@ -28,6 +28,7 @@ import { acceptedSignalingServer } from "@console/signalingServerModel";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
+import { PARTNER_NAMED_KEYS_INFO } from "./ledgerHeadingInfo";
 import { partnerResultOf } from "./trustFooter";
 
 import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
@@ -167,12 +168,14 @@ function acceptorResultsGoTo(summary: InvitationSummary): string {
  * per-key matched-on rows). `shareBar` marks the row as one of the headline
  * disclosure facts the narrow viewport's condensed "What you will share" bar
  * keeps -- declared here by the producer, so a relabel can never silently drop
- * a row from that trust surface. */
+ * a row from that trust surface. `info` is the row's own heading explanation,
+ * where the shared one does not fit. */
 interface AcceptorLedgerRow {
   label: string;
   value?: string | ReadonlyArray<string>;
   muted?: string;
   shareBar?: boolean;
+  info?: string;
 }
 
 /** The forward-reference wording the pre-file send rows hold, before any file is
@@ -311,16 +314,25 @@ export function acceptorLedgerRows(
   ];
 }
 
-/** The per-key "Matched on" row, each key stated by the fields it matches on
- * ({@link keyFieldsLine}) rather than by its name. */
+/** The most characters of a key's name the "Matched on" row shows, so names
+ * the partner made long do not push the ledger's other rows away. The terms
+ * panel shows each name to the summary's own bound. */
+const LEDGER_KEY_NAME_MAX_LENGTH = 64;
+
+/** The per-key "Matched on" row, each key by its name, as the inviter's ledger
+ * states it. The partner wrote the names, which the summary has already made
+ * safe to display; the number before each is this page's. The fields a key
+ * matches on are in the terms panel, under Matching strategies. */
 function acceptorMatchedOnRow(summary: InvitationSummary): AcceptorLedgerRow {
   return summary.linkageKeys.length > 0
     ? {
         label: "Matched on",
         value: summary.linkageKeys.map(
-          (key, index) => `${index + 1}. ${keyFieldsLine(key)}`,
+          (key, index) =>
+            `${index + 1}. ${clipToRenderedCost(key.name, LEDGER_KEY_NAME_MAX_LENGTH)}`,
         ),
         shareBar: true,
+        info: PARTNER_NAMED_KEYS_INFO,
       }
     : { label: "Matched on", muted: "No keys", shareBar: true };
 }

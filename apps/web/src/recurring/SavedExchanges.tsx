@@ -34,6 +34,7 @@ import {
 } from "@psi/managed/managedCommandLineImport";
 import { heldSigningIdentityFingerprints } from "@psi/signingIdentityStore";
 import { listManagedLocalState } from "@psi/managed/managedLocalState";
+import { readDisclosureAccounting } from "@psi/disclosureAccountingStore";
 
 import { HOSTED_RELAY_POINTER, WebLobby } from "@web/WebLobby";
 import { HOME_HEADLINE } from "@exchange/homeCopy";
@@ -94,6 +95,7 @@ import {
 } from "./managedImportFiles";
 import { importedSentence, noteImported } from "./importedExchange";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
+import { PARTNER_NAME_NOTE } from "./managedDetailModel";
 import { loadSavedExchanges } from "./savedExchangesLoad";
 import { managedImportGrantNotice } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
@@ -141,6 +143,7 @@ function useSavedExchangesLoad(): {
       listLocalState: listManagedLocalState,
       now: Date.now,
       listHeldIdentities: heldSigningIdentityFingerprints,
+      readAccounting: readDisclosureAccounting,
     }).then((result) => {
       if (!live) return;
       const keepRows = (shown: SavedExchangesLoad | undefined) =>
@@ -325,9 +328,12 @@ function SavedExchangesList({
         {rows.map((row) => (
           <li key={row.id} className={styles.savedRow}>
             <div className={styles.savedRowMain}>
-              <h2 className={styles.savedRowLabel}>
-                {exchangeName(row.label)}
-              </h2>
+              <h2 className={styles.savedRowLabel}>{rowName(row)}</h2>
+              {row.partnerName !== undefined && (
+                <p className={`${styles.small} ${styles.sub}`}>
+                  {PARTNER_NAME_NOTE}
+                </p>
+              )}
               <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel} - {row.status}
               </p>
@@ -351,7 +357,7 @@ function SavedExchangesList({
             <div className={styles.savedRowActions}>
               <Button
                 variant={runnableRow(row) ? "filled" : "subtle"}
-                aria-label={`Open exchange: ${exchangeName(row.label)}`}
+                aria-label={`Open exchange: ${rowControlName(row)}`}
                 onClick={() =>
                   void navigate({
                     to: "/saved/$id",
@@ -364,6 +370,7 @@ function SavedExchangesList({
               <DeleteExchangeButton
                 id={row.id}
                 label={row.label}
+                name={rowControlName(row)}
                 backedUp={row.backup.kind === "backed-up"}
                 folderBackup={
                   row.backup.kind === "backed-up"
@@ -429,10 +436,25 @@ function StorageUnavailable() {
   );
 }
 
-/** What the list calls an exchange. Each row's controls add it to their
- * names, since every row has the same ones. */
+/** What an exchange is called by its label alone. */
 function exchangeName(label: string): string {
   return label === "" ? "(unnamed exchange)" : label;
+}
+
+/** What the list heads a row's exchange with: its label, or where it has none,
+ * its partner's name from the last run here. */
+function rowName({ label, partnerName }: SavedExchangeRow): string {
+  return label === "" && partnerName !== undefined
+    ? partnerName
+    : exchangeName(label);
+}
+
+/** {@link rowName} as a control's name states it: a partner's name is told from
+ * a label, since the note beside the heading is not part of the control. */
+function rowControlName(row: SavedExchangeRow): string {
+  return row.label === "" && row.partnerName !== undefined
+    ? `${exchangeName("")} with ${row.partnerName}, a name not verified`
+    : rowName(row);
 }
 
 /** Whether the row's exchange runs in this browser, which decides whether its
@@ -462,7 +484,7 @@ function ScheduleLines({ row }: { row: SavedExchangeRow }) {
           <strong>{row.schedule.miss.lead}</strong> {row.schedule.miss.detail}{" "}
           <Anchor
             inherit
-            aria-label={`${row.schedule.miss.link}: ${exchangeName(row.label)}`}
+            aria-label={`${row.schedule.miss.link}: ${rowControlName(row)}`}
             renderRoot={(props) => (
               <Link
                 {...props}
@@ -499,7 +521,7 @@ function BackupLine({ row }: { row: SavedExchangeRow }) {
     <p className={styles.small}>
       <Anchor
         inherit
-        aria-label={`${NOT_BACKED_UP_LABEL}: ${exchangeName(row.label)}`}
+        aria-label={`${NOT_BACKED_UP_LABEL}: ${rowControlName(row)}`}
         renderRoot={(props) => (
           <Link
             {...props}
@@ -528,6 +550,7 @@ function BackupLine({ row }: { row: SavedExchangeRow }) {
 export function DeleteExchangeButton({
   id,
   label,
+  name = exchangeName(label),
   backedUp,
   folderBackup,
   configurationOnly = false,
@@ -536,6 +559,9 @@ export function DeleteExchangeButton({
 }: {
   id: string;
   label: string;
+  /** What the page calls the exchange, for the control's accessible name. The
+   * confirmation names it by its label alone, never by the partner's word. */
+  name?: string;
   /** Whether part of the exchange's saved state cannot be read, so its page
    * cannot load: the confirm then says its accounting goes with it unread,
    * rather than to export it first. */
@@ -559,7 +585,7 @@ export function DeleteExchangeButton({
   return (
     <AsyncConfirmButton
       triggerLabel="Remove"
-      triggerAriaLabel={`Remove: ${exchangeName(label)}`}
+      triggerAriaLabel={`Remove: ${name}`}
       title="Remove from this browser"
       confirmLabel="Remove"
       failureTitle="That exchange could not be removed"

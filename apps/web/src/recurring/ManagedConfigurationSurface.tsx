@@ -150,6 +150,7 @@ function ConfigurationRows({ record }: { record: ManagedExchangeRecord }) {
             : []),
           ...connectionRows(record.exchangeFile),
           ...documentRelayRows(record.exchangeFile),
+          { label: "Your partner", muted: "Not named in the imported file" },
           ...linkageTermsRows(record.exchangeFile),
         ]}
       />

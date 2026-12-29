@@ -1737,10 +1737,7 @@ test("leaves the terminal event without the field on a run that grouped nothing"
   expect("entityClusters" in terminal).toBe(false);
 }, 20_000);
 
-test("states the partner's deduplicate value and the resolved cardinality on every run", async () => {
-  // The partner's value comes from its own document, so nothing before the terms
-  // exchange states it. Asserted on the one-to-one run above all: that shape
-  // raises no notice, so without this line the operator reads neither fact.
+test("states nothing about deduplication where neither party turned it on", async () => {
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming({
       cardinality: "one-to-one",
@@ -1780,20 +1777,34 @@ test("states the partner's deduplicate value and the resolved cardinality on eve
     }),
   ]);
 
-  // Composed by core and rendered here unchanged, so the CLI and the browser
-  // seats cannot drift into two wordings of the one fact. It is an info line,
-  // not a warning: it states what the run proceeds on rather than an exception
-  // to it, which is why the one-to-one run above still raises nothing.
-  const expected = describeResolvedMatching({
-    localDeduplicate: false,
-    partnerDeduplicate: false,
-    cardinality: "one-to-one",
-  });
-  expect(mockState.infos).toContain(expected);
+  expect(
+    mockState.infos.filter((line) => line.includes("Deduplication")),
+  ).toEqual([]);
   expect(mockState.warnings).toStrictEqual([]);
   expect(
     mockState.infos.filter((line) => ZERO_MATCH_WARNINGS.includes(line)),
   ).toStrictEqual(ZERO_MATCH_WARNINGS);
+}, 20_000);
+
+test("states who turned deduplication on and what the run matches", async () => {
+  const matching = {
+    localDeduplicate: false,
+    partnerDeduplicate: true,
+    cardinality: "one-to-many",
+  } as const;
+  vi.mocked(runExchange).mockImplementation(
+    runExchangeConfirming({
+      ...matching,
+      localRecordCount: 4,
+      localDeclaredRecordCount: 4,
+      partnerRecordCount: 6,
+      localExpectsOutput: true,
+      partnerAssociationTableWithheld: false,
+    }) as never,
+  );
+  await runBothHalves(path.join(tmpDir, "deduplicating"));
+
+  expect(mockState.infos).toContain(describeResolvedMatching(matching));
 }, 20_000);
 
 test("tells a non-receiving party what the run's completion tells it too", async () => {

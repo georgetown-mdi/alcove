@@ -164,6 +164,7 @@ Because this path builds no keys and feeds no receipt, it needs no cross-build v
 
 The display complement to that accepted limit: because the effective set can diverge from a plain reading, the operator-facing consent summary (`packages/core/src/consent/invitationSummary.ts`, which holds the class apart from the paraphrased constraints in `allowedCharactersClass`) does **not** paraphrase the class as a vetted "characters limited to X" allow-list.
 It labels it as the partner-supplied, unverified regular expression it is (naming the trust boundary, not just the regex syntax family) and shows the raw (sanitized) class, so a crafted class - a leading-`^` negation, a `\p{L}`/`[:alpha:]` shorthand, or a bracket breakout - is not *presented* to the operator as a plain-language guarantee.
+A class equal, character for character, to the one the built-in terms give the field's type (`builtInAllowedCharacters`, `packages/standardization/src/builtInLinkageTerms.ts`) is left out of the summary, since no one chose it; any other class is shown.
 A non-regex-literate operator can still misread a crafted class, but the copy asserts no promise the value cannot back.
 One bounded residual remains: the class body is itself partner-controlled display text rendered as a suffix, so a value that is a valid character class of printable letters and spaces (e.g.
 `A-Za-z (checked by our compliance team`) renders as trailing prose after the label - the accurate "not verified by Alcove" note can be followed by a contradicting partner sentence.
