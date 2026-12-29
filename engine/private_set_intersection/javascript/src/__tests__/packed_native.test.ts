@@ -5,15 +5,11 @@ import { Worker } from 'worker_threads'
 // The native addon's `Packed` export (napi/packed_napi.cpp), called raw: its
 // output against the P-384 known answers, its refusals, and its load and
 // teardown on the main thread and on worker threads. The addon is
-// PSI_NATIVE_ADDON, else the Bazel output of
-// //private_set_intersection/napi:addon; without one the suite is skipped,
-// unless PSI_REQUIRE_NATIVE is set, when it fails.
+// PSI_NATIVE_ADDON, else the one CMake builds in engine/build-native; without
+// one the suite is skipped, unless PSI_REQUIRE_NATIVE is set, when it fails.
 const nativeAddonPath =
   process.env.PSI_NATIVE_ADDON ??
-  path.resolve(
-    __dirname,
-    '../../../../bazel-bin/private_set_intersection/napi/psi_native.node'
-  )
+  path.resolve(__dirname, '../../../../build-native/psi_native.node')
 const enabled =
   fs.existsSync(nativeAddonPath) || !!process.env.PSI_REQUIRE_NATIVE
 const run = enabled ? test : test.skip

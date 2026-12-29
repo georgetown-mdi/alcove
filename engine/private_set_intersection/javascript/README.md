@@ -192,7 +192,8 @@ Please make sure to update tests as appropriate.
 
 Ensure your environment has the following global dependencies:
 
-- [Bazel](https://bazel.build)
+- [CMake](https://cmake.org) 3.25 or later, a C++ compiler and `patch`
+- Python 3 and, on Linux arm64, Java, for the WebAssembly build
 - [NodeJS](https://nodejs.org/en/)
 
 Now, install the rest of the dev dependencies
@@ -201,7 +202,9 @@ Now, install the rest of the dev dependencies
 npm install
 ```
 
-To compile the engine for WebAssembly
+To compile the engine for WebAssembly, with its C++ tests. The first run
+downloads the pinned Emscripten to `engine/.tools`, or to the folder
+`ENGINE_TOOLS` names
 
 ```bash
 npm run build
@@ -214,10 +217,11 @@ npm run compile
 ```
 
 Run the tests or generate coverage reports. The tests run the WebAssembly
-engine on Node.js. When a native addon is built with Bazel
-(`//private_set_intersection/napi:addon`) or named by `PSI_NATIVE_ADDON`, they
-also run it and compare it with the WebAssembly engine byte for byte; set
-`PSI_REQUIRE_NATIVE` to fail, rather than skip, when there is none.
+engine on Node.js. When there is a native addon, `build-native/psi_native.node`
+([Building](https://github.com/georgetown-mdi/alcove/blob/main/engine/README.md#building))
+or the one `PSI_NATIVE_ADDON` names, they also run it and compare it with the
+WebAssembly engine byte for byte; set `PSI_REQUIRE_NATIVE` to fail, rather than skip, when
+there is none.
 
 ```bash
 npm run test
@@ -229,8 +233,8 @@ npm run coverage
 Build and run the benchmark for WebAssembly
 
 ```bash
-bazel build --config=wasm -c opt //private_set_intersection/javascript/cpp:packed_benchmark_wasm
-node bazel-bin/private_set_intersection/javascript/cpp/packed_benchmark_wasm/packed_benchmark.js
+bash private_set_intersection/javascript/scripts/build-psi-wasm.sh -DPSI_BENCHMARK=ON
+node build-wasm/masking_benchmark.js
 ```
 
 ### Releasing

@@ -40,3 +40,8 @@
 # byte against saveConfig's LF output, so a Windows checkout under Git for
 # Windows' core.autocrlf=true default must not rewrite them to CRLF.
 /apps/cli/test/fixtures/writtenConfig/*.yaml -text
+
+# Applied by `patch` on whatever machine builds the engine, macOS and Windows
+# runners included, to sources with LF line endings: a checkout that rewrote
+# these to CRLF would leave it to that machine's `patch` whether they apply.
+/engine/patches/*.patch -text

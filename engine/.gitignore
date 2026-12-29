@@ -1,6 +1,10 @@
 # Bazel
 bazel-*
 
+# CMake, and the tools tools/fetch-toolchain.sh downloads
+/build-*/
+/.tools/
+
 # CLion
 .clwb
 

@@ -59,7 +59,7 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | `scripts/`       | [Repository checks CI runs](scripts/README.md) (doc links, PR checklist, claim and drift guards) with their tests |
 | `support/`       | [Field guides](support/README.md) for the environment around Alcove -- Windows, Docker, agency networks -- plus the FIPS measurement harness |
 | `lib/`           | The vendored `@openmined/psi.js` tarball and its checksum                                  |
-| `engine/`        | The PSI engine's source, imported from the fork `georgetown-mdi/OpenMinedPSI`, from which `psi_engine_release.yaml` builds the tarball in `lib/`: the C++ core that masks and matches packed P-384 points through BoringSSL, and the WebAssembly and native N-API bindings. Built with Bazel and its own npm tree, outside the workspaces; the root lint covers its TypeScript, and the root format and link checks skip it ([THIRD_PARTY_CODE.md](docs/spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)) |
+| `engine/`        | The PSI engine's source, imported from the fork `georgetown-mdi/OpenMinedPSI`, from which `psi_engine_release.yaml` builds the tarball in `lib/`: the C++ core that masks and matches packed P-384 points through BoringSSL, and the WebAssembly and native N-API bindings. Built with CMake -- the tarball itself still with Bazel -- and its own npm tree, outside the workspaces; the root lint covers its TypeScript, and the root format and link checks skip it ([THIRD_PARTY_CODE.md](docs/spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon)) |
 | `native/`        | The native Windows install's sources, outside the workspaces: `native/windows/launcher/` holds `alcove.exe`, the C launcher that does `docker-entrypoint.sh`'s dispatch, built and smoke-tested on a Windows runner by `native_launcher.yaml`, `native/windows/node-runtime.json` pins the `node.exe` that `native_package.yaml` assembles beside it into the install tree, and `native/windows/installer/` holds the definition of the MSI that workflow builds from the tree, the pin of the WiX Toolset that builds it, and its install and uninstall test ([design note](docs/notes/native-install.md)) |
 | `test_data/`     | Two synthetic CSVs with partial overlap, for practicing a complete exchange                |
 | `design/`        | Interface design records: [`design/web-redesign/`](design/web-redesign/README.md) is the linkage-bench mockup and rationale the web app implements. Not a build input |
@@ -103,12 +103,13 @@ VITE_SIGNALING_SERVER_URL=wss://signaling.example.org/api/ npm run build -w apps
 npm run site:build               # -> site/.vitepress/dist/, the project site built from site/ and docs/ (infra/hosted/README.md)
 ```
 
-The PSI engine in `engine/` needs bazelisk, which runs the Bazel release `engine/.bazelversion` names, and a C++ compiler; CI builds and tests it in `.github/workflows/psi_engine.yaml`. The development container builds and tests it as well: its image carries bazelisk, a Java runtime and clang-format 20, and its proxy lane admits the hosts Bazel fetches from ([`.devcontainer/README.md`](.devcontainer/README.md#building-the-engine)). From `engine/`:
+The PSI engine in `engine/` needs CMake 3.25 or later, a C++ compiler, `patch` and Python 3; CI builds and tests it in `.github/workflows/psi_engine.yaml`. The development container builds and tests it as well ([`.devcontainer/README.md`](.devcontainer/README.md#building-the-engine)). The tarball in `lib/` is still built with Bazel, by `.github/workflows/psi_engine_build.yaml`. From `engine/`:
 
 ```sh
-bazel test //private_set_intersection/cpp/...   # the C++ core
-npm ci && npm run build && npm run compile   # WebAssembly engine, TypeScript
-bazel build -c opt --config=napi //private_set_intersection/napi:addon   # the native addon
+cmake -B build-native && cmake --build build-native -j 4   # the native addon and the C++ tests
+ctest --test-dir build-native --output-on-failure   # the C++ core
+npm ci && npm run build && npm run compile   # WebAssembly engine and its C++ tests, TypeScript
+node build-wasm/packed_tests.js   # the C++ core in WebAssembly
 PSI_REQUIRE_NATIVE=1 npm run test   # the JavaScript tests, on both backends
 ```
 

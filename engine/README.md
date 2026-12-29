@@ -70,7 +70,36 @@ also could be requirements for each target language:
 These are the common requirements across all target languages of this project.
 
 - A compiler such as clang or gcc
-- [Bazel](https://bazel.build)
+- [CMake](https://cmake.org) 3.25 or later, and `patch`
+
+The WebAssembly build also needs Python 3, Node.js and, on Linux arm64, Java.
+
+## Building
+
+From `engine/`:
+
+```sh
+# The native addon, build-native/psi_native.node, and the C++ tests
+cmake -B build-native && cmake --build build-native -j 4
+ctest --test-dir build-native --output-on-failure
+
+# The WebAssembly modules and their C++ tests, with the pinned Emscripten,
+# which the first run downloads
+npm ci && npm run build
+node build-wasm/packed_tests.js
+
+# A Linux addon for another machine, with zig's folder on PATH
+export PATH="$(bash tools/fetch-toolchain.sh zig):$PATH"
+cmake -B build-zig --toolchain tools/zig.cmake -DZIG_TARGET=x86_64-linux-gnu.2.28 -DPSI_TESTS=OFF
+cmake --build build-zig -j 4
+```
+
+Do not name a build folder `build`: where file names ignore case, as on macOS
+and Windows, it is the file `BUILD`. After a pin or a patch moves, start with a
+new build folder; [DEPENDENCY_PINS.md](DEPENDENCY_PINS.md) says why.
+
+The tarball that is released is still built with Bazel, from the `BUILD` files
+and `MODULE.bazel` ([Release](#release)).
 
 ## Installation
 

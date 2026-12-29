@@ -40,6 +40,8 @@ ARG CLAUDE_CODE_VERSION=latest
 # is listening, and the `nc` every ssh connection runs as its ProxyCommand
 # (.devcontainer/ssh_config). Debian's /etc/ssh/ssh_config already includes
 # ssh_config.d/*.conf.
+#
+# cmake builds the PSI engine (README.md beside this file, Building the engine).
 RUN apt-get update && apt-get install -y --no-install-recommends \
   less \
   git \
@@ -62,6 +64,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   vim \
   tinyproxy-bin \
   netcat-openbsd \
+  cmake \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # The GitHub CLI is not in Debian's repositories; add its official signed apt
@@ -102,7 +105,7 @@ RUN mkdir -p /run/sshd
 # digests were computed from two independent downloads of the release asset
 # (the host's curl, and curl in a container), which agreed: the release publishes
 # no checksum file, so a digest is the build's re-check, not the publisher's.
-# BAZELISK_VERSION is CI's `bazelisk-version` in .github/workflows/psi_engine.yaml
+# BAZELISK_VERSION is `bazelisk-version` in .github/workflows/psi_engine_build.yaml
 # and moves by hand with it, with both digests.
 ARG BAZELISK_VERSION=1.28.1
 ARG BAZELISK_SHA256_ARM64=8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
@@ -134,14 +137,18 @@ RUN set -eu; \
   apt-get install -y --no-install-recommends default-jre-headless clang-format-20; \
   apt-get clean; rm -rf /var/lib/apt/lists/*
 
-# The emsdk toolchain archive the engine's Bazel build fetches from
+# The emsdk toolchain archive the engine's builds fetch from
 # storage.googleapis.com, baked here because the egress proxy admits by
 # hostname and admitting that name would admit every Cloud Storage bucket
 # (README.md beside this file, Building the engine). Bazel finds it through the
 # distdir /etc/bazel.bazelrc names, by the URL's basename and the sha256 the
 # repository rule declares, so the build makes no fetch for it.
+# engine/tools/fetch-toolchain.sh, for the CMake build, finds it through the link
+# in the folder ENGINE_TOOLS names, by the first 12 digits of its sha256, and
+# unpacks it there.
 # EMSDK_VERSION and EMSDK_COMMIT are engine/MODULE.bazel's emsdk_version and the
-# git_override commit; scripts/emsdk-pin.test.mjs fails when they differ. The
+# git_override commit, and the hash and sha256 values are also
+# fetch-toolchain.sh's; scripts/emsdk-pin.test.mjs fails when they differ. The
 # revision hash and both sha256 values are the 4.0.10 entry of bazel/revisions.bzl
 # at that commit of github.com/emscripten-core/emsdk (sha_linux_arm64, sha_linux).
 ARG EMSDK_VERSION=4.0.10
@@ -159,7 +166,11 @@ RUN set -eu; \
   mkdir -p /usr/local/share/alcove-bazel-distdir; \
   curl -fsSL -o "/usr/local/share/alcove-bazel-distdir/$emsdk_archive" "https://storage.googleapis.com/webassembly/emscripten-releases-builds/linux/$EMSDK_RELEASE_HASH/$emsdk_archive"; \
   echo "$emsdk_sha  /usr/local/share/alcove-bazel-distdir/$emsdk_archive" | sha256sum -c -; \
-  chmod -R a+rX /usr/local/share/alcove-bazel-distdir
+  chmod -R a+rX /usr/local/share/alcove-bazel-distdir; \
+  mkdir -p /usr/local/share/alcove-engine-tools; \
+  ln -s "/usr/local/share/alcove-bazel-distdir/$emsdk_archive" "/usr/local/share/alcove-engine-tools/emscripten-$(printf '%.12s' "$emsdk_sha").archive"; \
+  chown node:node /usr/local/share/alcove-engine-tools
+ENV ENGINE_TOOLS=/usr/local/share/alcove-engine-tools
 
 # Give the non-root node user a writable global npm prefix (so claude-code can be
 # installed -- and self-update -- without root), and put its bin on PATH for login

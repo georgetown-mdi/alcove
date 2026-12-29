@@ -1,0 +1,131 @@
+# Builds the PSI engine: the native addon and the C++ tests with an ordinary
+# compiler, and the WebAssembly module and its tests under `emcmake cmake`.
+# README.md, Building, has the commands.
+
+cmake_minimum_required(VERSION 3.25)
+
+# One version, engine/package.json's, reaches the engine, the WebAssembly
+# module and the Windows addon's version resource.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS package.json)
+file(READ package.json package_json)
+string(JSON PSI_VERSION GET "${package_json}" version)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+# /MT: the addon names no C or C++ runtime file, which a user would have to
+# install.
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+project(psi_engine LANGUAGES C CXX)
+
+if(NOT MSVC)
+  enable_language(ASM)
+  # -O2, not CMake's -O3. -w: a dependency's warnings differ by compiler.
+  set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
+  set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+  add_compile_options(-w)
+endif()
+if(EMSCRIPTEN)
+  add_compile_options(-fno-exceptions -fno-strict-aliasing -funsigned-char
+                      -fomit-frame-pointer)
+else()
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+if(APPLE)
+  add_compile_options(-fstack-protector -D_FORTIFY_SOURCE=1
+                      -fno-omit-frame-pointer)
+  add_link_options(-Wl,-dead_strip)
+elseif(MSVC)
+  add_compile_definitions(NOMINMAX _WIN32_WINNT=0x0601)
+  add_compile_options(/Gw)
+endif()
+
+# --- Dependencies -----------------------------------------------------------
+# Each is a release archive held to its sha256. DEPENDENCY_PINS.md says how
+# each moves.
+
+include(FetchContent)
+set(BUILD_TESTING OFF)
+if(NOT MSVC)
+  # A failed check in either library names its source file, so without this the
+  # build folder's own path would be in the binary, and two machines' builds
+  # would differ.
+  add_compile_options(
+    -ffile-prefix-map=${FETCHCONTENT_BASE_DIR}/boringssl-src=external/boringssl+
+    -ffile-prefix-map=${FETCHCONTENT_BASE_DIR}/absl-src=external/abseil-cpp+)
+endif()
+
+# Both patches must apply whole and, with -F0, with every context line as it
+# was; DEPENDENCY_PINS.md, Moving the patched BoringSSL. SOURCE_SUBDIR names no directory, so BoringSSL's own CMakeLists,
+# which needs NASM on Windows and builds more than libcrypto, is not run.
+FetchContent_Declare(boringssl
+  URL https://github.com/google/boringssl/releases/download/0.20250514.0/boringssl-0.20250514.0.tar.gz
+  URL_HASH SHA256=71ef1eb84a035a033ad55867f89a141ddb2e5c5829dd4035ea7803bfff0257ed
+  PATCH_COMMAND
+    patch -p1 -F0 -i ${CMAKE_SOURCE_DIR}/patches/boringssl_openssl_thread_stop.patch
+  COMMAND
+    patch -p1 -F0 -i ${CMAKE_SOURCE_DIR}/patches/boringssl_point2oct_batch.patch
+  SOURCE_SUBDIR none)
+FetchContent_Declare(absl
+  URL https://github.com/abseil/abseil-cpp/releases/download/20250512.0/abseil-cpp-20250512.0.tar.gz
+  URL_HASH SHA256=7262daa7c1711406248c10f41026d685e88223bc92817d16fb93c19adb57f669
+  EXCLUDE_FROM_ALL)
+set(ABSL_PROPAGATE_CXX_STD ON)
+set(ABSL_MSVC_STATIC_RUNTIME ON)
+FetchContent_MakeAvailable(boringssl absl)
+
+# BoringSSL's libcrypto, from the source list its release carries.
+include(${boringssl_SOURCE_DIR}/gen/sources.cmake)
+set(crypto_sources ${BCM_SOURCES} ${CRYPTO_SOURCES})
+if(NOT MSVC)
+  list(APPEND crypto_sources ${BCM_SOURCES_ASM} ${CRYPTO_SOURCES_ASM})
+endif()
+list(TRANSFORM crypto_sources PREPEND ${boringssl_SOURCE_DIR}/)
+add_library(crypto STATIC ${crypto_sources})
+target_include_directories(crypto SYSTEM PUBLIC ${boringssl_SOURCE_DIR}/include)
+target_compile_definitions(crypto PRIVATE BORINGSSL_IMPLEMENTATION)
+if(MSVC)
+  target_compile_definitions(crypto PRIVATE OPENSSL_NO_ASM WIN32_LEAN_AND_MEAN)
+  target_compile_options(crypto PRIVATE -utf-8)
+  target_link_libraries(crypto PUBLIC advapi32 ws2_32)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_compile_definitions(crypto PRIVATE _XOPEN_SOURCE=700)
+endif()
+
+# --- The engine -------------------------------------------------------------
+
+set(SRC ${CMAKE_SOURCE_DIR}/private_set_intersection)
+set(VERSION_LABEL ${PSI_VERSION})
+configure_file(${SRC}/cpp/package.h.templ
+               ${CMAKE_BINARY_DIR}/generated/private_set_intersection/cpp/package.h
+               @ONLY)
+
+add_library(psi_core STATIC
+  ${SRC}/cpp/package.cpp
+  ${SRC}/napi/packed_binding.cpp
+  ${SRC}/cpp/packed/match.cpp
+  ${SRC}/cpp/packed/key.cpp
+  ${SRC}/cpp/packed/masking.cpp
+  ${SRC}/cpp/packed/suite.cpp)
+target_include_directories(psi_core PUBLIC
+  ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}/generated)
+target_link_libraries(psi_core PUBLIC
+  absl::statusor absl::status absl::strings absl::span crypto)
+
+if(EMSCRIPTEN)
+  include(tools/wasm.cmake)
+else()
+  include(tools/addon.cmake)
+endif()
+
+# --- Tests and benchmarks ---------------------------------------------------
+
+option(PSI_TESTS "Build the C++ tests" ON)
+option(PSI_BENCHMARK "Build the masking benchmark" OFF)
+if(PSI_TESTS OR PSI_BENCHMARK)
+  include(tools/tests.cmake)
+endif()
