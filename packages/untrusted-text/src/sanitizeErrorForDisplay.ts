@@ -431,21 +431,27 @@ export function sanitizeKeepingLineBreaks(
  * The budget is the message's, spent in span order; the first span that does not
  * fit is cut and marked and the rest dropped. Redaction runs per span, so a
  * `BEGIN` marker in an operator's path costs that path and not the sentence
- * telling them what to do. `keepsLineBreaks` keeps the breaks of the escaped
- * spans; one inside an operator-supplied span becomes its marker either way.
+ * telling them what to do; `redacts` is false for text already redacted.
+ * `keepsLineBreaks` keeps the breaks of the escaped spans; one inside an
+ * operator-supplied span becomes its marker either way.
  */
 function renderSpans(
   spans: ReadonlyArray<DisplaySpan>,
   {
     keepsLineBreaks = false,
     maxLength = COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
-  }: { keepsLineBreaks?: boolean; maxLength?: number } = {},
+    redacts = true,
+  }: {
+    keepsLineBreaks?: boolean;
+    maxLength?: number;
+    redacts?: boolean;
+  } = {},
 ): Displayable {
   let rendered = "";
   for (const span of spans) {
     const room = maxLength - rendered.length;
     if (room <= 0) break;
-    const text = redactPrivateKeyMaterial(span.text);
+    const text = redacts ? redactPrivateKeyMaterial(span.text) : span.text;
     const shown = span.operatorSupplied
       ? renderOperatorSuppliedSpanText(text, { maxLength: room })
       : keepsLineBreaks
@@ -711,7 +717,10 @@ export function sanitizeErrorChainLinks(
   const escaped = kept.map((link) =>
     ownPath === undefined || ownPath === ""
       ? sanitizeKeepingLineBreaks(link, COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH)
-      : renderSpans(spansNaming(link, ownPath), { keepsLineBreaks: true }),
+      : renderSpans(spansNaming(link, ownPath), {
+          keepsLineBreaks: true,
+          redacts: false,
+        }),
   );
   // Appended after the escape and the cap, as the renderer does.
   if (arrivedElided || links.length > MAX_ERROR_CAUSE_DEPTH)

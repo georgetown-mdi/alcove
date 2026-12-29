@@ -296,7 +296,7 @@ function statesMlDsa87NotChecked(event: RelayEvent): boolean {
  * raw spelling would not be found there -- leaving the path to cross. The path
  * is escaped to the same form rather than the event's text unescaped, since the
  * escaped text is what would reach the operator
- * ({@link configPathsAsRelayed}). Matching one spelling of one path is a stopgap:
+ * ({@link configPathsAsRelayed}). Matching the spellings of one path is a stopgap:
  * the general close is a partner-origin type that makes a path-bearing message
  * unrenderable at this boundary rather than searched for here.
  */

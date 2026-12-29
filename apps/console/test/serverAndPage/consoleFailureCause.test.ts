@@ -723,7 +723,7 @@ describe("a console run that failed on a catalog cause", () => {
     ).toContain(failureCauseSentence(missing));
   });
 
-  // The system's own error behind the cause names the same file or folder.
+  // The system's own error behind the cause names the same folder.
   test("a Windows path of this party's own is shown as typed in the system's error too", () => {
     const folder = "C:\\work\\results";
     const lost = { kind: "result-file-not-written", path: folder } as const;

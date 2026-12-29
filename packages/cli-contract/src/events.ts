@@ -257,7 +257,8 @@ export interface ResultEvent extends EventBase {
   intersectionCount?: number;
   /** Matched rows; present exactly when {@link resultWritten} is true. */
   matchedRows?: number;
-  /** The result file's absolute path, escaped; absent for stdout. */
+  /** The result file's absolute path as typed, control characters replaced;
+   * absent for stdout. */
   resultPath?: string;
   /**
    * Whether {@link intersectionCount} is the partner's report rather than this

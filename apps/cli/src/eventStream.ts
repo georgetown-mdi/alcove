@@ -616,8 +616,8 @@ class EventStreamWriter {
       this.terminated = true;
     // Three fields hold text no escape has touched (a warning's
     // `unescapedMessage` and its spans, a fill warning's `columns`), so the
-    // line is encoded
-    // to printable ASCII rather than left to `JSON.stringify` alone.
+    // line is encoded to printable ASCII rather than left to `JSON.stringify`
+    // alone.
     const line = asciiSafeJsonText(JSON.stringify(event)) + "\n";
     const buf = Buffer.from(line, "utf8");
     let offset = 0;

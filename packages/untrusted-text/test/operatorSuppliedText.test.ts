@@ -506,6 +506,16 @@ describe("an own path in a relayed cause chain", () => {
     ]);
   });
 
+  it("redacts nothing, so a planted marker keeps the text after it", () => {
+    const marker = "-----BEGIN OPENSSH PRIVATE KEY-----";
+    expect(
+      sanitizeErrorChainLinks(
+        `not written to ${folder}. ${marker}\nRun it again in a\\b`,
+        folder,
+      ),
+    ).toEqual([`not written to ${folder}. ${marker}\nRun it again in a\\\\b`]);
+  });
+
   it("is escaped where no own path is stated", () => {
     expect(sanitizeErrorChainLinks(chain)).toEqual(
       sanitizeErrorChainLinks(chain, ""),

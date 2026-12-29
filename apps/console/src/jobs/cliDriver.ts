@@ -805,8 +805,8 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
  * from the report alone. Otherwise the whole `message` is split and no step
  * crosses.
  *
- * Where `cause` states a path only this party chooses, that path is shown as
- * typed in the chain too.
+ * The results folder of a `result-file-not-written` `cause` is shown as typed in
+ * the chain too.
  */
 function relayedErrorReport(
   record: Record<string, unknown>,
@@ -834,15 +834,11 @@ function relayedErrorReport(
 }
 
 /**
- * The path `cause` states, where its kind states one only this party chooses
- * and its report holds no text of a partner's or a server's: the CLI's sentence
- * and this system's own error for the same file or folder.
+ * The path `cause` states, where only this party chooses it, the report holds no
+ * text of a partner's or a server's, and the page shows the chain.
  */
 function ownPathOfCause(cause: FailureCause | undefined): string | undefined {
-  return cause?.kind === "key-file-unusable" ||
-    cause?.kind === "result-file-not-written"
-    ? cause.path
-    : undefined;
+  return cause?.kind === "result-file-not-written" ? cause.path : undefined;
 }
 
 /**
