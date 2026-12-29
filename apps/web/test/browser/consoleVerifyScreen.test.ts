@@ -128,6 +128,9 @@ async function pickRecordInputAndResult(): Promise<void> {
 
 const verifyButton = () =>
   page.getByRole("button", { name: "Verify", exact: true });
+const workingVerifyButton = () =>
+  page.getByRole("button", { name: "Verify (working)", exact: true });
+const statusLine = () => page.getByTestId("verify-status");
 
 describe("the console verify page while a check runs", () => {
   test("withholds every input, and shows the verdict for the selection sent", async () => {
@@ -137,15 +140,12 @@ describe("the console verify page while a check runs", () => {
     await pickRecordInputAndResult();
     await verifyButton().click();
 
-    await expect
-      .element(page.getByText("Checking...", { exact: true }))
-      .toBeInTheDocument();
+    await expect.element(statusLine()).toHaveTextContent("Checking...");
     for (const name of [
       `Choose: ${RECORD_SLOT}`,
       `Clear: ${RECORD_SLOT}`,
       "Choose: Your input CSV",
       "Clear: Your result CSV",
-      "Verify",
     ])
       await expect
         .element(page.getByRole("button", { name, exact: true }))
@@ -155,6 +155,10 @@ describe("the console verify page while a check runs", () => {
     await expect
       .element(page.getByLabelText("How your file separates fields"))
       .toBeDisabled();
+    await expect
+      .element(workingVerifyButton())
+      .toHaveAttribute("aria-disabled", "true");
+    (workingVerifyButton().element() as HTMLElement).click();
 
     release();
 
@@ -175,15 +179,33 @@ describe("the console verify page while a check runs", () => {
     await expect.element(chooseButton(RECORD_SLOT)).toBeEnabled();
   });
 
+  test("keeps the focus on Verify until the verdict takes it, and says nothing after the verdict", async () => {
+    const { release } = stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await expect.element(verifyButton()).toBeEnabled();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+
+    await verifyButton().click();
+    await expect.element(workingVerifyButton()).toHaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(workingVerifyButton().element());
+
+    release();
+    await expect.element(page.getByTestId("verdict")).toHaveFocus();
+    await expect.element(statusLine()).toHaveTextContent("Ready to verify.");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(listening.heard()).toEqual(["Checking..."]);
+  });
+
   test("closes the request when the page is left mid-check, and shows nothing", async () => {
     const { verifySignals, release } = stubJobApi();
     app.render(createElement(ConsoleVerifyScreen));
 
     await pick(RECORD_SLOT, "alcove-record-1.json");
     await verifyButton().click();
-    await expect
-      .element(page.getByText("Checking...", { exact: true }))
-      .toBeInTheDocument();
+    await expect.element(statusLine()).toHaveTextContent("Checking...");
     expect(verifySignals).toHaveLength(1);
     expect(verifySignals[0]?.aborted).toBe(false);
 
@@ -280,18 +302,15 @@ describe("the console verify page's announcements and focus", () => {
     await expect.element(chooseButton(identitySlot)).toHaveFocus();
   });
 
-  test("states the status line in a polite status region", async () => {
+  test("states what to choose in a polite status region, as shown", async () => {
     stubJobApi();
     app.render(createElement(ConsoleVerifyScreen));
 
-    await expect
-      .element(
-        page.getByText(
-          "Choose the exchange record or signed receipt to verify.",
-          { exact: true },
-        ),
-      )
-      .toHaveAttribute("role", "status");
+    const line = "Choose the exchange record or signed receipt to verify.";
+    await expect.element(statusLine()).toHaveTextContent(line);
+    const region = page.getByTestId("inputs-announcement");
+    await expect.element(region).toHaveTextContent(line);
+    await expect.element(region).toHaveAttribute("role", "status");
   });
 
   test("keeps a failed verdict's report outside the alert", async () => {

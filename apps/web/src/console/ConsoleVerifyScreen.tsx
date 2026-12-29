@@ -1,11 +1,19 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Alert, Button, Group, Stack, Text } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  Stack,
+  Text,
+  VisuallyHidden,
+} from "@mantine/core";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { alertRoleFor } from "@theme";
 
+import { BusyButton } from "@components/BusyButton";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
 import { VERIFY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
@@ -126,6 +134,12 @@ export function ConsoleVerifyScreen() {
     !oneCsvChosen &&
     !running &&
     (!inputChosen || delimiter.ok);
+  const checkingLine = running ? "Checking..." : "";
+  const inputsLine = oneCsvChosen
+    ? "Choose both your input and your result, or neither."
+    : record === undefined
+      ? "Choose the exchange record or signed receipt to verify."
+      : "Ready to verify.";
 
   async function verify() {
     if (record === undefined) return;
@@ -280,17 +294,23 @@ export function ConsoleVerifyScreen() {
         )}
       </Stack>
       <div className={styles.workFoot}>
-        <Button disabled={!canVerify} onClick={() => void verify()}>
+        <BusyButton
+          busy={running}
+          disabled={!canVerify}
+          onClick={() => void verify()}
+        >
           Verify
-        </Button>
-        <p role="status" className={styles.statusLine}>
-          {running
-            ? "Checking..."
-            : oneCsvChosen
-              ? "Choose both your input and your result, or neither."
-              : record === undefined
-                ? "Choose the exchange record or signed receipt to verify."
-                : "Ready to verify."}
+        </BusyButton>
+        {/* Two regions, so that the inputs' line is not spoken again over the
+            verdict as the check ends. */}
+        <VisuallyHidden role="status" data-testid="inputs-announcement">
+          {inputsLine}
+        </VisuallyHidden>
+        <VisuallyHidden role="status" data-testid="checking-announcement">
+          {checkingLine}
+        </VisuallyHidden>
+        <p className={styles.statusLine} data-testid="verify-status">
+          {checkingLine || inputsLine}
         </p>
       </div>
       <div ref={viewRef} tabIndex={-1} data-testid="verdict">

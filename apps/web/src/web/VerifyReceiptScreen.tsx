@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   Alert,
-  Button,
   NativeSelect,
   Stack,
   Text,
@@ -42,6 +41,7 @@ import {
   getManagedExchange,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
+import { BusyButton } from "@components/BusyButton";
 import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { FileDropzone } from "@components/FileDropzone";
@@ -910,13 +910,15 @@ export function VerifyReceiptScreen() {
   const oneCsvAnnouncement = useDeferredAnnouncement(
     oneCsvSupplied ? ONE_CSV_NOTICE : "",
   );
-  // The focus speaks one verdict, the record's where there is one. Empty while
-  // a run is under way, so that an unchanged verdict is spoken again.
-  const signedVerdictAnnouncement = useDeferredAnnouncement(
+  // The focus speaks one verdict, the record's where there is one. The region
+  // is empty while a run is under way, so that an unchanged verdict is spoken
+  // again: at once, since a run can end before the deferred text is.
+  const deferredSignedVerdict = useDeferredAnnouncement(
     !verifying && verdict !== undefined && signedVerdict !== undefined
       ? signedVerdict.headline.title
       : "",
   );
+  const signedVerdictAnnouncement = verifying ? "" : deferredSignedVerdict;
 
   return (
     <WorkShell>
@@ -993,14 +995,21 @@ export function VerifyReceiptScreen() {
       </Stack>
 
       <div className={styles.workFoot}>
-        <Button
+        <BusyButton
+          busy={verifying}
           disabled={!canVerify || oneCsvStarvesRun}
           onClick={() => void runVerify()}
         >
           Verify
-        </Button>
+        </BusyButton>
         <SpokenReadyLine
-          line={canVerify && !oneCsvStarvesRun ? readyLine : undefined}
+          line={
+            (recordReady || signedReady) &&
+            inputProblem === undefined &&
+            !oneCsvStarvesRun
+              ? readyLine
+              : undefined
+          }
         />
         <p className={styles.statusLine}>
           {!recordReady && !signedReady
@@ -1138,12 +1147,13 @@ export function VerifyReceiptScreen() {
             />
             {oneCsvSupplied && <OneCsvNotice />}
             <div>
-              <Button
+              <BusyButton
+                busy={verifying}
                 onClick={() => void runVerify()}
                 disabled={!canVerify || oneCsvStarvesRun}
               >
                 Verify with these files
-              </Button>
+              </BusyButton>
               {bothCsvSupplied && (
                 <Text size="xs" c="dimmed" mt={4}>
                   Re-running updates the verdict above.
@@ -1221,12 +1231,13 @@ export function VerifyReceiptScreen() {
               }
             />
             <div>
-              <Button
+              <BusyButton
+                busy={verifying}
                 onClick={() => void runVerify()}
                 disabled={!canVerify || oneCsvStarvesRun}
               >
                 Verify with signed receipt
-              </Button>
+              </BusyButton>
               {signedReady && (
                 <Text size="xs" c="dimmed" mt={4}>
                   Re-running updates the verdict above.
