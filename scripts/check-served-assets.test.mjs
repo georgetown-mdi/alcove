@@ -225,7 +225,9 @@ describe("checkServedAssets", () => {
     const server = servers.pop();
     await new Promise((done) => server.close(done));
     expect((await check(served)).problems).toEqual([
-      expect.stringMatching(/\/assets\/no-such-file-.* did not answer: /),
+      expect.stringMatching(
+        /\/assets\/no-such-file-.* did not answer: .*ECONNREFUSED/,
+      ),
     ]);
   });
 });
