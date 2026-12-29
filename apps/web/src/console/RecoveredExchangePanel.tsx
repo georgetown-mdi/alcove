@@ -170,12 +170,15 @@ const LEFTOVER_FOLDER_HEADING = "Files from an exchange before a restart";
 
 /** The way on where the working folder still holds alcove.yaml and
  * .alcove.key after a restart. */
-export const EXCHANGE_FILES_KEPT_STEP =
+const RUN_THE_KEPT_FILES_STEP =
   "Your working folder still has alcove.yaml and .alcove.key. If they are " +
   "this exchange's, you can run it again: " +
-  `${OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE}. An invitation your ` +
-  "partner has not used yet still works until it expires, so do not create " +
-  "a new one.";
+  `${OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE}.`;
+
+/** {@link RUN_THE_KEPT_FILES_STEP} as the inviter reads it. */
+export const EXCHANGE_FILES_KEPT_STEP =
+  `${RUN_THE_KEPT_FILES_STEP} An invitation your partner has not used yet ` +
+  "still works until it expires, so do not create a new one.";
 
 /**
  * A folder an exchange this browser started left behind when the console
@@ -188,6 +191,7 @@ function LeftoverFolderNotice({
   folder,
   adoptedFromProbe,
   exchangeFilesKept,
+  seat,
   onKeep,
   onDiscard,
 }: {
@@ -197,6 +201,7 @@ function LeftoverFolderNotice({
   /** Whether the working folder holds an exchange's configuration and key
    * file, which may be this exchange's or another's. */
   exchangeFilesKept: boolean;
+  seat: ConsoleJobSeat;
   onKeep: () => void;
   onDiscard: () => Promise<boolean>;
 }) {
@@ -224,7 +229,11 @@ function LeftoverFolderNotice({
         copy files out of it yourself, or discard it.
       </p>
       {exchangeFilesKept && (
-        <p className={styles.small}>{EXCHANGE_FILES_KEPT_STEP}</p>
+        <p className={styles.small}>
+          {seat === "acceptor"
+            ? RUN_THE_KEPT_FILES_STEP
+            : EXCHANGE_FILES_KEPT_STEP}
+        </p>
       )}
       {discardFailed && (
         <Alert
@@ -429,6 +438,7 @@ export function RecoveredExchangePanel({
   // operator keeps or discards it.
   const [leftover, setLeftover] = useState<DiscardFolder>();
   const [exchangeFilesKept, setExchangeFilesKept] = useState(false);
+  const [leftoverSeat, setLeftoverSeat] = useState<ConsoleJobSeat>("inviter");
   // What is spoken of the control that took the panel away.
   const [gone, setGone] = useState<string>();
 
@@ -464,6 +474,7 @@ export function RecoveredExchangePanel({
           const keepable = discardFolderFor(target.jobId, folder);
           if (keepable !== undefined) {
             setLeftover(keepable);
+            setLeftoverSeat(target.seat);
             void fetchWorkingFolderSettings().then(({ filesKept }) => {
               if (aborted()) return;
               setExchangeFilesKept(
@@ -631,6 +642,7 @@ export function RecoveredExchangePanel({
                 folder={leftover}
                 adoptedFromProbe={adoptedFromProbe}
                 exchangeFilesKept={exchangeFilesKept}
+                seat={leftoverSeat}
                 onKeep={() => leaveFolder(FOLDER_KEPT)}
                 onDiscard={async () => {
                   try {

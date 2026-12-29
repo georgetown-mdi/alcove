@@ -351,9 +351,31 @@ const sftpSignIn = (
   return `the username and ${secret} ${inTheRunsConnection(context)}`;
 };
 
+// Whether the way back this run's screen shows leads to its connection. A new
+// invitation is refused over the files the first one left, so an invitation's
+// run changes its connection by opening them.
+const wayBackReachesConnection = ({
+  seat,
+  openedConfiguration,
+  quickExchange,
+}: ConsoleRunContext): boolean =>
+  seat === "acceptor" ||
+  openedConfiguration !== undefined ||
+  quickExchange === true;
+
+const CHOOSE_EDIT_CONNECTION = `choose "${EDIT_CONNECTION_LABEL}" on the Review & create step`;
+
+const OPEN_THE_FILES_AND_EDIT = `${DISCARD_AND_OPEN_THE_CONFIGURATION}, then ${CHOOSE_EDIT_CONNECTION}`;
+
+const TO_CHANGE_THE_CONNECTION = `To change the connection, ${OPEN_THE_FILES_AND_EDIT}.`;
+
+// For a cause the same connection may get past on a later run.
+const RUN_AGAIN_OR_CHANGE =
+  `${DISCARD_AND_OPEN_THE_CONFIGURATION}. To change the connection, ` +
+  `${CHOOSE_EDIT_CONNECTION}.`;
+
 // `check`, then a retry, then the way back to the connection where it is what
-// was wrong. A new invitation is refused over the files the first one left, so
-// an invitation's run changes its connection by opening them.
+// was wrong.
 const checkThenRetryOrChange = (
   check: string,
   context: ConsoleRunContext,
@@ -363,18 +385,9 @@ const checkThenRetryOrChange = (
     return {
       remedy: `${retry} If you correct alcove.yaml, ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`,
     };
-  if (
-    context.seat === "acceptor" ||
-    context.openedConfiguration !== undefined ||
-    context.quickExchange === true
-  )
+  if (wayBackReachesConnection(context))
     return { remedy: retry, connectionMayResolve: true };
-  return {
-    remedy:
-      `${retry} To change the connection, ` +
-      `${DISCARD_AND_OPEN_THE_CONFIGURATION}, then choose ` +
-      `"${EDIT_CONNECTION_LABEL}" on the Review & create step.`,
-  };
+  return { remedy: `${retry} ${TO_CHANGE_THE_CONNECTION}` };
 };
 
 // A quick exchange holds no alcove.yaml, so its own alert has the checkboxes
@@ -908,7 +921,11 @@ const CONSOLE_FAILURE_REMEDIES: {
         "changed, set host_key_fingerprint " +
         `${IN_THE_FILES_CONNECTION} to the new fingerprint, then ` +
         `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
-      : BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+      : wayBackReachesConnection(context)
+        ? BROWSER_HOST_KEY_MISMATCH_GUIDANCE
+        : "Confirm the new fingerprint with whoever runs the server before " +
+          "you accept it. If the server's administrator confirms the key was " +
+          `changed, ${OPEN_THE_FILES_AND_EDIT} and enter the new fingerprint.`,
   }),
   "sftp-server-not-ssh": (cause, context) => {
     const title = "The SFTP server did not identify itself";
@@ -950,8 +967,12 @@ const CONSOLE_FAILURE_REMEDIES: {
       ? `Correct ${sftpSignIn(credential, context)}, then ` +
         `${DISCARD_AND_OPEN_THE_CONFIGURATION}. Running the exchange again ` +
         "unchanged is refused the same way."
-      : `Check ${sftpSignIn(credential, context)}, then run the exchange ` +
-        "again. Running it again unchanged is refused the same way.",
+      : wayBackReachesConnection(context)
+        ? `Check ${sftpSignIn(credential, context)}, then run the exchange ` +
+          "again. Running it again unchanged is refused the same way."
+        : `Check ${sftpSignIn(credential, context)}. ` +
+          `${TO_CHANGE_THE_CONNECTION} Running the exchange again unchanged ` +
+          "is refused the same way.",
   }),
   "sftp-sign-in-unfinished": ({ credential }, context) => ({
     title: SFTP_SIGN_IN_REFUSED_TITLE,
@@ -962,7 +983,10 @@ const CONSOLE_FAILURE_REMEDIES: {
       (takesTheFilesConnection(context)
         ? ` Once they are correct, ${DISCARD_AND_OPEN_THE_CONFIGURATION}. If ` +
           "it stops here again, ask the server's administrator why."
-        : " If they are correct and it stops here again, ask the server's " +
+        : (wayBackReachesConnection(context)
+            ? ""
+            : ` To run it again, ${RUN_AGAIN_OR_CHANGE}`) +
+          " If they are correct and it stops here again, ask the server's " +
           "administrator why."),
   }),
   "sftp-folder-missing": (_cause, context) => ({
@@ -972,8 +996,10 @@ const CONSOLE_FAILURE_REMEDIES: {
       (takesTheFilesConnection(context)
         ? `Correct it ${IN_THE_FILES_CONNECTION} ` +
           `or have it created, then ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
-        : "Correct it in the SFTP connection or have it created, then run " +
-          "the exchange again."),
+        : wayBackReachesConnection(context)
+          ? "Correct it in the SFTP connection or have it created, then run " +
+            "the exchange again."
+          : `Have it created if it is missing, then ${RUN_AGAIN_OR_CHANGE}`),
   }),
   "sftp-key-exchange-unsupported": () => ({
     title: "The SFTP server's key exchange is not supported here",

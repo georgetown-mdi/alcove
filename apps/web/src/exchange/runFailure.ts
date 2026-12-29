@@ -1335,8 +1335,11 @@ function relayedTerminalContent(
           ? ""
           : " If the console has restarted since, " +
             `${OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE}, to run the same ` +
-            "exchange. An invitation your partner has not used yet still " +
-            "works until it expires."),
+            "exchange." +
+            (seat === "acceptor"
+              ? ""
+              : " An invitation your partner has not used yet still works " +
+                "until it expires.")),
     };
   // A run the parties' terms stopped before any key moved, whichever party
   // refused: the console's own account, with the differences beside it, in

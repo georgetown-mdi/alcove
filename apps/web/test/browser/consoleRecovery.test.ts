@@ -1190,6 +1190,26 @@ describe("console strand recovery panel", () => {
     },
   );
 
+  test("a folder an acceptance left behind says how to run the exchange again and nothing of an unused invitation", async () => {
+    persistAttachment("job-gone", "acceptor");
+    stubRecoveryApi({
+      jobId: "job-gone",
+      statusCode: 404,
+      folder: folderBody(false),
+      configShow: {
+        present: true,
+        settings: [],
+        filesKept: ["alcove.yaml", ".alcove.key"],
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+
+    await expect
+      .element(page.getByText("you can run it again", { exact: false }))
+      .toBeVisible();
+    expect(app.container.textContent).not.toContain("has not used yet");
+  });
+
   test("discarding a left-behind folder confirms, naming the shared secret, then deletes it", async () => {
     persistAttachment("job-gone");
     const api = stubRecoveryApi({

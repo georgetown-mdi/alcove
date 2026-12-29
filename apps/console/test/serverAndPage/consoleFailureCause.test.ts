@@ -816,6 +816,9 @@ describe("a console run that failed on a catalog cause", () => {
   const TO_CHANGE_THE_CONNECTION =
     `To change the connection, ${AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1)}, ` +
     'then choose "Edit connection" on the Review & create step.';
+  const EDIT_THE_OPENED_CONNECTION =
+    'To change the connection, choose "Edit connection" on the Review & ' +
+    "create step.";
 
   // A run of the opened alcove.yaml reads the file again on Try again. A run of
   // an invitation, over a file already in the working folder too, is refused
@@ -878,8 +881,69 @@ describe("a console run that failed on a catalog cause", () => {
         AFTER_EDIT_ON_A_CREATED_RUN,
       created:
         "Ask your partner or the server's administrator which folder to use. " +
-        "Correct it in the SFTP connection or have it created, then run the " +
-        "exchange again.",
+        "Have it created if it is missing, then " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} ${EDIT_THE_OPENED_CONNECTION}`,
+    },
+    {
+      cause: SAMPLES["sftp-sign-in-refused"][0],
+      opened:
+        "Check the username and password in the SFTP connection, then run " +
+        "the exchange again. Running it again unchanged is refused the same " +
+        "way.",
+      kept:
+        "Correct the username and password under connection.server in your " +
+        "working folder's alcove.yaml, then " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} Running the exchange again unchanged ` +
+        "is refused the same way.",
+      created:
+        "Check the username and password in the SFTP connection. " +
+        `${TO_CHANGE_THE_CONNECTION} Running the exchange again unchanged is ` +
+        "refused the same way.",
+    },
+    {
+      cause: {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        credential: "password",
+      },
+      opened:
+        "Check the username and password in the SFTP connection before you " +
+        "run the exchange again: a server can refuse a wrong one this way, " +
+        "and repeats can lock the account. If they are correct and it stops " +
+        "here again, ask the server's administrator why.",
+      kept:
+        "Check the username and password under connection.server in your " +
+        "working folder's alcove.yaml before you run the exchange again: a " +
+        "server can refuse a wrong one this way, and repeats can lock the " +
+        `account. Once they are correct, ${AFTER_EDIT_ON_A_CREATED_RUN} If ` +
+        "it stops here again, ask the server's administrator why.",
+      created:
+        "Check the username and password in the SFTP connection before you " +
+        "run the exchange again: a server can refuse a wrong one this way, " +
+        "and repeats can lock the account. To run it again, " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} ${EDIT_THE_OPENED_CONNECTION} If ` +
+        "they are correct and it stops here again, ask the server's " +
+        "administrator why.",
+    },
+    {
+      cause: SAMPLES["sftp-host-key-changed"][0],
+      opened:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        "changed, enter the new fingerprint in the SFTP connection, then run " +
+        "the exchange again.",
+      kept:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        "changed, set host_key_fingerprint under connection.server in your " +
+        "working folder's alcove.yaml to the new fingerprint, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        `changed, ${AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1)}, then choose ` +
+        '"Edit connection" on the Review & create step and enter the new ' +
+        "fingerprint.",
     },
     {
       cause: {
@@ -1009,6 +1073,40 @@ describe("a console run that failed on a catalog cause", () => {
         expect(kept).toContain(AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1));
         expect(kept).not.toContain("in the SFTP connection");
         expect(messageOf({})).not.toContain("connection.server");
+      }
+    },
+  );
+
+  // These are not offered Try again, and a new invitation is refused over the
+  // files the first one left.
+  test.each([
+    "sftp-folder-missing",
+    "sftp-host-key-changed",
+    "sftp-sign-in-refused",
+    "sftp-sign-in-unfinished",
+  ] as const)(
+    "%s leads the run of an invitation created here back through its own files",
+    (kind) => {
+      for (const failureCause of SAMPLES[kind]) {
+        const failure = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause, exitCode: 69 }),
+          { channel: "sftp", seat: "inviter" },
+        );
+        expect(failure.retry).toBe("withheld");
+        expect(failure.message).not.toMatch(/try again/i);
+        expect(failure.message).toContain(
+          AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1),
+        );
+        expect(failure.message).toContain('choose "Edit connection"');
+        for (const context of [
+          { seat: "acceptor" },
+          OPENED,
+          { quickExchange: true },
+        ] as const)
+          expect(
+            consoleFailureForCause(failureCause, context)?.message,
+          ).not.toContain("discard this run");
       }
     },
   );
@@ -1628,8 +1726,14 @@ describe("a console run that failed on a catalog cause", () => {
           "without connecting to that server again. " +
           "Confirm the new fingerprint with whoever runs the server " +
           "before you accept it. If the server's administrator confirms the " +
-          "key was changed, enter the new fingerprint in the SFTP connection, " +
-          "then run the exchange again.",
+          "key was changed, " +
+          (seat === "acceptor"
+            ? "enter the new fingerprint in the SFTP connection, then run the " +
+              "exchange again."
+            : "discard this run on the start page, choose Create an " +
+              "invitation there, and choose " +
+              `"${OPEN_CONFIGURATION_LABEL}", then choose "Edit connection" ` +
+              "on the Review & create step and enter the new fingerprint."),
         // Not the security category, whose action on the accepting side is a
         // fresh invitation.
         category: "config",
@@ -3337,4 +3441,16 @@ describe("a cancelled run", () => {
         );
     },
   );
+
+  test("tells the inviter alone that an unused invitation still works", () => {
+    const error = new RelayedTerminalError("the exchange was cancelled");
+    error.cancelled = true;
+    const messageFor = (seat: "inviter" | "acceptor") =>
+      failureFor("exchange", error, { seat }).message;
+    expect(messageFor("inviter")).toBe(
+      `${messageFor("acceptor")} An invitation your partner has not used yet ` +
+        "still works until it expires.",
+    );
+    expect(messageFor("acceptor")).toMatch(/to run the same exchange\.$/);
+  });
 });
