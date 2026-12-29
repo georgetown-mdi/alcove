@@ -1834,7 +1834,7 @@ async function tellPartnerRunEnded(params: {
  * call gives a warning still waiting on a write, for a process about to end.
  * The warning is logged once at most.
  */
-function warnWherePartnerNotTold(params: {
+function tellPartnerOfStopOrWarn(params: {
   build: PreparedTransport;
   run: RunLifecycle;
   log: ReturnType<typeof getLogger>;
@@ -2654,7 +2654,7 @@ export async function runProtocol(
       logKeyFileStateOnInterrupt();
       // Before the cleanup, whose close can wait on the partner long enough for
       // a second signal to end the process.
-      warnOfUntoldPartner ??= warnWherePartnerNotTold({ build, run, log });
+      warnOfUntoldPartner ??= tellPartnerOfStopOrWarn({ build, run, log });
       await cleanup();
     } catch (cleanupErr: unknown) {
       log.debug(
