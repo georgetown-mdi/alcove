@@ -569,11 +569,13 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   }
 
   /**
-   * The peer hello this run met, where it picked that one at `synchronize()`
-   * entry as the youngest of `count` nobody had answered; `undefined` otherwise.
+   * The peer hello this run picked at `synchronize()` entry as the youngest of
+   * `count` nobody had answered; `undefined` where it picked none, or completed
+   * the rendezvous with another.
    */
   get metYoungestOfSeveral(): { name: string; count: number } | undefined {
-    return this.youngestOfSeveral?.name === this.helloNames?.peer
+    return this.helloNames === undefined ||
+      this.helloNames.peer === this.youngestOfSeveral?.name
       ? this.youngestOfSeveral
       : undefined;
   }
@@ -650,6 +652,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       setYoungestOfSeveral: (picked) => {
         this.youngestOfSeveral = picked;
       },
+      youngestOfSeveral: () => this.youngestOfSeveral,
       resetSessionState: () => this.resetSessionState(),
       clearAbortMarker: () => this.abortMarker.clear(),
       writeAck: (dir, originalName) => this.writeAck(dir, originalName),

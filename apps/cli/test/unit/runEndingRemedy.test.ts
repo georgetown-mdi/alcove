@@ -11,6 +11,7 @@ import { describe, expect, test } from "vitest";
 
 import { statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
+  failureCauseError,
   failureCauseFromUntrusted,
   failureCauseOf,
   failureCauseSentence,
@@ -322,13 +323,32 @@ describe("the both-swept line", () => {
 });
 
 describe("the line naming the youngest partner file a run met", () => {
+  const MET = { name: "\x1b[31mp-hello-2.json", count: 3 };
+
   test("names the file, escaped", () => {
     expect(
-      metYoungestOfSeveralStep({ name: "\x1b[31mp-hello-2.json", count: 3 }),
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ kind: "partner-not-verified" }),
+      ),
     ).toBe(
       "This run met the youngest of 3 partner files that nobody had " +
-        "answered: \\x1b[31mp-hello-2.json.",
+        "answered, and it may not be your partner's. Ask your partner to stop " +
+        "their run and start it again. Then accept again, with the new " +
+        "invitation if they send one. The file: \\x1b[31mp-hello-2.json",
     );
+  });
+
+  test("states nothing where the run picked none, or ended on anything else", () => {
+    const notVerified = failureCauseError({ kind: "partner-not-verified" });
+    expect(metYoungestOfSeveralStep(undefined, notVerified)).toBeUndefined();
+    expect(metYoungestOfSeveralStep(MET, new Error("x"))).toBeUndefined();
+    expect(
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ kind: "partner-stopped-at-matching" }),
+      ),
+    ).toBeUndefined();
   });
 });
 

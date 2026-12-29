@@ -39,6 +39,7 @@ import {
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
+  metYoungestPartnerFileStep,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
@@ -1260,11 +1261,19 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
 }
 
 /**
+<<<<<<< HEAD
  * This party's own paths, and the commands that name one, as the remedy for
  * `cause` shows them, and the example path a missing drive's step ends with.
  * Only for a remedy of fixed text and such values: one that also names a
  * column, a host or a proxy, which a partner or a server can have chosen, has
  * none.
+=======
+ * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
+ * chain, else `undefined`: also for a tagged kind with no row here, since a
+ * cause read off an error's tag is typed rather than checked, and for a key
+ * file refused by a command whose message states its own step for it. A remedy
+ * {@link markRemedyForRun} recorded takes its place.
+>>>>>>> 50d799429 (State the step that works after a wrong pick)
  */
 function ownPathsInRemedy(
   cause: FailureCause,
@@ -1304,11 +1313,14 @@ export function failureRemedy(err: unknown): string | undefined {
  * chain, with this party's own paths marked, else `undefined`: also for a
  * tagged kind with no row here, since a cause read off an error's tag is typed
  * rather than checked, and for a key file refused by a command whose message
- * states its own step for it.
+ * states its own step for it. A remedy {@link markRemedyForRun} recorded takes
+ * its place, unmarked: it can name a file another party chose.
  */
 export function markedFailureRemedy(
   err: unknown,
 ): MessageWithOperatorText | undefined {
+  const forRun = annotationOf(err, REMEDY_FOR_RUN);
+  if (forRun !== undefined) return messageWithOperatorText`${forRun}`;
   const cause = failureCauseOf(err);
   if (cause?.kind === "key-file-unusable" && statesItsOwnNextStep(err))
     return undefined;
@@ -1358,6 +1370,54 @@ export function remedyAboveSetupStep(
   return cause !== undefined && KINDS_REMEDIED_ABOVE_SETUP_STEP.has(cause.kind)
     ? markedFailureRemedy(err)
     : undefined;
+}
+
+/** The partner file a run met as the youngest of several. */
+export interface YoungestPartnerFile {
+  readonly name: string;
+  readonly count: number;
+}
+
+// The causes that end a run before it verified its partner, and whether the
+// writer of the file it met had answered it by then.
+const WRITER_ANSWERED: Partial<Record<FailureCauseKind, boolean>> = {
+  "partner-never-arrived": false,
+  "key-exchange-timed-out": true,
+  "partner-not-verified": true,
+};
+
+/**
+ * The step for a run that met `met` and ended on `err` before it verified its
+ * partner, in place of every other step for that failure; `undefined` for any
+ * other ending. The bounded window's refusal states the same step in its own
+ * message.
+ */
+export function metYoungestOfSeveralStep(
+  met: YoungestPartnerFile | undefined,
+  err: unknown,
+): string | undefined {
+  const kind = failureCauseOf(err)?.kind;
+  const writerAnswered = kind === undefined ? undefined : WRITER_ANSWERED[kind];
+  return met === undefined || writerAnswered === undefined
+    ? undefined
+    : metYoungestPartnerFileStep({
+        shownName: redactAndSanitizeForDisplay(met.name),
+        count: met.count,
+        writerAnswered,
+      });
+}
+
+const REMEDY_FOR_RUN = annotationKey<string>("remedy for this run alone");
+
+/**
+ * Record on `err` the display-safe `remedy` {@link failureRemedy} states for it
+ * in place of its cause's. An error that is not an object is returned
+ * unchanged.
+ */
+export function markRemedyForRun<E>(err: E, remedy: string): E {
+  if (typeof err === "object" && err !== null)
+    annotate(err, REMEDY_FOR_RUN, remedy);
+  return err;
 }
 
 const TERMS_APPLY_COMMAND = annotationKey<string>(
@@ -1871,20 +1931,6 @@ export interface RunKeyFileState {
   /** The store the run keeps its key in, which the line names. */
   readonly keyStoreKind: KeyStoreKind;
 }
-
-/**
- * The line naming the partner file a run met as the youngest of several, for a
- * run whose partner then did not hold this side's secret.
- */
-export const metYoungestOfSeveralStep = ({
-  name,
-  count,
-}: {
-  name: string;
-  count: number;
-}): string =>
-  `This run met the youngest of ${count} partner files that nobody had ` +
-  `answered: ${redactAndSanitizeForDisplay(name)}.`;
 
 /** The cause first where the catalog names it, then the step. */
 const authenticationFailedStep = (

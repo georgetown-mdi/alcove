@@ -122,6 +122,7 @@ import {
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
   markRemedyContext,
+  markRemedyForRun,
   type KeptHostKeyPin,
   markSigningKey,
   metYoungestOfSeveralStep,
@@ -3000,6 +3001,16 @@ export async function runProtocol(
         : unsentColumnsContext?.standing;
     if (termsStanding !== undefined && typeof err === "object" && err !== null)
       markTermsStanding(err, termsStanding);
+    // An unverified partner's step is logged below in place of the key-file
+    // state line, which the terminal event leaves out too.
+    const metYoungestStep = metYoungestOfSeveralStep(
+      build.fileSync?.metYoungestOfSeveral,
+      err,
+    );
+    const partnerNotVerified =
+      failureCauseOf(reported)?.kind === "partner-not-verified";
+    if (metYoungestStep !== undefined && !partnerNotVerified)
+      markRemedyForRun(err, metYoungestStep);
 
     // Walks the `cause` chain for a PeerAbortError, so tellPartnerRunEnded
     // still recognizes one even behind a future wrap. That a later
@@ -3035,7 +3046,8 @@ export async function runProtocol(
         connection.channel !== "webrtc" &&
         connection.options?.inactivityTimeoutMs === undefined,
     });
-    if (receiptWarning !== undefined) log.info(receiptWarning);
+    if (receiptWarning !== undefined && metYoungestStep === undefined)
+      log.info(receiptWarning);
 
     // The disclosure a terminated run already made outlives the failure that
     // stopped it: a run past its own payload send has handed this party's payload
@@ -3152,12 +3164,8 @@ export async function runProtocol(
     const firstFailureSteps: string[] = [];
     if (bothSwept !== undefined && !stepsSeeRefusal)
       firstFailureSteps.push(bothSwept);
-    const youngestMet = build.fileSync?.metYoungestOfSeveral;
-    if (
-      youngestMet !== undefined &&
-      failureCauseOf(reported)?.kind === "partner-not-verified"
-    )
-      firstFailureSteps.push(metYoungestOfSeveralStep(youngestMet));
+    if (metYoungestStep !== undefined && partnerNotVerified)
+      firstFailureSteps.push(metYoungestStep);
 
     // The rotation line below states what the store order leaves the two
     // parties holding (rotationStanding), at error level because the
@@ -3214,13 +3222,13 @@ export async function runProtocol(
           errorStatesItsStep: retryRuledOut,
           authenticationFailed:
             run.authStarted && authenticationFailed && !stepsSeeRefusal,
-          partnerNotVerified:
-            failureCauseOf(reported)?.kind === "partner-not-verified",
+          partnerNotVerified,
           hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,
         },
       );
-      if (rotationLine !== undefined) firstFailureSteps.push(rotationLine);
+      if (rotationLine !== undefined && metYoungestStep === undefined)
+        firstFailureSteps.push(rotationLine);
     }
     if (!firstFailureDisplaced)
       for (const step of firstFailureSteps) log.error(step);

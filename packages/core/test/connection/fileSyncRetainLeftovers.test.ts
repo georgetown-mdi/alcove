@@ -579,6 +579,13 @@ describe("a run that meets the youngest of several partner hellos", () => {
     return { conn, settled };
   }
 
+  const neverAnswered = (name: string, count: number): string =>
+    "the partner this run met never answered. This run met the youngest of " +
+    `${count} partner files that nobody had answered, and it may not be your ` +
+    "partner's. Delete it if it is still there. Ask your partner to stop " +
+    "their run and start it again. Then accept again, with the new " +
+    `invitation if they send one. The file: ${name}`;
+
   test("exchanges with the partner's new attempt and leaves the old hello", async () => {
     const old = hello("old");
     const folder = folderHolding({ [old]: 20 * MINUTE });
@@ -635,8 +642,7 @@ describe("a run that meets the youngest of several partner hellos", () => {
       const elapsed = Date.now() - started;
       await conn.close();
       expect(err).toBeInstanceOf(UsageError);
-      expect((err as Error).message).toContain("never answered");
-      expect((err as Error).message).toContain(own);
+      expect(sanitizeErrorForDisplay(err)).toBe(neverAnswered(own, 2));
       expect(elapsed).toBeGreaterThanOrEqual(WINDOW_MS - 10);
       expect(elapsed).toBeLessThan(ACCEPT.peerTimeoutMs);
       expect([...folder.files.keys()].sort()).toEqual(
@@ -697,9 +703,73 @@ describe("a run that meets the youngest of several partner hellos", () => {
         "Your partner did not arrive in the shared folder within 2 seconds.",
       );
       expect(acksOf(folder.files, old)).toEqual([]);
-      expect(conn.metYoungestOfSeveral).toBeUndefined();
+      expect(conn.metYoungestOfSeveral).toEqual({ name: picked, count: 2 });
     },
   );
+
+  // Each side in a folder pair, the partner waiting since before the stray
+  // hello was written beside its own.
+  test("after a wrong pick, the partner's run takes no second accept, and its next run needs the hello deleted", async () => {
+    const ours = { inboundPath: "/b-to-a", outboundPath: "/a-to-b" };
+    const theirs = { inboundPath: "/a-to-b", outboundPath: "/b-to-a" };
+    const files = new Map<string, Buffer>();
+    const modifyTimes = new Map<string, number>();
+    const stray = `${ours.inboundPath}/${hello("stray")}`;
+    const helloCount = () =>
+      [...files.keys()].filter((path) => /-hello-\d+\.json$/.test(path)).length;
+    const startPartner = async () => {
+      const conn = await openParty(
+        files,
+        { peerTimeoutMs: 5_000, ignoreFilesOlderThanMs: 15 * MINUTE },
+        modifyTimes,
+        -1,
+        {},
+        theirs,
+      );
+      return { conn, settled: rejectionOf(conn.synchronize()) };
+    };
+    const startAccept = (): Promise<FileSyncConnection> =>
+      openParty(
+        files,
+        ACCEPT,
+        modifyTimes,
+        -1,
+        { meetYoungestPartnerHello: true, joinerRecoveryMs: 40 },
+        ours,
+      );
+
+    const waiting = await startPartner();
+    await vi.waitFor(() => expect(helloCount()).toBe(1));
+    files.set(stray, HELLO_BODY);
+    modifyTimes.set(stray, Date.now() + 1_000);
+    const wrong = await startAccept();
+    const err = await rejectionOf(wrong.synchronize());
+    await wrong.close();
+    expect((err as Error).message).toBe(neverAnswered(hello("stray"), 2));
+
+    files.delete(stray);
+    const second = await startAccept();
+    const secondSettled = rejectionOf(second.synchronize());
+    expect(((await waiting.settled) as Error).message).toContain(
+      "the peer hello changed during the rendezvous",
+    );
+    await waiting.conn.close();
+    expect(await secondSettled).toBeInstanceOf(Error);
+    await second.close();
+
+    files.set(stray, HELLO_BODY);
+    const refused = await startPartner();
+    expect(await refused.settled).toBeInstanceOf(UnfinishedHelloAtEntryError);
+    await refused.conn.close();
+
+    files.delete(stray);
+    const again = await startPartner();
+    await vi.waitFor(() => expect(helloCount()).toBe(1));
+    const conn = await startAccept();
+    await conn.synchronize();
+    expect(await again.settled).toBeUndefined();
+    await Promise.all([conn.close(), again.conn.close()]);
+  });
 });
 
 describe("an own hello nobody answered, in a separate outbound folder", () => {

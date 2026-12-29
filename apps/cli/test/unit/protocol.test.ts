@@ -3949,18 +3949,38 @@ test("a run that meets the youngest partner file whatever its age exchanges with
   expect(result).toMatchObject({ status: "fulfilled" });
 }, 20_000);
 
-test("a youngest partner file whose writer holds another secret ends the run before any data, naming the file", async () => {
-  const old = path.join(dropDir, `${randomUUID()}-hello-2.json`);
-  fs.writeFileSync(old, "{}");
-  const twentyMinutesAgo = new Date(Date.now() - 20 * 60 * 1000);
-  fs.utimesSync(old, twentyMinutesAgo, twentyMinutesAgo);
+describe("a first accept that met another party's file as the youngest", () => {
+  const STEP_AFTER_ANSWER = (name: string): string =>
+    "This run met the youngest of 2 partner files that nobody had answered, " +
+    "and it may not be your partner's. Ask your partner to stop their run and " +
+    "start it again. Then accept again, with the new invitation if they send " +
+    `one. The file: ${name}`;
+  const STEP_WITHOUT_ANSWER = (name: string): string =>
+    STEP_AFTER_ANSWER(name).replace(
+      "Ask your partner",
+      "Delete it if it is still there. Ask your partner",
+    );
+
   const hellos = (): string[] =>
     fs.readdirSync(dropDir).filter((name) => /-hello-\d+\.json$/.test(name));
+  function strayHello(ageMinutes: number): string {
+    const name = `${randomUUID()}-hello-46.json`;
+    fs.writeFileSync(
+      path.join(dropDir, name),
+      '{"locklessRendezvous":true,"retainFiles":true}',
+    );
+    const written = new Date(Date.now() - ageMinutes * 60_000);
+    fs.utimesSync(path.join(dropDir, name), written, written);
+    return name;
+  }
   const party = (
     name: string,
     sharedSecret: string,
-    ignoreFilesOlderThanMs: number,
-    fileSyncRuntime: { meetYoungestPartnerHello?: boolean } = {},
+    options: {
+      peerTimeoutMs?: number;
+      inactivityTimeoutMs?: number;
+      ignoreFilesOlderThanMs?: number;
+    } = {},
   ) =>
     runProtocol({
       connection: {
@@ -3971,7 +3991,8 @@ test("a youngest partner file whose writer holds another secret ends the run bef
           retainFiles: true,
           locklessRendezvous: true,
           timestampInFilename: true,
-          ignoreFilesOlderThanMs,
+          ignoreFilesOlderThanMs: 15 * 60_000,
+          ...options,
         },
       },
       auth: {
@@ -3982,30 +4003,119 @@ test("a youngest partner file whose writer holds another secret ends the run bef
       output: path.join(tmpDir, `out-${name}`),
       verbosity: -1,
       loggerName: `test-${name}`,
-      fileSyncRuntime,
+      fileSyncRuntime: { meetYoungestPartnerHello: name === "accept" },
+      ...(name === "accept" && { signing: signingPersistFixture() }),
     });
-  vi.mocked(runExchange).mockClear();
-  const other = Promise.allSettled([party("other", TOKEN_B, 15 * 60 * 1000)]);
-  await vi.waitFor(() => expect(hellos()).toHaveLength(2), { timeout: 5_000 });
-  const met = hellos().find((name) => name !== path.basename(old))!;
-  const [result] = await Promise.allSettled([
-    party("accept", TOKEN_A, 60 * 60 * 1000, {
-      meetYoungestPartnerHello: true,
-    }),
-  ]);
-  await other;
+  // Everything the failed accept printed, one entry for each error line, with
+  // the command boundary's last.
+  async function failedAccept(
+    options?: Parameters<typeof party>[2],
+  ): Promise<{ err: unknown; printed: string[] }> {
+    mockState.errors.length = 0;
+    mockState.infos.length = 0;
+    const [result] = await Promise.allSettled([
+      party("accept", TOKEN_A, options),
+    ]);
+    expect(result.status).toBe("rejected");
+    const err = (result as PromiseRejectedResult).reason as unknown;
+    expect(
+      mockState.infos.filter((line) => line.includes(MISSING_RECEIPT_WARNING)),
+    ).toEqual([]);
+    return {
+      err,
+      printed: [...mockState.errors, renderFailureForOperator(err)],
+    };
+  }
 
-  expect(result.status).toBe("rejected");
-  expect(failureCauseOf((result as PromiseRejectedResult).reason)?.kind).toBe(
-    "partner-not-verified",
-  );
-  expect(runExchange).not.toHaveBeenCalled();
-  const naming = mockState.errors.filter((line) =>
-    line.includes("This run met the youngest of 2 partner files"),
-  );
-  expect(naming).toHaveLength(1);
-  expect(naming[0]).toContain(met);
-}, 20_000);
+  test("one with another secret ends the run before any data, and the partner's new run completes beside the file", async () => {
+    vi.mocked(runExchange).mockImplementation((async () => ({
+      associationTable: [[], []],
+      partnerPayload: {},
+      matching: STUB_MATCHING,
+    })) as never);
+    vi.mocked(runExchange).mockClear();
+    const old = strayHello(20);
+    const other = Promise.allSettled([party("other", TOKEN_B)]);
+    await vi.waitFor(() => expect(hellos()).toHaveLength(2), {
+      timeout: 5_000,
+    });
+    const met = hellos().find((name) => name !== old)!;
+    const { err, printed } = await failedAccept();
+    await other;
+    // The one line of the other party's run, which picked nothing.
+    expect(
+      mockState.errors.filter((line) =>
+        line.includes("A retry with this key file"),
+      ),
+    ).toHaveLength(1);
+    expect(failureCauseOf(err)?.kind).toBe("partner-not-verified");
+    expect(runExchange).not.toHaveBeenCalled();
+    expect(printed.filter((line) => line.includes(met))).toEqual([
+      STEP_AFTER_ANSWER(met),
+    ]);
+    expect(renderFailureForOperator(err)).toBe(
+      "key exchange authentication failed",
+    );
+    expect(buildErrorEvent(err, "run").recoveryHint).toBeUndefined();
+
+    const partner = Promise.allSettled([party("partner", TOKEN_A)]);
+    const before = hellos().length;
+    await vi.waitFor(() => expect(hellos()).toHaveLength(before + 1), {
+      timeout: 5_000,
+    });
+    const [again] = await Promise.allSettled([party("accept", TOKEN_A)]);
+    expect(again.status).toBe("fulfilled");
+    expect((await partner)[0].status).toBe("fulfilled");
+    expect(hellos()).toContain(met);
+  }, 20_000);
+
+  test("one nobody answers for ends at the peer timeout with one step", async () => {
+    strayHello(5);
+    const met = strayHello(1);
+    const { err, printed } = await failedAccept({
+      peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+    });
+    expect(printed).toEqual([
+      "Your partner did not arrive in the shared folder within 2 seconds.\n" +
+        STEP_WITHOUT_ANSWER(met),
+    ]);
+    expect(buildErrorEvent(err, "run").nextStep).toBe(STEP_WITHOUT_ANSWER(met));
+  }, 20_000);
+
+  test("one whose writer goes silent in the key exchange ends with one step", async () => {
+    const old = strayHello(20);
+    const silent = new FileSyncConnection(new LocalFSClient(), {
+      verbose: -1,
+      pollingFrequency: 1,
+    });
+    await silent.open({
+      channel: "filedrop",
+      path: dropDir,
+      options: {
+        pollIntervalMs: 1,
+        retainFiles: true,
+        locklessRendezvous: true,
+        timestampInFilename: true,
+        ignoreFilesOlderThanMs: 15 * 60_000,
+      },
+    });
+    const silentMeets = silent.synchronize();
+    await vi.waitFor(() => expect(hellos()).toHaveLength(2), {
+      timeout: 5_000,
+    });
+    const met = hellos().find((name) => name !== old)!;
+    const failed = await failedAccept({ inactivityTimeoutMs: 1_500 });
+    await silentMeets;
+    await silent.close().catch(() => {});
+    expect(failed.printed.join("\n").split("\n")).toEqual(
+      expect.arrayContaining([
+        KEX_HANDSHAKE_TIMEOUT_MESSAGE,
+        STEP_AFTER_ANSWER(met),
+      ]),
+    );
+    expect(failed.printed.join("\n")).not.toContain("run again");
+  }, 20_000);
+});
 
 test("any other run ignores that partner's file and times out", async () => {
   const result = await runBesideAPartnerWaitingTwoHours(

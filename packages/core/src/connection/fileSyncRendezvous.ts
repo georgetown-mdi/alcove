@@ -57,6 +57,7 @@ import {
   formatFileAge,
   formatWaitDuration,
   markFailureCause,
+  metYoungestPartnerFileStep,
   type FailureCause,
   type FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
@@ -921,6 +922,7 @@ export interface RendezvousDeps {
   setYoungestOfSeveral: (
     picked: { name: string; count: number } | undefined,
   ) => void;
+  youngestOfSeveral: () => { name: string; count: number } | undefined;
   resetSessionState: () => void;
   clearAbortMarker: () => void;
   writeAck: (dir: string, originalName: string) => Promise<string>;
@@ -2254,13 +2256,23 @@ export class FileSyncRendezvous {
           state.entryHelloDeadline !== undefined &&
           peerHello.name === state.entryPeerHello &&
           Date.now() > state.entryHelloDeadline
-        )
+        ) {
+          const shownName = redactPrivateKeyMaterial(peerHello.name);
+          const picked = deps.youngestOfSeveral();
           throw new UsageError(
-            "peer hello present at start never answered; it may be " +
-              "left over, not a live peer. Re-run; remove only if it " +
-              "persists and no other exchange uses this path: " +
-              `${redactPrivateKeyMaterial(peerHello.name)}`,
+            picked === undefined
+              ? "peer hello present at start never answered; it may be " +
+                  "left over, not a live peer. Re-run; remove only if it " +
+                  "persists and no other exchange uses this path: " +
+                  shownName
+              : "the partner this run met never answered. " +
+                  metYoungestPartnerFileStep({
+                    shownName,
+                    count: picked.count,
+                    writerAnswered: false,
+                  }),
           );
+        }
         deps
           .log()
           .trace(
