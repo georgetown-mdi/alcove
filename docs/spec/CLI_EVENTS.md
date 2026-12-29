@@ -341,6 +341,8 @@ A run that meets a changed partner certificate, one other than the one `signing.
 
 One limit of the online setup's step: where a file appeared at the configuration path and the partner then stopped the run, the step names `alcove exchange`, though a partner that refused the run may have to start again with a new invitation.
 
+A second limit: where a refused SFTP host key takes the place of the run's first failure ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#what-is-re-dialed-and-what-stays-terminal)), `nextStep` and the end of `message` hold the host key's step alone. The online setup's step is then on the log line of the first failure only, so a consumer that reads the events alone does not learn that a saved key file has to be deleted before the same command can run again.
+
 ### The self-explaining marker
 
 `recoveryHint: true` states that `message` names the cause and the next step, so a consumer showing fixed copy for the category beside it MUST show the message instead and MUST NOT add an advisory of its own. The field is absent where the CLI makes no such claim; a consumer reads its absence as no claim, never as a denial.
