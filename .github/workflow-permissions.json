@@ -92,6 +92,7 @@
   "pages_deploy.yaml": {
     "build-and-test": "contents: read",
     "check-security-txt": "contents: read",
+    "check-served-assets": "contents: read",
     "deploy": "contents: read",
     "hosted-manifest": "contents: read",
     "hosted-manifest-publish": "contents: write",
