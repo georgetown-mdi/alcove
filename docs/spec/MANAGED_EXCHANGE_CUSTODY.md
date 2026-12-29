@@ -755,8 +755,9 @@ decision on a partner's changed terms. The three:
   unattended run refused, pending the operator's decision on this device rather
   than a term of the partnership: `proposedAt` (ISO 8601 UTC), `partnerTerms`
   (the partner's linkage terms as they crossed the wire, validated by `@alcove/linkage-terms`'s
-  `LinkageTermsSchema`), and `delta` (core's `TermsDelta`, each part present
-  where it differs). It holds the partner's column names, descriptions, and
+  `LinkageTermsSchema`), and `delta` (core's `TermsDelta`: `received`, `sent`,
+  `partnerDeduplicate`, `partnerDeduplicateOn` and `otherTerms`, each of the
+  first four present where core states it). It holds the partner's column names, descriptions, and
   diagnostics raw, as the run received them, and the run surface escapes them
   where it shows them. It is written and removed as [A refused terms
   change](MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change) states.
@@ -832,6 +833,12 @@ no-proposal state, and the next unattended run that meets the change keeps it
 again. A member whose absence would let a run go ahead that its presence stops
 does not belong in this entry, since a build that does not read the entry's
 version runs without it.
+
+An optional member added to the terms proposal takes no new version. An entry
+stored without it still reads. A build that does not name it drops the proposal
+alone, which is the no-proposal state, and reads the markers beside it, where a
+new version would have it discard the markers too, and have this build discard
+every entry stored at version 1. `partnerDeduplicateOn` is such a member.
 
 A discarded marker loses the saved folder location of the exchange's automatic
 backup, so the next scheduled run's automatic folder backup writes a new file

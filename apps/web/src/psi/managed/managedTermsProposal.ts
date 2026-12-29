@@ -55,12 +55,18 @@ export class ManagedTermsProposalNotStoredError extends Error {
 }
 
 /** The proposal a run refusing `change` at `at` keeps: the partner's terms and
- * how they differ, each part of the delta present where it differs. */
+ * how they differ, each part of the delta present where core states it. */
 export function managedTermsProposalFor(
   change: Pick<TermsChange, "delta" | "partnerTerms">,
   at: Date,
 ): ManagedTermsProposal {
-  const { received, sent, partnerDeduplicate, otherTerms } = change.delta;
+  const {
+    received,
+    sent,
+    partnerDeduplicate,
+    partnerDeduplicateOn,
+    otherTerms,
+  } = change.delta;
   return {
     proposedAt: at.toISOString(),
     partnerTerms: change.partnerTerms,
@@ -79,6 +85,7 @@ export function managedTermsProposalFor(
             },
           }
         : {}),
+      ...(partnerDeduplicateOn ? { partnerDeduplicateOn } : {}),
       otherTerms,
     },
   };
@@ -89,10 +96,12 @@ export function managedTermsProposalFor(
 export function managedTermsProposalDelta(
   proposal: ManagedTermsProposal,
 ): TermsDelta {
+  const { partnerDeduplicateOn } = proposal.delta;
   return {
     received: proposal.delta.received,
     sent: proposal.delta.sent,
     partnerDeduplicate: proposal.delta.partnerDeduplicate,
+    ...(partnerDeduplicateOn ? { partnerDeduplicateOn } : {}),
     otherTerms: proposal.delta.otherTerms,
   };
 }
