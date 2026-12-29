@@ -12,7 +12,7 @@
 // refuses, a refusal the two attribute to different rules or word differently, and a
 // rule that fires on a whole frame but not on the same frame arriving in chunks.
 //
-// In core because both apps' test trees
+// In `@alcove/webrtc` because both apps' test trees
 // need it and neither may import the other. What each transport contributes is
 // the half that cannot move: the assertion that drives its own receive path.
 //
@@ -20,7 +20,8 @@
 // -- a container declaring more elements than the bytes behind it, nested containers
 // whose declared element counts add up to at least the frame's byte length, and a
 // map key that is not a string -- are assembled around real-packed parts, the same
-// concession core's differential suite makes for the markers the packer cannot reach.
+// concession `@alcove/connection`'s differential suite makes for the markers
+// the packer cannot reach.
 
 import { pack, unpack } from "peerjs-js-binarypack";
 
@@ -179,7 +180,8 @@ function concatBytes(parts: Array<Uint8Array>): Uint8Array {
 }
 
 /** One refused frame per pre-scan rule, keyed by the rule it must draw rather than
- * listed, so a fifth rule added to `FrameStructureRefusal` fails core's typecheck
+ * listed, so a fifth rule added to `FrameStructureRefusal` fails this
+ * package's typecheck
  * and build until it has a fixture. */
 const refusedFrames: Record<
   FrameStructureRefusal["rule"],

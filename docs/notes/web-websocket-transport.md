@@ -43,8 +43,8 @@ The pieces a WebSocket path would build on, with where each is stated:
   The browser runs PeerJS (`apps/web/src/psi/transport/peerMessageConnection.ts`); the CLI drives werift and hand-writes the broker client and the framing (`apps/cli/src/connection/webrtc/`).
   Both present the exchange with `@alcove/connection`'s `MessageConnection` (`packages/connection/src/messageConnection.ts`): `send`, `receive`, `close`, and a terminal state.
 - **The framing and its bounds are transport-independent, in `@alcove/webrtc`.**
-  `packages/webrtc/src/peerjsWire.ts` (the BinaryPack frame, the chunk envelope, the close sentinel) and `webrtcInboundBounds.ts` (the bounded reassembler) import only core and `peerjs-js-binarypack`, with no Node module, so they run in a browser bundle.
-  Both applications' WebRTC transports import them from `@alcove/core`, the browser's reading its data channel through the reassembler in place of PeerJS's own unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
+  `packages/webrtc/src/peerjsWire.ts` (the BinaryPack frame, the chunk envelope, the close sentinel) and `webrtcInboundBounds.ts` (the bounded reassembler) import only `@alcove/errors`, `@alcove/connection`, `peerjs-js-binarypack` and their own package's modules, with no Node module, so they run in a browser bundle.
+  Both applications' WebRTC transports import them from `@alcove/webrtc`, the browser's reading its data channel through the reassembler in place of PeerJS's own unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
   The constants they apply -- `MAX_WEBRTC_FRAME_BYTES` of 268,435,456 bytes, the chunk-count and concurrent-reassembly caps -- live in `@alcove/connection` (`packages/connection/src/binaryPackBounds.ts`; [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound)).
 - **The wrap is a decorator over any `MessageConnection`.**
   `EncryptedMessageConnection` (`packages/session/src/encryptedMessageConnection.ts`) runs on WebCrypto, and the request bit is the fourth argument of `authenticateConnection` (`packages/session/src/auth.ts`).

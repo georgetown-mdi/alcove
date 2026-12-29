@@ -1,7 +1,7 @@
 {
   "name": "@alcove/signing",
   "version": "0.1.0",
-  "description": "A party's signing identity: the ML-DSA-87 keys, the certificate that states them, and the signing part of a configuration",
+  "description": "A party's signing identity: the ECDSA P-256 key and, in a dual certificate, the ML-DSA-87 key, the certificate that states them, and the signing part of a configuration",
   "license": "Apache-2.0",
   "author": "Vincent Dorie <vdorie@gmail.com>",
   "private": true,

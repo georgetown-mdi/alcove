@@ -1,6 +1,7 @@
 // Stryker configuration for the mutation-testing leg over the
-// security-bearing files of core and `@alcove/connection`, run by
-// scripts/stryker-security.mjs (`npm run test:mutation`) and nightly by
+// security-bearing files of `@alcove/session`, `@alcove/file-sync` and
+// `@alcove/connection`, run by scripts/stryker-security.mjs
+// (`npm run test:mutation`) and nightly by
 // .github/workflows/nightly_mutation.yaml.
 //
 // The runner reads BOTH exports: `scoreFloors` below is the corpus -- its keys

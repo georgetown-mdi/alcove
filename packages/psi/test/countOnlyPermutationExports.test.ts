@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 
 // A file of its own, so that importing every module another workspace can,
-// which loads nearly all of core, stays out of the engine's own tests.
+// which loads nearly all of this package, stays out of the engine's own tests.
 
 const sourceDirectory = join(dirname(fileURLToPath(import.meta.url)), "../src");
 

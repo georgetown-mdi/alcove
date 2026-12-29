@@ -126,7 +126,7 @@ against the configured host once more before the socket is constructed, so an
 address naming another authority opens nothing.
 
 The web app's acceptor and the console's accept apply the same two rules --
-one implementation, shared from `@alcove/core` -- to the `host` and `path` of
+one implementation, shared from `@alcove/connection-settings` -- to the `host` and `path` of
 the invitation endpoint, so `alcove accept`, the web app and the console give
 one verdict on it; the web app refuses before it constructs a peer. The rule
 judges the host an acceptance writes or a run dials; an acceptance that keeps

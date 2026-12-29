@@ -14,7 +14,7 @@ import type { Packable } from "peerjs-js-binarypack";
 // held by the round-trip suite beside this one.
 //
 // `peerjs-js-binarypack` is a dependency of THIS package
-// (packages/core/package.json), so a bump that moves the encoding fails here
+// (packages/webrtc/package.json), so a bump that moves the encoding fails here
 // rather than at a partner's browser (docs/spec/WEBRTC_STACK.md).
 
 /** The real packer's bytes for `value`. `pack` returns a promise only for a
