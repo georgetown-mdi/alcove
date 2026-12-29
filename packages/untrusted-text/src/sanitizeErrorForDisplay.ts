@@ -433,9 +433,11 @@ export function sanitizeKeepingLineBreaks(
  * other span is escaped.
  *
  * The budget is the message's, spent in span order; the first span that does not
- * fit is cut and marked and the rest dropped. Redaction runs per span, so a
- * `BEGIN` marker in an operator's path costs that path and not the sentence
- * telling them what to do; `redacts` is false for text already redacted.
+ * fit is cut and marked and the rest dropped. Redaction runs per span, so on
+ * an error link that keeps no line breaks of its own a `BEGIN` marker in an
+ * operator's path costs that path and not the sentence telling them what to
+ * do; {@link redactAndRenderWarning} redacts the joined text instead.
+ * `redacts` is false for text already redacted.
  * `keepsLineBreaks` keeps the breaks of the escaped spans; one inside an
  * operator-supplied span becomes its marker either way.
  */

@@ -59,8 +59,8 @@ The exception is a chain whose cause is `result-file-not-written`: its cause sta
 
 On the WARNING route the mark crosses to the console as data.
 The composition site hands a `messageWithOperatorText` message to the event stream, `redactAndRenderWarning` renders it span by span for stderr and for the event's `message` under the one warning budget, and the event states the spans in `unescapedMessageSpans` ([CLI_EVENTS.md](CLI_EVENTS.md#warning)).
-Where redaction changes the joined text of a warning, as for a private-key block that begins in one span and goes on in the next, `redactAndRenderWarning` redacts and escapes the whole warning and renders no span as typed.
 The relay checks them and passes them on as `messageSpans` ([SERVER_JOB_SUBPROCESS.md](SERVER_JOB_SUBPROCESS.md#relay-validation-at-the-trust-boundary)), and the page rebuilds the marked message through `messageFromReceivedSpans`, the one function that gives parsed data the mark.
+Where redaction changes the joined text of a warning, as for a private-key block that begins in one span and goes on in the next, `redactAndRenderWarning` redacts and escapes the whole warning and renders no span as typed, so a private-key marker with no end in this party's own path takes the rest of that warning with it.
 Both the CLI and the relay hold the mark to `WARNING_SOURCES_WITH_OWN_TEXT` (`packages/cli-contract/src/warningSources.ts`), the sources whose message marks a path only this party chose; on any other source, and wherever the spans do not join back to the text, the whole message is escaped.
 A folder an invitation can have named stays unmarked in the same message: the warning that a run's files are inside the shared folder shows this party's own path as typed and escapes the shared folder's.
 
