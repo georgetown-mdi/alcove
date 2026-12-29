@@ -85,7 +85,7 @@ The rule this section measures against: core states causes and facts, and each a
 The lines `runProtocol`'s catch (`apps/cli/src/protocol.ts`) logs beside a failure are built in the CLI's remedy module, `apps/cli/src/failureRemedy.ts`. The catch passes each function the facts it knows, and the function returns the line or `undefined`:
 
 - `bothSweptStep` writes `BOTH_SWEPT_GUIDANCE` for a peer-wait timeout on a run that swept the shared folder in delete mode first.
-- `metYoungestOfSeveralStep` names the partner file a first accept met as the youngest of several, for a run whose partner was then not verified, and says that a new invitation is the way on and deleting the file is not.
+- `metYoungestOfSeveralStep` names the partner file a first accept met as the youngest of several, for a run whose partner was then not verified.
 - `missingReceiptWarning` writes the signed-receipt warning for a run that configured a signed receipt and failed before the receipt swap completed, naming the inactivity limit through `raiseInactivityLimit` (`connection/timeoutGuidance.ts`).
 
 The survey names no other run-ending remedy the failure site writes itself. Across the apps:

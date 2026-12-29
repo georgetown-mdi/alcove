@@ -1884,8 +1884,7 @@ export const metYoungestOfSeveralStep = ({
   count: number;
 }): string =>
   `This run met the youngest of ${count} partner files that nobody had ` +
-  `answered: ${redactAndSanitizeForDisplay(name)}. If it is not your ` +
-  "partner's, deleting it does not help: start again with a new invitation.";
+  `answered: ${redactAndSanitizeForDisplay(name)}.`;
 
 /** The cause first where the catalog names it, then the step. */
 const authenticationFailedStep = (
