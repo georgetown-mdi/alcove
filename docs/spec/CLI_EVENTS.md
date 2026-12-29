@@ -38,7 +38,7 @@ Every line has a schema-version field so the version is observable from any sing
 | Field | Type | Value | Meaning |
 | ----- | ---- | ----- | ------- |
 | `v` | integer | `1` | Event-stream schema version. Starts at 1. Bumped on any breaking change to an event's field layout or to the classification rules below; an additive field need not bump it. |
-| `type` | string | one of `stages`, `stage`, `stageEnd`, `partnerReached`, `partnerProgress`, `ownProgress`, `warning`, `metrics`, `result`, `error` | The event discriminant. This party owns every value; none is partner-derived, so a consumer can switch on it safely. |
+| `type` | string | one of `stages`, `stage`, `stageEnd`, `waitingForPartner`, `partnerReached`, `partnerProgress`, `ownProgress`, `warning`, `metrics`, `result`, `error` | The event discriminant. This party owns every value; none is partner-derived, so a consumer can switch on it safely. |
 
 A field added to an existing event is additive and does not bump `v`. Every field a consumer already reads keeps its name, its type and its meaning, and a consumer written against the version before it ignores a key it does not know, as it ignores any other. `warning` `source` is the worked case: a supervisor written before that field existed goes on reading `message` exactly as it did. A bump is for what an older consumer would read WRONG -- a field removed or renamed, a type or unit changed, or a change to the rules deciding which value an existing field takes. A value added to the [warning source registry](#warning-sources) is additive on the same reading, so a consumer switching on `source` treats a value it does not recognize as a notice it does not know rather than as a malformed line. A new event `type` is additive too: a consumer skips a line whose `type` it does not recognize, so it reads every event it knows as before.
 
@@ -84,6 +84,18 @@ Emitted when a protocol stage completes, stating how long it ran so a supervisor
 
 ```json
 {"v":1,"type":"stageEnd","id":"stage 1 / 2","durationMs":1234}
+```
+
+### `waitingForPartner`
+
+This party has reached the place where it meets its partner, and waits there: the coordination server took its registration on a `webrtc` connection, or the connection to the shared folder or SFTP server is open and this party is about to look for its partner's files there.
+It is emitted at most once a run, before `partnerReached` and the first `stage` event, whichever of them comes first ending what it states; the terminal event ends it too.
+It does not say that the partner is absent: a partner already there is found next.
+A `webrtc` run whose coordination server never takes its registration raises none.
+The event has no field of its own.
+
+```json
+{"v":1,"type":"waitingForPartner"}
 ```
 
 ### `partnerReached`
@@ -502,7 +514,7 @@ The human line agrees with the code. Every internal fault that reaches an exit-7
 
 ## Terminal-event guarantees
 
-Exactly one terminal event -- a `result` when the exchange and the local output stage completed, or one classified `error` on an organic failure -- is emitted per run. It is the last event on the stream. The `stages`, `stage`, `stageEnd`, `partnerReached`, `partnerProgress`, `ownProgress`, `warning`, and `metrics` events that precede it are progress and summary, not outcome. The one `metrics` event is emitted immediately before the terminal event, so a supervisor reads the run's operational counters on the line just above the outcome.
+Exactly one terminal event -- a `result` when the exchange and the local output stage completed, or one classified `error` on an organic failure -- is emitted per run. It is the last event on the stream. The `stages`, `stage`, `stageEnd`, `waitingForPartner`, `partnerReached`, `partnerProgress`, `ownProgress`, `warning`, and `metrics` events that precede it are progress and summary, not outcome. The one `metrics` event is emitted immediately before the terminal event, so a supervisor reads the run's operational counters on the line just above the outcome.
 
 The terminal event means the run's outcome is decided and nothing it owed to disk is outstanding: every local artifact is written before it. The transport's close is what follows it. That close is bounded by the ceiling for its channel and can outlive a consumer that stopped reading, which is why the outcome goes out first, and why **no event is written after the terminal event on any path**: a write attempted after it -- by the close, or by anything raised beside the close -- is refused by the writer and noted on the operator log, and what the refused notice had to say reaches the operator through the log call at its own site. A supervisor that reads the terminal event and then kills the process group takes only that close with it, which the notice of an overrun already describes as abandoned. On `filedrop` and `sftp` in delete mode that close is also what removes this party's own protocol files from the exchange directory ([FILE_SYNC.md](FILE_SYNC.md), `responsibleFiles`), so a kill leaves them for `--sweep-exchange-files` on the next run to clear, as an overrun's own notice asks.
 

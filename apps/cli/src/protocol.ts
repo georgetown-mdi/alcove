@@ -1050,7 +1050,10 @@ async function openRunTransport(params: {
       {
         ...build.webRtcDial.options,
         signal: interrupted.signal,
-        onRegistered: onSignalingRegistered,
+        onRegistered: () => {
+          onSignalingRegistered?.();
+          emit((e) => e.waitingForPartner());
+        },
         onPartnerReached: () => {
           psiProgress.partnerReached();
           emit((e) => e.partnerReached());
@@ -1152,6 +1155,7 @@ async function openRunTransport(params: {
     }
 
     log.info("synchronizing");
+    emit((e) => e.waitingForPartner());
     await fileSyncConn.synchronize({
       selectVersions: selectVersionsAtRendezvous,
     });

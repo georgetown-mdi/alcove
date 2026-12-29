@@ -18,6 +18,8 @@ import {
 import { ProcessState } from "@alcove/core/psi/participant";
 import { isProgressPercent } from "@alcove/cli-contract";
 
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
+
 import type {
   ShownStepProgress,
   StepReports,
@@ -40,7 +42,6 @@ import type { StageDefinition } from "@psi/exchangeLifecycle";
  */
 
 export const BEFORE_START_STAGE_ID = "before start";
-export const WAITING_STAGE_ID = "waiting for peer";
 /** The end marker single-pass linkage emits, so {@link runWithStage} skips it. */
 export const DONE_STAGE_ID = SINGLE_PASS_END_MARKER;
 
@@ -138,6 +139,9 @@ interface StageVisit {
  * result/error events through the `runWith*` builders below. */
 export interface ExchangeRun {
   stages: Array<StageDefinition>;
+  /** Set once {@link stages} is this exchange's own tree rather than the short
+   * one every run starts with. */
+  stagesAdopted?: true;
   stageId: string;
   visits: Array<StageVisit>;
   finishedAt?: Date;
@@ -183,7 +187,7 @@ export function runWithStages(
   run: ExchangeRun,
   stages: Array<StageDefinition>,
 ): ExchangeRun {
-  return { ...run, stages: stages.map(displayStage) };
+  return { ...run, stages: stages.map(displayStage), stagesAdopted: true };
 }
 
 function closedVisits(visits: Array<StageVisit>, at: Date): Array<StageVisit> {
@@ -453,10 +457,12 @@ export function acceptorTimelineSteps(run: ExchangeRun): Array<TimelineStep> {
 /** The status panel's progress, as the current stage's position through the
  * stage tree (0 before start, 100 at done). A stage id outside the tree
  * asserts nothing new: the bar holds at the last stage the tree knows rather
- * than regressing to zero. */
+ * than regressing to zero. A wait before the exchange's own tree is known, as
+ * on a run the console conducts, is no part of the way through it. */
 export function progressPercent(run: ExchangeRun): number {
   if (run.stageId === DONE_STAGE_ID) return 100;
   if (run.stages.length < 2) return 0;
+  if (run.stagesAdopted !== true && awaitingPartner(run)) return 0;
   for (let visit = run.visits.length - 1; visit >= 0; visit--) {
     const index = run.stages.findIndex(
       (stage) => stage.id === run.visits[visit].id,

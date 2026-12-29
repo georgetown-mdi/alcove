@@ -22,6 +22,7 @@ import {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { FD3_LINE_CAP } from "@jobs/cliDriver";
 import { MAX_JOB_STATUS_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { completionOutcome } from "@exchange/RunSurface";
 
@@ -252,6 +253,37 @@ describe("createServerJobExchangeDriver event mapping", () => {
     expect(events.onStage.mock.calls.map((call) => call[0])).toEqual([
       "prepare",
       "exchange",
+    ]);
+  });
+
+  test("a waitingForPartner event enters the waiting stage at the time the console took it in", async () => {
+    const relayedAt = "2026-07-08T14:32:00.000Z";
+    const { client } = scriptedClient([
+      { v: 1, type: "waitingForPartner", relayedAt },
+      { v: 1, type: "stage", id: "confirming protocol", label: "Confirming" },
+      result(true),
+    ]);
+    const events = driverEvents(new AbortController().signal);
+
+    await createServerJobExchangeDriver(driverConfig(), client).run(events);
+
+    expect(vi.mocked(events.onStage).mock.calls).toEqual([
+      [WAITING_STAGE_ID, new Date(relayedAt)],
+      ["confirming protocol", undefined],
+    ]);
+  });
+
+  test("a CLI that sends no waitingForPartner event enters no waiting stage", async () => {
+    const { client } = scriptedClient([
+      { v: 1, type: "stage", id: "confirming protocol", label: "Confirming" },
+      result(true),
+    ]);
+    const events = driverEvents(new AbortController().signal);
+
+    await createServerJobExchangeDriver(driverConfig(), client).run(events);
+
+    expect(vi.mocked(events.onStage).mock.calls).toEqual([
+      ["confirming protocol", undefined],
     ]);
   });
 

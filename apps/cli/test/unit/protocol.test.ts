@@ -1360,18 +1360,19 @@ test("names a deduplicating cardinality and warns on an over-bound projection", 
   // they were raised.
   const lines = takeFd3Lines();
   expect(lines.map((l) => l.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "warning",
     "metrics",
     "result",
   ]);
-  expect(lines[1].message).toBe(cardinalityNotice);
-  expect(lines[2].message).toBe(pairTableAdvisory);
+  expect(lines[2].message).toBe(cardinalityNotice);
+  expect(lines[3].message).toBe(pairTableAdvisory);
   // Two notices raised at the same boundary, under two sources: a supervisor
   // alerting on the projection alone reads the second without the first.
-  expect(lines[1].source).toBe("resolvedCardinality");
-  expect(lines[2].source).toBe("pairTableAdvisory");
+  expect(lines[2].source).toBe("resolvedCardinality");
+  expect(lines[3].source).toBe("pairTableAdvisory");
 }, 20_000);
 
 describe("a run whose native matching engine does not load", () => {
@@ -2027,13 +2028,14 @@ test("a record the run was asked for and could not write warns on fd 3 and exits
   // Only party A ran under --event-stream, so every captured line is its own.
   const lines = takeFd3Lines();
   expect(lines.map((l) => l.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "metrics",
     "result",
   ]);
-  expect(lines[1].source).toBe("persistenceLoss");
-  expect(String(lines[1].message)).toContain(
+  expect(lines[2].source).toBe("persistenceLoss");
+  expect(String(lines[2].message)).toContain(
     "the exchange record could not be written to",
   );
   // The successful party is untouched: its record landed and its exit is clean.
@@ -2097,14 +2099,15 @@ test(
 
     const lines = takeFd3Lines();
     expect(lines.map((l) => l.type)).toEqual([
+      "waitingForPartner",
       "stages",
       "warning",
       "metrics",
       "result",
     ]);
-    expect(lines[1].source).toBe("persistenceLoss");
-    expect(lines[1].message).toBe(NO_RECORD_BUILT_WARNING);
-    expect(lines[3].resultWritten).toBe(true);
+    expect(lines[2].source).toBe("persistenceLoss");
+    expect(lines[2].message).toBe(NO_RECORD_BUILT_WARNING);
+    expect(lines[4].resultWritten).toBe(true);
     // What the warning asserts: neither the record nor its keys reached disk.
     expect(recordFilesIn(folderA)).toEqual([]);
   },
@@ -2646,7 +2649,7 @@ test("a single-pass run's stages event names every stage id it emits", async () 
   }
 
   const lines = takeFd3Lines();
-  const listed = (lines[0].stages as Array<{ id: string }>).map((s) => s.id);
+  const listed = (lines[1].stages as Array<{ id: string }>).map((s) => s.id);
   const emitted = lines.filter((l) => l.type === "stage").map((l) => l.id);
   const ended = lines.filter((l) => l.type === "stageEnd").map((l) => l.id);
   expect(listed).toEqual(emitted);
@@ -2699,7 +2702,7 @@ test("a count-only run declaring single-pass lists the cascade's stages and no s
     vi.mocked(describeExchangeStages).mockReturnValue([]);
   }
 
-  const listed = (takeFd3Lines()[0].stages as Array<{ id: string }>).map(
+  const listed = (takeFd3Lines()[1].stages as Array<{ id: string }>).map(
     (s) => s.id,
   );
   expect(listed).toEqual(
@@ -4164,6 +4167,7 @@ test("a completed run ends with one outcome line naming the count, the paths and
     stages: record("stages"),
     stage: record("stage"),
     stageEnd: record("stageEnd"),
+    waitingForPartner: record("waitingForPartner"),
     partnerReached: record("partnerReached"),
     partnerProgress: record("partnerProgress"),
     ownProgress: record("ownProgress"),
@@ -4234,6 +4238,15 @@ test("a completed run ends with one outcome line naming the count, the paths and
   expect(mockState.warnings).toEqual([]);
   const result = emitted.find((e) => e.event === "result");
   expect(result?.args[3]).toEqual({ matchedRows: 2, resultPath: outputA });
+  // A file-sync run says that it waits for the partner once, with nothing
+  // beside it, before the first stage of the exchange.
+  const names = emitted.map((e) => e.event);
+  expect(emitted.filter((e) => e.event === "waitingForPartner")).toEqual([
+    { event: "waitingForPartner", args: [] },
+  ]);
+  expect(names.indexOf("waitingForPartner")).toBeLessThan(
+    names.indexOf("stages"),
+  );
 }, 20_000);
 
 test("a run with no record stamps a folder result from the output stage's start", async () => {
@@ -11911,6 +11924,7 @@ test("a close that throws on a completed run still emits the terminal result eve
 
   const lines = takeFd3Lines();
   expect(lines.map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "metrics",
     "result",
@@ -12155,15 +12169,16 @@ test("a count-only run's terminal event includes the count beside resultWritten:
 
   const lines = takeFd3Lines();
   expect(lines.map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "metrics",
     "result",
   ]);
-  expect(lines[2].resultWritten).toBe(false);
-  expect(lines[2].intersectionCount).toBe(7);
+  expect(lines[3].resultWritten).toBe(false);
+  expect(lines[3].intersectionCount).toBe(7);
   // The provenance the human line states rides the same event, so a console
   // rendering only fd 3 caveats the number exactly where the terminal does.
-  expect(lines[2].countReportedByPartner).toBe(true);
+  expect(lines[3].countReportedByPartner).toBe(true);
 }, 20_000);
 
 test("a receiver seat's count-only event reports the count as computed here", async () => {
@@ -12209,13 +12224,14 @@ test("a receiver seat's count-only event reports the count as computed here", as
 
   const lines = takeFd3Lines();
   expect(lines.map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "metrics",
     "result",
   ]);
-  expect(lines[2].resultWritten).toBe(false);
-  expect(lines[2].intersectionCount).toBe(7);
-  expect(lines[2].countReportedByPartner).toBe(false);
+  expect(lines[3].resultWritten).toBe(false);
+  expect(lines[3].intersectionCount).toBe(7);
+  expect(lines[3].countReportedByPartner).toBe(false);
 }, 20_000);
 
 test("a withheld result's terminal event has no count at all", async () => {
@@ -12341,6 +12357,7 @@ test("an emitter passed instead of the flag receives every event, and no second 
     stages: record("stages"),
     stage: record("stage"),
     stageEnd: record("stageEnd"),
+    waitingForPartner: record("waitingForPartner"),
     partnerReached: record("partnerReached"),
     partnerProgress: record("partnerProgress"),
     ownProgress: record("ownProgress"),
@@ -12392,8 +12409,13 @@ test("an emitter passed instead of the flag receives every event, and no second 
   // the terminal call has what the deduplicate pair resolved to, both optional
   // arguments absent (the builder omits their fields entirely for it), and the
   // written table. A run with no key exchange names no suite.
-  expect(emitted.map((e) => e.event)).toEqual(["stages", "metrics", "result"]);
-  expect(emitted[2].args).toEqual([
+  expect(emitted.map((e) => e.event)).toEqual([
+    "waitingForPartner",
+    "stages",
+    "metrics",
+    "result",
+  ]);
+  expect(emitted[3].args).toEqual([
     STUB_MATCHING,
     undefined,
     undefined,
@@ -12423,6 +12445,7 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
     stages: recordB("stages"),
     stage: recordB("stage"),
     stageEnd: recordB("stageEnd"),
+    waitingForPartner: recordB("waitingForPartner"),
     partnerReached: recordB("partnerReached"),
     partnerProgress: recordB("partnerProgress"),
     ownProgress: recordB("ownProgress"),
@@ -12507,17 +12530,24 @@ test("a --log-file that stopped taking lines mid-run is counted on the stream on
   const reportedByA = typesA.includes("warning:logFileLoss");
   expect(reportedByA ? typesA : typesB).toEqual(
     reportedByA
-      ? ["stages", "warning:logFileLoss", "metrics", "result"]
-      : ["stages", "logFileLoss", "metrics", "result"],
+      ? [
+          "waitingForPartner",
+          "stages",
+          "warning:logFileLoss",
+          "metrics",
+          "result",
+        ]
+      : ["waitingForPartner", "stages", "logFileLoss", "metrics", "result"],
   );
   expect(reportedByA ? typesB : typesA).toEqual([
+    "waitingForPartner",
     "stages",
     "metrics",
     "result",
   ]);
   const [message, lostLines] = reportedByA
-    ? [lines[1].message, lines[1].lostLines]
-    : [(partyB[1].args[0] as MessageWithOperatorText).text, partyB[1].args[1]];
+    ? [lines[2].message, lines[2].lostLines]
+    : [(partyB[2].args[0] as MessageWithOperatorText).text, partyB[2].args[1]];
   expect(lostLines).toBe(3);
   expect(message).toContain("3 diagnostic lines could not be written");
   expect(message).toMatch(
@@ -12752,6 +12782,7 @@ test("a loss reported from the pre-terminal hook precedes the terminal events an
 
   expect(called).toBe(true);
   expect(takeFd3Lines().map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "metrics",
@@ -12824,6 +12855,7 @@ test("a throw from the pre-terminal hook does not fail the completed exchange", 
 
   const lines = takeFd3Lines();
   expect(lines.map((line) => line.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "metrics",
@@ -12831,8 +12863,8 @@ test("a throw from the pre-terminal hook does not fail the completed exchange", 
   ]);
   // The cause stays on the human log; the stream warning has first-party
   // prose only, so no pre-rendered error text reaches it double-escaped.
-  expect(lines[1].source).toBe("persistenceLoss");
-  expect(String(lines[1].message)).not.toContain("let one escape");
+  expect(lines[2].source).toBe("persistenceLoss");
+  expect(String(lines[2].message)).not.toContain("let one escape");
   expect(mockState.errors.some((line) => line.includes("let one escape"))).toBe(
     true,
   );
@@ -13060,11 +13092,12 @@ test("a mismatched shared secret under --event-stream emits category security an
 
   // Exactly one terminal event, classified security, after the metrics summary.
   const lines = takeFd3Lines();
-  expect(lines).toHaveLength(2);
-  expect(lines[0].type).toBe("metrics");
-  expect(lines[1].type).toBe("error");
-  expect(lines[1].category).toBe("security");
-  expect(lines[1].v).toBe(1);
+  expect(lines).toHaveLength(3);
+  expect(lines[0].type).toBe("waitingForPartner");
+  expect(lines[1].type).toBe("metrics");
+  expect(lines[2].type).toBe("error");
+  expect(lines[2].category).toBe("security");
+  expect(lines[2].v).toBe(1);
 
   // Feed the real captured error through the real command exit mapper.
   const exitSpy = captureProcessExit();
@@ -13200,21 +13233,23 @@ test("a host-key divergence under --event-stream emits a warning event and still
     vi.mocked(fs.fstatSync).mockRestore();
   }
 
-  // A's full stream: the one-shot (empty, mocked) stage list, the divergence
+  // A's full stream: the wait for the partner, the one-shot (empty, mocked)
+  // stage list, the divergence
   // warning, the metrics summary, and the success terminal event. The mocked
   // runExchange fires no onStage, so there is no stageEnd line.
   const lines = takeFd3Lines();
-  expect(lines).toHaveLength(4);
-  expect(lines[0].type).toBe("stages");
-  expect(lines[1].type).toBe("warning");
-  expect(lines[1].v).toBe(1);
+  expect(lines).toHaveLength(5);
+  expect(lines[0].type).toBe("waitingForPartner");
+  expect(lines[1].type).toBe("stages");
+  expect(lines[2].type).toBe("warning");
+  expect(lines[2].v).toBe(1);
   // The security signal of this stream, under a source of its own: a supervisor
   // alerting on it alone never has to read the prose of a routine notice.
-  expect(lines[1].source).toBe("hostKeyDivergence");
-  expect(lines[1].message).toBe(escapedOnce);
-  expect(lines[1].unescapedMessage).toBe(divergence);
-  expect(lines[2].type).toBe("metrics");
-  expect(lines[3].type).toBe("result");
+  expect(lines[2].source).toBe("hostKeyDivergence");
+  expect(lines[2].message).toBe(escapedOnce);
+  expect(lines[2].unescapedMessage).toBe(divergence);
+  expect(lines[3].type).toBe("metrics");
+  expect(lines[4].type).toBe("result");
 
   // The stderr warn line is un-prefixed, unlike the "terms exchange:" lines
   // onWarning produces, and escapes the notice once.
@@ -13418,16 +13453,17 @@ test("a failed configuration step under --event-stream emits a warning event bef
   // makes, so its warning follows the stage list and precedes the rest.
   const lines = takeFd3Lines();
   expect(lines.map((l) => l.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "warning",
     "metrics",
     "result",
   ]);
-  expect(lines[1].source).toBe("persistenceLoss");
-  expect(String(lines[1].message)).toContain("did not complete");
+  expect(lines[2].source).toBe("persistenceLoss");
+  expect(String(lines[2].message)).toContain("did not complete");
   // The cause stays on the human log, which the warning event does not repeat
   // (its own escape pass would double-escape rendered error text).
-  expect(String(lines[1].message)).not.toContain("simulated config write");
+  expect(String(lines[2].message)).not.toContain("simulated config write");
   expect(
     mockState.errors.some((m) => m.includes("simulated config write failure")),
   ).toBe(true);
@@ -13487,6 +13523,7 @@ test("a successful run under --event-stream reports stage timing and counters", 
   // A stageEnd closes each stage: the first when the second starts, the second
   // when the exchange completes. The metrics summary precedes the terminal event.
   expect(lines.map((l) => l.type)).toEqual([
+    "waitingForPartner",
     "stages",
     "stage",
     "stageEnd",
@@ -14263,6 +14300,7 @@ test(
     // stages, stage(1) -- no stageEnd for the aborted in-flight stage -- metrics,
     // then the classified terminal error.
     expect(lines.map((l) => l.type)).toEqual([
+      "waitingForPartner",
       "stages",
       "stage",
       "metrics",

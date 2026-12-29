@@ -50,6 +50,7 @@ import {
   stampOfResultPath,
 } from "@alcove/console-job-api/runArtifactNames";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { jobRecordDownloads } from "@psi/jobClient/jobExchangeRecord";
@@ -2008,6 +2009,9 @@ async function consumeJobStream(
             showWarning(event, message);
           break;
         }
+        case "waitingForPartner":
+          onStage(WAITING_STAGE_ID, relayedAtOf(event));
+          break;
         case "partnerReached":
           onPartnerReached?.();
           break;

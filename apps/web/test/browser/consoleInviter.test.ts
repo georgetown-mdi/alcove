@@ -2339,6 +2339,16 @@ describe("console inviter mint and run", () => {
         ),
       ).toBe(true),
     );
+    // The wait names the partner, with the invitation still there to share.
+    const statusPanel = page.getByRole("region", { name: "Status" });
+    await expect.element(statusPanel).toMatchTextContent("Getting ready");
+    api.emitEvent({ v: 1, type: "waitingForPartner" });
+    await expect
+      .element(statusPanel)
+      .toMatchTextContent("Waiting for your partner");
+    await expect
+      .element(page.getByRole("heading", { name: "Share this invitation" }))
+      .toBeInTheDocument();
     // Advancing past the wait flips the phase to the active run; the keep-open
     // callout persists through it.
     api.emitEvent({ v: 1, type: "stage", id: "confirming protocol" });

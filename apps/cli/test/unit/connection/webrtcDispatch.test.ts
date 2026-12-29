@@ -1081,11 +1081,12 @@ test("a run whose id is still held says so in one warning, on the log and the ev
   expect(warnings).toEqual([["coordinationIdHeld", ID_HELD_NOTICE]]);
 });
 
-test("a run whose partner is reached says so on the event stream before its connection fails", async () => {
+test("a run says on the event stream that it waits for its partner, then that the partner is reached, before its connection fails", async () => {
   const keyFilePath = path.join(tmpDir, "reached.key");
   saveKeyFile(keyFilePath, { sharedSecret: SECRET });
   vi.mocked(openWebRtcMessageConnection).mockImplementationOnce(
     async (options) => {
+      options.onRegistered?.();
       options.onPartnerReached?.();
       throw new ConnectionError("no path", "transport");
     },
@@ -1105,10 +1106,11 @@ test("a run whose partner is reached says so on the event stream before its conn
       fileSyncRuntime: { eventStream },
     }),
   ).rejects.toThrow("no path");
-  expect(emitted.filter((name) => name === "partnerReached")).toHaveLength(1);
-  expect(emitted.indexOf("partnerReached")).toBeLessThan(
-    emitted.indexOf("error"),
-  );
+  expect(
+    emitted.filter((name) =>
+      ["waitingForPartner", "partnerReached", "error"].includes(name),
+    ),
+  ).toEqual(["waitingForPartner", "partnerReached", "error"]);
 });
 
 describe("the terminal's line for a partner that is reached", () => {
@@ -2109,6 +2111,7 @@ test("a registrar repeating one enrollment's exchange id and relay key in the ot
     stages: ignored,
     stage: ignored,
     stageEnd: ignored,
+    waitingForPartner: ignored,
     partnerReached: ignored,
     partnerProgress: ignored,
     ownProgress: ignored,
