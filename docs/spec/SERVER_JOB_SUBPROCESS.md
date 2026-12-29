@@ -244,6 +244,7 @@ When the page shows them:
 
 - The run view holds the notice until the run ends. It shows `finishedMessage` on a result and `message` on any other ending, as information rather than as a warning (`RELAYED_INFORMATION_SOURCES` in `packages/console-job-api/src/relayedNoticeSources.ts`), since a finished run asks nothing of the operator over it.
 - A run the page found again can be discarded, or dropped by the console, before it ends. The page then shows `message` where an exchange run was, since neither undoes what the run recorded. It shows nothing there for a zero-setup run, which records no names, or for a run that had ended, whose notice the page already showed.
+- The CLI also logs its own text of the notice, which says that the run took the columns. A failure that quotes the CLI's stderr ([Exit-code reconciliation](#exit-code-reconciliation)) can show that text for a run that did not finish.
 
 How the names are written:
 
