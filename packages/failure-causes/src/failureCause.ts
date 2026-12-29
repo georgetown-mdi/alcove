@@ -2605,27 +2605,23 @@ export const OLDER_KEY_FILE_NO_SHOW_REMEDY =
 /**
  * The step for a run that met the youngest of `count` partner files nobody had
  * answered and did not verify its partner. The partner starts again because
- * their waiting run has answered this side's file and takes no second one. A
- * file whose writer never answered is deleted first, if no other exchange uses
- * the path: while it is young it stops the partner's new run. `shownName` ends
- * the text and is redacted by the caller.
+ * their waiting run has answered this side's file and takes no second one. The
+ * files go between the two runs because a young one nobody has answered stops
+ * the partner's new run, and stopping the old run can leave this side's own
+ * without an answer. `shownName` ends the text and is redacted by the caller.
  */
 export const metYoungestPartnerFileStep = ({
   shownName,
   count,
-  writerAnswered,
 }: {
   shownName: string;
   count: number;
-  writerAnswered: boolean;
 }): string =>
-  `This run met the youngest of ${count} partner files that nobody had ` +
-  "answered, and it may not be your partner's. " +
-  (writerAnswered
-    ? ""
-    : "Delete it if it is still there and no other exchange uses this path. ") +
-  "Ask your partner to stop their run and start it again. Then accept again, " +
-  `with the new invitation if they send one. The file: ${shownName}`;
+  `This run met the youngest of ${count} unanswered partner files. It may not ` +
+  "be your partner's. Ask them to stop their run. Delete all files ending in " +
+  "-hello-<number>.json in your folder or folders, if no other exchange uses " +
+  "them. Ask them to start again, then accept again, with any new " +
+  `invitation. The file: ${shownName}`;
 
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =

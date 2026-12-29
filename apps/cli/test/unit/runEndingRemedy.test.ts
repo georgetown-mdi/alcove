@@ -332,10 +332,12 @@ describe("the line naming the youngest partner file a run met", () => {
         failureCauseError({ kind: "partner-not-verified" }),
       ),
     ).toBe(
-      "This run met the youngest of 3 partner files that nobody had " +
-        "answered, and it may not be your partner's. Ask your partner to stop " +
-        "their run and start it again. Then accept again, with the new " +
-        "invitation if they send one. The file: \\x1b[31mp-hello-2.json",
+      "This run met the youngest of 3 unanswered partner files. It may not " +
+        "be your partner's. Ask them to stop their run. Delete all files " +
+        "ending in -hello-<number>.json in your folder or folders, if no " +
+        "other exchange uses them. Ask them to start again, then accept " +
+        "again, with any new invitation. " +
+        "The file: \\x1b[31mp-hello-2.json",
     );
   });
 
@@ -364,7 +366,7 @@ describe("the line naming the youngest partner file a run met", () => {
       ),
     ).toBeUndefined();
     expect(metYoungestOfSeveralStep(MET, failureCauseError(noShow))).toContain(
-      "Delete it if it is still there",
+      "This run met the youngest of 3 unanswered partner files.",
     );
   });
 });

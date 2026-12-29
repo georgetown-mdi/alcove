@@ -486,11 +486,13 @@ class PeerIdsPrefixError extends UsageError {}
 // Refuses a peer id that, with this party's id, would make a file name the
 // exchange writes longer than MAX_FILE_NAME_BYTES. Applied, with the prefix
 // refusal, at every site that reads a peer hello before writing a name derived
-// from it.
+// from it. `pickedStep` replaces the remedy for a hello picked as the youngest
+// of several: that file can be neither party's, whose peer_id is then right.
 /** @internal */
 export function peerIdLengthRefusal(
   selfId: string,
   peerId: string,
+  pickedStep?: string,
 ): UsageError | undefined {
   const bytes = longestTwoIdNameBytes(selfId, peerId);
   if (bytes <= MAX_FILE_NAME_BYTES) return undefined;
@@ -499,8 +501,9 @@ export function peerIdLengthRefusal(
     `the two parties' ids are too long together: the partner's id is ` +
       `${idBytes(peerId)} bytes and this party's is ${idBytes(selfId)}, so ` +
       `file names built from them reach ${bytes} bytes, over the ` +
-      `${MAX_FILE_NAME_BYTES}-byte limit. Set a shorter peer_id on the ` +
-      "party that configured a long one.",
+      `${MAX_FILE_NAME_BYTES}-byte limit. ` +
+      (pickedStep ??
+        "Set a shorter peer_id on the party that configured a long one."),
   );
 }
 
@@ -512,6 +515,7 @@ export function peerIdLengthRefusal(
 export function peerIdPrefixRefusal(
   selfId: string,
   peerId: string,
+  pickedStep?: string,
 ): UsageError | undefined {
   if (!peerId.startsWith(selfId + "-") && !selfId.startsWith(peerId + "-"))
     return undefined;
@@ -519,7 +523,8 @@ export function peerIdPrefixRefusal(
     `the partner's id '${redactPrivateKeyMaterial(peerId)}' and this ` +
       `party's id '${selfId}' are too alike: one is the other followed by ` +
       "'-' and more text (as 'site' and 'site-2' are), so the two parties' " +
-      "file names would be confused. Set a different peer_id on one side.",
+      "file names would be confused. " +
+      (pickedStep ?? "Set a different peer_id on one side."),
   );
 }
 
@@ -527,9 +532,11 @@ export function peerIdPrefixRefusal(
 function peerIdPairRefusal(
   selfId: string,
   peerId: string,
+  pickedStep: string | undefined,
 ): UsageError | undefined {
   return (
-    peerIdLengthRefusal(selfId, peerId) ?? peerIdPrefixRefusal(selfId, peerId)
+    peerIdLengthRefusal(selfId, peerId, pickedStep) ??
+    peerIdPrefixRefusal(selfId, peerId, pickedStep)
   );
 }
 
@@ -1011,8 +1018,24 @@ export class FileSyncRendezvous {
     );
     return (
       this.peerHelloRefusal(envelope) ??
-      peerIdPairRefusal(deps.id(), controlWriterId(file.name))
+      peerIdPairRefusal(
+        deps.id(),
+        controlWriterId(file.name),
+        this.pickedHelloStep(file.name),
+      )
     );
+  }
+
+  // The step for a refusal over the hello `name` where this run picked it as
+  // the youngest of several, else undefined.
+  private pickedHelloStep(name: string): string | undefined {
+    const picked = this.deps.youngestOfSeveral();
+    return picked?.name === name
+      ? metYoungestPartnerFileStep({
+          shownName: redactPrivateKeyMaterial(name),
+          count: picked.count,
+        })
+      : undefined;
   }
 
   // Returns the connection to its pre-synchronize identity, so the "already
@@ -2259,19 +2282,14 @@ export class FileSyncRendezvous {
           Date.now() > state.entryHelloDeadline
         ) {
           const shownName = redactPrivateKeyMaterial(peerHello.name);
-          const picked = deps.youngestOfSeveral();
+          const pickedStep = this.pickedHelloStep(peerHello.name);
           throw new UsageError(
-            picked === undefined
+            pickedStep === undefined
               ? "peer hello present at start never answered; it may be " +
                   "left over, not a live peer. Re-run; remove only if it " +
                   "persists and no other exchange uses this path: " +
                   shownName
-              : "the partner this run met never answered. " +
-                  metYoungestPartnerFileStep({
-                    shownName,
-                    count: picked.count,
-                    writerAnswered: false,
-                  }),
+              : "the partner this run met never answered. " + pickedStep,
           );
         }
         deps

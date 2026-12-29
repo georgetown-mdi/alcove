@@ -3950,17 +3950,12 @@ test("a run that meets the youngest partner file whatever its age exchanges with
 }, 20_000);
 
 describe("a first accept that met another party's file as the youngest", () => {
-  const STEP_AFTER_ANSWER = (name: string): string =>
-    "This run met the youngest of 2 partner files that nobody had answered, " +
-    "and it may not be your partner's. Ask your partner to stop their run and " +
-    "start it again. Then accept again, with the new invitation if they send " +
-    `one. The file: ${name}`;
-  const STEP_WITHOUT_ANSWER = (name: string): string =>
-    STEP_AFTER_ANSWER(name).replace(
-      "Ask your partner",
-      "Delete it if it is still there and no other exchange uses this path. " +
-        "Ask your partner",
-    );
+  const STEP = (name: string): string =>
+    "This run met the youngest of 2 unanswered partner files. It may not be " +
+    "your partner's. Ask them to stop their run. Delete all files ending in " +
+    "-hello-<number>.json in your folder or folders, if no other exchange " +
+    "uses them. Ask them to start again, then accept again, with any new " +
+    `invitation. The file: ${name}`;
 
   const hellos = (): string[] =>
     fs.readdirSync(dropDir).filter((name) => /-hello-\d+\.json$/.test(name));
@@ -4028,7 +4023,7 @@ describe("a first accept that met another party's file as the youngest", () => {
     };
   }
 
-  test("one with another secret ends the run before any data, and the partner's new run completes beside the file", async () => {
+  test("one with another secret ends the run before any data, and the step it prints completes the exchange", async () => {
     vi.mocked(runExchange).mockImplementation((async () => ({
       associationTable: [[], []],
       partnerPayload: {},
@@ -4051,23 +4046,20 @@ describe("a first accept that met another party's file as the youngest", () => {
     ).toHaveLength(1);
     expect(failureCauseOf(err)?.kind).toBe("partner-not-verified");
     expect(runExchange).not.toHaveBeenCalled();
-    expect(printed.filter((line) => line.includes(met))).toEqual([
-      STEP_AFTER_ANSWER(met),
-    ]);
+    expect(printed.filter((line) => line.includes(met))).toEqual([STEP(met)]);
     expect(renderFailureForOperator(err)).toBe(
       "key exchange authentication failed",
     );
     expect(buildErrorEvent(err, "run").recoveryHint).toBeUndefined();
 
+    for (const name of hellos()) fs.rmSync(path.join(dropDir, name));
     const partner = Promise.allSettled([party("partner", TOKEN_A)]);
-    const before = hellos().length;
-    await vi.waitFor(() => expect(hellos()).toHaveLength(before + 1), {
+    await vi.waitFor(() => expect(hellos()).toHaveLength(1), {
       timeout: 5_000,
     });
     const [again] = await Promise.allSettled([party("accept", TOKEN_A)]);
     expect(again.status).toBe("fulfilled");
     expect((await partner)[0].status).toBe("fulfilled");
-    expect(hellos()).toContain(met);
   }, 20_000);
 
   test("one nobody answers for ends at the peer timeout with one step", async () => {
@@ -4078,9 +4070,9 @@ describe("a first accept that met another party's file as the youngest", () => {
     });
     expect(printed).toEqual([
       "Your partner did not arrive in the shared folder within 2 seconds.\n" +
-        STEP_WITHOUT_ANSWER(met),
+        STEP(met),
     ]);
-    expect(buildErrorEvent(err, "run").nextStep).toBe(STEP_WITHOUT_ANSWER(met));
+    expect(buildErrorEvent(err, "run").nextStep).toBe(STEP(met));
   }, 20_000);
 
   // The bounded window's own text is tested in core, where its 30 seconds can
@@ -4132,10 +4124,7 @@ describe("a first accept that met another party's file as the youngest", () => {
     await silentMeets;
     await silent.close().catch(() => {});
     expect(failed.printed.join("\n").split("\n")).toEqual(
-      expect.arrayContaining([
-        KEX_HANDSHAKE_TIMEOUT_MESSAGE,
-        STEP_AFTER_ANSWER(met),
-      ]),
+      expect.arrayContaining([KEX_HANDSHAKE_TIMEOUT_MESSAGE, STEP(met)]),
     );
     expect(failed.printed.join("\n")).not.toContain("run again");
   }, 20_000);

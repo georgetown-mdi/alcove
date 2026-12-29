@@ -1261,19 +1261,11 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
 }
 
 /**
-<<<<<<< HEAD
  * This party's own paths, and the commands that name one, as the remedy for
  * `cause` shows them, and the example path a missing drive's step ends with.
  * Only for a remedy of fixed text and such values: one that also names a
  * column, a host or a proxy, which a partner or a server can have chosen, has
  * none.
-=======
- * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
- * chain, else `undefined`: also for a tagged kind with no row here, since a
- * cause read off an error's tag is typed rather than checked, and for a key
- * file refused by a command whose message states its own step for it. A remedy
- * {@link markRemedyForRun} recorded takes its place.
->>>>>>> 50d799429 (State the step that works after a wrong pick)
  */
 function ownPathsInRemedy(
   cause: FailureCause,
@@ -1378,19 +1370,19 @@ export interface YoungestPartnerFile {
   readonly count: number;
 }
 
-// The causes that end a run before it verified its partner, and whether the
-// writer of the file it met had answered it by then.
-const WRITER_ANSWERED: Partial<Record<FailureCauseKind, boolean>> = {
-  "partner-never-arrived": false,
-  "key-exchange-timed-out": true,
-  "partner-not-verified": true,
-};
+// The causes that end a run before it verified its partner.
+const KINDS_BEFORE_VERIFIED: ReadonlySet<FailureCauseKind> = new Set([
+  "partner-never-arrived",
+  "key-exchange-timed-out",
+  "partner-not-verified",
+]);
 
 /**
  * The step for a run that met `met` and ended on `err` before it verified its
  * partner, in place of every other step for that failure; `undefined` for any
  * other ending, and for a peer timeout that reports a shared name, whose step
- * stays. The bounded window's refusal states the same step in its own message.
+ * stays. The bounded window's refusal and the refusal of the met file's id
+ * state the same step in their own messages.
  */
 export function metYoungestOfSeveralStep(
   met: YoungestPartnerFile | undefined,
@@ -1399,14 +1391,13 @@ export function metYoungestOfSeveralStep(
   const cause = failureCauseOf(err);
   if (cause?.kind === "partner-never-arrived" && cause.sharedName === true)
     return undefined;
-  const writerAnswered =
-    cause === undefined ? undefined : WRITER_ANSWERED[cause.kind];
-  return met === undefined || writerAnswered === undefined
+  return met === undefined ||
+    cause === undefined ||
+    !KINDS_BEFORE_VERIFIED.has(cause.kind)
     ? undefined
     : metYoungestPartnerFileStep({
         shownName: redactAndSanitizeForDisplay(met.name),
         count: met.count,
-        writerAnswered,
       });
 }
 

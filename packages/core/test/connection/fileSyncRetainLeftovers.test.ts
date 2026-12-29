@@ -579,13 +579,14 @@ describe("a run that meets the youngest of several partner hellos", () => {
     return { conn, settled };
   }
 
+  const wrongPickStep = (name: string, count: number): string =>
+    `This run met the youngest of ${count} unanswered partner files. It may ` +
+    "not be your partner's. Ask them to stop their run. Delete all files " +
+    "ending in -hello-<number>.json in your folder or folders, if no other " +
+    "exchange uses them. Ask them to start again, then accept again, with " +
+    `any new invitation. The file: ${name}`;
   const neverAnswered = (name: string, count: number): string =>
-    "the partner this run met never answered. This run met the youngest of " +
-    `${count} partner files that nobody had answered, and it may not be your ` +
-    "partner's. Delete it if it is still there and no other exchange uses " +
-    "this path. Ask your partner to stop " +
-    "their run and start it again. Then accept again, with the new " +
-    `invitation if they send one. The file: ${name}`;
+    "the partner this run met never answered. " + wrongPickStep(name, count);
 
   test("exchanges with the partner's new attempt and leaves the old hello", async () => {
     const old = hello("old");
@@ -659,6 +660,33 @@ describe("a run that meets the youngest of several partner hellos", () => {
     await Promise.all([conn.close(), other.close()]);
   });
 
+  test.each([
+    ["too long", "s".repeat(230), "a shorter peer_id"],
+    ["too like this side's", "site-2", "a different peer_id"],
+  ])(
+    "a picked hello under an id %s ends with the step after a wrong pick, and one hello alone with the peer_id to set",
+    async (_, id, setting) => {
+      const met = `${id}-hello-${HELLO_BODY.length}.json`;
+      const refusalOver = async (ages: Record<string, number>) => {
+        const conn = await accept(folderHolding(ages));
+        conn.id = "site";
+        const err = await rejectionOf(conn.synchronize());
+        await conn.close();
+        expect(err).toBeInstanceOf(UsageError);
+        return (err as Error).message;
+      };
+      const picked = await refusalOver({
+        [met]: MINUTE,
+        [hello("old")]: 20 * MINUTE,
+      });
+      expect(picked).toContain(wrongPickStep(met, 2));
+      expect(picked).not.toContain("Set a");
+      const alone = await refusalOver({ [met]: MINUTE });
+      expect(alone).toContain(`Set ${setting}`);
+      expect(alone).not.toContain("This run met");
+    },
+  );
+
   test("a hello that arrives after the pick is refused as a second partner", async () => {
     const picked = hello("picked");
     const folder = folderHolding({
@@ -708,23 +736,21 @@ describe("a run that meets the youngest of several partner hellos", () => {
     },
   );
 
-  // Each side in a folder pair, the partner waiting since before the stray
-  // hello was written beside its own.
-  test("after a wrong pick, the partner's run takes no second accept, and its next run needs the hello deleted", async () => {
+  // Each side in a folder pair.
+  function folderPair() {
     const ours = { inboundPath: "/b-to-a", outboundPath: "/a-to-b" };
     const theirs = { inboundPath: "/a-to-b", outboundPath: "/b-to-a" };
     const files = new Map<string, Buffer>();
     const modifyTimes = new Map<string, number>();
-    const stray = `${ours.inboundPath}/${hello("stray")}`;
-    const helloCount = () =>
-      [...files.keys()].filter((path) => /-hello-\d+\.json$/.test(path)).length;
+    const hellos = () =>
+      [...files.keys()].filter((path) => /-hello-\d+\.json$/.test(path));
     const startPartner = async () => {
       const conn = await openParty(
         files,
         { peerTimeoutMs: 5_000, ignoreFilesOlderThanMs: 15 * MINUTE },
         modifyTimes,
         -1,
-        {},
+        { joinerRecoveryMs: 40 },
         theirs,
       );
       return { conn, settled: rejectionOf(conn.synchronize()) };
@@ -738,17 +764,37 @@ describe("a run that meets the youngest of several partner hellos", () => {
         { meetYoungestPartnerHello: true, joinerRecoveryMs: 40 },
         ours,
       );
+    const writeStray = (name: string, laterMs: number): string => {
+      const path = `${ours.inboundPath}/${name}`;
+      files.set(path, HELLO_BODY);
+      modifyTimes.set(path, Date.now() + laterMs);
+      return path;
+    };
+    const completes = async (): Promise<void> => {
+      const partner = await startPartner();
+      await vi.waitFor(() => expect(hellos()).toHaveLength(1));
+      const conn = await startAccept();
+      await conn.synchronize();
+      expect(await partner.settled).toBeUndefined();
+      await Promise.all([conn.close(), partner.conn.close()]);
+    };
+    return { files, hellos, startPartner, startAccept, writeStray, completes };
+  }
 
+  test("after a wrong pick, the partner's run takes no second accept, and its next run needs every stray hello deleted", async () => {
+    const pair = folderPair();
+    const { files, hellos, startPartner, startAccept } = pair;
     const waiting = await startPartner();
-    await vi.waitFor(() => expect(helloCount()).toBe(1));
-    files.set(stray, HELLO_BODY);
-    modifyTimes.set(stray, Date.now() + 1_000);
+    await vi.waitFor(() => expect(hellos()).toHaveLength(1));
+    const other = pair.writeStray(hello("other-stray"), 500);
+    const stray = pair.writeStray(hello("stray"), 1_000);
     const wrong = await startAccept();
     const err = await rejectionOf(wrong.synchronize());
     await wrong.close();
-    expect((err as Error).message).toBe(neverAnswered(hello("stray"), 2));
+    expect((err as Error).message).toBe(neverAnswered(hello("stray"), 3));
 
     files.delete(stray);
+    files.delete(other);
     const second = await startAccept();
     const secondSettled = rejectionOf(second.synchronize());
     expect(((await waiting.settled) as Error).message).toContain(
@@ -758,18 +804,42 @@ describe("a run that meets the youngest of several partner hellos", () => {
     expect(await secondSettled).toBeInstanceOf(Error);
     await second.close();
 
-    files.set(stray, HELLO_BODY);
+    files.set(other, HELLO_BODY);
     const refused = await startPartner();
     expect(await refused.settled).toBeInstanceOf(UnfinishedHelloAtEntryError);
     await refused.conn.close();
 
-    files.delete(stray);
-    const again = await startPartner();
-    await vi.waitFor(() => expect(helloCount()).toBe(1));
-    const conn = await startAccept();
-    await conn.synchronize();
-    expect(await again.settled).toBeUndefined();
-    await Promise.all([conn.close(), again.conn.close()]);
+    files.delete(other);
+    await pair.completes();
+  });
+
+  // The partner answers this side's hello and waits on for an answer to its
+  // own, so a stop leaves this side's hello without one.
+  test("after a pick forged under the partner's id, the partner's next run needs this side's own hello deleted", async () => {
+    const pair = folderPair();
+    const { files, hellos, startPartner, startAccept } = pair;
+    const waiting = await startPartner();
+    await vi.waitFor(() => expect(hellos()).toHaveLength(1));
+    const forged = pair.writeStray(
+      `${waiting.conn.id}-hello-${HELLO_BODY.length + 1}.json`,
+      1_000,
+    );
+    files.set(forged, Buffer.concat([HELLO_BODY, Buffer.from(" ")]));
+    const wrong = await startAccept();
+    await wrong.synchronize();
+    expect(wrong.metYoungestOfSeveral?.count).toBe(2);
+    await wrong.close();
+    await waiting.conn.close();
+    expect(await waiting.settled).toBeInstanceOf(Error);
+
+    files.delete(forged);
+    expect(hellos()).toEqual([`/a-to-b/${hello(wrong.id)}`]);
+    const refused = await startPartner();
+    expect(await refused.settled).toBeInstanceOf(Error);
+    await refused.conn.close();
+
+    for (const name of hellos()) files.delete(name);
+    await pair.completes();
   });
 });
 
