@@ -35,8 +35,8 @@ Each of you sets a use for every column in your own file. The inviter does it on
 | --- | --- | --- |
 | **Used to match - not sent** | Builds the matching keys. The value never leaves your machine. | Usual: names, date of birth, SSN and other identifiers. |
 | **Used to match - sent to your partner** | Builds the keys, and sends the value to your partner for matched records. | Your partner agreed to receive that identifier. |
-| **Unique record identifier - not sent** | Labels your own records in your result file. | Usual: your own ID column, whatever it is called. |
-| **Unique record identifier - sent to your partner** | Labels your records, and sends the ID to your partner for matched records. | Your partner needs your ID to follow up on each match. |
+| **Record identifier - not sent** | Labels your own records in your result file. | Usual: your own ID column, whatever it is called. |
+| **Record identifier - sent to your partner** | Labels your records, and sends the ID to your partner for matched records. | Your partner needs your ID to follow up on each match. |
 | **Sent to your partner** | Not matched on. Sent to your partner for matched records. | Your partner agreed to receive that column, such as an enrollment date. |
 | **Ignored** | Not matched on and not sent. | Usual: every other column. |
 
@@ -145,8 +145,8 @@ Each use on **How it is used** is a pair of values in `metadata`:
 | --- | --- | --- |
 | **Used to match - not sent** | `linkage` | `false` |
 | **Used to match - sent to your partner** | `linkage` | `true` |
-| **Unique record identifier - not sent** | `identifier` | `false` |
-| **Unique record identifier - sent to your partner** | `identifier` | `true` |
+| **Record identifier - not sent** | `identifier` | `false` |
+| **Record identifier - sent to your partner** | `identifier` | `true` |
 | **Sent to your partner** | `payload` | `true` |
 | **Ignored** | `ignored` | `false` |
 
