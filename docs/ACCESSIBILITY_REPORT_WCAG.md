@@ -86,7 +86,7 @@ These are the template's definitions of the conformance levels. [Notes](#notes) 
 
 | Table | Supports | Partially Supports | Does Not Support | Not Applicable |
 | --- | --- | --- | --- | --- |
-| Table 1: WCAG 2.1 Level A | 20 | 4 | 0 | 6 |
+| Table 1: WCAG 2.1 Level A | 21 | 3 | 0 | 6 |
 | Table 2: WCAG 2.1 Level AA | 17 | 1 | 0 | 2 |
 
 ## WCAG 2.x Report
@@ -116,7 +116,7 @@ Notes: This table answers for the web application and the console only.
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks (Level A) | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on most buttons while they work; for some of these, only tests have checked it. Known fault: where a user chooses the signing key for a signed receipt, the button that makes a key and the button that loads one from a file lose the focus while they work. |
+| 2.4.3 Focus Order (Level A) | Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on a button while it works. For some buttons, that the focus stays has been checked by tests only, not with a screen reader. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 2.5.1 Pointer Gestures (Level A 2.1 and 2.2) | Supports | No control needs a multi-finger or path-based gesture. A file can be chosen with a button as well as dragged. |
 | 2.5.2 Pointer Cancellation (Level A 2.1 and 2.2) | Supports | Controls act when the pointer is released, so a press can be cancelled by moving off the control. |

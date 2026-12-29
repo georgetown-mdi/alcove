@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Alert, Button, Checkbox, Text, TextInput } from "@mantine/core";
+import { Alert, Checkbox, Text, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
 import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
+import { BusyButton } from "@components/BusyButton";
 import { FocusedAlert } from "@components/FocusedAlert";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
@@ -187,9 +188,10 @@ export function AcceptorConsentStep({
         </Alert>
       )}
       <div className={styles.workFoot}>
-        <Button
+        <BusyButton
           ref={acceptRef}
-          disabled={!ready || parsing || pairRefused}
+          busy={parsing}
+          disabled={!ready || pairRefused}
           aria-describedby={heldReason === undefined ? undefined : heldReasonId}
           onClick={() => {
             setPresses((count) => count + 1);
@@ -197,7 +199,7 @@ export function AcceptorConsentStep({
           }}
         >
           Accept and continue
-        </Button>
+        </BusyButton>
         {/* The pair refusal is among them, since browser history can
             restore this step past the review step's own disabled
             Continue: the control that clears it is back on the terms. */}

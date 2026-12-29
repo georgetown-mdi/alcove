@@ -33,6 +33,7 @@ import {
   NewIdentityFileOffer,
   SpokenIdentityOffer,
 } from "@components/SigningIdentities";
+import { BusyButton } from "@components/BusyButton";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { StatusRegion } from "@components/StatusRegion";
 import { triggerBlobDownload } from "@components/blobDownload";
@@ -118,7 +119,7 @@ export function SignedReceiptCard({
   const [listFailed, setListFailed] = useState(false);
   const [noneUsable, setNoneUsable] = useState(false);
   const [making, setMaking] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"choose" | "make" | "load">();
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
   const unmounted = useRef(false);
   const fixedRef = useRef(fixed);
@@ -198,11 +199,11 @@ export function SignedReceiptCard({
     return requests.isCurrent(request) && !fixedRef.current;
   }
 
-  function run(task: () => Promise<void>) {
+  function run(kind: "choose" | "make" | "load", task: () => Promise<void>) {
     setRefusal(undefined);
-    setBusy(true);
+    setBusy(kind);
     const running = work.current.then(task).finally(() => {
-      if (work.current === running) setBusy(false);
+      if (work.current === running) setBusy(undefined);
     });
     work.current = running;
   }
@@ -248,7 +249,7 @@ export function SignedReceiptCard({
 
   function turnedOn(mayMake = true) {
     const request = requests.next();
-    run(() => chooseOrMake(request, mayMake));
+    run("choose", () => chooseOrMake(request, mayMake));
   }
 
   async function read(file: File, request: number): Promise<void> {
@@ -266,7 +267,7 @@ export function SignedReceiptCard({
 
   function load(file: File) {
     const request = requests.next();
-    run(() => read(file, request));
+    run("load", () => read(file, request));
   }
 
   function writeFile() {
@@ -392,17 +393,22 @@ export function SignedReceiptCard({
             )}
             {!fixed && (
               <Group gap="sm">
-                <Button
+                <BusyButton
                   variant="default"
-                  disabled={busy || partyName === ""}
+                  busy={busy === "make"}
+                  disabled={busy !== undefined || partyName === ""}
                   onClick={() => {
                     const request = requests.next();
-                    run(() => make(request));
+                    run("make", () => make(request));
                   }}
                 >
                   {`Make a new signing key for "${partyName}"`}
-                </Button>
-                <LoadSigningKeyButton disabled={busy} onFile={load} />
+                </BusyButton>
+                <LoadSigningKeyButton
+                  busy={busy === "load"}
+                  disabled={busy !== undefined}
+                  onFile={load}
+                />
               </Group>
             )}
             {made !== undefined && (

@@ -122,10 +122,7 @@ export function LoadEarlierSigningKey({
 
   return (
     <>
-      <LoadSigningKeyButton
-        disabled={busy}
-        onFile={(file) => void load(file)}
-      />
+      <LoadSigningKeyButton busy={busy} onFile={(file) => void load(file)} />
       {chosen !== undefined && (
         <Text size="sm" role="status" className={styles.wrapLongText}>
           {`You sign as "${chosen.name}".`}

@@ -822,9 +822,15 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       input,
       new File(["x"], "record.json", { type: "image/png" }),
     );
-    const refusal = page.getByText(/^That file is not a JSON file/);
-    await expect.element(refusal).toBeVisible();
-    const refused = refusal.element().textContent;
+    // The status region holds the refusal too once it is spoken.
+    const refusalsShown = () =>
+      page
+        .getByText(/^That file is not a JSON file/)
+        .elements()
+        .filter((element) => element.closest('[role="status"]') === null)
+        .map((element) => element.textContent);
+    await expect.poll(refusalsShown).toHaveLength(1);
+    const [refused] = refusalsShown();
     const heard = () =>
       listening.heard().filter((text) => text.includes("That file is"));
     await expect.poll(heard, { timeout: 5000 }).toEqual([refused]);
@@ -833,9 +839,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect
       .poll(heard, { timeout: 5000 })
       .toEqual([refused, `${refused} You chose record.json before that.`]);
-    await expect
-      .element(page.getByText(refused, { exact: true }))
-      .toBeVisible();
+    expect(refusalsShown()).toEqual([refused]);
     await expect
       .element(page.getByText("record.json", { exact: true }))
       .toBeVisible();
