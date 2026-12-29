@@ -911,6 +911,24 @@ describe("createServerJobExchangeDriver event mapping", () => {
       expect(onNotice.mock.calls).toEqual([[shown]]);
       expect(onWarning).not.toHaveBeenCalled();
     });
+
+    test("is handed over as it arrives, to a consumer that then stops reading", async () => {
+      const { client } = scriptedClient([TAKEN, result(true)]);
+      const stop = new AbortController();
+      const onNotice = vi.fn();
+      const onHeldNotice = vi.fn(() => stop.abort());
+      const events = driverEvents(stop.signal);
+
+      await createServerJobExchangeDriver(driverConfig(), client).run({
+        ...events,
+        onNotice,
+        onHeldNotice,
+      });
+
+      expect(onHeldNotice.mock.calls).toEqual([["declared"]]);
+      expect(onNotice).not.toHaveBeenCalled();
+      expect(events.onResult).not.toHaveBeenCalled();
+    });
   });
 
   test("a warning with a missing or empty message never reaches onWarning", async () => {

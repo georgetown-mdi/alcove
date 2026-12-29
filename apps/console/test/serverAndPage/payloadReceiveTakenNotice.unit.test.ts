@@ -336,6 +336,67 @@ function expectWholeNamesAndCount(
   expect(Number(match?.[2])).toBe(columnCount - listed.length);
 }
 
+describe("the fill notice on a run that did not finish", () => {
+  const listed = { columns: ["program", "county"], columnCount: 3 };
+  const exchangeAfter =
+    "names there, under linkage_terms.payload.receive. Later exchanges from " +
+    "that file refuse a partner that sends a different list unless you " +
+    "accept the change.";
+  const quickAfter =
+    "A quick exchange takes the columns your partner sends, and no " +
+    "configuration records the names.";
+
+  test.each([
+    [
+      "an exchange",
+      "exchange" as const,
+      listed,
+      'Your partner declares these columns for you to receive: "program", ' +
+        '"county", and 1 more. Your alcove.yaml listed no columns to ' +
+        `receive, so this run recorded these ${exchangeAfter}`,
+    ],
+    [
+      "an exchange with no names",
+      "exchange" as const,
+      undefined,
+      "Your partner declares columns for you to receive. Your alcove.yaml " +
+        "listed no columns to receive, so this run recorded the " +
+        exchangeAfter,
+    ],
+    [
+      "a quick exchange",
+      "zeroSetup" as const,
+      listed,
+      'Your partner declares these columns for you to receive: "program", ' +
+        `"county", and 1 more. ${quickAfter}`,
+    ],
+    [
+      "a quick exchange with no names",
+      "zeroSetup" as const,
+      undefined,
+      `Your partner declares columns for you to receive. ${quickAfter}`,
+    ],
+  ])("says what was declared, for %s", (_name, mode, taken, expected) => {
+    expect(payloadReceiveTakenConsoleNotice(mode, taken, "declared")).toBe(
+      expected,
+    );
+  });
+
+  test("another warning's finishedMessage is dropped, so its own message is shown", async () => {
+    const { id, record } = await runTakingJob("other-source", validIntent(), {
+      v: 1,
+      type: "warning",
+      source: "undeclaredColumns",
+      message: "the real warning",
+      finishedMessage: "words the child chose",
+    });
+    expect(soleWarning(record)).not.toHaveProperty("finishedMessage");
+    const shown = await runViewWarnings(id, await sseBody(id));
+    expect(shown).toContain("the real warning");
+    expect(shown).not.toContain("words the child chose");
+  });
+});
+
 describe("the fill notice at the run view's budget", () => {
   for (const [kind, intent] of [
     ["working-folder", validIntent],

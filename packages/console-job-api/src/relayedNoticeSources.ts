@@ -20,6 +20,13 @@ const RELAYED_INFORMATION_SOURCES = [
   "payloadReceiveTaken",
 ] as const satisfies ReadonlyArray<WarningSource>;
 
+/**
+ * The field of a relayed `warning` event holding its words for a run that
+ * finished, `message` holding those for any other ending. The console server
+ * alone writes it.
+ */
+export const WARNING_FINISHED_MESSAGE_FIELD = "finishedMessage";
+
 /** Whether a relayed `warning` event of this `source` is shown as information. */
 export function isRelayedInformationSource(source: unknown): boolean {
   return (RELAYED_INFORMATION_SOURCES as ReadonlyArray<unknown>).includes(

@@ -2,6 +2,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { WARNING_FINISHED_MESSAGE_FIELD } from "@alcove/console-job-api/relayedNoticeSources";
 
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
@@ -62,16 +63,25 @@ const NOTICE_LEAD: Record<TakenOutcome, { names: string; none: string }> = {
   },
 };
 
-/** The notice's sentences after the column names. */
-function noticeTail(mode: JobHandoff["mode"]): string {
+/** The notice's sentences after the column names, `listed` where it has
+ * names to list. */
+function noticeTail(
+  mode: JobHandoff["mode"],
+  outcome: TakenOutcome,
+  listed: boolean,
+): string {
   if (mode === "zeroSetup")
-    return (
-      "This quick exchange took what your partner sends, and no " +
-      "configuration records the names."
-    );
+    return outcome === "finished"
+      ? "This quick exchange took what your partner sends, and no " +
+          "configuration records the names."
+      : "A quick exchange takes the columns your partner sends, and no " +
+          "configuration records the names.";
+  const recorded =
+    outcome === "finished"
+      ? "the run took what your partner sends and recorded the names there"
+      : `this run recorded ${listed ? "these" : "the"} names there`;
   return (
-    "Your alcove.yaml listed no columns to receive, so the run took what " +
-    "your partner sends and recorded the names there, under " +
+    `Your alcove.yaml listed no columns to receive, so ${recorded}, under ` +
     "linkage_terms.payload.receive. Later exchanges from that file refuse a " +
     "partner that sends a different list unless you accept the change."
   );
@@ -89,9 +99,9 @@ export function payloadReceiveTakenConsoleNotice(
   outcome: TakenOutcome,
 ): string {
   const lead = NOTICE_LEAD[outcome];
-  const tail = noticeTail(mode);
   if (taken === undefined || taken.columns.length === 0)
-    return `${lead.none} ${tail}`;
+    return `${lead.none} ${noticeTail(mode, outcome, false)}`;
+  const tail = noticeTail(mode, outcome, true);
   const quoted = taken.columns.map((name) => `"${name.replaceAll('"', '""')}"`);
   const noticeShowing = (shown: number): string => {
     const more = taken.columnCount - shown;
@@ -116,9 +126,10 @@ export function payloadReceiveTakenConsoleNotice(
 /**
  * `event` with the console's notice in place of the CLI's `payloadReceiveTaken`
  * warning; any other event unchanged. The CLI raises it before any column is
- * sent, so `message` says what the partner declares, and `finishedMessage`,
- * for a finished run, what it sent. `columns` is escaped here, its one pass,
- * and dropped where it is not in the CLI's shape.
+ * sent, so `message` says what the partner declares, and
+ * {@link WARNING_FINISHED_MESSAGE_FIELD}, for a finished run, what it sent.
+ * `columns` is escaped here, its one pass, and dropped where it is not in the
+ * CLI's shape.
  */
 export function withConsolePayloadReceiveTakenNotice(
   event: RelayEvent,
@@ -131,7 +142,11 @@ export function withConsolePayloadReceiveTakenNotice(
   return {
     ...rest,
     message: payloadReceiveTakenConsoleNotice(mode, taken, "declared"),
-    finishedMessage: payloadReceiveTakenConsoleNotice(mode, taken, "finished"),
+    [WARNING_FINISHED_MESSAGE_FIELD]: payloadReceiveTakenConsoleNotice(
+      mode,
+      taken,
+      "finished",
+    ),
     ...(taken !== undefined
       ? { columns: taken.columns.map((name) => sanitizeForDisplay(name)) }
       : {}),

@@ -138,10 +138,14 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
   captured: Array<CapturedRequest>;
   emit: (event: object) => void;
   close: () => void;
+  /** Cut the event stream and answer the reconnection 404, as a console that
+   * no longer has the job does. */
+  forget: () => void;
 } {
   const captured: Array<CapturedRequest> = [];
   const jobId = options.jobId ?? "job-live";
   let jobStatus = options.status ?? "running";
+  let forgotten = false;
   let sse: ReadableStreamDefaultController<Uint8Array> | undefined;
   const encoder = new TextEncoder();
   const realFetch = window.fetch.bind(window);
@@ -236,10 +240,11 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
       }
       if (url === `/api/jobs/${jobId}/events` && options.events === "lost")
         return Promise.reject(new TypeError("Failed to fetch"));
-      if (url === `/api/jobs/${jobId}/events` && options.events !== undefined)
+      const events = forgotten ? "gone" : options.events;
+      if (url === `/api/jobs/${jobId}/events` && events !== undefined)
         return Promise.resolve(
-          new Response(options.events === "gone" ? null : "", {
-            status: options.events === "gone" ? 404 : 200,
+          new Response(events === "gone" ? null : "", {
+            status: events === "gone" ? 404 : 200,
           }),
         );
       if (url === `/api/jobs/${jobId}/events`)
@@ -262,6 +267,10 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
     emit: (event) =>
       sse?.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)),
     close: () => sse?.close(),
+    forget: () => {
+      forgotten = true;
+      sse?.close();
+    },
   };
 }
 
@@ -754,6 +763,108 @@ describe("console strand recovery panel", () => {
       ).toBeNull(),
     );
   });
+
+  const TAKEN_DECLARED =
+    'Your partner declares these columns for you to receive: "program".';
+  const TAKEN_EVENT = {
+    v: 1,
+    type: "warning",
+    source: "payloadReceiveTaken",
+    message: TAKEN_DECLARED,
+    finishedMessage: 'Your partner sent: "program".',
+  };
+  const INFORMATION = "Your partner's certificate was pinned.";
+  const INFORMATION_EVENT = {
+    v: 1,
+    type: "warning",
+    source: "partnerCertificatePinned",
+    message: INFORMATION,
+  };
+
+  /** A re-attached run whose stream has delivered `events`, the last of them a
+   * line the panel shows as it arrives. */
+  async function watchRun(
+    events: Array<object>,
+    options: RecoveryStubOptions = {},
+  ) {
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({
+      jobId: "job-live",
+      status: "running",
+      ...options,
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await vi.waitFor(() =>
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-live/events"),
+      ).toBe(true),
+    );
+    for (const event of [...events, INFORMATION_EVENT]) api.emit(event);
+    await expect.element(page.getByText(INFORMATION)).toBeInTheDocument();
+    return api;
+  }
+
+  async function discardExchange() {
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Discard" })
+      .click();
+    await expect
+      .element(page.getByText("The exchange was discarded."), { timeout: 4000 })
+      .toBeInTheDocument();
+  }
+
+  test("discarding a run that took columns keeps the notice of them on the page", async () => {
+    await watchRun([TAKEN_EVENT]);
+    expect(page.getByText(TAKEN_DECLARED).query()).toBeNull();
+
+    await discardExchange();
+
+    await expect
+      .element(page.getByTestId("run-notices"))
+      .toHaveTextContent(TAKEN_DECLARED);
+    expect(page.getByText(INFORMATION).query()).toBeNull();
+    await expect
+      .element(page.getByText("The exchange was discarded."))
+      .toBeVisible();
+    expect(
+      page.getByRole("region", { name: "Recovered exchange" }).query(),
+    ).toBeNull();
+  });
+
+  test("discarding a run that took no columns leaves no notice", async () => {
+    await watchRun([]);
+    await discardExchange();
+    expect(page.getByTestId("run-notices").query()).toBeNull();
+  });
+
+  test.each([
+    [
+      "its folder left to keep",
+      folderBody(false),
+      "Files from an exchange before a restart",
+    ],
+    [
+      "no folder",
+      undefined,
+      "The console no longer holds an exchange you started here.",
+    ],
+  ])(
+    "a run that took columns, gone from the console with %s, keeps the notice",
+    async (_name, folder, line) => {
+      expectConsole("error", /^JobApiRequestError: .*404/);
+      const api = await watchRun([TAKEN_EVENT], { folder });
+      // The stream ends, and its reconnection is told the job is gone.
+      api.forget();
+      await expect
+        .element(page.getByText(line), { timeout: 5000 })
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByTestId("run-notices"))
+        .toHaveTextContent(TAKEN_DECLARED);
+    },
+  );
 
   const TERMS_CHANGE_FAILURE = {
     category: "config",

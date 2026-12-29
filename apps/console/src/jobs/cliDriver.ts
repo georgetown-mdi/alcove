@@ -45,6 +45,7 @@ import {
   ERROR_NEXT_STEP_FIELD,
   ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
+import { WARNING_FINISHED_MESSAGE_FIELD } from "@alcove/console-job-api/relayedNoticeSources";
 import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 
 import { allowBlankColumnFlag, identityFlag } from "./capturedCliChild";
@@ -685,7 +686,9 @@ function unknownCliEventNotice(value: unknown): string {
  *
  * The chain field is the relay's own on every event type: a same-named key from
  * the source is dropped, then reassigned from this pass's own derivation, so no
- * source ever hands the seat a whole chain directly.
+ * source ever hands the seat a whole chain directly. A source key of
+ * {@link WARNING_FINISHED_MESSAGE_FIELD} is dropped likewise, since the console
+ * alone writes it (`withConsolePayloadReceiveTakenNotice`).
  *
  * Where the event's `nextStep` is the text its `message` ends with after a line
  * break, the chain is split from the report before that break and the step
@@ -721,10 +724,13 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
   const sanitized: Record<string, unknown> = {};
   for (const [key, field] of Object.entries(record)) {
     const outKey: string = sanitizeForDisplay(key);
-    // A source key of the chain field's name is dropped on every event type: the
-    // derivation below is the only writer of that field. The ESCAPED key decides
-    // this, since that is the key that would land.
-    if (outKey === ERROR_MESSAGE_CHAIN_FIELD) continue;
+    // A source key of a field only the console writes is dropped on every event
+    // type. The ESCAPED key decides this, since that is the key that would land.
+    if (
+      outKey === ERROR_MESSAGE_CHAIN_FIELD ||
+      outKey === WARNING_FINISHED_MESSAGE_FIELD
+    )
+      continue;
     if (type === "error" && outKey === ERROR_NEXT_STEP_FIELD) continue;
     if (type === "error" && outKey === ERROR_PROXY_STEPS_FIELD) {
       const steps = relayedProxySteps(field);

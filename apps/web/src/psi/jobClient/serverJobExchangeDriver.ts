@@ -36,6 +36,10 @@ import {
   refusedSftpServerOf,
 } from "@alcove/console-job-api/jobCreateRefusal";
 import {
+  WARNING_FINISHED_MESSAGE_FIELD,
+  isRelayedInformationSource,
+} from "@alcove/console-job-api/relayedNoticeSources";
+import {
   acceptanceChoicesRefusalOf,
   acceptanceRefusalOf,
   createdJobFilesKeptOf,
@@ -46,7 +50,6 @@ import {
 } from "@alcove/console-job-api/runArtifactNames";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
 import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
-import { isRelayedInformationSource } from "@alcove/console-job-api/relayedNoticeSources";
 import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { jobRecordDownloads } from "@psi/jobClient/jobExchangeRecord";
 import { refusedColumnNames } from "@psi/columnNames";
@@ -1917,6 +1920,7 @@ async function consumeJobStream(
     onError,
     onWarning,
     onNotice,
+    onHeldNotice,
     onPartnerReached,
     onPartnerProgress,
     onOwnProgress,
@@ -1927,17 +1931,19 @@ async function consumeJobStream(
   const aborted = () => signal.aborted;
   // The warnings whose words depend on how the run ends, shown once it has.
   const heldToTheEnd: Array<Record<string, unknown>> = [];
+  const withOwnTextMarked = (event: Record<string, unknown>, message: string) =>
+    messageFromReceivedSpans(message, event[WARNING_MESSAGE_SPANS_FIELD]) ??
+    message;
   const showWarning = (event: Record<string, unknown>, message: string) => {
     const show =
       isRelayedInformationSource(event.source) && onNotice !== undefined
         ? onNotice
         : onWarning;
-    show?.(
-      messageFromReceivedSpans(message, event[WARNING_MESSAGE_SPANS_FIELD]) ??
-        message,
-    );
+    show?.(withOwnTextMarked(event, message));
   };
-  const showHeld = (words: "message" | "finishedMessage") => {
+  const showHeld = (
+    words: "message" | typeof WARNING_FINISHED_MESSAGE_FIELD,
+  ) => {
     for (const held of heldToTheEnd.splice(0)) {
       const message = held[words];
       if (typeof message === "string" && message.length > 0)
@@ -1972,9 +1978,11 @@ async function consumeJobStream(
                 : message,
             ),
           );
-          if (typeof event.finishedMessage === "string")
+          if (typeof event[WARNING_FINISHED_MESSAGE_FIELD] === "string") {
             heldToTheEnd.push(event);
-          else if (typeof message === "string" && message.length > 0)
+            if (typeof message === "string" && message.length > 0)
+              onHeldNotice?.(withOwnTextMarked(event, message));
+          } else if (typeof message === "string" && message.length > 0)
             showWarning(event, message);
           break;
         }
@@ -2004,7 +2012,7 @@ async function consumeJobStream(
               final.record.createdAt,
               final.record.termsAvailable,
             );
-          showHeld("finishedMessage");
+          showHeld(WARNING_FINISHED_MESSAGE_FIELD);
           onResult(outputs, { finishedAt: relayedAtOf(event) });
           await raiseTeardownLeftoverFilesNotice(
             client,

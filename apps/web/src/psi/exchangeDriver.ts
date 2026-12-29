@@ -77,6 +77,11 @@ export interface ExchangeDriverEvents<
    * consumer that omits it gets the line through `onWarning`, so it is never
    * dropped. */
   onNotice?: (message: string | MessageWithOperatorText) => void;
+  /** A notice whose words wait for the run's end, handed over as it arrives in
+   * the words that are true however the run ends, for a consumer that may
+   * remove the run before then. The notice still reaches {@link onNotice} at
+   * the end. Raised by the server-job driver alone. Optional. */
+  onHeldNotice?: (message: string | MessageWithOperatorText) => void;
   /** What the two parties' agreed `deduplicate` values resolved to, reported
    * once by the in-browser driver at the post-terms, pre-round boundary
    * {@link runExchangeLifecycle} names it at, so the consumer states the pair on
