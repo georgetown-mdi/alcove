@@ -4,18 +4,26 @@ import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 import { alertRoleFor } from "@theme";
 
 import { leftoverFilesNotice } from "./consoleInvitationModel";
+import { useNoRunGoing } from "./useNoRunGoing";
 
-import type { WorkingFolderExchangeFileName } from "@alcove/console-job-api/consoleInvitation";
+import type { WorkingFolderSettingsAnswer } from "@psi/jobClient/workingFolderSettingsClient";
 
-/** The first step's notice over the exchange files already in the working
- * folder ({@link leftoverFilesNotice}); nothing where there are none. */
+/**
+ * The first step's notice over the exchange files the read of the working
+ * folder (`folder`) names ({@link leftoverFilesNotice}); nothing where there
+ * are none, or while a run may still be using them.
+ */
 export function LeftoverFilesNotice({
-  files,
+  folder,
 }: {
-  files: ReadonlyArray<WorkingFolderExchangeFileName>;
+  folder: WorkingFolderSettingsAnswer | undefined;
 }) {
-  const notice = leftoverFilesNotice(files);
-  if (notice === undefined) return null;
+  const noRunGoing = useNoRunGoing(folder?.filesKept);
+  const notice = leftoverFilesNotice(
+    folder?.filesKept ?? [],
+    folder?.kind === "refused",
+  );
+  if (notice === undefined || !noRunGoing) return null;
   const color = notice.refusesInvitation ? "warn" : "info";
   return (
     <Alert

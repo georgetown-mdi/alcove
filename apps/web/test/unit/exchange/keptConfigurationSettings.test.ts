@@ -129,6 +129,17 @@ describe("the kept alcove.yaml's settings as the page lists them", () => {
     ]);
   });
 
+  test("does not call an ignored column sent, whatever its is_payload", () => {
+    const { terms } = keptSettingGroups([
+      { key: "metadata[0].name", source: "file", value: "ssn" },
+      { key: "metadata[0].role", source: "file", value: "ignored" },
+      { key: "metadata[0].is_payload", source: "file", value: true },
+    ]);
+    expect(terms.map(({ key, value }) => [key, value])).toEqual([
+      ["metadata", '"ssn"'],
+    ]);
+  });
+
   test("keeps the full key of a setting in a list that has a problem", () => {
     const { terms } = keptSettingGroups([
       { key: "metadata[0].name", source: "file", value: "dob" },

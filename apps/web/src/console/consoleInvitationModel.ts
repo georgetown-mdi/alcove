@@ -121,33 +121,51 @@ interface LeftoverFilesNotice {
 /**
  * The notice the first step of an invitation shows over the exchange files
  * `files` names, already in the working folder: what they do to an invitation
- * made here, then the ways on, opening the exchange they set up or moving them
- * out. Undefined where there are none. A key file there refuses the
- * invitation, and an `alcove.yaml` alone sets its terms and settings.
+ * made here, then the ways on. Undefined where there are none. A key file
+ * there refuses the invitation, as does an `alcove.yaml` the console could not
+ * read (`configUnreadable`); a readable one sets its terms and settings.
  */
 export function leftoverFilesNotice(
   files: ReadonlyArray<WorkingFolderExchangeFileName>,
+  configUnreadable = false,
 ): LeftoverFilesNotice | undefined {
   if (files.length === 0) return undefined;
   const { names, pronoun } = namedFiles(files);
-  const refusesInvitation = files.includes(JOB_FILE_NAMES.key);
+  const title = `Your working folder already has ${names}`;
+  const keyThere = files.includes(JOB_FILE_NAMES.key);
+  const configThere = files.includes(JOB_FILE_NAMES.config);
+  const unreadable = configThere && configUnreadable;
+  const unread = `The console could not read ${JOB_FILE_NAMES.config}`;
+  if (unreadable && !keyThere)
+    return {
+      title,
+      refusesInvitation: true,
+      lines: [
+        `${unread}, so no invitation can be created while it is in your ` +
+          "working folder.",
+        `Fix ${JOB_FILE_NAMES.config}, or move it out of your working folder.`,
+      ],
+    };
   return {
-    title: `Your working folder already has ${names}`,
-    refusesInvitation,
+    title,
+    refusesInvitation: keyThere,
     lines: [
-      refusesInvitation
+      keyThere
         ? `A new invitation cannot be created while ${JOB_FILE_NAMES.key} is ` +
           "there: it holds the secret of an exchange already set up."
         : "An invitation created here uses that file's terms, connection, " +
           "and settings, not the ones on these steps.",
-      ...(files.includes(JOB_FILE_NAMES.config)
+      ...(configThere
         ? [
-            "To run the exchange already set up, choose " +
-              `${OPEN_CONFIGURATION_LABEL} below.`,
+            (unreadable
+              ? `${unread}. To run the exchange already set up, fix that ` +
+                "file, then "
+              : "To run the exchange already set up, ") +
+              `choose ${OPEN_CONFIGURATION_LABEL} below.`,
           ]
         : []),
       `To set up a new exchange, ${moveOutOfWorkingFolderStep(files)}` +
-        (refusesInvitation
+        (keyThere
           ? ` and keep ${pronoun}: the exchange already set up cannot run ` +
             `without its ${JOB_FILE_NAMES.key}.`
           : "."),

@@ -79,12 +79,9 @@ function noticeTail(mode: JobHandoff["mode"]): string {
 
 /**
  * The console's notice for a run of `mode`, which took `taken`, as the run
- * stands at `outcome`. Composed raw: the column names are the partner's, and
- * the run view's sink escapes the whole message once as it shows it. A double quote inside a name is
- * doubled, so the name cannot fake the end of its quotes and the sink's escape
- * leaves the doubling as it is. Whole names are cut from the end of the list
- * until the escaped notice fits the sink's budget, and the names not shown are
- * counted.
+ * stands at `outcome`. Composed raw: the run view escapes the whole message
+ * once. A double quote in a partner's column name is doubled, so a name cannot
+ * fake the end of its quotes. Names past the view's length budget are counted.
  */
 export function payloadReceiveTakenConsoleNotice(
   mode: JobHandoff["mode"],
@@ -117,13 +114,11 @@ export function payloadReceiveTakenConsoleNotice(
 }
 
 /**
- * `event` with the console's notice in place of the CLI's where it is a
- * `payloadReceiveTaken` warning from a run of `mode`; any other event
- * unchanged. The CLI raises it at the terms exchange, before any column is
- * sent, so `message` says what the partner declares and `finishedMessage` what
- * it sent, for the page to show once the run finishes. The served `columns` is
- * escaped here, the one pass that field takes; a list not in the CLI's shape is
- * dropped.
+ * `event` with the console's notice in place of the CLI's `payloadReceiveTaken`
+ * warning; any other event unchanged. The CLI raises it before any column is
+ * sent, so `message` says what the partner declares, and `finishedMessage`,
+ * for a finished run, what it sent. `columns` is escaped here, its one pass,
+ * and dropped where it is not in the CLI's shape.
  */
 export function withConsolePayloadReceiveTakenNotice(
   event: RelayEvent,

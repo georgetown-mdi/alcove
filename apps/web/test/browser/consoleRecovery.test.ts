@@ -96,6 +96,8 @@ interface RecoveryStubOptions {
   applyAnswer?: string;
   /** The code the job's DELETE answers with; absent answers 204. */
   deleteStatus?: number;
+  /** The `GET /api/jobs/config/values` body; absent leaves that route 404. */
+  configShow?: object;
 }
 
 /** A folder body holding a result and a shared secret. */
@@ -162,6 +164,8 @@ function stubRecoveryApi(options: RecoveryStubOptions = {}): {
             ? new Response(null, { status: options.inputsStatus })
             : json({ configured: true, files: [] }),
         );
+      if (url === "/api/jobs/config/values" && options.configShow !== undefined)
+        return Promise.resolve(json(options.configShow));
       if (url === "/api/jobs/sftp")
         return Promise.resolve(json({ configured: false }));
       if (url === "/api/jobs/rendezvous")
@@ -401,6 +405,41 @@ describe("console strand recovery panel", () => {
           .query(),
       ).toBeNull(),
     );
+  });
+
+  test("after a reload during a run, says to move the exchange files out only once the run has ended", async () => {
+    persistAttachment("job-live");
+    const api = stubRecoveryApi({
+      jobId: "job-live",
+      status: "running",
+      slotOccupied: true,
+      configShow: { present: false, filesKept: ["alcove.yaml", ".alcove.key"] },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    const title = page.getByText(
+      "Your working folder already has alcove.yaml and .alcove.key",
+    );
+    await expect
+      .element(
+        page.getByText(
+          "An exchange started from this console is still running",
+        ),
+      )
+      .toBeInTheDocument();
+    // The second ask of the slot follows an answer that the run is going.
+    await vi.waitFor(
+      () =>
+        expect(
+          api.captured.filter((r) => r.url === "/api/jobs/slot").length,
+        ).toBeGreaterThan(1),
+      { timeout: 6000 },
+    );
+    expect(title.query()).toBeNull();
+
+    await page.getByRole("button", { name: "Stop this exchange" }).click();
+    await vi.waitFor(() => expect(title.query()).not.toBeNull(), {
+      timeout: 6000,
+    });
   });
 
   test("cancelling the discard confirm removes nothing and keeps the record", async () => {

@@ -184,7 +184,7 @@ const ENTRY_NAMES = ["", "name", "output"];
 class ListRow {
   private readonly entries = new Map<
     string,
-    { name?: string; sent: boolean }
+    { name?: string; sent: boolean; ignored?: boolean }
   >();
   private fromInvitation = false;
 
@@ -195,13 +195,14 @@ class ListRow {
       this.fromInvitation ||= setting.source === "invitation";
     }
     if (name === "is_payload") held.sent = setting.value === true;
+    if (name === "role") held.ignored = setting.value === "ignored";
     this.entries.set(entry, held);
   }
 
   value(): string {
     const names = [...this.entries].map(
-      ([entry, { name, sent }]) =>
-        `${name ?? `entry ${Number(entry) + 1}`}${sent ? " (sent to your partner)" : ""}`,
+      ([entry, { name, sent, ignored }]) =>
+        `${name ?? `entry ${Number(entry) + 1}`}${sent && !ignored ? " (sent to your partner)" : ""}`,
     );
     return (
       names.join(", ") + (this.fromInvitation ? RECORDED_FROM_INVITATION : "")

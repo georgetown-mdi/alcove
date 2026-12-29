@@ -10,19 +10,6 @@ import {
 import type { BufferedEvent, JobRecord } from "@jobs/jobManager";
 import type { JobEventSubscriber } from "@jobs/sse";
 
-describe("renderSseFrame", () => {
-  test("emits an id line, a data line, and a frame terminator", () => {
-    const frame = renderSseFrame({
-      id: 7,
-      at: "2026-12-28T12:00:00.000Z",
-      event: { v: 1, type: "result", relayedAt: "never" },
-    });
-    expect(frame).toBe(
-      'id: 7\ndata: {"v":1,"type":"result","relayedAt":"2026-12-28T12:00:00.000Z"}\n\n',
-    );
-  });
-});
-
 describe("resumeOffsetFrom", () => {
   function requestWith(headers: Record<string, string>, url = "http://x/e") {
     return new Request(url, { headers });

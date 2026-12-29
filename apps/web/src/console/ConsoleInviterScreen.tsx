@@ -923,9 +923,7 @@ export function ConsoleInviterScreen() {
           )}
           {mountedConfiguration.status !== "opened" &&
             pageMint === undefined && (
-              <LeftoverFilesNotice
-                files={workingFolderSettings?.filesKept ?? []}
-              />
+              <LeftoverFilesNotice folder={workingFolderSettings} />
             )}
           <MountedConfigurationCard
             state={mountedConfiguration}
