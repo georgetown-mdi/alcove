@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Asks a deployed web app for every file its pages name, and fails, naming the
 // address, on one that is missing, answers with a page, or has the wrong type.
-// Run by pages_deploy.yaml after each upload.
+// Run by pages_deploy.yaml and release.yaml after each upload.
 //
 // The pages are read at DEPLOYMENT_URL, the deployment the upload made, so the
 // files are that build's. The files are asked for at PUBLIC_URL, the name

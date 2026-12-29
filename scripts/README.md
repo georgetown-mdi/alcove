@@ -107,7 +107,7 @@ check off it. Beside them:
 - `check-served-security-txt.mjs`, the check of a Pages deployment's served
   security.txt the deploy workflows run after each upload;
 - `check-served-assets.mjs`, the check of the files a deployed web app's pages
-  name, which `pages_deploy.yaml` runs after each upload;
+  name, which `pages_deploy.yaml` and `release.yaml` run after each upload;
 - `relay-deployment-check.mjs`, the relay host's deployment check
   `nightly_relay_deployment.yaml` runs;
 - `check-broker-front-logs.mjs`, the check of the broker's TLS front logs

@@ -257,22 +257,26 @@ describe("httpsOrigin", () => {
   });
 });
 
-describe("the web app's deploy workflow", () => {
-  const { jobs } = workflowDocument(
-    REPO_ROOT,
-    `${WORKFLOW_DIR}/pages_deploy.yaml`,
-  );
+describe.each([
+  { workflow: "pages_deploy.yaml", deployJob: "deploy" },
+  { workflow: "release.yaml", deployJob: "pages" },
+])("the check in $workflow", ({ workflow, deployJob }) => {
+  const { jobs } = workflowDocument(REPO_ROOT, `${WORKFLOW_DIR}/${workflow}`);
   const id = "check-served-assets";
 
-  it("runs the check after each successful deploy, off main too", () => {
-    expect([jobs[id].needs].flat()).toEqual(["deploy"]);
-    expect(jobs[id].if).toBe(
-      "${{ !cancelled() && needs.deploy.result == 'success' }}",
-    );
+  it("runs on the site's upload, whenever the security.txt check runs", () => {
+    const securityTxt = jobs["check-security-txt"];
+    expect(jobs[id].needs).toBe(deployJob);
+    expect(jobs[id].needs).toEqual(securityTxt.needs);
+    expect(jobs[id].if).toBe(securityTxt.if);
+    expect(jobs[id].permissions).toEqual(securityTxt.permissions);
+    expect(jobs[id]["continue-on-error"]).toBeUndefined();
     const step = jobs[id].steps.find(
       ({ run }) => run === "node scripts/check-served-assets.mjs",
     );
-    expect(step.env.DEPLOYMENT_URL).toBe("${{ needs.deploy.outputs.siteUrl }}");
+    expect(step.env.DEPLOYMENT_URL).toBe(
+      `\${{ needs.${deployJob}.outputs.siteUrl }}`,
+    );
   });
 
   it("has no job that waits on the check", () => {

@@ -144,6 +144,7 @@
     "build": "contents: read, packages: write",
     "chart": "contents: read, id-token: write, packages: write",
     "check-security-txt": "contents: read",
+    "check-served-assets": "contents: read",
     "cli": "contents: read",
     "dockerhub": "attestations: write, id-token: write, packages: read",
     "dry-run": "contents: read",
