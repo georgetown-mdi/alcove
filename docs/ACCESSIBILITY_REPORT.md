@@ -121,7 +121,7 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks (Level A) | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on most buttons while they work. Known fault: two buttons in the console lose the focus while they work, and it comes back only when the work ends: the one that reads an SFTP server's key, and Verify on the page that verifies a record. |
+| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on most buttons while they work. Known fault: one button in the console, the one that reads an SFTP server's key, loses the focus while it works, and it comes back only when the work ends. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
@@ -129,7 +129,7 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | 3.3.1 Error Identification (Level A) | Partially Supports | An error is described in text, beside the field it is about or in an alert, and a wrong field is marked as wrong. Not shown: that VoiceOver speaks the description with every field. On some fields, such as an SFTP server's address and the address of an SFTP relay, it said "invalid data" without the error, although the page ties the two together. NVDA spoke all the errors of the console's SFTP form. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
 | 4.1.1 Parsing (Level A) | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards. Alcove's pages also have no duplicate ids. |
-| 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA and VoiceOver spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. Known faults: VoiceOver read the whole text of some notices as their name, stopped at empty items it called "menu" after closed sections, and said the old value after a choice in a menu. Two confirm dialogs on the run screen open on their Close button, from which VoiceOver reads the title and not the warning. |
+| 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA and VoiceOver spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. Known faults: VoiceOver read the whole text of some notices as their name, stopped at empty items it called "menu" after closed sections, and said the old value after a choice in a menu. |
 
 ### Table 2: Success Criteria, Level AA
 
