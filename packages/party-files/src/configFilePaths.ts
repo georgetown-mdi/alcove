@@ -12,7 +12,9 @@ import {
   type PathToSave,
   type UnusablePathForm,
 } from "@alcove/cli-contract/config-paths";
+import { compareFileContent } from "@alcove/cli-contract/signing-identity-location";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
+import { MAX_KEY_FILE_BYTES } from "@alcove/core/config/keyFile";
 import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -423,19 +425,6 @@ export function warnOfDefaultKeyFileConflict(
   );
 }
 
-/** Whether the files at `first` and `second` hold different bytes; `false`
- * where that cannot be told. */
-function contentsDiffer(first: string, second: string): boolean {
-  try {
-    const stats = [fs.statSync(first), fs.statSync(second)];
-    if (!stats.every((stat) => stat.isFile())) return false;
-    if (stats[0].size !== stats[1].size) return true;
-    return !fs.readFileSync(first).equals(fs.readFileSync(second));
-  } catch {
-    return false;
-  }
-}
-
 const keyFilesCompared = new Set<string>();
 
 /**
@@ -454,7 +443,8 @@ export function warnOfUnusedExportedKeyFile(
   if (keyFilesCompared.has(used)) return;
   keyFilesCompared.add(used);
   const unused = resolveWrittenPath(folder, EXPORTED_KEY_FILE_NAME);
-  if (!contentsDiffer(used, unused)) return;
+  if (compareFileContent(used, unused, MAX_KEY_FILE_BYTES) !== "different")
+    return;
   getLogger("config").warn(
     `this run uses the key file ${shownPath(used)}, not ` +
       `${shownPath(unused)}, which is beside it and differs. If you meant ` +

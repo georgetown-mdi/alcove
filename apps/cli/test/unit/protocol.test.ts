@@ -533,6 +533,7 @@ import {
   describeResolvedRunShape,
 } from "@alcove/core/pairTableProjection";
 import {
+  sendAbort,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,
@@ -5862,6 +5863,86 @@ test(
   },
 );
 
+test.each([
+  { send: "waits on the partner", partnerTakesFirst: false, warnings: 1 },
+  { send: "has finished", partnerTakesFirst: true, warnings: 0 },
+])(
+  "a signal on an unauthenticated run whose abort frame send $send warns $warnings time(s)",
+  { timeout: 20_000 },
+  async ({ partnerTakesFirst, warnings }) => {
+    let sendingAbort = false;
+    let abortSent = false;
+    vi.mocked(runExchange).mockImplementation((async (
+      conn: MessageConnection,
+    ) => {
+      await conn.send({ message: "first" });
+      sendingAbort = true;
+      await sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]);
+      abortSent = true;
+      // Parked, so the signal finds the run going.
+      return conn.receive();
+    }) as never);
+    const sendSpy = vi.spyOn(FileSyncConnection.prototype, "send");
+
+    const exitSpy = recordProcessExit();
+    const stopped = runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        // Bounds the drain of a frame the partner does not take.
+        options: { ...TWO_PARTY_OPTIONS, inactivityTimeoutMs: 5_000 },
+      },
+      auth: null,
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test-a",
+    });
+    // Its poller never starts, so it takes a message only as the test deletes
+    // one.
+    const partner = new FileSyncConnection(new LocalFSClient(), {
+      verbose: -1,
+      pollingFrequency: 1,
+    });
+    try {
+      await waitForFirstPartyHello(dropDir);
+      await partner.open({ channel: "filedrop", path: dropDir });
+      await partner.synchronize({ selectVersions: true });
+      await vi.waitFor(() => expect(sendingAbort).toBe(true), {
+        timeout: 5_000,
+      });
+      // The first message, then the abort frame.
+      await vi.waitFor(() => expect(sendSpy).toHaveBeenCalledTimes(2));
+      const [first, ...others] = messagesInFolder();
+      expect(others).toEqual([]);
+      if (partnerTakesFirst) {
+        fs.unlinkSync(path.join(dropDir, first));
+        await vi.waitFor(() => expect(abortSent).toBe(true), {
+          timeout: 5_000,
+        });
+        for (const sent of messagesInFolder())
+          fs.unlinkSync(path.join(dropDir, sent));
+      }
+
+      process.emit("SIGINT");
+      if (!partnerTakesFirst) {
+        // The stop ends the waiting send; taking the first message then ends
+        // the close's wait for it.
+        await Promise.resolve(sendSpy.mock.results[1].value).catch(() => {});
+        fs.unlinkSync(path.join(dropDir, first));
+      }
+      await awaitSignalExits(exitSpy, 130, 1);
+      expect(messagesInFolder()).toEqual([]);
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+    } finally {
+      await partner.close().catch(() => {});
+      await Promise.allSettled([stopped]);
+      sendSpy.mockRestore();
+      exitSpy.mockRestore();
+    }
+  },
+);
+
 test("a signal before any partner has started says nothing of a partner's run", async () => {
   const exitSpy = recordProcessExit();
   const stopped = runProtocol({
@@ -6547,6 +6628,47 @@ test.each([
     }
   },
 );
+
+test("a displaced first failure and the refused host key each name the option the run was given", async () => {
+  const keyFileA = path.join(tmpDir, "a.key");
+  const keyFileB = path.join(tmpDir, "b.key");
+  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+  const settingOptions = new Set([
+    "--retain-files",
+    "--server-host-key-fingerprint",
+  ]);
+  const cause = {
+    kind: "file-handling-mismatch",
+    setting: "retain-files",
+    thisSideOn: true,
+  } as const;
+  const hostKey = changedHostKey();
+  failInKeyExchange(() => {
+    hostKey.refuse();
+    throw markFailureCause(
+      new ConnectionError("the settings differ", "transport"),
+      cause,
+    );
+  });
+  try {
+    const results = await Promise.allSettled([
+      runAbortParty(keyFileA, "test-a", { settingOptions }),
+      runAbortParty(keyFileB, "test-b", { settingOptions }),
+    ]);
+    for (const result of results) {
+      const { reason } = result as PromiseRejectedResult;
+      expect(reason).toBe(hostKey.refusal);
+      expect(failureRemedy(reason)).toContain("--server-host-key-fingerprint");
+    }
+  } finally {
+    hostKey.restore();
+  }
+  const displaced = expect.stringMatching(
+    /^this run failed before the SFTP server's host key was refused[^]*--no-retain-files/,
+  );
+  expect(mockState.errors).toEqual([displaced, displaced]);
+});
 
 test.each(
   (["completed", "stopped by a signal", "failed"] as const).flatMap((ending) =>

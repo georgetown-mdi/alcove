@@ -389,11 +389,17 @@ const PASS_NEW_FINGERPRINT =
 
 const hostKeyChangedStep = (
   _cause: FailureCauseOfKind<"sftp-host-key-changed">,
-  { sftpSettings, keptHostKeyPin }: RemedyContext,
+  { sftpSettings, keptHostKeyPin, settingOptions }: RemedyContext,
 ): string => {
   const confirm =
     "Confirm the new fingerprint with whoever runs the server before you " +
     "accept it. If they changed the key, ";
+  // The option replaces the configuration's pin, so editing that changes nothing.
+  if (
+    sftpSettings !== "command-line" &&
+    settingOptions?.has("--server-host-key-fingerprint") === true
+  )
+    return `${confirm}${PASS_NEW_FINGERPRINT}, then run again.`;
   if (
     sftpSettings !== "command-line" ||
     keptHostKeyPin === "from-configuration"

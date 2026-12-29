@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -470,6 +471,47 @@ describe("a .alcove.key and an alcove.key both beside the configuration", () => 
       loadKeyFile(keyFile);
       writeKey(besideConfiguration());
       loadKeyFile(keyFile);
+    } finally {
+      stdio.restore();
+    }
+    expect(stdio.stderrWrites.join("")).not.toContain("this run uses");
+  });
+
+  const posix = process.platform !== "win32";
+  // Root reads a file whatever its mode.
+  const modesApply = posix && process.getuid?.() !== 0;
+
+  test.each<[string, () => void]>([
+    ...(modesApply
+      ? [
+          [
+            "an unreadable file",
+            () => fs.writeFileSync(exportedName(), "x", { mode: 0o000 }),
+          ] satisfies [string, () => void],
+        ]
+      : []),
+    ...(posix
+      ? [
+          [
+            "a named pipe",
+            () => execFileSync("mkfifo", [exportedName()]),
+          ] satisfies [string, () => void],
+        ]
+      : []),
+    ["a folder", () => fs.mkdirSync(exportedName())],
+    [
+      "a file of one size with it, over a key file's",
+      () => {
+        fs.writeFileSync(besideConfiguration(), "a".repeat(10_001));
+        fs.writeFileSync(exportedName(), "b".repeat(10_001));
+      },
+    ],
+  ])("is not warned of where the alcove.key is %s", (_name, put) => {
+    writeKey(besideConfiguration());
+    put();
+    const stdio = captureStdio();
+    try {
+      expect(useDefaultKeyFileFor(configFile)).toBe(besideConfiguration());
     } finally {
       stdio.restore();
     }

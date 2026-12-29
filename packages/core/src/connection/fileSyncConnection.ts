@@ -30,6 +30,7 @@ import {
   type PeerIdFieldSource,
 } from "@alcove/connection-settings/peerIdTemplate";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import { isPartnerAbortFrame } from "@alcove/connection/partnerAbortFrame";
 import {
   HostKeyRefusedError,
   InternalConsistencyError,
@@ -454,6 +455,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   private versionsSelected: RendezvousSelectedVersions | undefined;
   // A sent frame the peer will not read, which close() does not drain.
   private unreadSentFile: string | undefined;
+  private wroteAbortFrame = false;
   private partnerStepWaitMs: number | undefined;
   // Grammar-failing names present at synchronize() entry, which the poll loop
   // tolerates; the new-foreign-file warning counts only later arrivals. Rebuilt
@@ -1340,8 +1342,17 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    * Writes one message for the peer to consume. A failure rejects this call
    * and is not emitted on `error` (see {@link synchronize}).
    */
-  send(data: unknown): Promise<void> {
-    return this.messageLoop.send(data);
+  async send(data: unknown): Promise<void> {
+    await this.messageLoop.send(data);
+    if (isPartnerAbortFrame(data)) this.wroteAbortFrame = true;
+  }
+
+  /**
+   * Whether a send of an abort frame finished. A layer over this connection
+   * can reject that send at its close while this one goes on to write it.
+   */
+  get abortFrameWritten(): boolean {
+    return this.wroteAbortFrame;
   }
 
   // Writes the zero-length marker `<myId>-<originalName>-ack.json`

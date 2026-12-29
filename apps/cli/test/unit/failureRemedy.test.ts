@@ -1783,6 +1783,17 @@ test("an acceptance keeping a configuration answers a changed host key for where
   expect(replaced).not.toContain("leave that option out");
 });
 
+test("a changed host key on a run given --server-host-key-fingerprint asks for the new one there", () => {
+  const given = exchangeStep(CHANGED_HOST_KEY, [
+    "--server-host-key-fingerprint",
+  ]);
+  expect(given).toContain("--server-host-key-fingerprint");
+  expect(given).not.toContain("connection.server.host_key_fingerprint");
+  const without = exchangeStep(CHANGED_HOST_KEY, ["--server-password"]);
+  expect(without).toBe(sftpStep(CHANGED_HOST_KEY));
+  expect(without).toContain("connection.server.host_key_fingerprint");
+});
+
 test.each([
   ["a quick exchange", quickExchangeOptions],
   ["alcove invite", inviteOptions],

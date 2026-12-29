@@ -176,11 +176,24 @@ function isFolder(folder: string): boolean {
 
 /**
  * Whether both paths name regular files with the same bytes, as a key and its
- * copy are. False where either cannot be opened or read, or is not a regular
- * file. The open waits on no pipe's writer (`O_NONBLOCK`, absent on
- * Windows), and a pipe is never read.
+ * copy are. False where that cannot be told ({@link compareFileContent}).
  */
 export function sameFileContent(first: string, second: string): boolean {
+  return compareFileContent(first, second) === "same";
+}
+
+/**
+ * Whether the regular files at `first` and `second` have the same bytes.
+ * Undefined where that cannot be told: either cannot be opened or read or is
+ * not a regular file, or both are of one size over `maxBytes`, and are not
+ * read. The open waits on no pipe's writer (`O_NONBLOCK`, absent on Windows),
+ * and a pipe is never read.
+ */
+export function compareFileContent(
+  first: string,
+  second: string,
+  maxBytes: number = Number.POSITIVE_INFINITY,
+): "same" | "different" | undefined {
   const descriptors: number[] = [];
   const open = (filePath: string) => {
     const fd = openSync(
@@ -193,14 +206,14 @@ export function sameFileContent(first: string, second: string): boolean {
   try {
     const one = open(first);
     const other = open(second);
-    return (
-      one.stats.isFile() &&
-      other.stats.isFile() &&
-      one.stats.size === other.stats.size &&
-      readFileSync(one.fd).equals(readFileSync(other.fd))
-    );
+    if (!one.stats.isFile() || !other.stats.isFile()) return undefined;
+    if (one.stats.size !== other.stats.size) return "different";
+    if (one.stats.size > maxBytes) return undefined;
+    return readFileSync(one.fd).equals(readFileSync(other.fd))
+      ? "same"
+      : "different";
   } catch {
-    return false;
+    return undefined;
   } finally {
     for (const fd of descriptors) closeSync(fd);
   }

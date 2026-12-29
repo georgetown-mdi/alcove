@@ -40,10 +40,7 @@ import {
   describeResolvedMatching,
   describeResolvedRunShape,
 } from "@alcove/core/pairTableProjection";
-import {
-  abortSentOn,
-  sendLocalFaultAbort,
-} from "@alcove/connection/partnerAbortFrame";
+import { sendLocalFaultAbort } from "@alcove/connection/partnerAbortFrame";
 import {
   releasableTermsRotation,
   breaksRoleTieOnIdentity,
@@ -1800,7 +1797,8 @@ const PARTNER_NOT_TOLD_OF_STOP =
  * agreed. A signal sends no frame: that is a message of the connection, and
  * waiting for it would hold the run open
  * (docs/spec/CHANNEL_SECURITY.md#authenticated-abort-marker). A stop that met
- * its partner's run and did not tell it warns the operator.
+ * its partner's run and did not tell it warns the operator, once `closed`
+ * resolves: the close ends a send of an abort frame still waiting.
  * Best-effort, and it never rejects. A WebRTC run sends nothing: its close tells
  * the partner.
  */
@@ -1808,8 +1806,9 @@ async function tellPartnerRunEnded(params: {
   build: PreparedTransport;
   run: RunLifecycle;
   log: ReturnType<typeof getLogger>;
+  closed?: Promise<void>;
 }): Promise<void> {
-  const { build, run, log } = params;
+  const { build, run, log, closed } = params;
   if (
     build.fileSync === undefined ||
     run.exchangeComplete ||
@@ -1828,9 +1827,9 @@ async function tellPartnerRunEnded(params: {
         if (stopped) log.warn(PARTNER_NOT_TOLD_OF_STOP);
       });
   else if (stopped) {
-    const told = build.transport !== undefined && abortSentOn(build.transport);
-    if (build.fileSync.peerId !== undefined && !told)
-      log.warn(PARTNER_NOT_TOLD_OF_STOP);
+    if (build.fileSync.peerId === undefined) return;
+    await closed;
+    if (!build.fileSync.abortFrameWritten) log.warn(PARTNER_NOT_TOLD_OF_STOP);
   } else if (build.transport !== undefined && run.termsAgreed)
     await sendLocalFaultAbort(build.transport, LOCAL_FAULT_ABORT_WAIT_MS);
 }
@@ -2502,16 +2501,19 @@ export async function runProtocol(
     try {
       // Awaited only below the close: the close first ends the run's waits, so
       // no further message starts, and then waits for the marker write itself.
+      let markClosed: () => void = () => {};
+      const closed = new Promise<void>((resolve) => (markClosed = resolve));
       const partnerTold =
         run.signalReceived === undefined
           ? undefined
-          : tellPartnerRunEnded({ build, run, log });
+          : tellPartnerRunEnded({ build, run, log, closed });
       const teardown = await closeRunLayers({
         build,
         run,
         log,
         ceilingMs: transportTeardownCeilingMs(connection.channel),
       });
+      markClosed();
       await partnerTold;
       // The one bounded obligation reached its bound. Cleanup runs after the
       // terminal event, so this goes to the operator log alone -- at error

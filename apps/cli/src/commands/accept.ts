@@ -263,6 +263,7 @@ import {
   allowBlankColumnFlag,
   addSweepOptions,
   INCLUDE_MATCHING_KEY_OPTION,
+  connectionFlagsGiven,
   connectionOverridesFrom,
   parseCommonBootstrapArgs,
   warnConnectionPerPollShortInterval,
@@ -4030,6 +4031,7 @@ async function runAcceptedExchange(
     eventStream,
     reuseExistingConfig: ready.reuseExistingConfig,
     keptIdentityFile: ready.keptIdentityFile,
+    settingOptions: connectionFlagsGiven(options),
     namesKeptServer,
     keptHostKeyPin: ready.mode === "online" ? ready.keptHostKeyPin : undefined,
     writeWithoutRenamingNoticeShown:

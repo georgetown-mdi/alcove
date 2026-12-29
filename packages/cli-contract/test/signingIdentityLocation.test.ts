@@ -9,6 +9,7 @@ import {
   BESIDE_CONFIGURATION_IDENTITY_FILE_NAME,
   defaultSigningFolder,
   locateSigningIdentity,
+  compareFileContent,
   sameFileContent,
   windowsAccountFolder,
   SIGNING_FOLDER_VARIABLE,
@@ -173,6 +174,23 @@ describe("sameFileContent", () => {
     expect(reads).toEqual([]);
     expect(sameFileContent(key, key)).toBe(true);
     expect(reads).toHaveLength(2);
+  });
+
+  it("tells no difference from what it cannot read", () => {
+    const key = put("key", "a");
+    expect(compareFileContent(key, put("other", "b"))).toBe("different");
+    expect(compareFileContent(key, path.join(root, "gone"))).toBeUndefined();
+    expect(compareFileContent(key, root)).toBeUndefined();
+  });
+
+  it("reads neither file of one size over the limit", () => {
+    const one = put("one", "ab");
+    const other = put("other", "cd");
+    reads.length = 0;
+    expect(compareFileContent(one, other, 1)).toBeUndefined();
+    expect(compareFileContent(one, put("longer", "abc"), 1)).toBe("different");
+    expect(reads).toEqual([]);
+    expect(compareFileContent(one, other, 2)).toBe("different");
   });
 
   it.skipIf(process.platform === "win32")("waits on no named pipe", () => {
