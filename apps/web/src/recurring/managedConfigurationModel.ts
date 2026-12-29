@@ -246,14 +246,14 @@ function signingOffKeepingPin(signing: ExchangeSpec["signing"]): boolean {
 }
 
 /**
- * The settings a stored document states that the configuration view neither
- * shows nor edits, named in snake_case and sorted: every top-level setting but
+ * The settings a stored document states that the configuration view does not
+ * edit, named in snake_case and sorted: every top-level setting but
  * the connection, the linkage terms, the five the settings editor edits, the
  * parts the lead names as ones this app cannot run, and, where the receipt
  * setting is shown ({@link showsReceiptSetting}), a `signing` block in the
  * form signing off leaves (that setting shows it), then the connection's
- * `options` block and every connection setting beyond the channel's locator,
- * none of which the connection rows show. Each is written back to the
+ * `options` block and every connection setting beyond the channel's locator.
+ * Each is written back to the
  * configuration the surface exports exactly as it was read.
  */
 export function heldSettings(record: ManagedExchangeRecord): Array<string> {
@@ -281,6 +281,22 @@ export function heldSettings(record: ManagedExchangeRecord): Array<string> {
   ].sort();
 }
 
+/** {@link heldSettings}'s names as the sentence gives them: the column types and
+ * the cleaning in words, first, and every other setting by its name in the
+ * file, where it is edited. */
+function heldSettingWords(fields: ReadonlyArray<string>): Array<string> {
+  const inWords = [
+    ...(fields.includes("metadata") ? ["column types"] : []),
+    ...(fields.includes("standardization") ? ["cleaning steps"] : []),
+  ].join(" and ");
+  return [
+    ...(inWords === "" ? [] : [inWords]),
+    ...fields.filter(
+      (field) => field !== "metadata" && field !== "standardization",
+    ),
+  ];
+}
+
 /** The sentence naming the settings {@link heldSettings} names, or undefined
  * where the document states none. */
 export function heldSettingsSentence(
@@ -291,8 +307,8 @@ export function heldSettingsSentence(
   return (
     "This configuration states " +
     (fields.length === 1 ? "a setting" : "settings") +
-    " this app keeps unchanged but does not show or edit: " +
-    fields.join(", ") +
+    " this app keeps unchanged but does not edit: " +
+    heldSettingWords(fields).join(", ") +
     "."
   );
 }

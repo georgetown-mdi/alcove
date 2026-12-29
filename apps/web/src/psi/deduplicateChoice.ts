@@ -18,6 +18,16 @@
 export const DEDUPLICATE_CONTROL_LABEL =
   "Let several of my records match one of my partner's";
 
+/** What the review and a saved exchange's page call the setting, as the terms
+ * panel does. */
+export const DUPLICATE_MATCHES_LABEL = "Duplicate matches";
+
+/** This party's own side of the setting, as fixed copy. */
+export const OWN_DUPLICATE_MATCHES = {
+  allowed: "Several of your records can match one partner record",
+  notAllowed: "No more than one of your records matches one partner record",
+} as const;
+
 /** What leaving it off means, as the control's own description. */
 export const DEDUPLICATE_CONTROL_DESCRIPTION =
   "Your own side of this setting. Leave it off and no more than one of your " +

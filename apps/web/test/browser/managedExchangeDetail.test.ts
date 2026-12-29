@@ -374,6 +374,22 @@ describe("managed exchange detail configuration", () => {
     expect(app.container.textContent).not.toContain("\u202e");
   });
 
+  test("states the settings a run uses beside the terms", async () => {
+    app.render(managedDetail({ record: record("inviter") }));
+    await expect.element(page.getByText("Matched on")).toBeInTheDocument();
+    const labels = [...app.container.querySelectorAll("dt")].map(
+      (label) => label.textContent,
+    );
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        "Your partner",
+        "Cleaning",
+        "Duplicate matches",
+        "Columns you receive",
+      ]),
+    );
+  });
+
   test("a rejecting re-invite on the healthy detail surface shows the error and the button loads while pending", async () => {
     // The re-invite button lives on the healthy detail surface, where no failure
     // branch renders -- so its in-flight and failed state must be visible here, not

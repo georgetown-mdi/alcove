@@ -57,6 +57,19 @@ const DEFAULT_LINKAGE_FIELDS: ReadonlyArray<LinkageField> = [
   { name: "street_number", type: "street_number" },
 ];
 
+/** The `allowedCharacters` class the built-in field of `type` declares, or
+ * undefined where it declares none. */
+export function builtInAllowedCharacters(
+  type: LinkageField["type"],
+): string | undefined {
+  const constraints = DEFAULT_LINKAGE_FIELDS.find(
+    (field) => field.type === type,
+  )?.constraints;
+  return constraints !== undefined && "allowedCharacters" in constraints
+    ? constraints.allowedCharacters
+    : undefined;
+}
+
 /** A precision band of the catalog: the share, in percent, of the pairs a rule
  * accepts at its position in the order that are the same person, at least. */
 export type PrecisionBand = 99 | 95;

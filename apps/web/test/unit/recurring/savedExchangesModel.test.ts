@@ -35,7 +35,7 @@ describe("savedExchangeRow", () => {
   test("names the side and a status with no finished run", () => {
     const row = savedExchangeRow(record({ side: "inviter" }), undefined, NOW);
     expect(row.sideLabel).toBe("You sent the invitation");
-    expect(row.status).toBe("No finished run yet");
+    expect(row.status).toBe("No run since you saved it");
     expect(row.expired).toBe(false);
   });
 

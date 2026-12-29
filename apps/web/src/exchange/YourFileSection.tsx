@@ -91,7 +91,7 @@ export function YourFileSection({
         withAsterisk
         required
         label="Your name or agency"
-        description="Recorded in the invitation's linkage terms so your partner can identify you"
+        description="Your partner sees this name"
         value={name}
         maxLength={200}
         onChange={(event) => onNameChange(event.currentTarget.value)}

@@ -152,6 +152,13 @@ export function ResumeInvitationOffer({
         setExpired(true);
         return;
       }
+      if (outcome.kind === "not-loaded") {
+        setAlert({
+          title: "The file could not be read",
+          message: outcome.message,
+        });
+        return;
+      }
       setAlert(
         outcome.kind === "unreadable"
           ? {

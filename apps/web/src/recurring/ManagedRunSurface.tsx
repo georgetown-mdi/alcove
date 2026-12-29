@@ -21,6 +21,7 @@ import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import {
   managedSftpRunTarget,
+  managedSigningFingerprint,
   sftpDocumentNamesCredential,
 } from "@psi/managed/managedExchangeRecord";
 import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
@@ -180,6 +181,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
     partnerMet,
     termsChangeQuestion,
   } = runState;
+  const matchingLine = matching && describeResolvedMatching(matching);
   // The record, its detail, and the backup affordances all read the browser's own
   // store and render offline; a run is a live two-party session and cannot. The
   // gate is the browser's signal plus requests to this page's own server, made in
@@ -635,8 +637,8 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   : ""}
               </p>
             )}
-            {running && matching !== undefined && (
-              <p className={styles.sub}>{describeResolvedMatching(matching)}</p>
+            {running && matchingLine !== undefined && (
+              <p className={styles.sub}>{matchingLine}</p>
             )}
             <BackupPanel
               marker={load.backupMarker}
@@ -644,6 +646,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
               failed={exportFailed}
               runInFlight={runInFlight}
               scheduleOn={load.record.schedule !== undefined}
+              signsReceipts={
+                managedSigningFingerprint(load.record) !== undefined
+              }
               refusal={refusedBackup}
               onBackUp={backUp}
             />

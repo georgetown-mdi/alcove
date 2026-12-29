@@ -1,5 +1,6 @@
 import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/linkage-terms/linkageTermsSchema";
+import { clipToRenderedCost } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -18,7 +19,6 @@ import {
   settledReceiveValue,
 } from "@psi/ledger";
 import { dateTimeLabel } from "@psi/formatting";
-import { keyFieldsLine } from "@psi/keyFieldsLine";
 
 import {
   TRANSPORT_LEDGER_LABELS,
@@ -311,14 +311,22 @@ export function acceptorLedgerRows(
   ];
 }
 
-/** The per-key "Matched on" row, each key stated by the fields it matches on
- * ({@link keyFieldsLine}) rather than by its name. */
+/** The most characters of a key's name the "Matched on" row shows, so names
+ * the partner made long do not push the ledger's other rows away. The terms
+ * panel shows each name to the summary's own bound. */
+const LEDGER_KEY_NAME_MAX_LENGTH = 64;
+
+/** The per-key "Matched on" row, each key by its name, as the inviter's ledger
+ * states it. The partner wrote the names, which the summary has already made
+ * safe to display; the number before each is this page's. The fields a key
+ * matches on are in the terms panel, under Matching strategies. */
 function acceptorMatchedOnRow(summary: InvitationSummary): AcceptorLedgerRow {
   return summary.linkageKeys.length > 0
     ? {
         label: "Matched on",
         value: summary.linkageKeys.map(
-          (key, index) => `${index + 1}. ${keyFieldsLine(key)}`,
+          (key, index) =>
+            `${index + 1}. ${clipToRenderedCost(key.name, LEDGER_KEY_NAME_MAX_LENGTH)}`,
         ),
         shareBar: true,
       }

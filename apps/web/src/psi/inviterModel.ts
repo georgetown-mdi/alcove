@@ -9,6 +9,8 @@ import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
 } from "@alcove/core/consent/consentFacts";
+import { canonicalString } from "@alcove/document-schema/canonical";
+
 import {
   authoredLinkageFields,
   precisionFloorSelectionStatement,
@@ -39,8 +41,14 @@ import {
   buildAdvancedTerms,
   commonIdNames,
   commonIdsToBind,
+  draftWithRecommendedCleaning,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
+
+import {
+  DUPLICATE_MATCHES_LABEL,
+  OWN_DUPLICATE_MATCHES,
+} from "./deduplicateChoice";
 
 import { directionForOutput } from "./authoring/advancedInviteTypes";
 import { firstProblemNamed } from "./firstProblemNamed";
@@ -63,6 +71,7 @@ import {
   identifierProblem,
   identifiersStoppedSending,
   metadataLabelingRows,
+  seedRows,
   stoppedSendingNotice,
 } from "./inviterEditor";
 
@@ -304,6 +313,23 @@ export function openedTermsStated(
  * check-your-answers row, so the two surfaces cannot disagree. */
 function cleaningFact({ standardization }: StatedTerms): string {
   return countedNoun(standardization.length, "field");
+}
+
+/** Whether `stated` cleans the file as Alcove does unasked: the recommended
+ * cleaning for the draft's columns and keys, whatever its order. */
+function cleaningIsRecommended(
+  editor: InviterEditor,
+  csv: AcquiredCsv,
+  { standardization }: StatedTerms,
+): boolean {
+  const comparable = (cleaning: Standardization) =>
+    cleaning.map((entry) => canonicalString(entry)).sort();
+  const recommended = draftWithRecommendedCleaning(
+    editor.draft,
+    seedRows(csv),
+    csv.dateInputFormats,
+  ).standardization;
+  return comparable(standardization).join() === comparable(recommended).join();
 }
 
 /** The key-count summary ("2 keys") shared by the Customize fact and the
@@ -886,7 +912,11 @@ export function answersRows(
     },
     {
       label: "Cleaning",
-      value: `${cleaningFact(stated)}, filled in from your file`,
+      value: `${cleaningFact(stated)}, ${
+        cleaningIsRecommended(editor, csv, stated)
+          ? "filled in from your file"
+          : "set by you"
+      }`,
       changeTarget: "cleaning",
     },
     {
@@ -906,6 +936,12 @@ export function answersRows(
     {
       label: "Rules selected",
       value: rulesSelectedFact(editor),
+      changeTarget: "keys",
+    },
+    {
+      label: DUPLICATE_MATCHES_LABEL,
+      value:
+        OWN_DUPLICATE_MATCHES[terms.deduplicate ? "allowed" : "notAllowed"],
       changeTarget: "keys",
     },
     {

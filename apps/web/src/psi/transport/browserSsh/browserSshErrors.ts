@@ -135,6 +135,10 @@ export class BrowserSshSubsystemRefusedError extends Error {
   }
 }
 
+/** The relay's close code for a server that refused its connection or did not
+ * accept it in time (docs/spec/SFTP_RELAY.md, Close codes). */
+export const RELAY_CLOSE_SERVER_UNREACHABLE = 4001;
+
 /** The relay WebSocket closed; `code` is from the relay's close-code table. */
 export class BrowserSshRelayClosedError extends Error {
   override readonly name = "BrowserSshRelayClosedError";
@@ -145,7 +149,11 @@ export class BrowserSshRelayClosedError extends Error {
     readonly serverAnswered: boolean,
   ) {
     super(
-      `The SFTP relay closed the connection (code ${code}${reason === "" ? "" : `: ${reason}`}).`,
+      code === RELAY_CLOSE_SERVER_UNREACHABLE
+        ? "The SFTP relay could not reach the SFTP server. Ask whoever runs " +
+            "the relay to check that the server is running and that the relay " +
+            "has the server's address and port, then run the exchange again."
+        : `The SFTP relay closed the connection (code ${code}${reason === "" ? "" : `: ${reason}`}).`,
     );
   }
 }

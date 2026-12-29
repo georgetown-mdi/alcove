@@ -17,7 +17,10 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
-import { BackupPanel } from "@recurring/ManagedRunSections";
+import {
+  BACKUP_LEAVES_SIGNING_KEY_NOTE,
+  BackupPanel,
+} from "@recurring/ManagedRunSections";
 import { MANAGED_BACKUP_SECTION_ID } from "@recurring/managedSectionIds";
 import { SavedExchanges } from "@recurring/SavedExchanges";
 
@@ -89,7 +92,7 @@ describe("saved list links into a saved exchange's sections", () => {
 });
 
 describe("the backup panel as a fragment target", () => {
-  function renderBackupPanel() {
+  function renderBackupPanel(signsReceipts = false) {
     app.render(
       createElement(BackupPanel, {
         marker: undefined,
@@ -97,10 +100,24 @@ describe("the backup panel as a fragment target", () => {
         failed: false,
         runInFlight: false,
         scheduleOn: false,
+        signsReceipts,
         onBackUp: () => undefined,
       }),
     );
   }
+
+  test.each([true, false])(
+    "says the signing key is left out only where there is one (%s)",
+    async (signsReceipts) => {
+      renderBackupPanel(signsReceipts);
+      await expect
+        .element(page.getByText("Back up this exchange."))
+        .toBeInTheDocument();
+      expect(
+        page.getByText(BACKUP_LEAVES_SIGNING_KEY_NOTE).query() !== null,
+      ).toBe(signsReceipts);
+    },
+  );
 
   test("scrolls into view and takes focus when the fragment names it", async () => {
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");

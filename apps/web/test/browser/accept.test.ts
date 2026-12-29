@@ -2742,13 +2742,14 @@ describe("acceptor screen: run and completion", () => {
     // The acceptor's mirror of the inviting seat's pre-round statement: the pair
     // is readable while the exchange is still running, not only once it has
     // finished, and it is shown as plain run status rather than through the
-    // warnings alert, which an ordinary one-to-one run never raises.
+    // warnings alert.
     const matching = {
       localDeduplicate: false,
-      partnerDeduplicate: false,
-      cardinality: "one-to-one" as const,
+      partnerDeduplicate: true,
+      cardinality: "one-to-many" as const,
     };
-    const sentence = describeResolvedMatching(matching);
+    const sentence = describeResolvedMatching(matching) ?? "";
+    expect(sentence).toContain("your partner turned it on");
     const paragraphsSaying = (text: string) =>
       Array.from(document.querySelectorAll("p")).filter(
         (el) => el.textContent === text,
@@ -3666,6 +3667,42 @@ describe("acceptor screen: run and completion", () => {
     } finally {
       vi.mocked(dialAsAcceptor).mockReset();
     }
+  });
+});
+
+describe("WebAcceptorScreen: the matched-on list shows the inviter's key names", () => {
+  test("each name is one entry of its own, and a long one is cut short", async () => {
+    const imitation = `SSN ${"-".repeat(120)} 2. Results go to You only`;
+    window.location.hash = await encodeAcceptToken({
+      linkageTerms: {
+        ...acceptorTerms,
+        linkageKeys: [
+          { ...acceptorTerms.linkageKeys[0], name: imitation },
+          ...acceptorTerms.linkageKeys.slice(1),
+        ],
+      },
+    });
+    app.render(createElement(WebAcceptorScreen));
+    await expect
+      .element(page.getByText("Invitation from County Health Department"))
+      .toBeInTheDocument();
+
+    const row = Array.from(
+      document.querySelectorAll(`.${styles.ledgerRow}`),
+    ).find((candidate) =>
+      candidate.querySelector("dt")?.textContent.startsWith("Matched on"),
+    );
+    const entries = Array.from(row?.querySelectorAll("dd li") ?? []).map(
+      (entry) => entry.textContent,
+    );
+    expect(entries).toHaveLength(acceptorTerms.linkageKeys.length);
+    expect(entries[0]).toMatch(/^1\. SSN -/);
+    expect(entries[0]).not.toContain("Results go to");
+    expect(entries.slice(1)).toEqual(
+      acceptorTerms.linkageKeys
+        .slice(1)
+        .map((key, index) => `${index + 2}. ${key.name}`),
+    );
   });
 });
 

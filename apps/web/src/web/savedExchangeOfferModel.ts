@@ -52,7 +52,7 @@ export function savedExchangeDescription(
   match: SavedExchangeForInvitation,
 ): string {
   return match.lastRunAt === undefined
-    ? "No finished run yet"
+    ? "No run since you saved it"
     : `Last run ${dateTimeLabel(new Date(match.lastRunAt))}`;
 }
 

@@ -1921,3 +1921,52 @@ describe("a transform param the consent summary displays", () => {
     );
   });
 });
+
+describe("the allowed-character class of a field", () => {
+  const defaults = getDefaultLinkageTerms("Riverbend");
+  const classed = defaults.linkageFields.filter(
+    (field) =>
+      field.constraints !== undefined &&
+      "allowedCharacters" in field.constraints,
+  );
+  const shown = (linkageFields: Array<LinkageField>) =>
+    summarizeInvitation({
+      version: "1.0.0",
+      sharedSecret: "s".repeat(43),
+      expires: "2099-01-01T00:00:00.000Z",
+      linkageTerms: { ...defaults, linkageFields },
+    } as Parameters<typeof summarizeInvitation>[0]).linkageFields.map(
+      (field) => field.allowedCharacters,
+    );
+
+  test("is left out where every field declares the built-in terms' own", () => {
+    expect(classed.length).toBeGreaterThan(0);
+    expect(shown(defaults.linkageFields).every((c) => c === undefined)).toBe(
+      true,
+    );
+  });
+
+  test.each(["A-Z", "A-Z  ", "a-z ", "^A-Z ", " A-Z", "A-Z \u200b"])(
+    "is shown where it differs from the built-in one: %j",
+    (allowedCharacters) => {
+      for (const field of classed) {
+        const [value] = shown([
+          { ...field, constraints: { allowedCharacters } } as LinkageField,
+        ]);
+        expect(value).toBeDefined();
+      }
+    },
+  );
+
+  test("is shown on a type the built-in terms give no class", () => {
+    expect(
+      shown([
+        {
+          name: "maiden",
+          type: "maiden_name",
+          constraints: { allowedCharacters: "A-Z " },
+        } as LinkageField,
+      ]),
+    ).toEqual(["A-Z "]);
+  });
+});

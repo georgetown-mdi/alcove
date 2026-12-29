@@ -17,6 +17,7 @@
 
 import {
   displayText,
+  firstPartyNote,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
@@ -28,6 +29,10 @@ import {
   MISSING_INPUT_CLAUSE,
   recordedRelayStep,
 } from "@psi/managed/managedFailureNotice";
+import {
+  DUPLICATE_MATCHES_LABEL,
+  OWN_DUPLICATE_MATCHES,
+} from "@psi/deduplicateChoice";
 import {
   MAX_RELAY_URL_LENGTH,
   RELAY_URL_FIELD_LABELS,
@@ -44,6 +49,7 @@ import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
+import { stepLabel } from "@psi/standardizationAuthoring";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import {
@@ -64,6 +70,7 @@ import type {
   ManagedExchangeSide,
 } from "@psi/managed/managedExchangeRecord";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
+import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
@@ -98,9 +105,10 @@ export interface ConfigRow {
 
 /**
  * The read-only linkage-terms rows for the configuration view, derived from this
- * party's persisted exchange-file document: the matched-on keys, what this party
- * sends, whether it receives the result, and the legal agreement. Renders names
- * and categories only, never a row value, exactly as the document states (see
+ * party's persisted exchange-file document: the matched-on keys, the cleaning,
+ * the duplicate matches each side allows, what this party sends and receives,
+ * and the legal agreement. Renders names and categories only, never a row
+ * value, exactly as the document states (see
  * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `exchangeFile` row).
  */
 export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
@@ -117,6 +125,8 @@ export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
     keys.length > 0
       ? { label: "Matched on", values: keys }
       : { label: "Matched on", muted: "No keys" },
+    cleaningRow(exchangeFile),
+    ...duplicateMatchesRows(exchangeFile),
     sent.length > 0
       ? {
           label: "You send",
@@ -127,6 +137,7 @@ export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
       label: "You receive the result",
       value: terms.output.expectsOutput ? displayText`Yes` : displayText`No`,
     },
+    receivedColumnsRow(exchangeFile),
     terms.legalAgreement?.reference !== undefined &&
     terms.legalAgreement.reference !== ""
       ? {
@@ -135,6 +146,89 @@ export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
         }
       : { label: "Legal agreement", muted: "None" },
   ];
+}
+
+/** The columns the document says the partner sends. A document that does not
+ * say leaves them open: a run fills them in from what the partner declares. */
+function receivedColumnsRow({ linkageTerms }: ExchangeSpec): ConfigRow {
+  const label = "Columns you receive";
+  if (!linkageTerms.output.expectsOutput || linkageTerms.algorithm === "psi-c")
+    return { label, muted: "None" };
+  const received = linkageTerms.payload?.receive;
+  if (received === undefined)
+    return { label, muted: "Whatever your partner sends in the next run" };
+  return received.length > 0
+    ? { label, values: received.map(({ name }) => sanitizeForDisplay(name)) }
+    : { label, muted: "None" };
+}
+
+/** What cleaning a run applies to each field before matching. */
+function cleaningRow({ standardization }: ExchangeSpec): ConfigRow {
+  const label = "Cleaning";
+  if (standardization === undefined)
+    return { label, muted: "Filled in from your file at each run" };
+  if (standardization.length === 0) return { label, muted: "None" };
+  return {
+    label,
+    values: standardization.map(({ output, input, steps }) => {
+      const field = sanitizeForDisplay(output);
+      const column = sanitizeForDisplay(input);
+      const applied = firstPartyNote(
+        steps === undefined || steps.length === 0
+          ? "no cleaning"
+          : steps.map((step) => stepLabel(step)).join(", "),
+      );
+      return displayText`${field}, from column ${column}: ${applied}`;
+    }),
+  };
+}
+
+/** Whether several of one party's records can match one of the other's: this
+ * party's side, and the partner's where the document holds what their
+ * invitation declared. */
+function duplicateMatchesRows({
+  linkageTerms,
+  expectedPartnerDeduplicate,
+}: ExchangeSpec): Array<ConfigRow> {
+  const own =
+    OWN_DUPLICATE_MATCHES[linkageTerms.deduplicate ? "allowed" : "notAllowed"];
+  return [
+    { label: DUPLICATE_MATCHES_LABEL, value: firstPartyNote(own) },
+    ...(expectedPartnerDeduplicate === undefined
+      ? []
+      : [
+          {
+            label: "Your partner's duplicate matches",
+            value: expectedPartnerDeduplicate
+              ? displayText`Several of your partner's records can match one of yours`
+              : displayText`No more than one of your partner's records matches one of yours`,
+          },
+        ]),
+  ];
+}
+
+/**
+ * The partner's name row, from the newest run in the exchange's accounting of
+ * disclosures: the exchange file names only this party, so nothing holds the
+ * partner's name before a run here is on record.
+ */
+export function partnerNameRow(
+  read: DisclosureAccountingRead | undefined,
+): ConfigRow {
+  const label = "Your partner";
+  if (read === undefined) return { label, muted: "Reading the last run" };
+  if (read.kind === "none")
+    return { label, muted: "Shown after the next run in this browser" };
+  if (read.kind !== "accounting")
+    return { label, muted: "Not available: the last run could not be read" };
+  const name = read.accounting.entries.at(-1)?.partnerIdentity;
+  return name === undefined
+    ? { label, muted: UNNAMED_PARTY_LABEL }
+    : {
+        label,
+        value: sanitizeForDisplay(name),
+        note: "The name your partner gave in the last run here. Alcove has not verified it.",
+      };
 }
 
 /** What the configuration view calls each channel an exchange runs over. */

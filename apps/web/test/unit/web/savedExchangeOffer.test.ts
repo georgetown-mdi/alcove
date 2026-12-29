@@ -140,7 +140,7 @@ describe("what the offer states", () => {
         "partner sent it to set one of them up again, choose that one",
     );
     expect(savedExchangeName(SECOND)).toBe("(unnamed exchange)");
-    expect(savedExchangeDescription(FIRST)).toBe("No finished run yet");
+    expect(savedExchangeDescription(FIRST)).toBe("No run since you saved it");
     expect(savedExchangeDescription(SECOND)).toBe(
       `Last run ${dateTimeLabel(new Date(SECOND.lastRunAt))}`,
     );

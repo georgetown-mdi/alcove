@@ -39,9 +39,11 @@ import { ATTACH_AGREEMENT_DESCRIPTION } from "@exchange/AgreementTab";
 import { WebLobby } from "@web/WebLobby";
 
 import {
+  LIVE_INVITATION_KEPT,
   SAVED_INVITATION_KEPT,
   SAVED_INVITATION_REPLACED,
   SAVED_LATE_REPLACED,
+  SEPARATOR_PROBLEM,
 } from "@web/webInviterScreenModel";
 import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
@@ -1552,6 +1554,45 @@ describe("inviter screen", () => {
     expect(page.getByText("Share this invitation").query()).toBeNull();
   });
 
+  test("Back from a live invitation says that creating again replaces it", async () => {
+    await createSealedInvitation();
+    window.history.back();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+    await expect
+      .element(
+        page.getByRole("status").filter({ hasText: LIVE_INVITATION_KEPT }),
+      )
+      .toBeInTheDocument();
+
+    // Creating again does what the notice says: another run, and the first one
+    // stopped.
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
+    expect(lifecycleCall(0).signal.aborted).toBe(true);
+  });
+
+  test("Back from a finished exchange says nothing of the used invitation", async () => {
+    await createSealedInvitation();
+    lifecycleCall(0).onResult(
+      {
+        kind: "matched" as const,
+        resultsUrl: URL.createObjectURL(new Blob(["a,b\n"])),
+        matchedRecordCount: 12,
+      },
+      TEST_RUN_COMPLETION,
+    );
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Exchange complete");
+    window.history.back();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+    expect(page.getByText(LIVE_INVITATION_KEPT).query()).toBeNull();
+  });
+
   test("the unload prompt arms with the file and lets go once the invitation exists and its run is over", async () => {
     expectConsole("error", "Error: kex failed");
     // A cancelable beforeunload dispatched at the window is answered by the
@@ -2803,6 +2844,27 @@ describe("inviter screen", () => {
     });
   });
 
+  test("an empty Other separator holds Create when a Customize tab leads back to it", async () => {
+    await reachReviewCreate();
+    await page.getByRole("button", { name: /Your file/ }).click();
+    await page
+      .getByRole("combobox", { name: "How your file separates fields" })
+      .selectOptions(CSV_DELIMITER_OTHER);
+    await page.getByRole("button", { name: /^Cleaning/ }).click();
+    await page.getByRole("button", { name: /Back to Review & create/ }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+    await expect
+      .element(page.getByRole("button", { name: "Create invitation" }))
+      .toBeDisabled();
+    // The problem listed leads to the setting that clears it.
+    await page.getByRole("button", { name: SEPARATOR_PROBLEM.message }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your file");
+  });
+
   test("the first rows of a file leave the page while another is read", async () => {
     app.render(createElement(InviterScreen));
     await expect.element(page.getByLabelText("Your name")).toBeInTheDocument();
@@ -3024,14 +3086,15 @@ describe("inviter screen", () => {
     // The pre-round statement is the timing half: an operator can read what
     // their partner presented while the exchange is still running, which is the
     // only point at which reading it can change what they do. It states the
-    // run's own terms, so it is shown as plain run status -- an ordinary
-    // one-to-one run raises no warning, and the warnings alert never mounts.
+    // run's own terms, so it is shown as plain run status, and the warnings
+    // alert never mounts.
     const matching = {
       localDeduplicate: false,
-      partnerDeduplicate: false,
-      cardinality: "one-to-one" as const,
+      partnerDeduplicate: true,
+      cardinality: "one-to-many" as const,
     };
-    const sentence = describeResolvedMatching(matching);
+    const sentence = describeResolvedMatching(matching) ?? "";
+    expect(sentence).toContain("your partner turned it on");
     const paragraphsSaying = (text: string) =>
       Array.from(document.querySelectorAll("p")).filter(
         (el) => el.textContent === text,

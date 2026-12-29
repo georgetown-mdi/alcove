@@ -108,17 +108,25 @@ export function projectPairTable(
 }
 
 /**
- * State this party's declared `deduplicate`, the partner's, and the resulting
- * cardinality. Only possible after the terms exchange, when the pair exists.
- * The values render as fixed literals, so no partner-authored text is
- * interpolated.
+ * State which party turned `deduplicate` on and the resulting cardinality, or
+ * undefined where neither did. Only possible after the terms exchange, when the
+ * pair exists. Fixed copy, so no partner-authored text is interpolated.
  */
-export function describeResolvedMatching(matching: ResolvedMatching): string {
+export function describeResolvedMatching({
+  localDeduplicate,
+  partnerDeduplicate,
+  cardinality,
+}: ResolvedMatching): string | undefined {
+  if (!localDeduplicate && !partnerDeduplicate) return undefined;
+  const turnedOn =
+    localDeduplicate && partnerDeduplicate
+      ? "you and your partner both turned it on"
+      : localDeduplicate
+        ? "you turned it on and your partner did not"
+        : "your partner turned it on and you did not";
   return (
-    "Deduplication as agreed at the terms exchange: you declared deduplicate " +
-    `${String(matching.localDeduplicate)}, your partner declared deduplicate ` +
-    `${String(matching.partnerDeduplicate)}. This run matches ` +
-    `${matching.cardinality}.`
+    `Deduplication as agreed at the terms exchange: ${turnedOn}. This run ` +
+    `matches ${cardinality}.`
   );
 }
 

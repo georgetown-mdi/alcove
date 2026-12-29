@@ -358,6 +358,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.ledgerValueList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* An entry's wrapped lines sit under its text, past the "1. " it starts with. */
+.ledgerValueList li {
+  padding-left: 3ch;
+  text-indent: -3ch;
+}
+
 .dash {
   color: var(--app-faint);
 }

@@ -14,9 +14,10 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
       "What arrived when the exchange finished: the records you both hold " +
       "and any columns your partner sent.",
     "Matched on":
-      "The fields used to decide whether your record and your partner's " +
-      "record are the same, tried in order. Only cryptographic fingerprints " +
-      "of these fields are compared; the values themselves are not revealed.",
+      "The names of the matching keys used to decide whether your record and " +
+      "your partner's record are the same, tried in order. Only " +
+      "cryptographic fingerprints of each key's fields are compared; the " +
+      "values themselves are not revealed.",
     Expires:
       "When the invitation stops working. If it expires before the exchange " +
       "runs, a new invitation is needed. If your partner made it with a " +

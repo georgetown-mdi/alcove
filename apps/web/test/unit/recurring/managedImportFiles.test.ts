@@ -126,6 +126,7 @@ describe("what the pair import says", () => {
   test.each([
     [
       "metadata",
+      "column types",
       {
         metadata: [
           {
@@ -139,22 +140,27 @@ describe("what the pair import says", () => {
     ],
     [
       "standardization",
+      "cleaning steps",
       {
         standardization: [
           { output: "first_name", input: "first_name", steps: [] },
         ],
       },
     ],
-    ["expected_partner_deduplicate", { expectedPartnerDeduplicate: true }],
+    [
+      "expected_partner_deduplicate",
+      "expected_partner_deduplicate",
+      { expectedPartnerDeduplicate: true },
+    ],
   ] as const)(
     "a landed pair whose file states %s names it as kept unchanged",
-    (name, settings) => {
+    (_name, words, settings) => {
       const notice = pairImportedNotice(importedPair(settings));
 
       expect(notice.title).toBe(PAIR_IMPORTED_NOTICE.title);
       expect(notice.lead).toBe(PAIR_IMPORTED_NOTICE.lead);
       expect(notice.consequences).toEqual([
-        `This configuration states a setting this app keeps unchanged but does not show or edit: ${name}.`,
+        `This configuration states a setting this app keeps unchanged but does not edit: ${words}.`,
       ]);
     },
   );
@@ -176,8 +182,8 @@ describe("what the pair import says", () => {
 
     expect(notice.consequences).toHaveLength(1);
     expect(notice.consequences[0]).toContain(
-      "settings this app keeps unchanged but does not show or edit: " +
-        "expected_partner_deduplicate, metadata.",
+      "settings this app keeps unchanged but does not edit: column types, " +
+        "expected_partner_deduplicate.",
     );
     expect(notice.consequences[0]).not.toContain("program");
   });
@@ -209,7 +215,7 @@ describe("what the pair import says", () => {
 
     expect(pairImportedNotice(record).consequences).toEqual([
       "This configuration states a setting this app keeps unchanged but " +
-        "does not show or edit: signing.",
+        "does not edit: signing.",
     ]);
   });
 

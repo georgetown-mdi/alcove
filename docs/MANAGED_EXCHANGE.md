@@ -1315,8 +1315,8 @@ same pick as the `alcove.yaml`. The file chooser may hide it until hidden files
 are shown, since its name starts with a dot; one exported from this browser is
 `alcove.key`, which is not hidden. The pair lands as an exchange that
 runs here, and the import names each setting of the file it keeps with no
-control here, `metadata` and `standardization` among them, in the file's own
-snake_case. Before the first run here, stop the scheduled command-line run of
+control here: its column types and cleaning steps in those words, and any other
+in the file's own snake_case. Before the first run here, stop the scheduled command-line run of
 the same exchange: each run on either side changes the shared secret, and the
 copy that falls behind can no longer connect to your partner. The pair import:
 

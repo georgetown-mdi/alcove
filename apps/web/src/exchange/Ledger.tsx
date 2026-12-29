@@ -1,4 +1,4 @@
-import { Fragment, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { IconInfoCircle } from "@tabler/icons-react";
 
@@ -230,15 +230,18 @@ function LedgerStanding({
   );
 }
 
-/** A row's value, a list one entry to a line. */
+/** A row's value. A list is a list element of its own, each entry's wrapped
+ * lines indented under its first, so a long partner-written entry cannot pass
+ * for a further entry or another row. */
 function LedgerValue({ value }: { value: string | ReadonlyArray<string> }) {
   if (typeof value === "string") return value;
-  return value.map((line, index) => (
-    <Fragment key={line}>
-      {index > 0 && <br />}
-      {line}
-    </Fragment>
-  ));
+  return (
+    <ul className={styles.ledgerValueList}>
+      {value.map((entry, index) => (
+        <li key={index}>{entry}</li>
+      ))}
+    </ul>
+  );
 }
 
 /** The ledger's fact rows as a definition list. */

@@ -144,6 +144,12 @@ const DUPLICATE_MATCHES_HEADLINE = {
   },
 } as const;
 
+/** What stands over a direct exchange's allowed-character patterns, which are
+ * the operator's own: no partner has supplied any yet. */
+const OWN_ALLOWED_CHARACTERS_NOTE =
+  "Alcove does not enforce these allowed-character patterns. Each is a " +
+  "regular expression stating what both parties' data is expected to hold.";
+
 /**
  * The line naming the registrar an invitation's relay names, `registrar`
  * escaped in the summary. A console run is the CLI's, which enrolls there
@@ -771,7 +777,8 @@ export function InvitationTerms({
   // frame, not a direction, so it has its own tier with a fixed "Legal
   // agreement" aria-label distinct from its lead heading.
 
-  // The fields with a partner-authored allowedCharacters class stay
+  // The fields with an allowedCharacters class the built-in terms do not set
+  // (summarizeInvitation leaves a built-in one out) stay
   // always-visible: a partner-defined character-class constraint applies to a
   // linkage field, so the acceptor must be on notice before consenting rather than
   // finding it dimmed inside the collapsed "Other details" disclosure. The class is
@@ -1308,10 +1315,18 @@ export function InvitationTerms({
           enforce), so the copy states an expectation, not a guarantee. */}
       {constrainedFields.length > 0 && (
         <TermsTier
-          heading="Partner-defined character constraints"
+          heading={
+            perspective === "proposing"
+              ? "Character constraints"
+              : "Partner-defined character constraints"
+          }
           headingOrder={tierHeadingOrder}
         >
-          <Text size="sm">{CONSENT_FACTS.allowedCharacterPatterns.note}</Text>
+          <Text size="sm">
+            {perspective === "proposing"
+              ? OWN_ALLOWED_CHARACTERS_NOTE
+              : CONSENT_FACTS.allowedCharacterPatterns.note}
+          </Text>
           <Stack gap="xs">
             {/* Keyed by index: the fields are already deduped and their order is
                   fixed for a given terms document, and the sanitized label is not

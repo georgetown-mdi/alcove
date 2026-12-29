@@ -39,7 +39,10 @@ import {
 import { endpointRequiresRetainedFiles } from "../config/invitation.ts";
 import type { InvitationToken } from "../config/invitation.ts";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
-import { builtInRuleChoiceOf } from "@alcove/standardization/builtInLinkageTerms";
+import {
+  builtInAllowedCharacters,
+  builtInRuleChoiceOf,
+} from "@alcove/standardization/builtInLinkageTerms";
 import type { PrecisionFloor } from "@alcove/standardization/builtInLinkageTerms";
 import {
   bothSidedDeduplicateRefused,
@@ -468,7 +471,8 @@ interface InvitationFieldSummary {
   constraints: Array<string>;
   /**
    * The partner-authored `allowedCharacters` class, sanitized, present only
-   * when declared. Held apart from {@link constraints} so a partner cannot
+   * when declared and not the built-in terms' own class for the field's type.
+   * Held apart from {@link constraints} so a partner cannot
    * place separator text inside it to impersonate the surrounding label.
    * Accepted on a transcription checksum and never vetted (the check is
    * advisory, core's `withinAllowedCharacters`); the renderer labels it
@@ -665,9 +669,11 @@ function describeConstraints(field: LinkageField): Array<string> {
 }
 
 /**
- * The field's `allowedCharacters` class, sanitized, or undefined. Returned
- * alone, without a system label, so the renderer binds it in its own element
- * and separator text cannot impersonate the label. A crafted class can read
+ * The field's `allowedCharacters` class, sanitized, or undefined where it
+ * declares none or declares, character for character, the class the built-in
+ * terms give its type, which nobody chose. Returned alone, without a system
+ * label, so the renderer binds it in its own element and separator text cannot
+ * impersonate the label. A crafted class can read
  * differently to a human than the set it admits (a leading `^` negates;
  * `\p{L}`, `[:alpha:]` and `]|\w|[` are opaque), so the renderer labels it
  * partner-supplied and unverified. The check is advisory (core's
@@ -680,6 +686,8 @@ function allowedCharactersClass(field: LinkageField): Displayable | undefined {
     !("allowedCharacters" in constraints) ||
     constraints.allowedCharacters === undefined
   )
+    return undefined;
+  if (constraints.allowedCharacters === builtInAllowedCharacters(field.type))
     return undefined;
   return redactAndSanitizeForDisplay(constraints.allowedCharacters);
 }

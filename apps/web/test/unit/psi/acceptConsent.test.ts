@@ -469,7 +469,7 @@ describe("summarizeInvitation", () => {
           {
             name: "legal_name",
             type: "first_name",
-            constraints: { allowedCharacters: "A-Z " },
+            constraints: { allowedCharacters: "A-Z" },
           },
           { name: "dob", type: "date_of_birth" },
         ],
@@ -486,7 +486,7 @@ describe("summarizeInvitation", () => {
       {
         label: "First name",
         constraints: [],
-        allowedCharacters: "A-Z ",
+        allowedCharacters: "A-Z",
       },
       { label: "Date of birth", constraints: [] },
     ]);
@@ -507,7 +507,7 @@ describe("summarizeInvitation", () => {
           {
             name: "first_name",
             type: "first_name",
-            constraints: { affixesAllowed: false, allowedCharacters: "A-Z " },
+            constraints: { affixesAllowed: false, allowedCharacters: "A-Z" },
           },
           { name: "dob", type: "date_of_birth" },
         ],
@@ -524,7 +524,7 @@ describe("summarizeInvitation", () => {
     // The plain-language constraint phrases; the partner-authored allowedCharacters
     // class is kept apart (its own field), not folded into a phrase here.
     expect(firstName.constraints).toEqual(["honorifics and suffixes removed"]);
-    expect(firstName.allowedCharacters).toBe("A-Z ");
+    expect(firstName.allowedCharacters).toBe("A-Z");
     // A field with no constraints contributes nothing.
     expect(dob.constraints).toEqual([]);
     expect(dob.allowedCharacters).toBeUndefined();

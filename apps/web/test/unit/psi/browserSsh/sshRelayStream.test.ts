@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { SFTP_CONNECTIONS_REFUSED_LINE } from "@alcove/failure-causes/failureCause";
+import { SftpRelayCloseCode } from "@alcove/sftp-relay/protocol";
 
 import {
   BrowserSshClientClosedError,
   BrowserSshRelayClosedError,
+  RELAY_CLOSE_SERVER_UNREACHABLE,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   SSH_RELAY_MAX_MESSAGE_BYTES,
@@ -109,6 +111,22 @@ describe("SshRelayStream", () => {
     });
     await expect(stream.write(Buffer.from([1]))).rejects.toBeInstanceOf(
       BrowserSshRelayClosedError,
+    );
+  });
+
+  test("says a relay that could not reach the server did not, and what to do", () => {
+    expect(RELAY_CLOSE_SERVER_UNREACHABLE).toBe(
+      SftpRelayCloseCode.targetUnreachable,
+    );
+    const { message } = new BrowserSshRelayClosedError(
+      RELAY_CLOSE_SERVER_UNREACHABLE,
+      "",
+      false,
+    );
+    expect(message).toBe(
+      "The SFTP relay could not reach the SFTP server. Ask whoever runs the " +
+        "relay to check that the server is running and that the relay has the " +
+        "server's address and port, then run the exchange again.",
     );
   });
 

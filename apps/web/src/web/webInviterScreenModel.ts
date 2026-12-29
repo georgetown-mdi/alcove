@@ -23,6 +23,7 @@ import type {
 } from "@exchange/manageOfferModel";
 import type { SaveExchangeFields } from "@exchange/saveExchangeModel";
 import type { SavedExchange } from "@exchange/SaveExchangeSection";
+import type { SpineProblem } from "@psi/inviterModel";
 
 /** The web app's create screen: the state both apps hold and its own. */
 export interface WebInviterScreenState extends InviterScreenState {
@@ -156,6 +157,11 @@ export const SAVED_INVITATION_KEPT =
   "You saved an exchange file with these choices. Changing a choice or " +
   "creating again replaces its invitation. Do not use that invitation or " +
   "that file afterwards.";
+/** What the review step says while an invitation created here can still be
+ * accepted. */
+export const LIVE_INVITATION_KEPT =
+  "Your invitation is still open. Creating again replaces it, and a link you " +
+  "already sent stops working.";
 const SAVED_REPLACED =
   "You changed your choices, so the invitation you saved is replaced. Do not " +
   "use that invitation or its exchange file.";
@@ -164,6 +170,13 @@ export const SAVED_INVITATION_REPLACED = `${SAVED_REPLACED} Create again to save
 /** The same on the save step, where terms were created again before the save of
  * the earlier ones ended. */
 export const SAVED_LATE_REPLACED = `${SAVED_REPLACED} Save again to get new ones for you and your partner.`;
+
+/** What holds Create, on any step past the first, while the separator chosen for
+ * the file is one no file can be read by, such as an empty "Other". */
+export const SEPARATOR_PROBLEM: SpineProblem = {
+  message: "Set the character that separates the fields in your file",
+  target: "file",
+};
 
 /** Drop the terms being saved, with the file saved from them. */
 function withoutSave(state: WebInviterScreenState): WebInviterScreenState {

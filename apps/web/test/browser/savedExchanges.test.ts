@@ -271,9 +271,12 @@ describe("lobby: the recurring-exchange pointer is gated on a saved exchange", (
     // eviction leaves no rows yet is exactly when a backup import matters.
     await expect
       .element(
-        page.getByText("Have a backup file from a saved exchange?", {
-          exact: false,
-        }),
+        page.getByText(
+          "Have a backup file or an alcove.yaml from a saved exchange?",
+          {
+            exact: false,
+          },
+        ),
       )
       .toBeInTheDocument();
     // Nothing to run again, so that framing is not offered.

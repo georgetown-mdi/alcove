@@ -4,6 +4,7 @@ import PSI from "@openmined/psi.js";
 
 import {
   PAIR_TABLE_ADVISORY_MAX_PAIRS,
+  describeResolvedMatching,
   describeResolvedRunShape,
   projectPairTable,
 } from "../src/pairTableProjection.ts";
@@ -50,6 +51,36 @@ const shape = (
   partnerAssociationTableWithheld: false,
   ...entitlements,
 });
+
+test("the matching sentence says nothing where neither party deduplicates", () => {
+  expect(
+    describeResolvedMatching({
+      localDeduplicate: false,
+      partnerDeduplicate: false,
+      cardinality: "one-to-one",
+    }),
+  ).toBeUndefined();
+});
+
+test.each([
+  [true, false, "many-to-one", "you turned it on and your partner did not"],
+  [false, true, "one-to-many", "your partner turned it on and you did not"],
+  [true, true, "many-to-many", "you and your partner both turned it on"],
+] as const)(
+  "the matching sentence names who deduplicates (%s, %s)",
+  (localDeduplicate, partnerDeduplicate, cardinality, turnedOn) => {
+    expect(
+      describeResolvedMatching({
+        localDeduplicate,
+        partnerDeduplicate,
+        cardinality,
+      }),
+    ).toBe(
+      `Deduplication as agreed at the terms exchange: ${turnedOn}. This run ` +
+        `matches ${cardinality}.`,
+    );
+  },
+);
 
 // --- The projection ----------------------------------------------------------
 
