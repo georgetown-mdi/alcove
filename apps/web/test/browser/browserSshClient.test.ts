@@ -14,6 +14,7 @@ import {
   BrowserSshNoCommonAlgorithmError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshSignInUnfinishedError,
   BrowserSshUnsupportedKeyExchangeError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
@@ -431,6 +432,30 @@ passwordTest("names a password the server refuses", async () => {
     `refused the password for user ${target.username}`,
   );
 });
+
+// OpenSSH answers a password refused at `MaxAuthTries` with a disconnect.
+passwordTest(
+  "states a connection the server closes at a refused password as closed, not refused",
+  async () => {
+    const target = await startTarget({
+      password: TEST_PASSWORD,
+      extraDirectives: ["MaxAuthTries 1"],
+    });
+    const failure = connectBrowserSsh({
+      relayUrl: target.relayUrl,
+      username: target.username,
+      password: "not-the-password",
+      onHostKey: () => true,
+    });
+    await expect(failure).rejects.toBeInstanceOf(
+      BrowserSshSignInUnfinishedError,
+    );
+    await expect(failure).rejects.toThrow(
+      "The SFTP server closed the connection during the sign-in for user " +
+        `${target.username}. Check the username and password`,
+    );
+  },
+);
 
 sshTest(
   "points a password sign-in on a server that takes only keys to the command-line tool",

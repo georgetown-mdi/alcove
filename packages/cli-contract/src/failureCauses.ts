@@ -449,6 +449,16 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
     }),
     ...(credential === undefined ? {} : { credential }),
   }),
+  "sftp-sign-in-unfinished": ({ username, credential, timedOutMs }) => ({
+    kind: "sftp-sign-in-unfinished",
+    username: redactAndSanitizeForDisplay(username, {
+      maxLength: FAILURE_CAUSE_PATH_MAX_LENGTH,
+    }),
+    ...(credential === undefined ? {} : { credential }),
+    ...(timedOutMs === undefined
+      ? {}
+      : { timedOutMs: toStreamCount(timedOutMs) }),
+  }),
   "sftp-folder-missing": ({ path }) => ({
     kind: "sftp-folder-missing",
     path: redactAndSanitizeForDisplay(path, {

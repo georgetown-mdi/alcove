@@ -50,6 +50,8 @@ export interface NativeSshdServer {
    * authentication attempt, so it takes effect on the next connection.
    */
   authorizeKey(line: string): Promise<void>;
+  /** What sshd has logged so far, at `LogLevel ERROR`. */
+  log(): string;
   /** Stop sshd and remove its keys and served directory. */
   stop(): Promise<void>;
 }
@@ -692,7 +694,7 @@ export async function startNativeSshdServer(
       );
     }
 
-    const { child } = attempt;
+    const { child, stderr } = attempt;
     const jailToClean = jailDir;
     // Build the handle now the bound port is known, rather than constructing it
     // with a placeholder and mutating it inside the retry loop.
@@ -716,6 +718,7 @@ export async function startNativeSshdServer(
           );
         await fsp.appendFile(authorizedKeysPath, `${trimmed}\n`);
       },
+      log: () => stderr.value,
       async stop() {
         await new Promise<void>((resolve) => {
           if (child.exitCode !== null || child.signalCode !== null)

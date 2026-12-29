@@ -72,14 +72,15 @@ A host-key mismatch on the re-dial is terminal through `connect()`'s own retry p
 Such a re-dial sends no sign-in and ends the run, but it is reported as a transport failure: the run exits 69 with the dial's own rejection, and with neither the `sftp-host-key-changed` cause nor its next step, both of which only a run's first connection gives ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
 The next run's first connection reports the changed key, if the server still presents it.
 
-**A refused sign-in ends the run, in either session mode.**
-The re-dial makes no further attempt, whatever `max_reconnect_attempts` is, and the operation that needed it rejects with the `sftp-sign-in-refused` cause a first connection has ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
+**A failed sign-in ends the run, in either session mode.**
+The re-dial makes no further attempt, whatever `max_reconnect_attempts` is, and the operation that needed it rejects with the cause a first connection has ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)): `sftp-sign-in-refused` where the server refused the sign-in, and `sftp-sign-in-unfinished` where the connection ended after the key exchange and before the sign-in had succeeded.
+A re-dial lost before the key exchange completes offered no credential and is tried again.
 At a `connection_per_poll` cycle's start it ends the exchange rather than skipping the cycle.
 A poll every few seconds would otherwise offer a refused credential until the inactivity limit, which can lock the account.
 Waiting for a changed password would gain nothing: the run reads its credential when it starts and offers that one on every re-dial, so a new password takes a new run.
 A sign-in that this side's key cannot sign ends the run in the same way, with the signing error and no cause.
 The adapter keeps the failure, and every later operation that would dial, teardown's included, gets it without a dial; the abort marker is then not written.
-Held by `apps/cli/test/integration/refusedSignIn.test.ts`.
+Held by `apps/cli/test/integration/refusedSignIn.test.ts` and, against a real `sshd`, `apps/cli/test/integration/droppedSignIn.test.ts`.
 
 ### What each bound protects
 
@@ -95,7 +96,7 @@ A new bound appends a row.
 | bound | value | scope | protects against |
 | --- | --- | --- | --- |
 | `max_reconnect_attempts` (dialing loop) | operator, default `DEFAULT_MAX_RECONNECT_ATTEMPTS` | one `connect()` | a server unreachable at dial time |
-| failed sign-ins (refused, or a key this side cannot sign with) | 1 | the connection, its teardown included | an account locked by repeated sign-ins |
+| failed sign-ins (refused, not finished by the server, or a key this side cannot sign with) | 1 | the connection, its teardown included | an account locked by repeated sign-ins |
 | `max_reconnect_attempts` (cumulative mid-exchange) | the same number, a separate tally | the exchange | a session-capping server burning handshakes forever |
 | `TRANSITION_ACQUIRE_TIMEOUT_MS` | 10 s | one queued session-transition acquire | a transition parked behind another indefinitely |
 | `CLIENT_CLOSE_TIMEOUT_MS` | 5 s | the idle release's `end()` wait, and the terminal close's | a partner that accepts the disconnect and withholds the close |

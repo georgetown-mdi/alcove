@@ -352,9 +352,11 @@ const WEB_FAILURE_REMEDIES: {
   // Raised only by the command-line tool: this browser reaches the server
   // through a relay, whose own failures it states.
   "sftp-server-unreachable": undefined,
-  // The browser's errors for these two state the step themselves
-  // (BrowserSshPasswordRefusedError, BrowserSftpFolderError).
+  // The browser's errors for these state the step themselves
+  // (BrowserSshPasswordRefusedError, BrowserSshSignInUnfinishedError,
+  // BrowserSftpFolderError).
   "sftp-sign-in-refused": undefined,
+  "sftp-sign-in-unfinished": undefined,
   "sftp-folder-missing": undefined,
   "sftp-key-exchange-unsupported": undefined,
   "sftp-connect-timed-out": ({ phase }) =>

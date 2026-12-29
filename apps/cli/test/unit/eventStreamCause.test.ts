@@ -473,6 +473,11 @@ test("every emitted cause passes the allowlist a consumer checks it against", ()
       code: "ECONNREFUSED",
     },
     { kind: "sftp-sign-in-refused", username: "ana", credential: "password" },
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+    },
     { kind: "sftp-folder-missing", path: "/exchange/county" },
     { kind: "sftp-key-exchange-unsupported", missing: ["X25519"] },
     { kind: "sftp-connect-timed-out", phase: "sftp-start", timedOutMs: 30_000 },

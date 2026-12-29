@@ -16,8 +16,9 @@ import { waitFor } from "../support";
 import { serverAuth } from "../sftpServer/testContext";
 
 // How often a run offers a password the server refuses, by the server's own
-// count: once, whatever the reconnect setting and wherever in the run the
-// refusal comes, teardown included. Only the in-process backend counts the
+// count: once, whatever the reconnect setting, wherever in the run the refusal
+// comes, teardown included, and whether the server states it or just closes the
+// connection. A real sshd's drop is in droppedSignIn.test.ts. Only the in-process backend counts the
 // passwords and can start refusing one it had taken. The whole command against
 // either backend is in sftpFailureCauses.test.ts.
 
@@ -31,16 +32,25 @@ const failureOf = (work: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => error,
   );
 
-const REFUSED = {
-  kind: "sftp-sign-in-refused",
-  username: "usera",
-  credential: "password",
-};
+const ANSWERS = (
+  [
+    ["refuses", "refusal", "sftp-sign-in-refused"],
+    ["closes the connection on", "drop", "sftp-sign-in-unfinished"],
+  ] as const
+).map(
+  ([answers, how, kind]) =>
+    [
+      answers,
+      how,
+      { kind, username: "usera", credential: "password" },
+    ] as const,
+);
 
-inProcessOnly(
-  "a run's first connection offers a refused password once",
-  async () => {
+inProcessOnly.each(ANSWERS)(
+  "a run's first connection offers a password the server %s once",
+  async (_, how, cause) => {
     const srv = await startInProcessSftpServer();
+    srv.refuseSignIns(how);
     const adapter = new SSH2SFTPClientAdapter();
     try {
       const { host, port } = srv.handle;
@@ -52,9 +62,41 @@ inProcessOnly(
         maxReconnectAttempts: 3,
       };
       const failure = await failureOf(adapter.connect(options));
-      expect(failureCauseOf(failure)).toEqual(REFUSED);
+      expect(failureCauseOf(failure)).toEqual(cause);
       expect(adapter.connectRetryCount).toBe(0);
       expect(await failureOf(adapter.connect(options))).toBe(failure);
+      expect(srv.passwordsOffered()).toBe(1);
+    } finally {
+      await adapter.end().catch(() => {});
+      await srv.stop();
+    }
+  },
+  TEST_TIMEOUT_MS,
+);
+
+inProcessOnly(
+  "a password the server never answers is offered once",
+  async () => {
+    const srv = await startInProcessSftpServer();
+    srv.refuseSignIns("silence");
+    const adapter = new SSH2SFTPClientAdapter();
+    try {
+      const failure = await failureOf(
+        adapter.connect({
+          host: srv.handle.host,
+          port: srv.handle.port,
+          username: "usera",
+          password: "wrong-password-value",
+          readyTimeout: 1_000,
+          maxReconnectAttempts: 3,
+        }),
+      );
+      expect(failureCauseOf(failure)).toEqual({
+        kind: "sftp-sign-in-unfinished",
+        username: "usera",
+        credential: "password",
+        timedOutMs: 1_000,
+      });
       expect(srv.passwordsOffered()).toBe(1);
     } finally {
       await adapter.end().catch(() => {});
@@ -129,9 +171,9 @@ inProcessOnly(
   TEST_TIMEOUT_MS,
 );
 
-inProcessOnly(
-  "a reconnection after a lost session offers a refused password once",
-  async () => {
+inProcessOnly.each(ANSWERS)(
+  "a reconnection after a lost session offers a password the server %s once",
+  async (_, how, cause) => {
     const srv = await startInProcessSftpServer();
     const adapter = new SSH2SFTPClientAdapter();
     try {
@@ -143,14 +185,14 @@ inProcessOnly(
         maxReconnectAttempts: 3,
       });
       expect(srv.passwordsOffered()).toBe(1);
-      srv.refuseSignIns();
+      srv.refuseSignIns(how);
       srv.sessionControls.dropActiveAfterOps(1);
       const failure = await failureOf(
         (async () => {
           for (;;) await adapter.list(remoteRoot);
         })(),
       );
-      expect(failureCauseOf(failure)).toEqual(REFUSED);
+      expect(failureCauseOf(failure)).toEqual(cause);
       expect(srv.passwordsOffered()).toBe(2);
 
       expect(await failureOf(adapter.list(remoteRoot))).toBeInstanceOf(Error);
@@ -165,9 +207,9 @@ inProcessOnly(
   TEST_TIMEOUT_MS,
 );
 
-inProcessOnly(
-  "a connection_per_poll run ends at the first poll whose sign-in is refused",
-  async () => {
+inProcessOnly.each(ANSWERS)(
+  "a connection_per_poll run ends at the first poll whose sign-in the server %s",
+  async (_, how, cause) => {
     const srv = await startInProcessSftpServer();
     const dir = await fsp.mkdtemp(
       path.join(srv.handle.backingDir, "refused-sign-in-"),
@@ -202,7 +244,7 @@ inProcessOnly(
       await waitFor(() => srv.sessionControls.handshakeCount() >= 2, {
         timeoutMs: 20_000,
       });
-      srv.refuseSignIns();
+      srv.refuseSignIns(how);
       const offeredBefore = srv.passwordsOffered();
       await waitFor(() => failures.length > 0, { timeoutMs: 20_000 });
       const offered = srv.passwordsOffered();
@@ -215,7 +257,7 @@ inProcessOnly(
       );
       expect(srv.passwordsOffered()).toBe(offered);
       expect(failures).toHaveLength(1);
-      expect(failureCauseOf(failures[0])).toEqual(REFUSED);
+      expect(failureCauseOf(failures[0])).toEqual(cause);
     } finally {
       await run.close().catch(() => {});
       await partner.close().catch(() => {});

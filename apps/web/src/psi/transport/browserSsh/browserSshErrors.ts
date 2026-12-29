@@ -114,6 +114,38 @@ export class BrowserSshPasswordRefusedError extends Error {
 }
 
 /**
+ * The connection ended after the host key was accepted and before the sign-in
+ * had succeeded: closed at the server's end, or by the connect deadline of
+ * `timedOutMs`. Tagged with the `sftp-sign-in-unfinished` cause its message
+ * states, before the step where a password was typed.
+ */
+export class BrowserSshSignInUnfinishedError extends Error {
+  override readonly name = "BrowserSshSignInUnfinishedError";
+  constructor(
+    readonly username: string,
+    readonly credential: "password" | "key",
+    { timedOutMs, ...options }: ErrorOptions & { timedOutMs?: number } = {},
+  ) {
+    const cause: FailureCause = {
+      kind: "sftp-sign-in-unfinished",
+      username,
+      credential,
+      ...(timedOutMs === undefined ? {} : { timedOutMs }),
+    };
+    super(
+      failureCauseSentence(cause) +
+        (credential === "password"
+          ? " Check the username and password before you run the exchange " +
+            "again: a server can refuse a wrong one this way, and repeats can " +
+            "lock the account."
+          : ""),
+      options,
+    );
+    markFailureCause(this, cause);
+  }
+}
+
+/**
  * The server does not offer password sign-in, the one way this browser signs
  * in for a one-off run.
  */

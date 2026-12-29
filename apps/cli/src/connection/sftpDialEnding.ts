@@ -15,18 +15,33 @@ import type { ConnectConfig } from "ssh2";
  *   key the verifier accepted, and ssh2 then ran out of sign-in methods.
  * - `key-cannot-sign`: the server accepted the public key, and signing with the
  *   private key failed here. A password may have been refused before it.
- * - `connect-timed-out`: ssh2's connect timer, `readyTimeout`, ended the dial.
+ * - `sign-in-dropped`: the connection ended after the key exchange and before
+ *   the sign-in had succeeded, for no reason above. A server that refuses a
+ *   credential by dropping the connection ends a dial this way.
+ * - `sign-in-timed-out`: ssh2's connect timer, `readyTimeout`, ended the dial in
+ *   that same time.
+ * - `connect-timed-out`: that timer ended the dial before the key exchange had
+ *   completed, so the dial offered no credential.
  */
 export type DialEnding =
   | "host-key-refused"
   | "sign-in-refused"
   | "key-cannot-sign"
+  | "sign-in-dropped"
+  | "sign-in-timed-out"
   | "connect-timed-out";
 
-/** Whether the dial's sign-in failed in a way it fails again with the same
- * credential, so that no later dial may offer it. */
+const FAILED_SIGN_INS: ReadonlySet<DialEnding | undefined> = new Set([
+  "sign-in-refused",
+  "key-cannot-sign",
+  "sign-in-dropped",
+  "sign-in-timed-out",
+]);
+
+/** Whether the dial ended once its sign-in had begun, so that the server may
+ * have refused the credential and no later dial may offer it. */
 export const isFailedSignIn = (ending: DialEnding | undefined): boolean =>
-  ending === "sign-in-refused" || ending === "key-cannot-sign";
+  FAILED_SIGN_INS.has(ending);
 
 type HostVerifier = NonNullable<ConnectConfig["hostVerifier"]>;
 
@@ -66,7 +81,8 @@ interface DialEndingTarget {
 export interface DialEndingWatch {
   /** The verifier to dial with in place of the one given; undefined for none. */
   readonly hostVerifier: HostVerifier | undefined;
-  /** The ending read so far; undefined for one this side cannot vouch for. */
+  /** Why the dial, which has failed, ended; undefined for one this side cannot
+   * vouch for. */
   ending(): DialEnding | undefined;
   /** Required on every path: the `Client` outlives the dial. */
   cancel(): void;
@@ -75,7 +91,9 @@ export interface DialEndingWatch {
 /**
  * Watch the dial about to be made on `client` with `hostVerifier`. Only the
  * first `error` is read, the one ssh2-sftp-client rejects the dial with. A
- * refused host key is read from the verifier's own verdict, not from an event.
+ * refused host key is read from the verifier's own verdict, not from an event,
+ * and a connection dropped during the sign-in from `handshake` without `ready`,
+ * since ssh2 raises no `error` where the server just closes it.
  */
 export function watchDialEnding(
   client: DialEndingTarget | undefined,
@@ -97,7 +115,8 @@ export function watchDialEnding(
       code?: unknown;
     };
     // A keepalive timeout has the same level, but only after 'ready'.
-    if (level === "client-timeout" && !signedIn) ending = "connect-timed-out";
+    if (level === "client-timeout" && !signedIn)
+      ending = keyExchanged ? "sign-in-timed-out" : "connect-timed-out";
     // A key this side could not sign with has the same level as a refused
     // sign-in, and a `code`.
     else if (level === "client-authentication" && keyExchanged)
@@ -113,7 +132,12 @@ export function watchDialEnding(
       reportingRefusals(hostVerifier, () => {
         hostKeyRefused = true;
       }),
-    ending: () => (hostKeyRefused ? "host-key-refused" : ending),
+    ending() {
+      if (hostKeyRefused) return "host-key-refused";
+      return (
+        ending ?? (keyExchanged && !signedIn ? "sign-in-dropped" : undefined)
+      );
+    },
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
       client?.removeListener?.("ready", onReady);

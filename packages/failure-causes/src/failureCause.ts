@@ -937,6 +937,19 @@ export type FailureCause =
       readonly credential?: SftpSignInCredential;
     }
   | {
+      /**
+       * The connection ended after the key exchange and before the sign-in had
+       * succeeded, without the server saying it refused the credential.
+       */
+      readonly kind: "sftp-sign-in-unfinished";
+      readonly username: string;
+      /** What the run had to offer; absent where it had no credential. */
+      readonly credential?: SftpSignInCredential;
+      /** The connect timeout that ended it; absent where the server closed the
+       * connection. */
+      readonly timedOutMs?: number;
+    }
+  | {
       /** A folder the exchange uses is not on the SFTP server. */
       readonly kind: "sftp-folder-missing";
       readonly path: string;
@@ -1090,6 +1103,7 @@ export const FAILURE_CAUSE_KINDS = [
   "sftp-connections-refused",
   "sftp-server-unreachable",
   "sftp-sign-in-refused",
+  "sftp-sign-in-unfinished",
   "sftp-folder-missing",
   "sftp-key-exchange-unsupported",
   "sftp-connect-timed-out",
@@ -1624,6 +1638,18 @@ const FROM_UNTRUSTED: {
       ? { kind: "sftp-sign-in-refused", username, credential }
       : undefined;
   },
+  "sftp-sign-in-unfinished": ({ username, credential, timedOutMs }) =>
+    typeof username === "string" &&
+    username.length > 0 &&
+    (credential === undefined || oneOf(SFTP_SIGN_IN_CREDENTIALS, credential)) &&
+    (timedOutMs === undefined || isWholeNumber(timedOutMs))
+      ? {
+          kind: "sftp-sign-in-unfinished",
+          username,
+          ...(credential === undefined ? {} : { credential }),
+          ...(timedOutMs === undefined ? {} : { timedOutMs }),
+        }
+      : undefined,
   "sftp-folder-missing": ({ path }) =>
     typeof path === "string" && path.length > 0
       ? { kind: "sftp-folder-missing", path }
@@ -2390,6 +2416,10 @@ const SENTENCES: {
     credential === undefined
       ? `The SFTP server refused to sign in user ${username}, and this run has no password or key to offer.`
       : `The SFTP server refused ${SIGN_IN_CREDENTIAL_WORDS[credential]} for user ${username}.`,
+  "sftp-sign-in-unfinished": ({ username, timedOutMs }) =>
+    timedOutMs === undefined
+      ? `The SFTP server closed the connection during the sign-in for user ${username}.`
+      : `The SFTP server did not finish the sign-in for user ${username} within ${formatWaitDuration(timedOutMs)}.`,
   "sftp-folder-missing": ({ path }) =>
     `The folder ${path} does not exist on the SFTP server.`,
   "sftp-key-exchange-unsupported": ({ missing }) =>

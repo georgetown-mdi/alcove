@@ -9,6 +9,7 @@ import { UsageError, markStatesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshSignInUnfinishedError,
 } from "./browserSshErrors";
 import { BrowserHostKeyFirstUseRefusedError } from "./browserHostKeyTrust";
 
@@ -36,8 +37,9 @@ export type BrowserSftpSignInRecovery = "retry" | "change-connection" | "none";
 
 /**
  * The recovery for `error` when it is a browser SFTP sign-in refusal: a
- * declined first-use question, an empty or refused password, or a server that
- * takes no password. Undefined for any other error.
+ * declined first-use question, an empty or refused password, a password sign-in
+ * that did not finish, or a server that takes no password. Undefined for any
+ * other error.
  */
 export function browserSftpSignInRecovery(
   error: unknown,
@@ -45,7 +47,9 @@ export function browserSftpSignInRecovery(
   if (error instanceof BrowserHostKeyFirstUseRefusedError) return "retry";
   if (
     error instanceof BrowserSftpPasswordMissingError ||
-    error instanceof BrowserSshPasswordRefusedError
+    error instanceof BrowserSshPasswordRefusedError ||
+    (error instanceof BrowserSshSignInUnfinishedError &&
+      error.credential === "password")
   )
     return "change-connection";
   if (error instanceof BrowserSshPasswordNotOfferedError) return "none";

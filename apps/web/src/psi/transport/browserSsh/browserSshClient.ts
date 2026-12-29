@@ -4,6 +4,7 @@ import {
   BrowserSshHostKeyRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshSignInUnfinishedError,
   BrowserSshSubsystemRefusedError,
   noCommonAlgorithmError,
 } from "./browserSshErrors";
@@ -48,6 +49,9 @@ export type BrowserSshConnectOptions = BrowserSshCredential & {
    * signs anything; resolving `false` ends the session.
    */
   onHostKey: (hostKey: BrowserSshHostKey) => boolean | Promise<boolean>;
+  /** Called with `true` just before the credential is offered, and with
+   * `false` once the server has answered it. */
+  onSigningIn?: (signingIn: boolean) => void;
   /**
    * Stops the connection at any step, `onHostKey` included: it closes the relay
    * socket and rejects with the signal's reason, and nothing more reaches the
@@ -222,9 +226,10 @@ function untilAborted<T>(
  * the caller, sign in with the non-extractable key or the password, and start
  * the `sftp` subsystem. Rejects with a named error from ./browserSshErrors.ts
  * when the server offers no algorithm in common, the host key or the sign-in
- * is refused, the subsystem is refused, the server refuses the connection in
- * place of identifying itself, or the relay closes, and with the
- * signal's reason when `options.signal` aborts first.
+ * is refused, the connection ends during the sign-in, the subsystem is
+ * refused, the server refuses the connection in place of identifying itself, or
+ * the relay closes, and with the signal's reason when `options.signal` aborts
+ * first.
  */
 export async function connectBrowserSsh(
   options: BrowserSshConnectOptions,
@@ -243,6 +248,11 @@ export async function connectBrowserSsh(
     ),
   );
   let hostKey: BrowserSshHostKey | undefined;
+  let signingIn = false as boolean;
+  const setSigningIn = (value: boolean) => {
+    signingIn = value;
+    options.onSigningIn?.(value);
+  };
   session.onAuthenticating((event) => {
     if (event.authenticationType !== SshAuthenticationType.serverPublicKey)
       return;
@@ -269,12 +279,14 @@ export async function connectBrowserSsh(
     if (!serverAccepted || hostKey === undefined)
       throw new BrowserSshHostKeyRefusedError();
     const acceptedHostKey = hostKey;
+    setSigningIn(true);
     const authenticated = await authenticateClient(
       session,
       options.username,
       options,
     );
     signal?.throwIfAborted();
+    setSigningIn(false);
     if (!authenticated) throw signInRefusal(session, options.username, options);
     const channel = await session.openChannel("session");
     signal?.throwIfAborted();
@@ -300,6 +312,12 @@ export async function connectBrowserSsh(
     // the page as a failed target.
     if (stream.connectionsRefused)
       throw new BrowserSshConnectionsRefusedError({ cause: error });
+    if (signingIn)
+      throw new BrowserSshSignInUnfinishedError(
+        options.username,
+        options.key === undefined ? "password" : "key",
+        { cause: stream.closeError ?? error },
+      );
     throw noCommonAlgorithmError(error) ?? stream.closeError ?? error;
   }
 

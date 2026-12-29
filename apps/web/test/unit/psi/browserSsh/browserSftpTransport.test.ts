@@ -18,6 +18,7 @@ import {
 } from "@alcove/core/connection/transportOperationBounds";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
+import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
   BrowserSftpConnectTimeoutError,
@@ -592,6 +593,42 @@ describe("connect", () => {
       expect(error).toMatchObject({ phase: "handshake", timeoutMs: bound });
     },
   );
+
+  test.each([
+    {
+      when: "while the sign-in is unanswered",
+      states: [true],
+      cause: {
+        kind: "sftp-sign-in-unfinished",
+        username: CONNECT_OPTIONS.username,
+        credential: "key",
+        timedOutMs: CONNECT_OPTIONS.readyTimeout,
+      },
+    },
+    {
+      when: "once the server has accepted the sign-in",
+      states: [true, false],
+      cause: {
+        kind: "sftp-connect-timed-out",
+        phase: "handshake",
+        timedOutMs: CONNECT_OPTIONS.readyTimeout,
+      },
+    },
+  ])("states a deadline that runs out $when", async ({ states, cause }) => {
+    const { transport } = harness({
+      dial: (options) => {
+        for (const signingIn of states) options.onSigningIn?.(signingIn);
+        return new Promise((_, reject) =>
+          options.signal?.addEventListener("abort", () =>
+            reject(options.signal?.reason as Error),
+          ),
+        );
+      },
+    });
+    const connecting = failure(transport.connect(CONNECT_OPTIONS));
+    await vi.advanceTimersByTimeAsync(CONNECT_OPTIONS.readyTimeout);
+    expect(failureCauseOf(await connecting)).toEqual(cause);
+  });
 
   test("bounds the SFTP protocol start by the same window and closes the session", async () => {
     const opened = harness({ startSftp: never });
