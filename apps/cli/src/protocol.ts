@@ -13,6 +13,7 @@ import {
   PeerAbortError,
   causeChainSome,
   ConnectionError,
+  HostKeyRefusedError,
   isPeerWaitTimeout,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
@@ -111,6 +112,7 @@ import {
   bothSweptStep,
   configurationStepIncomplete,
   failureRemedy,
+  hostKeyRefusedWarning,
   isConfigAppearedLate,
   keyFileStateStep,
   keyFileStepBeforeNextRun,
@@ -128,6 +130,7 @@ import {
   type OnlineSetupConfiguration,
   type OnlineSetupState,
   type RotationStanding,
+  type RunRemedyContext,
 } from "./failureRemedy";
 import {
   markQuickExchangeContactColumns,
@@ -204,6 +207,7 @@ import {
 import {
   exitCodeForError,
   fixedNextStep,
+  renderFailureForOperator,
   withCommandsToCopyBeneath,
   withExitCode,
 } from "./util/exit";
@@ -1566,8 +1570,10 @@ async function authenticateRun(params: {
     },
     await detectSupportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
   ).catch(async (err: unknown) => {
+    // A refused host key says nothing about the secret, so a marker stays.
     if (
       isTrustBoundaryFailure(classifyFailure(err)) &&
+      !(err instanceof HostKeyRefusedError) &&
       !beganWithEmptyKeyStore(auth)
     )
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);
@@ -1871,6 +1877,8 @@ interface RunLifecycle {
   exchangeComplete: boolean;
   /** Set as the run's failure is found to be the partner's own abort. */
   partnerEndedRun: boolean;
+  /** Set as the run's failure is reported as a refused SFTP host key. */
+  endedOnHostKey: boolean;
   /**
    * Set once the output stage returned with every local artifact a run owes --
    * the result file, the exchange record, the receipt, and whatever the
@@ -2449,6 +2457,7 @@ export async function runProtocol(
     rotation: undefined,
     exchangeComplete: false,
     partnerEndedRun: false,
+    endedOnHostKey: false,
     outputsWritten: false,
     signalReceived: undefined,
     configWriteError: undefined,
@@ -2499,6 +2508,11 @@ export async function runProtocol(
             outputsWritten: run.outputsWritten,
           }),
         );
+      // Read once every layer is closed, so a refusal at any moment of the run
+      // is stated, and once.
+      const refusedHostKey = build.fileSync?.hostKeyRefusal;
+      if (refusedHostKey !== undefined && !run.endedOnHostKey)
+        log.warn(hostKeyRefusedWarning(refusedHostKey));
       logTransportCounters(build.client, log);
     } finally {
       process.off("SIGINT", onSigint);
@@ -2852,7 +2866,7 @@ export async function runProtocol(
     // what reads the abort itself: the echo gate and the disclosed record.
     const reported =
       partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
-    markRemedyContext(err, {
+    const remedyContext: RunRemedyContext = {
       arrivalWait,
       invitationWaitEnd,
       invitationExpired:
@@ -2877,7 +2891,8 @@ export async function runProtocol(
         connection.channel === "webrtc" && connection.role === "acceptor",
       keyStoreKind: auth?.keyStore.kind,
       noConfiguration: onlineSetup !== undefined && !onlineSetup.kept,
-    });
+    };
+    markRemedyContext(err, remedyContext);
     if (signing !== null)
       markSigningKey(err, signingKeyArgument(signing.identityFilePath));
     markInactivityLimitRun(err, {
@@ -2990,6 +3005,58 @@ export async function runProtocol(
       } else if (!run.exchangeComplete) unfinishedRunNote?.remove();
     }
 
+    run.rotation?.release();
+    // Tell a waiting partner at once, so it does not wait out its full
+    // inactivity timeout. On a signal, doCleanup makes this call, so it fires
+    // here only on an organic fault. The await resolves the connection's abort
+    // decision to "write", which a teardown close() parked on that decision
+    // then awaits, so the marker lands before the shared transport is ended.
+    //
+    // Fires for every terminal post-arm fault, a post-arm UsageError (an
+    // over-cap inbound frame, a hostile directory, a stalled server, a
+    // duplicate/malformed message) included. Those UsageErrors are peer- or
+    // environment-induced; the config-shaped ones (token expiry, bilateral
+    // mode mismatch, not-clean directory) are all detected pre-arm and never
+    // reach here armed.
+    //
+    // The marker holds no cause, so signalling on a UsageError discloses
+    // nothing the peer's own view of the teardown would not: the local
+    // party sees its specific error and exits 64, while the peer sees the
+    // cause-free "peer aborted" and exits 76.
+    if (run.signalReceived === undefined)
+      await tellPartnerRunEnded({ build, run, log });
+
+    const standing = rotationStanding(run);
+    // A responder that wrote its marker and then reached the terms exchange,
+    // where the run ended with neither side able to have stored, has nothing
+    // for the next run to report.
+    if (
+      standing === "unchanged" &&
+      run.handshakeRole === "responder" &&
+      run.rotation !== undefined &&
+      auth !== null &&
+      !beganWithEmptyKeyStore(auth) &&
+      build.keyStore !== undefined
+    )
+      await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);
+    // The run ends on a refused host key even where the refusal came after the
+    // failure, on the connection the abort marker needed, or was absorbed on
+    // the way here: a scheduler that reads 69 would connect to that server
+    // again. A completed exchange keeps its own outcome. Read once, with no
+    // await from here to the terminal event, so every line below agrees with
+    // how the run ends, and doCleanup states a later refusal.
+    const refusedHostKey = run.exchangeComplete
+      ? undefined
+      : build.fileSync?.hostKeyRefusal;
+    const hostKeyRefused = refusedHostKey !== undefined;
+    // A failure the refused host key displaces keeps the steps it would have
+    // with no refusal, logged after the confirmation rather than on their own.
+    const firstFailureDisplaced =
+      refusedHostKey !== undefined &&
+      run.signalReceived === undefined &&
+      !causeChainSome(reported, (link) => link === refusedHostKey);
+    const stepsSeeRefusal = hostKeyRefused && !firstFailureDisplaced;
+
     // Core tags the rendezvous peer-wait and key-exchange handshake timeouts
     // (see markPeerWaitTimeout), so every fact this inference rests on is local
     // to the run in hand. The tag is also what excludes the sweep's own "may be
@@ -2998,10 +3065,11 @@ export async function runProtocol(
     // distinguish the two, but it is not a peer-wait timeout and is never
     // tagged.
     //
-    // Emitted before the rotation line below rather than instead of it. A
+    // Stated ahead of the rotation line below rather than instead of it. A
     // peer-wait or key-exchange timeout comes before either side can store,
     // so no rotation line follows it today; the order puts the specific
-    // likely cause first if one does.
+    // likely cause first if one does. It says to run again, so a run ending
+    // on the refused host key alone drops it.
     const bothSwept = bothSweptStep({
       deleteModeSweep:
         connection.channel !== "webrtc" &&
@@ -3009,7 +3077,9 @@ export async function runProtocol(
         connection.options?.retainFiles !== true,
       peerWaitTimedOut: isPeerWaitTimeout(err),
     });
-    if (bothSwept !== undefined) log.error(bothSwept);
+    const firstFailureSteps: string[] = [];
+    if (bothSwept !== undefined && !stepsSeeRefusal)
+      firstFailureSteps.push(bothSwept);
 
     // The rotation line below states what the store order leaves the two
     // parties holding (rotationStanding), at error level because the
@@ -3035,25 +3105,12 @@ export async function runProtocol(
     const retryRuledOut =
       hintAlreadyEmitted ||
       authenticationFailed ||
+      stepsSeeRefusal ||
       fixedNextStep(reported) !== undefined;
-    run.rotation?.release();
-    const standing = rotationStanding(run);
     const partnerLeadUnstated =
       standing === "partner-may-lead" &&
       !run.rotationStoreBegan &&
       run.signalReceived === undefined;
-    // A responder that wrote its marker and then reached the terms exchange,
-    // where the run ended with neither side able to have stored, has nothing
-    // for the next run to report.
-    if (
-      standing === "unchanged" &&
-      run.handshakeRole === "responder" &&
-      run.rotation !== undefined &&
-      auth !== null &&
-      !beganWithEmptyKeyStore(auth) &&
-      build.keyStore !== undefined
-    )
-      await clearRotationInFlightMarker(build.keyStore, auth.sharedSecret, log);
     const setup = onlineSetupState(run, build.keyStore, onlineSetup, reported);
     // The command boundary renders the step for an incomplete configuration
     // step beneath this error. With both files in place the line is logged
@@ -3077,34 +3134,18 @@ export async function runProtocol(
         {
           kind: "failed",
           errorStatesItsStep: retryRuledOut,
-          authenticationFailed: run.authStarted && authenticationFailed,
+          authenticationFailed:
+            run.authStarted && authenticationFailed && !stepsSeeRefusal,
           partnerNotVerified:
             failureCauseOf(reported)?.kind === "partner-not-verified",
-          overSftp: connection.channel === "sftp",
+          hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,
         },
       );
-      if (rotationLine !== undefined) log.error(rotationLine);
+      if (rotationLine !== undefined) firstFailureSteps.push(rotationLine);
     }
-    // Tell a waiting partner at once, so it does not wait out its full
-    // inactivity timeout. On a signal, doCleanup makes this call, so it fires
-    // here only on an organic fault. The await resolves the connection's abort
-    // decision to "write", which a teardown close() parked on that decision
-    // then awaits, so the marker lands before the shared transport is ended.
-    //
-    // Fires for every terminal post-arm fault, a post-arm UsageError (an
-    // over-cap inbound frame, a hostile directory, a stalled server, a
-    // duplicate/malformed message) included. Those UsageErrors are peer- or
-    // environment-induced; the config-shaped ones (token expiry, bilateral
-    // mode mismatch, not-clean directory) are all detected pre-arm and never
-    // reach here armed.
-    //
-    // The marker holds no cause, so signalling on a UsageError discloses
-    // nothing the peer's own view of the teardown would not: the local
-    // party sees its specific error and exits 64, while the peer sees the
-    // cause-free "peer aborted" and exits 76.
-    if (run.signalReceived === undefined)
-      await tellPartnerRunEnded({ build, run, log });
+    if (!firstFailureDisplaced)
+      for (const step of firstFailureSteps) log.error(step);
 
     // If a signal handler is mid-cleanup, it owns the exit code (130/143).
     // Swallowing the error here resolves runProtocol normally so the CLI
@@ -3151,6 +3192,26 @@ export async function runProtocol(
         configWriteError: run.configWriteError,
       };
     }
+    run.endedOnHostKey = hostKeyRefused;
+    const terminal =
+      refusedHostKey === undefined
+        ? reported
+        : markRemedyContext(refusedHostKey, remedyContext);
+    // A displaced failure states the setup step in its own line, in the
+    // wording that fits it.
+    if (
+      !firstFailureDisplaced &&
+      setup !== undefined &&
+      configurationStepIncomplete(setup)
+    )
+      markKeyFileSavedConfigNotWritten(terminal, setup);
+    if (firstFailureDisplaced)
+      log.error(
+        "this run failed before the SFTP server's host key was refused. " +
+          "Confirm that key with the server's administrator before you act " +
+          "on this first failure: " +
+          [renderFailureForOperator(reported), ...firstFailureSteps].join("\n"),
+      );
     // The single failure terminal event for an organic (non-signal) fault,
     // classified against the phase the run reached: "output" once the exchange
     // completed, otherwise "run" or "prepare". Exactly one terminal event fires
@@ -3165,7 +3226,7 @@ export async function runProtocol(
     // interrupt paths do, rather than propagating: it must not displace the
     // original fault.
     emitMetrics();
-    emit((e) => e.error(reported, terminalPhase));
+    emit((e) => e.error(terminal, terminalPhase));
     try {
       await doCleanup();
     } catch (cleanupErr: unknown) {
@@ -3182,7 +3243,7 @@ export async function runProtocol(
     // boundaries map their class to 76. The `output` category on the
     // terminal event stays the finer-grained discriminator for a
     // supervisor that reads fd 3, covering the whole stage either way.
-    throw reported;
+    throw terminal;
   } finally {
     await doCleanup();
   }

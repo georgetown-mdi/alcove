@@ -16,7 +16,11 @@
 // live in ./sftpConnect, and the fingerprint digest / set-membership match /
 // key-type decode live in utils/sshHostKey.ts.
 
-import { errorMessage } from "@alcove/errors/errors";
+import {
+  HostKeyRefusedError,
+  chainDetailCauses,
+  errorMessage,
+} from "@alcove/errors/errors";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 import {
@@ -39,9 +43,13 @@ import {
   SFTP_PROVIDER_OPTIONS_ALLOWLIST,
 } from "../../config/sftpProviderOptions.ts";
 import { hostKeyBlob, settleVerify } from "./sftpConnect.ts";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { PresentedHostKey } from "../../utils/sshHostKey.ts";
-import type { FileTransportClient } from "../../connection/fileSyncConnection.ts";
+import type {
+  ExplainHostKeyRefusal,
+  FileTransportClient,
+} from "../../connection/fileSyncConnection.ts";
 
 // The connection primitives the subsystem borrows from FileSyncConnection,
 // injected rather than re-derived: `log` and `role` are read live (both are
@@ -69,7 +77,7 @@ interface SftpSessionDeps {
  *
  * The caller renders these as a cause chain: `summary` as the error's own
  * message and each `details` entry as a nested `cause` AHEAD of the underlying
- * transport error (see {@link FileSyncConnection.open}).
+ * transport error (see {@link hostKeyRefusedError}).
  *
  * @internal
  */
@@ -89,6 +97,19 @@ interface HostKeyRefusal {
   /** The catalog cause of a key that matches no pin; each app's remedy map
    * states its recovery step. */
   cause?: FailureCause;
+}
+
+function hostKeyRefusedError(
+  refusal: HostKeyRefusal,
+  failure: unknown,
+): HostKeyRefusedError {
+  const refused = new HostKeyRefusedError(
+    `SFTP host-key verification failed: ${refusal.summary}`,
+    { cause: chainDetailCauses(refusal.details, failure) },
+  );
+  return refusal.cause === undefined
+    ? refused
+    : markFailureCause(refused, refusal.cause);
 }
 
 /**
@@ -116,6 +137,11 @@ export class SftpSession {
   // Scoped to the identity and connection like handshakeRole; not reset per
   // session.
   observedHostKey: PresentedHostKey | undefined;
+
+  // The error the run's refused host key was raised as; undefined while no
+  // connection has been refused for its key. What a run reports where that
+  // error was absorbed on the way, as a teardown's is.
+  hostKeyRefusal: HostKeyRefusedError | undefined;
 
   constructor(deps: SftpSessionDeps) {
     this.deps = deps;
@@ -277,21 +303,24 @@ export class SftpSession {
   }
 
   /**
-   * Install the connect path's host-key verifier onto `connectOptions` and return
-   * a handle exposing the human-readable failure it captures. Installed AFTER
-   * providerOptions (which the allowlist already strips of hostVerifier/hostHash)
-   * so a providerOptions entry can never win even if the allowlist were loosened.
+   * Install the connect path's host-key verifier onto `connectOptions`, with an
+   * {@link ExplainHostKeyRefusal} beside it, and return that function. The
+   * verifier is installed AFTER providerOptions (which the allowlist already
+   * strips of hostVerifier/hostHash) so a providerOptions entry can never win
+   * even if the allowlist were loosened.
    * Applies to the CLI sftp channel only -- filedrop does not run ssh2's
    * hostVerifier.
    *
-   * The returned `refusal()` captures the failure from inside the async
-   * hostVerifier callback so the caller's connect catch can re-throw with the
-   * detail rather than ssh2's opaque "Host denied (verification failed)". It is
-   * set before verify(false), so it is populated by the time the rejection
-   * propagates from the caller's connect(). Every branch that refuses sets it,
-   * including the two that fail while reading the key.
+   * The refusal is captured inside the async hostVerifier callback, so the
+   * error names the detail rather than ssh2's opaque "Host denied (verification
+   * failed)". Every branch that refuses sets it before verify(false), including
+   * the two that fail while reading the key, and each check starts by clearing
+   * it. A connection can end before the check has answered, so a transport
+   * waits for that answer before it calls the function. The function rides the
+   * options because a transport that keeps them re-dials without returning to
+   * {@link FileSyncConnection.open}.
    *
-   * It returns a {@link HostKeyRefusal} rather than one joined string because
+   * The refusal is a {@link HostKeyRefusal} rather than one joined string because
    * the display boundary caps each cause-chain link separately: partitioning
    * the fragments by who chose them is what keeps the cap off the operator's
    * instructions. The first-party text is split across links where it exceeds
@@ -301,8 +330,9 @@ export class SftpSession {
   installEnforcingVerifier(
     connectOptions: Record<string, unknown>,
     config: SFTPConnectionConfig,
-  ): { refusal(): HostKeyRefusal | undefined } {
+  ): ExplainHostKeyRefusal {
     let refusal: HostKeyRefusal | undefined;
+    this.hostKeyRefusal = undefined;
     // One or many pinned fingerprints, normalized to a list. A list stages a
     // rotated host key alongside the current one during a rekey window: a key
     // matching ANY pin is accepted. An empty list (rejected at config parse,
@@ -319,6 +349,7 @@ export class SftpSession {
         keyBlob: Buffer,
         verify: (permitted: boolean) => void,
       ): void => {
+        refusal = undefined;
         void (async () => {
           try {
             const blob = hostKeyBlob(keyBlob);
@@ -397,6 +428,7 @@ export class SftpSession {
         keyBlob: Buffer,
         verify: (permitted: boolean) => void,
       ): void => {
+        refusal = undefined;
         void (async () => {
           try {
             const blob = hostKeyBlob(keyBlob);
@@ -437,7 +469,14 @@ export class SftpSession {
         })();
       };
     }
-    return { refusal: () => refusal };
+    const explain: ExplainHostKeyRefusal = (failure) => {
+      if (failure instanceof HostKeyRefusedError) return failure;
+      if (refusal === undefined) return undefined;
+      this.hostKeyRefusal = hostKeyRefusedError(refusal, failure);
+      return this.hostKeyRefusal;
+    };
+    connectOptions["explainHostKeyRefusal"] = explain;
+    return explain;
   }
 
   /**

@@ -22,6 +22,17 @@ import { transportOperationStalledError } from "./sftpLivenessGuard";
 import type { SessionTransitionKind } from "./ssh2SftpAdapter";
 
 /**
+ * The failure of a host key refused at a key exchange after the sign-in, for a
+ * caller that gave the dial no function to explain it with.
+ */
+export function hostKeyRefusedLaterError(): Error {
+  return new Error(
+    "The SFTP server presented a host key this side does not accept, so the " +
+      "connection was closed.",
+  );
+}
+
+/**
  * `list()` and `createExclusive()` both run only after `connect()` has already
  * verified the 'sftp' session and every method it drives (see the guard there),
  * so a falsy session at either site means the connection was closed or dropped

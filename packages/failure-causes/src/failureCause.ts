@@ -2467,7 +2467,8 @@ const SENTENCES: {
     "nothing and sent no credential.",
   "sftp-host-key-changed": ({ presented }) =>
     `The SFTP server presented a host key with fingerprint ${presented}, ` +
-    "which is not the one this exchange expects, so this run did not sign in.",
+    "which is not the one this exchange expects, so this run ended without " +
+    "connecting to that server again.",
   "sftp-server-not-ssh": sftpServerNotSshSentence,
   "sftp-connections-refused": () =>
     "The SFTP server is refusing connections from this address for a short " +

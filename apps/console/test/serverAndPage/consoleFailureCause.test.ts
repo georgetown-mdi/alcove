@@ -1535,8 +1535,9 @@ describe("a console run that failed on a catalog cause", () => {
         title: "The SFTP server's key does not match",
         message:
           `The SFTP server presented a host key with fingerprint ${cause.presented}, ` +
-          "which is not the one this exchange expects, so this run did not " +
-          "sign in. Confirm the new fingerprint with whoever runs the server " +
+          "which is not the one this exchange expects, so this run ended " +
+          "without connecting to that server again. " +
+          "Confirm the new fingerprint with whoever runs the server " +
           "before you accept it. If the server's administrator confirms the " +
           "key was changed, enter the new fingerprint in the SFTP connection, " +
           "then run the exchange again.",

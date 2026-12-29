@@ -1088,6 +1088,7 @@ describe("an operation outstanding across a session transition", () => {
     const removal = adapter.delete("/remote/out.json");
     expect(client.delete).toHaveBeenCalledOnce();
 
+    await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
     finishDial();
     await dial;
     await expect(release).resolves.toBeUndefined();

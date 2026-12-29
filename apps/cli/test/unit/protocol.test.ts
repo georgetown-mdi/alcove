@@ -501,6 +501,7 @@ import {
   ConnectionError,
   causeChainSome,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   InternalConsistencyError,
   OperatorConfigError,
   isPeerWaitTimeout,
@@ -550,6 +551,7 @@ import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
+  withPartnerCertificateCondition,
 } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -642,6 +644,7 @@ import {
   configAppearedLateStep,
   failureRemedy,
   markTermsApplyCommand,
+  remedyForCause,
 } from "../../src/failureRemedy";
 import { runOnlineBootstrap } from "../../src/onlineBootstrap";
 import { captureProcessExit, recordProcessExit } from "../exitCapture";
@@ -3439,6 +3442,27 @@ test("the both-swept advice is absent from an unflagged run that fails the same 
   expect(mockState.errors).not.toContain(BOTH_SWEPT_GUIDANCE);
 }, 20_000);
 
+test("the both-swept advice of a failure a refused host key displaces follows the confirmation, not on a line of its own", async () => {
+  const sweep = { sweepExchangeFiles: true };
+  const waitErr = await runLonePartyWithNoPartner(sweep);
+  expect(mockState.errors).toEqual([BOTH_SWEPT_GUIDANCE]);
+
+  fs.rmSync(dropDir, { recursive: true, force: true });
+  fs.mkdirSync(dropDir);
+  mockState.errors.length = 0;
+  const hostKey = changedHostKey();
+  hostKey.refuse();
+  try {
+    expect(await runLonePartyWithNoPartner(sweep)).toBe(hostKey.refusal);
+    expect(mockState.errors).toEqual([
+      DISPLACED_LEAD +
+        `${renderFailureForOperator(waitErr)}\n${BOTH_SWEPT_GUIDANCE}`,
+    ]);
+  } finally {
+    hostKey.restore();
+  }
+}, 20_000);
+
 test("the both-swept advice is absent when the sweep could not delete every file", async () => {
   // The claim that the folder is now empty is unfounded when the sweep itself
   // failed part-way, so this run keeps its own error and nothing else. The
@@ -5375,64 +5399,78 @@ test("a security failure wrapped in a transport failure removes the marker and l
   expect(loadKeyFile(keyFileB)).toEqual({ sharedSecret: TOKEN_A });
 }, 20_000);
 
-test("a key exchange the partner never answers leaves the marker set", async () => {
-  const keyFileA = path.join(tmpDir, "a.key");
-  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
-  const keyFileB = path.join(tmpDir, "b.key");
-  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
-  // The partner, the initiator, stops before its key exchange, so this side's
-  // marked key exchange ends on the transport, not on a failed-closed
-  // handshake.
-  const realAuthenticate = vi
-    .mocked(authenticateConnection)
-    .getMockImplementation()!;
-  vi.mocked(authenticateConnection).mockImplementation(
-    async (mc, authentication, role, requestEncryption, rotationState) => {
-      if (role === "initiator")
-        throw new ConnectionError("the partner stopped", "transport");
-      return realAuthenticate(
-        mc,
-        authentication,
-        role,
-        requestEncryption,
-        rotationState,
-      );
-    },
-  );
-  // The partner's close sweeps its hello; a partner that joined and closed
-  // before this side next listed the directory would strand this side in the
-  // rendezvous, short of its marker. Hold every close until this side's marker
-  // is written, or until twice the budget, past which its rendezvous has ended.
-  let backstop: ReturnType<typeof setTimeout> | undefined;
-  mockState.teardownGate = Promise.race([
-    new Promise<void>((resolve) => {
-      mockState.onRotationMarked = (keyFilePath) => {
-        if (keyFilePath === keyFileA) resolve();
-      };
-    }),
-    new Promise<void>((resolve) => {
-      backstop = setTimeout(resolve, 2 * LONE_PARTY_PEER_BUDGET_MS);
-    }),
-  ]);
-
-  // A is the responder, the side that writes a marker.
-  const [, resultA] = await runResponderBThenInitiatorA(keyFileB, keyFileA, {
-    connection: {
-      channel: "filedrop",
-      path: dropDir,
-      options: {
-        ...TWO_PARTY_OPTIONS,
-        peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
-        inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+test.each([
+  {
+    ending: "the partner never answers",
+    failure: undefined,
+  },
+  {
+    ending: "a refused SFTP host key ends",
+    failure: new HostKeyRefusedError("refused key"),
+  },
+])(
+  "a key exchange $ending leaves the marker set",
+  async ({ failure }) => {
+    const keyFileA = path.join(tmpDir, "a.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    // The partner, the initiator, stops before its key exchange, so this side's
+    // marked key exchange ends on the transport, not on a failed-closed
+    // handshake.
+    const realAuthenticate = vi
+      .mocked(authenticateConnection)
+      .getMockImplementation()!;
+    vi.mocked(authenticateConnection).mockImplementation(
+      async (mc, authentication, role, requestEncryption, rotationState) => {
+        if (role === "initiator")
+          throw new ConnectionError("the partner stopped", "transport");
+        if (failure !== undefined) throw failure;
+        return realAuthenticate(
+          mc,
+          authentication,
+          role,
+          requestEncryption,
+          rotationState,
+        );
       },
-    },
-  });
-  clearTimeout(backstop);
-  expect(resultA.status).toBe("rejected");
-  const left = loadKeyFile(keyFileA);
-  expect(left?.sharedSecret).toBe(TOKEN_A);
-  expect(left?.rotationInFlightSince).toBeDefined();
-}, 20_000);
+    );
+    // The partner's close sweeps its hello; a partner that joined and closed
+    // before this side next listed the directory would strand this side in the
+    // rendezvous, short of its marker. Hold every close until this side's marker
+    // is written, or until twice the budget, past which its rendezvous has ended.
+    let backstop: ReturnType<typeof setTimeout> | undefined;
+    mockState.teardownGate = Promise.race([
+      new Promise<void>((resolve) => {
+        mockState.onRotationMarked = (keyFilePath) => {
+          if (keyFilePath === keyFileA) resolve();
+        };
+      }),
+      new Promise<void>((resolve) => {
+        backstop = setTimeout(resolve, 2 * LONE_PARTY_PEER_BUDGET_MS);
+      }),
+    ]);
+
+    // A is the responder, the side that writes a marker.
+    const [, resultA] = await runResponderBThenInitiatorA(keyFileB, keyFileA, {
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: {
+          ...TWO_PARTY_OPTIONS,
+          peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+          inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+        },
+      },
+    });
+    clearTimeout(backstop);
+    expect(resultA.status).toBe("rejected");
+    const left = loadKeyFile(keyFileA);
+    expect(left?.sharedSecret).toBe(TOKEN_A);
+    expect(left?.rotationInFlightSince).toBeDefined();
+  },
+  20_000,
+);
 
 test("a token_max_age_days policy stamps expires onto both rotated key files", async () => {
   // The no-policy test above locks in the absent-expiry default; this exercises
@@ -5843,7 +5881,11 @@ async function awaitBothArmed(): Promise<void> {
     await new Promise<void>((r) => setTimeout(r, 1));
 }
 
-function runAbortParty(keyFilePath: string, name: string): Promise<unknown> {
+function runAbortParty(
+  keyFilePath: string,
+  name: string,
+  fileSyncRuntime?: RunProtocolOptions["fileSyncRuntime"],
+): Promise<unknown> {
   return runProtocol({
     connection: {
       channel: "filedrop",
@@ -5865,6 +5907,7 @@ function runAbortParty(keyFilePath: string, name: string): Promise<unknown> {
     output: undefined,
     verbosity: -1,
     loggerName: name,
+    fileSyncRuntime,
   }) as unknown as Promise<unknown>;
 }
 
@@ -6085,6 +6128,459 @@ test(
     expect(
       fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f)),
     ).toHaveLength(1);
+  },
+);
+
+/** What a run says ahead of a first failure a refused host key displaced. */
+const DISPLACED_LEAD =
+  "this run failed before the SFTP server's host key was refused. " +
+  "Confirm that key with the server's administrator before you act " +
+  "on this first failure: ";
+
+/** A changed host key's refusal, and a stand-in for `hostKeyRefusal`, which
+ * reads it on a connection, or on every one, once `refuse` is called. */
+function changedHostKey() {
+  const presented = `SHA256:${"A".repeat(43)}`;
+  const refusal = markFailureCause(new HostKeyRefusedError("refused key"), {
+    kind: "sftp-host-key-changed",
+    presented,
+  });
+  const refusedOn = new Set<FileSyncConnection>();
+  let refusedOnAll = false;
+  const spy = vi
+    .spyOn(FileSyncConnection.prototype, "hostKeyRefusal", "get")
+    .mockImplementation(function (this: FileSyncConnection) {
+      return refusedOnAll || refusedOn.has(this) ? refusal : undefined;
+    });
+  return {
+    refusal,
+    warnings: () =>
+      mockState.warnings.filter((line) => line.includes(presented)),
+    refuse: (connection?: FileSyncConnection) => {
+      if (connection === undefined) refusedOnAll = true;
+      else refusedOn.add(connection);
+    },
+    restore: () => spy.mockRestore(),
+  };
+}
+
+test.each(
+  [
+    { met: "ending the exchange", atMarkerWrite: false },
+    { met: "at the abort marker write", atMarkerWrite: true },
+  ].flatMap((met) => [
+    { ...met, standing: "both-stored" },
+    { ...met, standing: "partner-may-lead" },
+  ]),
+)(
+  "a host key refused $met is what the run ends on, and no line says to run again before the key is confirmed ($standing)",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ atMarkerWrite, standing }) => {
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    const hostKey = changedHostKey();
+    const markerSpy = vi
+      .spyOn(FileSyncConnection.prototype, "writeAbortMarker")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        hostKey.refuse(this);
+        throw hostKey.refusal;
+      });
+    const fail = (): never => {
+      if (atMarkerWrite)
+        throw new ConnectionError("simulated transport fault", "transport");
+      hostKey.refuse();
+      throw hostKey.refusal;
+    };
+    if (standing === "partner-may-lead")
+      driveTermsExchange({
+        responder: async (rotation) => {
+          rotation.partnerMayHoldNextSecret?.(true);
+          fail();
+        },
+        initiator: async (rotation, nextSecret) => {
+          await rotation.store(nextSecret);
+          fail();
+        },
+      });
+    else
+      vi.mocked(runExchange).mockImplementation((async () => {
+        await awaitBothArmed();
+        fail();
+      }) as never);
+
+    try {
+      const results = await Promise.allSettled([
+        runAbortParty(keyFileA, "test-a"),
+        runAbortParty(keyFileB, "test-b"),
+      ]);
+      for (const result of results) {
+        const { reason } = result as PromiseRejectedResult;
+        expect(reason).toBe(hostKey.refusal);
+        expect(exitCodeForError(reason)).toBe(77);
+        expect(failureRemedy(reason)).toContain("Confirm the new fingerprint");
+      }
+      expect(hostKey.warnings()).toEqual([]);
+    } finally {
+      hostKey.restore();
+      markerSpy.mockRestore();
+    }
+    const [firstFailures, keyFileLines] = [true, false].map((first) =>
+      mockState.errors.filter(
+        (line) => line.includes("simulated transport fault") === first,
+      ),
+    );
+    expect(firstFailures).toEqual(
+      Array.from({ length: atMarkerWrite ? 2 : 0 }, () =>
+        expect.stringMatching(
+          /^this run failed before the SFTP server's host key was refused\. Confirm that key with the server's administrator before you act on this first failure: /,
+        ),
+      ),
+    );
+    // A displaced failure's key file line is inside its own line.
+    expect(keyFileLines).toEqual(
+      standing === "partner-may-lead" && !atMarkerWrite
+        ? [
+            expect.stringContaining(
+              "Once the server's administrator has confirmed its host key, " +
+                "run the exchange again with the existing key file.",
+            ),
+          ]
+        : [],
+    );
+  },
+);
+
+/** Fail both parties in the key exchange, once both are in it, so neither ends
+ * on the other's abort marker. */
+function failInKeyExchange(fail: () => never): void {
+  let started = 0;
+  let bothStarted: () => void = () => {};
+  const both = new Promise<void>((resolve) => {
+    bothStarted = resolve;
+  });
+  vi.mocked(authenticateConnection).mockImplementation(async () => {
+    started += 1;
+    if (started === 2) bothStarted();
+    await both;
+    return fail();
+  });
+}
+
+/** Fail both parties in the terms exchange: the initiator after its save, and
+ * the responder after its own where `responderStores`. */
+const failInTermsExchange =
+  (responderStores: boolean) =>
+  (fail: () => never): void =>
+    driveTermsExchange({
+      initiator: async (rotation, nextSecret) => {
+        await rotation.store(nextSecret);
+        fail();
+      },
+      responder: async (rotation, nextSecret) => {
+        rotation.partnerMayHoldNextSecret?.(true);
+        if (responderStores) await rotation.store(nextSecret);
+        fail();
+      },
+    });
+
+const directoryGone = () =>
+  new ConnectionError("the exchange directory went away", "transport");
+
+test.each([
+  {
+    failure: "the partner not verified",
+    arrange: failInKeyExchange,
+    raise: () =>
+      markFailureCause(
+        new AuthenticationError("key exchange authentication failed"),
+        { kind: "partner-not-verified" },
+      ),
+    steps: [
+      "A retry with this key file fails the same way.",
+      "A retry with this key file fails the same way.",
+    ],
+  },
+  {
+    failure: "another catalog cause",
+    arrange: failInKeyExchange,
+    raise: () =>
+      markFailureCause(
+        new ConnectionError("the partner never arrived", "transport"),
+        { kind: "partner-never-arrived" },
+      ),
+    remedy: remedyForCause({ kind: "partner-never-arrived" }),
+    steps: [],
+  },
+  {
+    failure: "no catalog cause",
+    arrange: failInKeyExchange,
+    raise: directoryGone,
+    steps: [],
+  },
+  {
+    failure: "one side behind its partner and one ahead of it",
+    arrange: failInTermsExchange(false),
+    raise: directoryGone,
+    steps: [
+      "had not saved the next shared secret",
+      "Retry the exchange with the same key file; if authentication fails",
+    ],
+  },
+  {
+    failure: "both sides stored and one side ahead of its partner",
+    arrange: failInTermsExchange(true),
+    raise: directoryGone,
+    steps: [
+      "Your partner saved it too",
+      "Retry the exchange with the same key file; if authentication fails",
+    ],
+  },
+])(
+  "a first failure displaced by a refused host key keeps the steps the run would have stated, after the confirmation, for $failure",
+  { timeout: 2 * BOTH_ARMED_HANG_BACKSTOP_MS },
+  async ({ arrange, raise, remedy, steps }) => {
+    const hostKey = changedHostKey();
+    const runBoth = async (folder: string, refused: boolean) => {
+      const shared = path.join(tmpDir, folder);
+      fs.mkdirSync(shared);
+      arrange(() => {
+        if (refused) hostKey.refuse();
+        throw raise();
+      });
+      mockState.errors.length = 0;
+      const results = await Promise.allSettled(
+        ["a", "b"].map((party) => {
+          const keyFile = path.join(tmpDir, `${folder}-${party}.key`);
+          saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+          return runProtocol({
+            connection: {
+              channel: "filedrop",
+              path: shared,
+              options: TWO_PARTY_OPTIONS,
+            },
+            auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
+            prepared: minimalPrepared,
+            output: undefined,
+            verbosity: -1,
+            loggerName: `test-${party}`,
+          });
+        }),
+      );
+      return {
+        reasons: results.map(
+          (result) => (result as PromiseRejectedResult).reason as unknown,
+        ),
+        errors: [...mockState.errors],
+      };
+    };
+    try {
+      const asStated = await runBoth("accepted", false);
+      const displaced = await runBoth("refused", true);
+
+      expect(displaced.reasons).toEqual([hostKey.refusal, hostKey.refusal]);
+      expect(asStated.errors).toHaveLength(steps.length);
+      for (const step of steps)
+        expect(asStated.errors.join("\n")).toContain(step);
+      const rendered = renderFailureForOperator(asStated.reasons[0]);
+      if (remedy !== undefined) expect(rendered).toContain(remedy);
+      const ownSteps =
+        steps.length === 0 ? [[], []] : asStated.errors.map((step) => [step]);
+      expect([...displaced.errors].sort()).toEqual(
+        ownSteps
+          .map((own) => DISPLACED_LEAD + [rendered, ...own].join("\n"))
+          .sort(),
+      );
+    } finally {
+      hostKey.restore();
+    }
+  },
+);
+
+test.each([
+  {
+    setup: "a fresh configuration",
+    kept: false,
+    failure: directoryGone,
+    states: "before you start again.",
+  },
+  {
+    setup: "a kept configuration and a partner that could not save",
+    kept: true,
+    // With no key file before the run, the next run cannot heal the save.
+    emptyStore: true,
+    failure: () =>
+      new PeerAbortError(undefined, NEXT_SECRET_STORE_FAILED_ABORT_REASON),
+    states: "If you accept a new invitation, 'alcove accept' replaces",
+  },
+  {
+    setup: "a kept configuration and a partner that does not sign",
+    kept: true,
+    failure: () =>
+      withPartnerCertificateCondition(
+        markStatesItsOwnNextStep(
+          new ReceiptVerificationError("your partner does not sign receipts"),
+        ),
+        "absent",
+      ),
+    states: 'Ask your partner to sign receipts, or set signing.mode to "none"',
+  },
+  {
+    setup: "a kept configuration and a partner's refusal",
+    kept: true,
+    failure: () =>
+      new ConnectionError(
+        "the partner sent a frame above the inbound bound",
+        "protocol",
+      ),
+    states: PARTNER_REFUSED_NEXT_STEP,
+  },
+])(
+  "an online setup's step for what it saved is stated once, in the displaced first failure's line, with $setup",
+  { timeout: 2 * BOTH_ARMED_HANG_BACKSTOP_MS },
+  async ({ kept, emptyStore, failure, states }) => {
+    const hostKey = changedHostKey();
+    const cut = async (refused: boolean) => {
+      fs.rmSync(dropDir, { recursive: true, force: true });
+      fs.mkdirSync(dropDir);
+      fs.rmSync(path.join(tmpDir, "a.key"), { force: true });
+      mockState.errors.length = 0;
+      mockState.warnings.length = 0;
+      mockState.infos.length = 0;
+      const fail = (error: Error): never => {
+        if (refused) hostKey.refuse();
+        throw error;
+      };
+      driveTermsExchange({
+        initiator: async (rotation, nextSecret) => {
+          await rotation.store(nextSecret);
+          fail(failure());
+        },
+        responder: async (rotation) => {
+          rotation.partnerMayHoldNextSecret?.(true);
+          fail(directoryGone());
+        },
+      });
+      const { pA, pB, keyFileA } = await startCutPair(
+        kept,
+        "initiator",
+        undefined,
+        { emptyStore },
+      );
+      const [initiator, partner] = (await Promise.allSettled([pA, pB])).map(
+        (result) => (result as PromiseRejectedResult).reason as unknown,
+      );
+      const rendered = renderFailureForOperator(initiator);
+      return {
+        initiator,
+        partner,
+        rendered,
+        errors: [...mockState.errors],
+        output: [
+          ...mockState.warnings,
+          ...mockState.errors,
+          ...mockState.infos,
+          rendered,
+        ].join("\n"),
+        saved: `The key file ${keyFileA} was saved`,
+      };
+    };
+    try {
+      const asStated = await cut(false);
+      const displaced = await cut(true);
+
+      expect(asStated.rendered).toContain(asStated.saved);
+      expect(asStated.rendered).toContain(states);
+      expect(asStated.errors).toHaveLength(1);
+      expect(displaced.initiator).toBe(hostKey.refusal);
+      expect(displaced.output.split(displaced.saved)).toHaveLength(2);
+      expect(displaced.rendered).not.toContain(displaced.saved);
+      expect([...displaced.errors].sort()).toEqual(
+        [
+          DISPLACED_LEAD + asStated.rendered,
+          DISPLACED_LEAD +
+            [
+              renderFailureForOperator(asStated.partner),
+              ...asStated.errors,
+            ].join("\n"),
+        ].sort(),
+      );
+    } finally {
+      hostKey.restore();
+    }
+  },
+);
+
+test.each(
+  (["completed", "stopped by a signal", "failed"] as const).flatMap((ending) =>
+    // A failure's own case before its teardown is the test above.
+    (ending === "failed" ? [true] : [false, true]).map((atTeardown) => ({
+      ending,
+      atTeardown,
+      met: atTeardown ? "at its teardown" : "before its teardown",
+    })),
+  ),
+)(
+  "a run $ending keeps its outcome and warns once of a host key refused $met",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ ending, atTeardown }) => {
+    const hostKey = changedHostKey();
+    const realClose = FileSyncConnection.prototype.close;
+    const closeSpy = vi
+      .spyOn(FileSyncConnection.prototype, "close")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        hostKey.refuse(this);
+        return realClose.call(this);
+      });
+    const beforeTeardown = (): void => {
+      if (!atTeardown) hostKey.refuse();
+    };
+    try {
+      if (ending === "stopped by a signal")
+        await interruptArmedPair(beforeTeardown);
+      else {
+        const keyFileA = path.join(tmpDir, "a.key");
+        const keyFileB = path.join(tmpDir, "b.key");
+        saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+        saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+        const fault = new ConnectionError("simulated fault", "transport");
+        if (ending === "failed")
+          vi.mocked(runExchange).mockImplementation((async () => {
+            await awaitBothArmed();
+            throw fault;
+          }) as never);
+        const runtime = {
+          onOutputComplete: () => {
+            beforeTeardown();
+            return { persisted: true };
+          },
+        };
+        expect(
+          await Promise.allSettled([
+            runAbortParty(keyFileA, "test-a", runtime),
+            runAbortParty(keyFileB, "test-b", runtime),
+          ]),
+        ).toEqual(
+          Array.from({ length: 2 }, () =>
+            ending === "failed"
+              ? { status: "rejected", reason: fault }
+              : {
+                  status: "fulfilled",
+                  value: expect.objectContaining({ outcome: "completed" }),
+                },
+          ),
+        );
+      }
+    } finally {
+      hostKey.restore();
+      closeSpy.mockRestore();
+    }
+    const warning =
+      `${failureCauseSentence(failureCauseOf(hostKey.refusal)!)} Confirm ` +
+      "that key with the server's administrator before the next run.";
+    // One from each party.
+    expect(hostKey.warnings()).toEqual([warning, warning]);
   },
 );
 

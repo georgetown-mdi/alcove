@@ -513,6 +513,9 @@ export interface InProcessSftpServer extends SftpTestServer {
    * a second key exchange on that connection under another host key. Sessions
    * already open go on. */
   refuseSignIns(how?: "refusal" | "drop" | "silence" | "rekey"): void;
+  /** Start a new key exchange under another host key on every connection open
+   * now. A later connection is shown the original key. */
+  changeHostKeyOnOpenConnections(): void;
   /**
    * Resolves once the server has seen every connection it accepted close on its
    * own side, at once when none is open, and rejects after `timeoutMs` (default

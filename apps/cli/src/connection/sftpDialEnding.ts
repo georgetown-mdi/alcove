@@ -10,7 +10,8 @@ import type { ConnectConfig } from "ssh2";
  * Why a dial ended, by this side's own evidence:
  *
  * - `host-key-refused`: the dial's verifier refused a host key the server
- *   presented, at the first key exchange or a later one.
+ *   presented, at the first key exchange or a later one, whatever else ended
+ *   the dial.
  * - `sign-in-refused`: the key exchange completed, so the server had proved a
  *   key the verifier accepted, and ssh2 then ran out of sign-in methods.
  * - `key-cannot-sign`: the server accepted the public key, and signing with the
@@ -44,24 +45,46 @@ export const isFailedSignIn = (ending: DialEnding | undefined): boolean =>
 
 type HostVerifier = NonNullable<ConnectConfig["hostVerifier"]>;
 
-/** `verifier` with each refusal it gives, by callback or by return value,
- * reported to `onRefusal` before ssh2 has it. */
-function reportingRefusals(
-  verifier: HostVerifier,
-  onRefusal: () => void,
-): HostVerifier {
+/**
+ * `verifier` with its answers, by callback or by return value, recorded before
+ * ssh2 has them. `refused` waits for every check begun, since a check answers
+ * asynchronously and the connection can end first. The wait has no bound of its
+ * own, so `verifier` must answer every key it is given.
+ */
+function recordingAnswers(verifier: HostVerifier): {
+  hostVerifier: HostVerifier;
+  refused(): Promise<boolean>;
+} {
+  let refused = false;
+  const unanswered = new Set<Promise<void>>();
   const verify = verifier as (
     key: Buffer,
     settle: (permitted: boolean) => void,
   ) => boolean | void;
-  return ((key: Buffer, settle: (permitted: boolean) => void) => {
-    const answer = verify(key, (permitted) => {
-      if (permitted === false) onRefusal();
-      settle(permitted);
-    });
-    if (answer === false) onRefusal();
-    return answer;
-  }) as HostVerifier;
+  return {
+    hostVerifier: ((key: Buffer, settle: (permitted: boolean) => void) => {
+      let markAnswered!: () => void;
+      const answered = new Promise<void>((resolve) => {
+        markAnswered = resolve;
+      });
+      unanswered.add(answered);
+      const record = (permitted: boolean): void => {
+        if (permitted === false) refused = true;
+        unanswered.delete(answered);
+        markAnswered();
+      };
+      const answer = verify(key, (permitted) => {
+        record(permitted);
+        settle(permitted);
+      });
+      if (answer !== undefined) record(answer);
+      return answer;
+    }) as HostVerifier,
+    async refused() {
+      while (unanswered.size > 0) await Promise.all(unanswered);
+      return refused;
+    },
+  };
 }
 
 /** The ssh2 `Client` members a dial is watched through. */
@@ -76,13 +99,19 @@ interface DialEndingTarget {
   ): void;
 }
 
-/** One watched dial. */
+/** One watched dial, and the connection it opened. */
 export interface DialEndingWatch {
   /** The verifier to dial with in place of the one given; undefined for none. */
   readonly hostVerifier: HostVerifier | undefined;
   /** Why the dial, which has failed, ended; undefined for one this side cannot
-   * vouch for. */
-  ending(): DialEnding | undefined;
+   * vouch for. Read from the events up to the call, and, once `closed` has
+   * settled, from the answer of every host-key check: the server can present a
+   * key until its connection is closed. */
+  ending(closed: Promise<void>): Promise<DialEnding | undefined>;
+  /** Whether a check has refused a host key the server presented on this
+   * connection, once every check begun has answered. A later key exchange can
+   * bring one after the dial succeeded, so it reads on past {@link cancel}. */
+  hostKeyRefused(): Promise<boolean>;
   /** Whether the key exchange completed and the sign-in did not succeed,
    * whatever ended the dial: a credential may have been offered on it. */
   signInUnfinished(): boolean;
@@ -93,7 +122,7 @@ export interface DialEndingWatch {
 /**
  * Watch the dial about to be made on `client` with `hostVerifier`. Only the
  * first `error` is read, the one ssh2-sftp-client rejects the dial with. A
- * refused host key is read from the verifier's own verdict, not from an event,
+ * refused host key is read from the verifier's own answer, not from an event,
  * and a connection dropped during the sign-in from `handshake` without `ready`,
  * since ssh2 raises no `error` where the server just closes it.
  */
@@ -102,10 +131,12 @@ export function watchDialEnding(
   hostVerifier?: HostVerifier,
 ): DialEndingWatch {
   let ending: DialEnding | undefined;
-  let hostKeyRefused = false;
+  const checks = hostVerifier && recordingAnswers(hostVerifier);
   let keyExchanged = false;
   let signedIn = false;
   const signInUnfinished = (): boolean => keyExchanged && !signedIn;
+  const hostKeyRefused = async (): Promise<boolean> =>
+    (await checks?.refused()) ?? false;
   const onHandshake = (): void => {
     keyExchanged = true;
   };
@@ -130,15 +161,14 @@ export function watchDialEnding(
   client?.once?.("error", onError);
 
   return {
-    hostVerifier:
-      hostVerifier &&
-      reportingRefusals(hostVerifier, () => {
-        hostKeyRefused = true;
-      }),
-    ending() {
-      if (hostKeyRefused) return "host-key-refused";
-      return ending ?? (signInUnfinished() ? "sign-in-dropped" : undefined);
+    hostVerifier: checks?.hostVerifier,
+    async ending(closed) {
+      const byEvents =
+        ending ?? (signInUnfinished() ? "sign-in-dropped" : undefined);
+      await closed;
+      return (await hostKeyRefused()) ? "host-key-refused" : byEvents;
     },
+    hostKeyRefused,
     signInUnfinished,
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
