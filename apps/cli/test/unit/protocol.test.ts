@@ -4082,6 +4082,29 @@ describe("a first accept that met another party's file as the youngest", () => {
     expect(buildErrorEvent(err, "run").nextStep).toBe(STEP_WITHOUT_ANSWER(met));
   }, 20_000);
 
+  // The bounded window's own text is tested in core, where its 30 seconds can
+  // be shortened; this ending also comes before the partner is verified, from
+  // a refusal with no catalog cause.
+  test("one joined by a later file ends with the refusal alone", async () => {
+    strayHello(5);
+    const met = strayHello(1);
+    const failing = failedAccept();
+    await vi.waitFor(
+      () =>
+        expect(
+          fs
+            .readdirSync(dropDir)
+            .filter((name) => name.endsWith(`${met.slice(0, -5)}-ack.json`)),
+        ).toHaveLength(1),
+      { timeout: 5_000 },
+    );
+    strayHello(0);
+    const { printed } = await failing;
+    expect(printed).toEqual([
+      expect.stringContaining("more than one peer hello file"),
+    ]);
+  }, 20_000);
+
   test("one whose writer goes silent in the key exchange ends with one step", async () => {
     const old = strayHello(20);
     const silent = new FileSyncConnection(new LocalFSClient(), {

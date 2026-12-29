@@ -3003,10 +3003,8 @@ export async function runProtocol(
       markTermsStanding(err, termsStanding);
     // An unverified partner's step is logged below in place of the key-file
     // state line, which the terminal event leaves out too.
-    const metYoungestStep = metYoungestOfSeveralStep(
-      build.fileSync?.metYoungestOfSeveral,
-      err,
-    );
+    const youngestMet = build.fileSync?.metYoungestOfSeveral;
+    const metYoungestStep = metYoungestOfSeveralStep(youngestMet, err);
     const partnerNotVerified =
       failureCauseOf(reported)?.kind === "partner-not-verified";
     if (metYoungestStep !== undefined && !partnerNotVerified)
@@ -3046,7 +3044,11 @@ export async function runProtocol(
         connection.channel !== "webrtc" &&
         connection.options?.inactivityTimeoutMs === undefined,
     });
-    if (receiptWarning !== undefined && metYoungestStep === undefined)
+    // Its step is for a partner this run verified, which one that picked a
+    // partner file may not have met.
+    const pickUnverified =
+      youngestMet !== undefined && run.keyExchangeSuite === undefined;
+    if (receiptWarning !== undefined && !pickUnverified)
       log.info(receiptWarning);
 
     // The disclosure a terminated run already made outlives the failure that
