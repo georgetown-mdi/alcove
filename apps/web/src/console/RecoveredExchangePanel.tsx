@@ -69,6 +69,7 @@ import type { ConsoleJobSeat } from "@psi/jobClient/consoleJobAttachment";
 import type { DiscardFolder } from "@exchange/discardFolder";
 import type { ExchangeRun } from "@exchange/exchangeRun";
 import type { JobRunStatus } from "@psi/jobClient/serverJobExchangeDriver";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 import type { ReattachedRunState } from "@exchange/RunSurface";
 import type { RunFailure } from "@exchange/runFailure";
@@ -396,9 +397,8 @@ export function RecoveredExchangePanel({
   // a seat that may never have seen the launch.
   const [warnings, setWarnings] = useState<Array<string>>([]);
   const [notices, setNotices] = useState<Array<string>>([]);
-  // What a discard or a console restart does not undo, shown once the exchange
-  // has left the panel.
-  const [keptNotices, setKeptNotices] = useState<Array<string>>([]);
+  // What a discard or a console restart does not undo.
+  const [heldNotices, setHeldNotices] = useState<Array<string>>([]);
   // The probe's initial read of the run status, so a re-attached terminal run
   // heads correctly -- finished-successful or stopped -- immediately rather than
   // flashing "still running" until the replay lands.
@@ -485,10 +485,14 @@ export function RecoveredExchangePanel({
           setWarnings((current) => appendSanitizedRunWarning(current, message)),
         onNotice: (message) =>
           setNotices((current) => appendSanitizedRunWarning(current, message)),
-        onHeldNotice: (message) =>
-          setKeptNotices((current) =>
-            appendSanitizedRunWarning(current, message),
-          ),
+        // A quick exchange records no column names, so once it is gone the
+        // notice leaves the operator nothing to act on.
+        ...(configuration.quickExchange !== true && {
+          onHeldNotice: (message: string | MessageWithOperatorText) =>
+            setHeldNotices((current) =>
+              appendSanitizedRunWarning(current, message),
+            ),
+        }),
         onError: ({ category, error }) => {
           whenDiagnostic(() => console.error(error));
           const reading = readWatchedRunError(error);
@@ -556,6 +560,9 @@ export function RecoveredExchangePanel({
   });
   const stopped = runState === "stopped";
   const running = runState === "running";
+  // Shown once the exchange has left the panel. A run that ended first showed
+  // its notice on the panel, in the words for how it ended.
+  const keptNotices = running ? heldNotices : [];
 
   // Where the re-attached run's exchange record stands. A run that disclosed and
   // then stopped is exactly the `stopped` render, which promises no downloads at

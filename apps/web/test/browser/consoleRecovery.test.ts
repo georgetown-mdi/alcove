@@ -766,12 +766,13 @@ describe("console strand recovery panel", () => {
 
   const TAKEN_DECLARED =
     'Your partner declares these columns for you to receive: "program".';
+  const TAKEN_SENT = 'Your partner sent: "program".';
   const TAKEN_EVENT = {
     v: 1,
     type: "warning",
     source: "payloadReceiveTaken",
     message: TAKEN_DECLARED,
-    finishedMessage: 'Your partner sent: "program".',
+    finishedMessage: TAKEN_SENT,
   };
   const INFORMATION = "Your partner's certificate was pinned.";
   const INFORMATION_EVENT = {
@@ -831,6 +832,45 @@ describe("console strand recovery panel", () => {
     expect(
       page.getByRole("region", { name: "Recovered exchange" }).query(),
     ).toBeNull();
+  });
+
+  test.each([
+    {
+      run: "finished",
+      terminal: { v: 1, type: "result", resultWritten: false },
+      shown: TAKEN_SENT,
+    },
+    {
+      run: "failed",
+      terminal: {
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "it stopped",
+      },
+      shown: TAKEN_DECLARED,
+    },
+  ])(
+    "discarding a $run run that took columns leaves no notice",
+    async ({ run, terminal, shown }) => {
+      if (run === "failed")
+        expectConsole("error", "RelayedTerminalError: it stopped");
+      const api = await watchRun([TAKEN_EVENT]);
+      api.emit(terminal);
+      api.close();
+      await expect.element(page.getByText(shown)).toBeInTheDocument();
+
+      await discardExchange();
+
+      expect(page.getByTestId("run-notices").query()).toBeNull();
+      expect(page.getByText(TAKEN_DECLARED).query()).toBeNull();
+    },
+  );
+
+  test("discarding a quick exchange that took columns leaves no notice", async () => {
+    await watchRun([TAKEN_EVENT], { configuration: { quickExchange: true } });
+    await discardExchange();
+    expect(page.getByTestId("run-notices").query()).toBeNull();
   });
 
   test("discarding a run that took no columns leaves no notice", async () => {

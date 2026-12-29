@@ -243,7 +243,7 @@ What the two texts say:
 When the page shows them:
 
 - The run view holds the notice until the run ends. It shows `finishedMessage` on a result and `message` on any other ending, as information rather than as a warning (`RELAYED_INFORMATION_SOURCES` in `packages/console-job-api/src/relayedNoticeSources.ts`), since a finished run asks nothing of the operator over it.
-- A run the page found again can be discarded, or dropped by the console, while the page shows it. The page then shows `message` where the run was, since neither undoes what the run recorded.
+- A run the page found again can be discarded, or dropped by the console, before it ends. The page then shows `message` where an exchange run was, since neither undoes what the run recorded. It shows nothing there for a zero-setup run, which records no names, or for a run that had ended, whose notice the page already showed.
 
 How the names are written:
 
