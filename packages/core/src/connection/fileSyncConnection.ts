@@ -456,6 +456,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   // A sent frame the peer will not read, which close() does not drain.
   private unreadSentFile: string | undefined;
   private wroteAbortFrame = false;
+  private sendingAbortFrame: Promise<void> | undefined;
   private partnerStepWaitMs: number | undefined;
   // Grammar-failing names present at synchronize() entry, which the poll loop
   // tolerates; the new-foreign-file warning counts only later arrivals. Rebuilt
@@ -1343,8 +1344,17 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    * and is not emitted on `error` (see {@link synchronize}).
    */
   async send(data: unknown): Promise<void> {
-    await this.messageLoop.send(data);
-    if (isPartnerAbortFrame(data)) this.wroteAbortFrame = true;
+    if (!isPartnerAbortFrame(data)) return this.messageLoop.send(data);
+    const sending = this.messageLoop.send(data).then(() => {
+      this.wroteAbortFrame = true;
+    });
+    this.sendingAbortFrame = sending;
+    try {
+      await sending;
+    } finally {
+      if (this.sendingAbortFrame === sending)
+        this.sendingAbortFrame = undefined;
+    }
   }
 
   /**
@@ -1353,6 +1363,14 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    */
   get abortFrameWritten(): boolean {
     return this.wroteAbortFrame;
+  }
+
+  /**
+   * The send of an abort frame under way, which rejects where the frame was
+   * not written. Undefined where none is under way.
+   */
+  get abortFrameSending(): Promise<void> | undefined {
+    return this.sendingAbortFrame;
   }
 
   // Writes the zero-length marker `<myId>-<originalName>-ack.json`

@@ -120,7 +120,7 @@ A relative path written in the configuration file is read from the folder holdin
 ### Paths that are not file settings
 
 - **The input file, the results folder, and the log file.** No setting names them. They are command-line arguments and resolve against the working directory.
-- **The key file.** No setting names it. Without `--key-file`, it is `.alcove.key` in the folder holding the configuration file named by `--config-file`, or in the working directory where no configuration file is named, or the `alcove.key` in that folder where there is no `.alcove.key`; a typed `--key-file` resolves against the working directory. A configuration with a `key_store` keeps its key there and reads no key file.
+- **The key file.** No setting names it. Without `--key-file`, it is `.alcove.key` in the folder holding the configuration file named by `--config-file`, or in the working directory where no configuration file is named, or the `alcove.key` in that folder where there is no `.alcove.key`; a typed `--key-file` resolves against the working directory. A configuration with a `key_store` keeps its key there and reads no key file. A stated limit: to compare it with an `alcove.key`, the command opens a `.alcove.key` it takes by default once before it reads it, whether or not an `alcove.key` is there, so a named pipe at that path whose writer writes once can be used up by that open, and the command then waits for another writer and says nothing; a key file named with `--key-file` is not opened that way.
 - **A file-drop folder.** `path`, `inbound_path`, and `outbound_path` of a `filedrop` connection are absolute paths, and the schema refuses a relative one.
 
 ### How a written path resolves

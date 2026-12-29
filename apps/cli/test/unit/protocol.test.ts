@@ -5968,6 +5968,183 @@ test("a signal before any partner has started says nothing of a partner's run", 
   }
 });
 
+/**
+ * Run `exchange` as the exchange of one unauthenticated party, against a partner
+ * that meets it and takes a message only as the test deletes one, its poller
+ * never being started.
+ */
+async function runAgainstIdlePartner(
+  exchange: (conn: MessageConnection) => Promise<unknown>,
+) {
+  vi.mocked(runExchange).mockImplementation((async (conn: MessageConnection) =>
+    exchange(conn)) as never);
+  const exitSpy = recordProcessExit();
+  const stopped = runProtocol({
+    connection: {
+      channel: "filedrop",
+      path: dropDir,
+      // Bounds the wait at the close for the partner to take the last message.
+      options: { ...TWO_PARTY_OPTIONS, inactivityTimeoutMs: 5_000 },
+    },
+    auth: null,
+    prepared: minimalPrepared,
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test-a",
+  });
+  // A failed run rejects before the test awaits it.
+  stopped.catch(() => {});
+  const partner = new FileSyncConnection(new LocalFSClient(), {
+    verbose: -1,
+    pollingFrequency: 1,
+  });
+  await waitForFirstPartyHello(dropDir);
+  await partner.open({ channel: "filedrop", path: dropDir });
+  await partner.synchronize({ selectVersions: true });
+  return { exitSpy, stopped, partner };
+}
+
+test.each([
+  { ends: "is still running", signals: 1, warnings: 1 },
+  { ends: "is still running", signals: 2, warnings: 1 },
+  { ends: "has failed", signals: 1, warnings: 1 },
+  { ends: "has completed", signals: 1, warnings: 0 },
+  { ends: "was stopped by the partner", signals: 1, warnings: 0 },
+])(
+  "an unauthenticated run that $ends, its close waiting on the partner, warns $warnings time(s) at once on $signals signal(s)",
+  { timeout: 20_000 },
+  async ({ ends, signals, warnings }) => {
+    let sent = false;
+    const { exitSpy, stopped, partner } = await runAgainstIdlePartner(
+      async (conn) => {
+        await conn.send({ message: "first" });
+        sent = true;
+        if (ends === "has failed")
+          throw new ConnectionError("simulated transport fault", "transport");
+        if (ends === "was stopped by the partner") throw new PeerAbortError();
+        if (ends === "has completed")
+          return {
+            associationTable: [[], []],
+            partnerPayload: {},
+            matching: STUB_MATCHING,
+          };
+        return conn.receive();
+      },
+    );
+    try {
+      await vi.waitFor(() => expect(sent).toBe(true), { timeout: 5_000 });
+      if (ends !== "is still running")
+        await vi.waitFor(
+          () => expect(mockState.infos).toContain("closing connection"),
+          { timeout: 5_000 },
+        );
+      const [first] = messagesInFolder();
+
+      for (let sending = 0; sending < signals; sending++)
+        process.emit("SIGINT");
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+      expect(exitSpy).not.toHaveBeenCalled();
+
+      fs.unlinkSync(path.join(dropDir, first));
+      await awaitSignalExits(exitSpy, 130, signals);
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+    } finally {
+      await partner.close().catch(() => {});
+      await Promise.allSettled([stopped]);
+      exitSpy.mockRestore();
+    }
+  },
+);
+
+test.each([
+  { write: "then fails", warnings: 1 },
+  { write: "then finishes", warnings: 0 },
+  { write: "is under way at a second signal", warnings: 1 },
+  { write: "is under way as the process ends", warnings: 1 },
+])(
+  "a signal during an abort frame write that $write warns $warnings time(s)",
+  { timeout: 20_000 },
+  async ({ write, warnings }) => {
+    const gate = () => {
+      let release!: () => void;
+      let fail!: (error: Error) => void;
+      const released = new Promise<void>((resolve, reject) => {
+        release = resolve;
+        fail = reject;
+      });
+      released.catch(() => {});
+      return { release, fail, released };
+    };
+    const frameRename = gate();
+    const closeEnd = gate();
+    let sendingAbort = false;
+    let renameHeld = false;
+    const realRename = LocalFSClient.prototype.rename;
+    const realEnd = LocalFSClient.prototype.end;
+    const renameSpy = vi
+      .spyOn(LocalFSClient.prototype, "rename")
+      .mockImplementation(async function (this: LocalFSClient, ...args) {
+        if (sendingAbort && !renameHeld) {
+          renameHeld = true;
+          await frameRename.released;
+        }
+        return realRename.apply(this, args);
+      });
+    // Holds the close open, so the process does not end before the test says.
+    const endSpy = vi
+      .spyOn(LocalFSClient.prototype, "end")
+      .mockImplementation(async function (this: LocalFSClient) {
+        await closeEnd.released;
+        return realEnd.apply(this);
+      });
+    const sendSpy = vi.spyOn(FileSyncConnection.prototype, "send");
+    const { exitSpy, stopped, partner } = await runAgainstIdlePartner(
+      async (conn) => {
+        sendingAbort = true;
+        await sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]);
+        return conn.receive();
+      },
+    );
+    const warnedAtExit: number[] = [];
+    exitSpy.mockImplementation((() => {
+      warnedAtExit.push(partnerNotToldWarnings().length);
+    }) as never);
+    let signals = 1;
+    try {
+      await vi.waitFor(() => expect(renameHeld).toBe(true), { timeout: 5_000 });
+
+      process.emit("SIGINT");
+      expect(partnerNotToldWarnings()).toEqual([]);
+      if (write === "then fails") {
+        frameRename.fail(new Error("the folder is gone"));
+        await vi.waitFor(() =>
+          expect(partnerNotToldWarnings()).toHaveLength(1),
+        );
+        expect(exitSpy).not.toHaveBeenCalled();
+      } else if (write === "then finishes") {
+        frameRename.release();
+        await sendSpy.mock.results[0].value;
+      } else if (write === "is under way at a second signal") {
+        signals = 2;
+        process.emit("SIGINT");
+        await awaitSignalExits(exitSpy, 130, 1);
+        expect(warnedAtExit).toEqual([1]);
+      }
+      closeEnd.release();
+      await awaitSignalExits(exitSpy, 130, signals);
+      expect(warnedAtExit).toEqual(Array(signals).fill(warnings));
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+    } finally {
+      frameRename.release();
+      closeEnd.release();
+      await partner.close().catch(() => {});
+      await Promise.allSettled([stopped]);
+      for (const spy of [renameSpy, endSpy, sendSpy, exitSpy])
+        spy.mockRestore();
+    }
+  },
+);
+
 // --- Abort-marker echo suppression via runProtocol ---------------------------
 //
 // These pin the orchestrator-side gate that DECIDES whether to write an abort
@@ -6029,9 +6206,17 @@ function runAbortParty(
 const abortMarkersLeft = (): string[] =>
   fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f));
 
-/** Interrupt two parties parked in their exchange, with `atSignal` run just
- * before, and return how long both took to end. */
-async function interruptArmedPair(atSignal: () => void): Promise<number> {
+/** Interrupt two parties parked in their exchange, `signals` times, with
+ * `atSignal` run just before, and return how long both took to end. An exchange
+ * still parked then fails with `lateFailure`. */
+async function interruptArmedPair(
+  atSignal: (
+    exitSpy: ReturnType<typeof recordProcessExit>,
+    failExchanges: (failure: Error) => void,
+  ) => void,
+  signals = 1,
+  lateFailure = new Error("test cleanup"),
+): Promise<number> {
   const exitSpy = recordProcessExit();
   const keyFileA = path.join(tmpDir, "a.key");
   const keyFileB = path.join(tmpDir, "b.key");
@@ -6052,14 +6237,16 @@ async function interruptArmedPair(atSignal: () => void): Promise<number> {
     await vi.waitFor(() => expect(pending).toHaveLength(2), {
       timeout: BOTH_ARMED_HANG_BACKSTOP_MS,
     });
-    atSignal();
+    atSignal(exitSpy, (failure) => {
+      for (const reject of pending) reject(failure);
+    });
     const at = Date.now();
-    process.emit("SIGINT");
-    await awaitSignalExits(exitSpy, 130, 2);
+    for (let sending = 0; sending < signals; sending++) process.emit("SIGINT");
+    await awaitSignalExits(exitSpy, 130, 2 * signals);
     return Date.now() - at;
   } finally {
     exitSpy.mockRestore();
-    for (const reject of pending) reject(new Error("test cleanup"));
+    for (const reject of pending) reject(lateFailure);
     await Promise.allSettled(parties);
   }
 }
@@ -6071,6 +6258,33 @@ test(
     await interruptArmedPair(() => {});
     expect(abortMarkersLeft()).toHaveLength(2);
     expect(partnerNotToldWarnings()).toEqual([]);
+  },
+);
+
+test(
+  "a second signal warns of the partner before the process ends while the abort marker is being written",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 10_000 },
+  async () => {
+    const putSpy = vi.spyOn(LocalFSClient.prototype, "put");
+    const atExit: { warnings: number; writesGivenUp: number }[] = [];
+    try {
+      await interruptArmedPair((exitSpy) => {
+        putSpy.mockImplementation(() => new Promise<never>(() => {}));
+        exitSpy.mockImplementation((() => {
+          atExit.push({
+            warnings: partnerNotToldWarnings().length,
+            writesGivenUp: mockState.debugs.filter((line) =>
+              line.includes("could not tell the partner"),
+            ).length,
+          });
+        }) as never);
+      }, 2);
+    } finally {
+      putSpy.mockRestore();
+    }
+    // The second signal's exits, then the first's.
+    expect(atExit[1]).toEqual({ warnings: 2, writesGivenUp: 0 });
+    expect(partnerNotToldWarnings()).toHaveLength(2);
   },
 );
 
@@ -6739,6 +6953,44 @@ test.each(
       "that key with the server's administrator before the next run.";
     // One from each party.
     expect(hostKey.warnings()).toEqual([warning, warning]);
+  },
+);
+
+test.each([
+  { reported: "before", step: "Confirm the new fingerprint" },
+  { reported: "after", step: "Confirm that key" },
+])(
+  "a stopped run whose failure is a refused host key, reported $reported its cleanup ends, says once to confirm the key and once to tell the partner",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ reported, step }) => {
+    const hostKey = changedHostKey();
+    const markerSpy = vi
+      .spyOn(FileSyncConnection.prototype, "writeAbortMarker")
+      .mockImplementation(() => Promise.reject(hostKey.refusal));
+    try {
+      await interruptArmedPair(
+        (_exitSpy, failExchanges) => {
+          hostKey.refuse();
+          if (reported === "before") failExchanges(hostKey.refusal);
+        },
+        1,
+        hostKey.refusal,
+      );
+    } finally {
+      hostKey.restore();
+      markerSpy.mockRestore();
+    }
+    const lines = [...mockState.errors, ...mockState.warnings];
+    // One of each from each party.
+    expect(
+      lines.filter((line) =>
+        line.startsWith("error in flight when SIGINT arrived: refused key"),
+      ),
+    ).toHaveLength(2);
+    expect(
+      lines.flatMap((line) => line.match(/Confirm (the new|that) \w+/g) ?? []),
+    ).toEqual([step, step]);
+    expect(partnerNotToldWarnings()).toHaveLength(2);
   },
 );
 
