@@ -193,6 +193,13 @@ export function proxySteps(err: unknown): string[] {
   return proxyFailureSteps().map((step) => redactAndSanitizeForDisplay(step));
 }
 
+/** How one failure's next step is composed beside another's. */
+export interface NextStepOptions {
+  /** Leave out an online setup's step for what it saved, which the same
+   * output states beneath another error. */
+  readonly setupStepStatedElsewhere?: boolean;
+}
+
 /**
  * The next step shown beneath `err`: the command lines
  * {@link withCommandsToCopy} attached, one per line, then
@@ -212,18 +219,24 @@ export function proxySteps(err: unknown): string[] {
  * ({@link configLeftWithoutKeyOf}) adds its step, and a connection that
  * failed through the network's proxy adds {@link proxySteps} last.
  */
-export function nextStepBeneathFailure(err: unknown): string | undefined {
+export function nextStepBeneathFailure(
+  err: unknown,
+  options: NextStepOptions = {},
+): string | undefined {
   const leftConfig = configLeftWithoutKeyOf(err);
   const steps = [
     commandsToCopyBeneath(err),
-    nextStepForRun(err),
+    nextStepForRun(err, options),
     leftConfig === undefined ? undefined : configLeftWithoutKeyStep(leftConfig),
     ...proxySteps(err),
   ].filter((step) => step !== undefined);
   return steps.length === 0 ? undefined : steps.join("\n");
 }
 
-function nextStepForRun(err: unknown): string | undefined {
+function nextStepForRun(
+  err: unknown,
+  options: NextStepOptions,
+): string | undefined {
   const fixed = fixedNextStep(err);
   const setup = keyFileSavedConfigNotWrittenOf(err);
   if (setup === undefined) return fixed ?? failureRemedy(err);
@@ -233,11 +246,13 @@ function nextStepForRun(err: unknown): string | undefined {
     isExchangeCompleted(err) ||
     annotatedExitCode(err) === PERSISTENCE_LOSS_EXIT_CODE;
   if (kept && partnerCertificateCondition(err) === "absent")
-    return keyFileSavedConfigNotWrittenRemedy(
-      setup,
-      { kind: "failed", errorStatesItsStep: false, exchangeComplete },
-      { partnerUnsigned: true },
-    );
+    return options.setupStepStatedElsewhere === true
+      ? undefined
+      : keyFileSavedConfigNotWrittenRemedy(
+          setup,
+          { kind: "failed", errorStatesItsStep: false, exchangeComplete },
+          { partnerUnsigned: true },
+        );
   const cause = failureCauseOf(err);
   const signingChoices =
     !kept &&
@@ -256,6 +271,7 @@ function nextStepForRun(err: unknown): string | undefined {
     (signingChoices
       ? PARTNER_SIGNS_NO_CONFIGURATION_STEP
       : remedyAboveSetupStep(err));
+  if (options.setupStepStatedElsewhere === true) return before;
   return before === undefined ? setupStep : `${before}\n${setupStep}`;
 }
 
@@ -266,9 +282,12 @@ function nextStepForRun(err: unknown): string | undefined {
  * `message` is this same text, so stderr and the event stream state the same
  * step, and its `nextStep` is that step alone.
  */
-export function renderFailureForOperator(err: unknown): string {
+export function renderFailureForOperator(
+  err: unknown,
+  options: NextStepOptions = {},
+): string {
   const text = sanitizeErrorForDisplay(err);
-  const nextStep = nextStepBeneathFailure(err);
+  const nextStep = nextStepBeneathFailure(err, options);
   return nextStep === undefined ? text : `${text}\n${nextStep}`;
 }
 

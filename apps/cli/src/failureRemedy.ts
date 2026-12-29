@@ -1631,11 +1631,6 @@ function configurationInPlaceStep(
   const place = `${keyStoreWords(state.keyStoreKind).place} ${location}`;
   const both = filesInPlace(state);
   if (state.state === "partner-ended") {
-    const hostKeyFirst =
-      ending.kind === "failed" && ending.hostKeyRefused === true
-        ? "Before you do anything else, confirm the SFTP server's host key " +
-          "with its administrator. "
-        : "";
     const startOver = state.accepting
       ? `run 'alcove accept' on the new invitation your partner sends, ` +
         `which replaces the key ${place} in place`
@@ -1647,8 +1642,7 @@ function configurationInPlaceStep(
         `from ${config}`;
     return (
       `Your partner ended the exchange after the terms were exchanged. The ` +
-      `${both}. ${hostKeyFirst}` +
-      `If your partner's run says to start again from a new ` +
+      `${both}. If your partner's run says to start again from a new ` +
       `invitation, ${startOver}. Otherwise, retry with 'alcove exchange'.`
     );
   }

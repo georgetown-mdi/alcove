@@ -551,6 +551,7 @@ import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
+  withPartnerCertificateCondition,
 } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -3393,17 +3394,26 @@ test("the both-swept advice is absent from an unflagged run that fails the same 
   expect(mockState.errors).not.toContain(BOTH_SWEPT_GUIDANCE);
 }, 20_000);
 
-test("the both-swept advice is absent from a flagged run that ends on a refused host key", async () => {
+test("the both-swept advice of a failure a refused host key displaces follows the confirmation, not on a line of its own", async () => {
+  const sweep = { sweepExchangeFiles: true };
+  const waitErr = await runLonePartyWithNoPartner(sweep);
+  expect(mockState.errors).toEqual([BOTH_SWEPT_GUIDANCE]);
+
+  fs.rmSync(dropDir, { recursive: true, force: true });
+  fs.mkdirSync(dropDir);
+  mockState.errors.length = 0;
   const hostKey = changedHostKey();
   hostKey.refuse();
   try {
-    const err = await runLonePartyWithNoPartner({ sweepExchangeFiles: true });
-    expect(err).toBe(hostKey.refusal);
-    expect(mockState.errors).not.toContain(BOTH_SWEPT_GUIDANCE);
+    expect(await runLonePartyWithNoPartner(sweep)).toBe(hostKey.refusal);
+    expect(mockState.errors).toEqual([
+      DISPLACED_LEAD +
+        `${renderFailureForOperator(waitErr)}\n${BOTH_SWEPT_GUIDANCE}`,
+    ]);
   } finally {
     hostKey.restore();
   }
-});
+}, 20_000);
 
 test("the both-swept advice is absent when the sweep could not delete every file", async () => {
   // The claim that the folder is now empty is unfounded when the sweep itself
@@ -6073,6 +6083,12 @@ test(
   },
 );
 
+/** What a run says ahead of a first failure a refused host key displaced. */
+const DISPLACED_LEAD =
+  "this run failed before the SFTP server's host key was refused. " +
+  "Confirm that key with the server's administrator before you act " +
+  "on this first failure: ";
+
 /** A changed host key's refusal, and a stand-in for `hostKeyRefusal`, which
  * reads it on a connection, or on every one, once `refuse` is called. */
 function changedHostKey() {
@@ -6174,8 +6190,9 @@ test.each(
         ),
       ),
     );
+    // A displaced failure's key file line is inside its own line.
     expect(keyFileLines).toEqual(
-      standing === "partner-may-lead"
+      standing === "partner-may-lead" && !atMarkerWrite
         ? [
             expect.stringContaining(
               "Once the server's administrator has confirmed its host key, " +
@@ -6187,50 +6204,100 @@ test.each(
   },
 );
 
+/** Fail both parties in the key exchange, once both are in it, so neither ends
+ * on the other's abort marker. */
+function failInKeyExchange(fail: () => never): void {
+  let started = 0;
+  let bothStarted: () => void = () => {};
+  const both = new Promise<void>((resolve) => {
+    bothStarted = resolve;
+  });
+  vi.mocked(authenticateConnection).mockImplementation(async () => {
+    started += 1;
+    if (started === 2) bothStarted();
+    await both;
+    return fail();
+  });
+}
+
+/** Fail both parties in the terms exchange: the initiator after its save, and
+ * the responder after its own where `responderStores`. */
+const failInTermsExchange =
+  (responderStores: boolean) =>
+  (fail: () => never): void =>
+    driveTermsExchange({
+      initiator: async (rotation, nextSecret) => {
+        await rotation.store(nextSecret);
+        fail();
+      },
+      responder: async (rotation, nextSecret) => {
+        rotation.partnerMayHoldNextSecret?.(true);
+        if (responderStores) await rotation.store(nextSecret);
+        fail();
+      },
+    });
+
+const directoryGone = () =>
+  new ConnectionError("the exchange directory went away", "transport");
+
 test.each([
   {
     failure: "the partner not verified",
+    arrange: failInKeyExchange,
     raise: () =>
       markFailureCause(
         new AuthenticationError("key exchange authentication failed"),
         { kind: "partner-not-verified" },
       ),
-    step: "A retry with this key file fails the same way. ",
+    steps: [
+      "A retry with this key file fails the same way.",
+      "A retry with this key file fails the same way.",
+    ],
   },
   {
     failure: "another catalog cause",
+    arrange: failInKeyExchange,
     raise: () =>
       markFailureCause(
         new ConnectionError("the partner never arrived", "transport"),
         { kind: "partner-never-arrived" },
       ),
-    step: remedyForCause({ kind: "partner-never-arrived" })!,
+    remedy: remedyForCause({ kind: "partner-never-arrived" }),
+    steps: [],
   },
   {
     failure: "no catalog cause",
-    raise: () =>
-      new ConnectionError("the exchange directory went away", "transport"),
-    step: undefined,
+    arrange: failInKeyExchange,
+    raise: directoryGone,
+    steps: [],
+  },
+  {
+    failure: "one side behind its partner and one ahead of it",
+    arrange: failInTermsExchange(false),
+    raise: directoryGone,
+    steps: [
+      "had not saved the next shared secret",
+      "Retry the exchange with the same key file; if authentication fails",
+    ],
+  },
+  {
+    failure: "both sides stored and one side ahead of its partner",
+    arrange: failInTermsExchange(true),
+    raise: directoryGone,
+    steps: [
+      "Your partner saved it too",
+      "Retry the exchange with the same key file; if authentication fails",
+    ],
   },
 ])(
-  "a first failure displaced by a refused host key keeps the step the run would have stated, after the confirmation, for $failure",
+  "a first failure displaced by a refused host key keeps the steps the run would have stated, after the confirmation, for $failure",
   { timeout: 2 * BOTH_ARMED_HANG_BACKSTOP_MS },
-  async ({ raise, step }) => {
+  async ({ arrange, raise, remedy, steps }) => {
     const hostKey = changedHostKey();
     const runBoth = async (folder: string, refused: boolean) => {
       const shared = path.join(tmpDir, folder);
       fs.mkdirSync(shared);
-      // Each side raises only once both are in the key exchange, so neither
-      // ends on the other's abort marker.
-      let started = 0;
-      let bothStarted: () => void = () => {};
-      const bothInKeyExchange = new Promise<void>((resolve) => {
-        bothStarted = resolve;
-      });
-      vi.mocked(authenticateConnection).mockImplementation(async () => {
-        started += 1;
-        if (started === 2) bothStarted();
-        await bothInKeyExchange;
+      arrange(() => {
         if (refused) hostKey.refuse();
         throw raise();
       });
@@ -6265,15 +6332,111 @@ test.each([
       const displaced = await runBoth("refused", true);
 
       expect(displaced.reasons).toEqual([hostKey.refusal, hostKey.refusal]);
+      expect(asStated.errors).toHaveLength(steps.length);
+      for (const step of steps)
+        expect(asStated.errors.join("\n")).toContain(step);
       const rendered = renderFailureForOperator(asStated.reasons[0]);
-      const stated = [rendered, ...asStated.errors.slice(0, 1)].join("\n");
-      if (step === undefined) expect(stated).toBe(rendered);
-      else expect(stated).toContain(step);
-      const line =
-        "this run failed before the SFTP server's host key was refused. " +
-        "Confirm that key with the server's administrator before you act " +
-        `on this first failure: ${stated}`;
-      expect(displaced.errors).toEqual([line, line]);
+      if (remedy !== undefined) expect(rendered).toContain(remedy);
+      const ownSteps =
+        steps.length === 0 ? [[], []] : asStated.errors.map((step) => [step]);
+      expect([...displaced.errors].sort()).toEqual(
+        ownSteps
+          .map((own) => DISPLACED_LEAD + [rendered, ...own].join("\n"))
+          .sort(),
+      );
+    } finally {
+      hostKey.restore();
+    }
+  },
+);
+
+test.each([
+  {
+    setup: "a fresh configuration",
+    kept: false,
+    failure: directoryGone,
+  },
+  {
+    setup: "a kept configuration",
+    kept: true,
+    failure: directoryGone,
+  },
+  {
+    setup: "a kept configuration and a partner that does not sign",
+    kept: true,
+    failure: () =>
+      withPartnerCertificateCondition(
+        markStatesItsOwnNextStep(
+          new ReceiptVerificationError(
+            "your partner does not sign receipts. Ask your partner to.",
+          ),
+        ),
+        "absent",
+      ),
+  },
+])(
+  "an online setup's step for what it saved is stated once, beneath the host key error, with $setup",
+  { timeout: 2 * BOTH_ARMED_HANG_BACKSTOP_MS },
+  async ({ kept, failure }) => {
+    const hostKey = changedHostKey();
+    const cut = async (refused: boolean) => {
+      fs.rmSync(dropDir, { recursive: true, force: true });
+      fs.mkdirSync(dropDir);
+      mockState.errors.length = 0;
+      mockState.warnings.length = 0;
+      mockState.infos.length = 0;
+      const fail = (error: Error): never => {
+        if (refused) hostKey.refuse();
+        throw error;
+      };
+      driveTermsExchange({
+        initiator: async (rotation, nextSecret) => {
+          await rotation.store(nextSecret);
+          fail(failure());
+        },
+        responder: async (rotation) => {
+          rotation.partnerMayHoldNextSecret?.(true);
+          fail(directoryGone());
+        },
+      });
+      const { pA, pB, keyFileA } = await startCutPair(kept);
+      const [initiator, partner] = (await Promise.allSettled([pA, pB])).map(
+        (result) => (result as PromiseRejectedResult).reason as unknown,
+      );
+      const rendered = renderFailureForOperator(initiator);
+      return {
+        initiator,
+        partner,
+        rendered,
+        errors: [...mockState.errors],
+        output: [
+          ...mockState.warnings,
+          ...mockState.errors,
+          ...mockState.infos,
+          rendered,
+        ].join("\n"),
+        saved: `The key file ${keyFileA} was saved`,
+      };
+    };
+    try {
+      const asStated = await cut(false);
+      const displaced = await cut(true);
+
+      expect(asStated.rendered).toContain(asStated.saved);
+      expect(asStated.errors).toHaveLength(1);
+      expect(displaced.initiator).toBe(hostKey.refusal);
+      expect(displaced.output.split(displaced.saved)).toHaveLength(2);
+      expect(displaced.rendered).toContain(displaced.saved);
+      expect([...displaced.errors].sort()).toEqual(
+        [
+          DISPLACED_LEAD + sanitizeErrorForDisplay(asStated.initiator),
+          DISPLACED_LEAD +
+            [
+              renderFailureForOperator(asStated.partner),
+              ...asStated.errors,
+            ].join("\n"),
+        ].sort(),
+      );
     } finally {
       hostKey.restore();
     }

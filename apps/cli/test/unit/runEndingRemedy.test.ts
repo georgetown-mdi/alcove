@@ -172,31 +172,6 @@ describe("the key-file state step", () => {
     );
   });
 
-  test("a refused host key comes before every step of a run its partner ended", () => {
-    const line = (ending: RunEnding) =>
-      keyFileStateStep(
-        {
-          standing: "both-stored",
-          onlineSetup: {
-            state: "partner-ended",
-            accepting: true,
-            keyPath: "/k/.alcove.key",
-            configPath: "/k/alcove.yaml",
-          },
-          keyStoreKind: "file",
-        },
-        ending,
-      )!;
-    const confirm =
-      "Before you do anything else, confirm the SFTP server's host key with " +
-      "its administrator. ";
-    const refused = line({ ...FAILED_STEP_STATED, hostKeyRefused: true });
-    expect(refused).toContain(
-      `${confirm}If your partner's run says to start again`,
-    );
-    expect(refused.replace(confirm, "")).toBe(line(FAILED_STEP_STATED));
-  });
-
   test("an online setup behind its partner states the unsaved key file on either ending", () => {
     for (const kept of [true, false]) {
       expect(step("partner-may-lead", INTERRUPTED, { kept })).toBe(

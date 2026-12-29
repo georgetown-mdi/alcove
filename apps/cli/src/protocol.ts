@@ -3039,6 +3039,13 @@ export async function runProtocol(
       ? undefined
       : build.fileSync?.hostKeyRefusal;
     const hostKeyRefused = refusedHostKey !== undefined;
+    // A failure the refused host key displaces keeps the steps it would have
+    // with no refusal, logged after the confirmation rather than on their own.
+    const firstFailureDisplaced =
+      refusedHostKey !== undefined &&
+      run.signalReceived === undefined &&
+      !causeChainSome(reported, (link) => link === refusedHostKey);
+    const stepsSeeRefusal = hostKeyRefused && !firstFailureDisplaced;
 
     // Core tags the rendezvous peer-wait and key-exchange handshake timeouts
     // (see markPeerWaitTimeout), so every fact this inference rests on is local
@@ -3048,11 +3055,11 @@ export async function runProtocol(
     // distinguish the two, but it is not a peer-wait timeout and is never
     // tagged.
     //
-    // Emitted before the rotation line below rather than instead of it. A
+    // Stated ahead of the rotation line below rather than instead of it. A
     // peer-wait or key-exchange timeout comes before either side can store,
     // so no rotation line follows it today; the order puts the specific
-    // likely cause first if one does. It says to run again, so a refused host
-    // key drops it.
+    // likely cause first if one does. It says to run again, so a run ending
+    // on the refused host key alone drops it.
     const bothSwept = bothSweptStep({
       deleteModeSweep:
         connection.channel !== "webrtc" &&
@@ -3060,7 +3067,9 @@ export async function runProtocol(
         connection.options?.retainFiles !== true,
       peerWaitTimedOut: isPeerWaitTimeout(err),
     });
-    if (bothSwept !== undefined && !hostKeyRefused) log.error(bothSwept);
+    const firstFailureSteps: string[] = [];
+    if (bothSwept !== undefined && !stepsSeeRefusal)
+      firstFailureSteps.push(bothSwept);
 
     // The rotation line below states what the store order leaves the two
     // parties holding (rotationStanding), at error level because the
@@ -3086,7 +3095,7 @@ export async function runProtocol(
     const retryRuledOut =
       hintAlreadyEmitted ||
       authenticationFailed ||
-      hostKeyRefused ||
+      stepsSeeRefusal ||
       fixedNextStep(reported) !== undefined;
     const partnerLeadUnstated =
       standing === "partner-may-lead" &&
@@ -3116,15 +3125,17 @@ export async function runProtocol(
           kind: "failed",
           errorStatesItsStep: retryRuledOut,
           authenticationFailed:
-            run.authStarted && authenticationFailed && !hostKeyRefused,
+            run.authStarted && authenticationFailed && !stepsSeeRefusal,
           partnerNotVerified:
             failureCauseOf(reported)?.kind === "partner-not-verified",
-          hostKeyRefused,
+          hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,
         },
       );
-      if (rotationLine !== undefined) log.error(rotationLine);
+      if (rotationLine !== undefined) firstFailureSteps.push(rotationLine);
     }
+    if (!firstFailureDisplaced)
+      for (const step of firstFailureSteps) log.error(step);
 
     // If a signal handler is mid-cleanup, it owns the exit code (130/143).
     // Swallowing the error here resolves runProtocol normally so the CLI
@@ -3178,39 +3189,15 @@ export async function runProtocol(
         : markRemedyContext(refusedHostKey, remedyContext);
     if (setup !== undefined && configurationStepIncomplete(setup))
       markKeyFileSavedConfigNotWritten(terminal, setup);
-    if (
-      terminal !== reported &&
-      !causeChainSome(reported, (link) => link === terminal)
-    ) {
-      // An authentication failure's step is on the key file line, which the
-      // refused host key left out above.
-      const authenticationStep =
-        standing === "unchanged" &&
-        !hintAlreadyEmitted &&
-        (setup === undefined || setup.state === "key-not-saved")
-          ? keyFileStateStep(
-              {
-                standing,
-                onlineSetup: setup,
-                keyStoreKind: auth?.keyStore.kind ?? "file",
-              },
-              {
-                kind: "failed",
-                errorStatesItsStep: true,
-                authenticationFailed: run.authStarted && authenticationFailed,
-                partnerNotVerified:
-                  failureCauseOf(reported)?.kind === "partner-not-verified",
-              },
-            )
-          : undefined;
-      const displaced = renderFailureForOperator(reported);
+    if (firstFailureDisplaced) {
+      const displaced = renderFailureForOperator(reported, {
+        setupStepStatedElsewhere: true,
+      });
       log.error(
         "this run failed before the SFTP server's host key was refused. " +
           "Confirm that key with the server's administrator before you act " +
           "on this first failure: " +
-          (authenticationStep === undefined
-            ? displaced
-            : `${displaced}\n${authenticationStep}`),
+          [displaced, ...firstFailureSteps].join("\n"),
       );
     }
     // The single failure terminal event for an organic (non-signal) fault,
