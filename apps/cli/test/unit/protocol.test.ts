@@ -512,6 +512,9 @@ import {
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
   InvitationTermDivergenceError,
+  LocalCopyBehindError,
+  PartnerCopyBehindError,
+  PartnerProtocolRefusalError,
   ProtocolRefusalError,
 } from "@alcove/errors/errors";
 import {
@@ -530,7 +533,11 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
+import {
+  KEX_HANDSHAKE_TIMEOUT_MESSAGE,
+  supportedVersions,
+} from "@alcove/core/kex";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
@@ -6401,6 +6408,126 @@ function runAbortParty(
     fileSyncRuntime,
   }) as unknown as Promise<unknown>;
 }
+
+/** The key exchange's abort, as a message in the folder holds it. */
+const KEY_EXCHANGE_ABORT = '"kexMsg":"abort"';
+
+/** Two runs over the exchange folder, each from its own secret and history. */
+async function runKeyExchangePair(
+  parties: ReadonlyArray<{ sharedSecret: string; retired?: string }>,
+) {
+  return Promise.allSettled(
+    parties.map(async ({ sharedSecret, retired }, index) => {
+      const keyFile = path.join(tmpDir, `${index}.key`);
+      const rotationHistory =
+        retired === undefined
+          ? []
+          : [{ verifier: await deriveHistoryVerifier(retired) }];
+      saveKeyFile(keyFile, { sharedSecret, rotationHistory });
+      return runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: {
+            pollIntervalMs: 1,
+            peerTimeoutMs: 2_000,
+            inactivityTimeoutMs: 2_000,
+          },
+        },
+        auth: {
+          sharedSecret,
+          rotationHistory,
+          keyStore: fileKeyStore(keyFile),
+        },
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: `test-${index}`,
+      });
+    }),
+  );
+}
+
+test.each([
+  {
+    refusal: "a shared secret that does not match",
+    parties: [{ sharedSecret: TOKEN_A }, { sharedSecret: TOKEN_B }],
+    narrowed: false,
+    raised: [AuthenticationError, AuthenticationError],
+  },
+  {
+    refusal: "no version in common",
+    parties: [{ sharedSecret: TOKEN_A }, { sharedSecret: TOKEN_A }],
+    narrowed: true,
+    raised: [PartnerProtocolRefusalError, PartnerProtocolRefusalError],
+  },
+  {
+    refusal: "an older copy",
+    parties: [
+      { sharedSecret: TOKEN_B, retired: TOKEN_A },
+      { sharedSecret: TOKEN_A },
+    ],
+    narrowed: false,
+    raised: [PartnerCopyBehindError, LocalCopyBehindError],
+  },
+])(
+  "two runs whose key exchange ends on $refusal do not warn of the partner's run",
+  { timeout: 30_000 },
+  async ({ parties, narrowed, raised }) => {
+    if (narrowed) {
+      const { authenticateConnection: actual } =
+        await vi.importActual<typeof import("@alcove/core/auth")>(
+          "@alcove/core/auth",
+        );
+      vi.mocked(authenticateConnection).mockImplementationOnce(
+        (conn, auth, role, encrypt, state) =>
+          actual(conn, auth, role, encrypt, state, {
+            ...supportedVersions(),
+            protocol: [999],
+          }),
+      );
+    }
+    const results = await runKeyExchangePair(parties);
+    results.forEach((result, index) => {
+      expect(result.status).toBe("rejected");
+      expect((result as PromiseRejectedResult).reason).toBeInstanceOf(
+        raised[index],
+      );
+    });
+    expect(partnerNotToldWarnings()).toEqual([]);
+  },
+);
+
+test(
+  "a run whose abort of the key exchange cannot be written warns of the partner's run, as its partner does",
+  { timeout: 30_000 },
+  async () => {
+    const realPut = LocalFSClient.prototype.put;
+    let refused = 0;
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(function (this: LocalFSClient, ...args) {
+        if (!String(args[0]).includes(KEY_EXCHANGE_ABORT))
+          return realPut.apply(this, args);
+        refused++;
+        return Promise.reject(new Error("the folder is gone"));
+      });
+    try {
+      const results = await runKeyExchangePair([
+        { sharedSecret: TOKEN_A },
+        { sharedSecret: TOKEN_B },
+      ]);
+      expect(results.map(({ status }) => status)).toEqual([
+        "rejected",
+        "rejected",
+      ]);
+      expect(refused).toBeGreaterThan(0);
+      expect(partnerNotToldWarnings()).toHaveLength(2);
+    } finally {
+      putSpy.mockRestore();
+    }
+  },
+);
 
 const abortMarkersLeft = (): string[] =>
   fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f));

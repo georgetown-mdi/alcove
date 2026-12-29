@@ -40,6 +40,7 @@ import {
   errorMessage,
 } from "@alcove/errors/errors";
 import { cancellableDelay } from "../internal/connection/fileSyncConstants.ts";
+import { isKeyExchangeAbort } from "../keyExchangeAbort.ts";
 import {
   ackMarkerName,
   isMacCompanionName,
@@ -1348,7 +1349,8 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    * and is not emitted on `error` (see {@link synchronize}).
    */
   async send(data: unknown): Promise<void> {
-    if (!isPartnerAbortFrame(data)) return this.messageLoop.send(data);
+    if (!isPartnerAbortFrame(data) && !isKeyExchangeAbort(data))
+      return this.messageLoop.send(data);
     const sending = this.messageLoop.send(data).then(() => {
       this.wroteAbortFrame = true;
     });
@@ -1362,16 +1364,18 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   }
 
   /**
-   * Whether a send of an abort frame finished. A layer over this connection
-   * can reject that send at its close while this one goes on to write it.
+   * Whether a send of an abort frame, the key exchange's own included,
+   * finished. A layer over this connection can reject that send at its close
+   * while this one goes on to write it.
    */
   get abortFrameWritten(): boolean {
     return this.wroteAbortFrame;
   }
 
   /**
-   * The send of an abort frame under way, which rejects where the frame was
-   * not written. Undefined where none is under way.
+   * The send of an abort frame, the key exchange's own included, under way,
+   * which rejects where the frame was not written. Undefined where none is
+   * under way.
    */
   get abortFrameSending(): Promise<void> | undefined {
     return this.sendingAbortFrame;

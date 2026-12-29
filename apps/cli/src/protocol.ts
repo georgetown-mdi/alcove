@@ -35,6 +35,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { describeKexSuite, detectSupportedVersions } from "@alcove/core/kex";
+import { partnerAbortedKeyExchange } from "@alcove/core/keyExchangeAbort";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   describeResolvedMatching,
@@ -1851,7 +1852,7 @@ function tellPartnerOrWarn(params: {
     fileSync?.peerId === undefined ||
     run.exchangeComplete ||
     run.partnerEndedRun ||
-    run.partnerStoppedAtTerms ||
+    run.partnerAborted ||
     fileSync.abortFrameWritten
   )
     return () => {};
@@ -1934,9 +1935,9 @@ interface RunLifecycle {
   exchangeComplete: boolean;
   /** Set as the run's failure is found to be the partner's own abort. */
   partnerEndedRun: boolean;
-  /** Set as the run's failure is found to be the partner's abort of the terms
-   * exchange, so the partner's run is not waiting. */
-  partnerStoppedAtTerms: boolean;
+  /** Set as the run's failure is found to be the partner's abort of the key
+   * exchange or the terms exchange, so the partner's run is not waiting. */
+  partnerAborted: boolean;
   /** Set as the run states what to do about a refused SFTP host key, or ends
    * on a failure that does, so it is stated once. */
   hostKeyStepStated: boolean;
@@ -2523,7 +2524,7 @@ export async function runProtocol(
     rotation: undefined,
     exchangeComplete: false,
     partnerEndedRun: false,
-    partnerStoppedAtTerms: false,
+    partnerAborted: false,
     hostKeyStepStated: false,
     outputsWritten: false,
     signalReceived: undefined,
@@ -3018,7 +3019,8 @@ export async function runProtocol(
       err,
       (link) => link instanceof PeerAbortError,
     );
-    run.partnerStoppedAtTerms = partnerStoppedAtTerms(err);
+    run.partnerAborted =
+      partnerAbortedKeyExchange(err) || partnerStoppedAtTerms(err);
 
     // The swap is the last step of runExchange, and this side parks on that
     // receive until the peer timeout, so a drop there is otherwise

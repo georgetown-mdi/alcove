@@ -25,6 +25,7 @@ import {
   failureCauseOf,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import { markPartnerAbortedKeyExchange } from "./keyExchangeAbort.ts";
 import {
   drawRotationValue,
   unwrapRotationValue,
@@ -1284,7 +1285,8 @@ async function failOnResponderReply(
     throw new AuthenticationError(GENERIC_FAILURE);
   }
   const parsed = KexAbortSchema.safeParse(reply);
-  if (parsed.success && parsed.data.behindNotice !== undefined) {
+  if (!parsed.success) throw new AuthenticationError(GENERIC_FAILURE);
+  if (parsed.data.behindNotice !== undefined) {
     const { count, tag } = parsed.data.behindNotice;
     const received = decodeBase64Url(tag);
     if (
@@ -1294,9 +1296,9 @@ async function failOnResponderReply(
         await behindNotice(verifier, "responder", count, shares),
       )
     )
-      throw new LocalCopyBehindError();
+      throw markPartnerAbortedKeyExchange(new LocalCopyBehindError());
   }
-  throw new AuthenticationError(GENERIC_FAILURE);
+  throw markPartnerAbortedKeyExchange(new AuthenticationError(GENERIC_FAILURE));
 }
 
 // The abort an initiator sends when neither of the responder's tags verifies:
@@ -1355,7 +1357,9 @@ async function responderFailsOnAbort(
   shares: HandshakeShares,
 ): Promise<never> {
   if (abort.historyProof === undefined)
-    throw new AuthenticationError(GENERIC_FAILURE);
+    throw markPartnerAbortedKeyExchange(
+      new AuthenticationError(GENERIC_FAILURE),
+    );
   const peerProof = decodeBase64Url(abort.historyProof);
   const matchedAt =
     peerProof === undefined
@@ -1381,7 +1385,8 @@ async function responderFailsOnAbort(
     };
   }
   const sent = await sendAbort(conn, reply);
-  if (matchedAt !== undefined) throw new PartnerCopyBehindError(matchedAt);
+  if (matchedAt !== undefined)
+    throw markPartnerAbortedKeyExchange(new PartnerCopyBehindError(matchedAt));
   if (abort.behindNotice !== undefined) {
     const { count, tag } = abort.behindNotice;
     const received = decodeBase64Url(tag);
@@ -1395,10 +1400,10 @@ async function responderFailsOnAbort(
       // An initiator that sends a behind notice fails as it sends it and reads
       // no reply, so teardown does not wait for it to consume this one.
       if (sent) conn.markLastSentUnread?.();
-      throw new LocalCopyBehindError();
+      throw markPartnerAbortedKeyExchange(new LocalCopyBehindError());
     }
   }
-  throw new AuthenticationError(GENERIC_FAILURE);
+  throw markPartnerAbortedKeyExchange(new AuthenticationError(GENERIC_FAILURE));
 }
 
 // The versions both hellos select. With none in common in some layer, sends
@@ -1535,12 +1540,15 @@ export async function runKex(
           ? undefined
           : selectVersions(supported, peerHello.versions);
       if (selection !== undefined && !selection.ok)
-        throw noCommonVersionError(selection.olderVersion);
+        throw markPartnerAbortedKeyExchange(
+          noCommonVersionError(selection.olderVersion),
+        );
     }
     const msg2 = KexMsg2Schema.safeParse(reply);
     if (!msg2.success) {
       await sendAbort(conn);
-      throw new AuthenticationError(GENERIC_FAILURE);
+      const failure = new AuthenticationError(GENERIC_FAILURE);
+      throw refusal.success ? markPartnerAbortedKeyExchange(failure) : failure;
     }
     const peerHello = readHello(msg2.data.hello);
     if (peerHello === undefined) {
