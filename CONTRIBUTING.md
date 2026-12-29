@@ -34,7 +34,7 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | `packages/standardization/` | Turning a party's columns into the values linkage keys compare (`@alcove/standardization`): cleaning steps, the built-in linkage terms and standardization, the terms an acceptor mirrors, and whether a party's data can meet the terms |
 | `packages/connection/` | The connection an exchange runs over, whatever the channel (`@alcove/connection`): message queueing, framing and size bounds, the version hello, and the abort a party sends its partner |
 | `packages/file-sync/` | The transport for SFTP and shared folders (`@alcove/file-sync`): how two parties meet, name and publish files, wait on each other, check the server's host key, and leave a folder clean |
-| `packages/relay/` | Reaching a partner through a relay (`@alcove/relay`): the TURN and WebSocket relay credentials, the check of a relay, and the race between a direct and a relayed connection |
+| `packages/relay/` | Reaching a partner through a relay (`@alcove/relay`): the TURN and WebSocket relay credentials, the check of a relay, the WebSocket relay client, and the race between a direct and a relayed connection |
 | `packages/webrtc/` | The WebRTC transport's wire and signaling (`@alcove/webrtc`): the PeerJS frames and their bounds, the peer ids two parties meet at, and where the signaling server is |
 | `packages/session/` | The secured session two parties hold (`@alcove/session`): the key exchange, authentication, the encrypted connection, the shared secret's rotation, and the key file |
 | `packages/psi/` | The private set intersection protocol and its engine (`@alcove/psi`): rounds, strategies, the messages of each, and the matches they resolve to |

@@ -107,7 +107,7 @@ function blockedPeerConnection(
 
 /** What the relay sockets a party dials send and how they close. */
 interface RelaySockets {
-  socketFactory: (url: string) => WebSocket;
+  createSocket: () => WebSocket;
   dialed: number;
   textSent: Array<string>;
   binarySent: number;
@@ -116,9 +116,9 @@ interface RelaySockets {
 
 function recordingRelaySockets(): RelaySockets {
   const record: RelaySockets = {
-    socketFactory: (url) => {
+    createSocket: () => {
       record.dialed += 1;
-      const socket = new WebSocket(url);
+      const socket = relay.createSocket();
       const send = socket.send.bind(socket);
       socket.send = (data) => {
         if (typeof data === "string") record.textSent.push(data);
@@ -192,6 +192,7 @@ test("an exchange whose WebRTC path never opens completes over the relay", async
         peerConnectionFactory: blockedPeerConnection,
       },
       await webSocketRelayDialsFor({ websocketRelay: relay.url }, secret, role),
+      { createSocket: relay.createSocket },
     );
   const [inviter, acceptor] = await Promise.all([
     open("inviter"),
@@ -217,7 +218,7 @@ test("an exchange whose WebRTC path opens closes both relay sockets unused", asy
     openWebRtcWithRelayFallback(
       partyOptions(secret, role),
       await webSocketRelayDialsFor({ websocketRelay: relay.url }, secret, role),
-      { socketFactory: sockets[role].socketFactory },
+      { createSocket: sockets[role].createSocket },
     );
   const [inviter, acceptor] = await Promise.all([
     open("inviter"),
@@ -248,7 +249,7 @@ test("an empty relay list opens no relay socket", async () => {
   const sockets = recordingRelaySockets();
   const open = (role: RendezvousRole) =>
     openWebRtcWithRelayFallback(partyOptions(secret, role), [], {
-      socketFactory: sockets.socketFactory,
+      createSocket: sockets.createSocket,
     });
   const [inviter, acceptor] = await Promise.all([
     open("inviter"),
@@ -267,7 +268,10 @@ async function silentRelayParty(secret: string, role: RendezvousRole) {
     secret,
     role,
   );
-  return parkWebSocketRelay(dial, { redialIntervalMs: 600_000 });
+  return parkWebSocketRelay(dial, {
+    createSocket: relay.createSocket,
+    redialIntervalMs: 600_000,
+  });
 }
 
 test.each<{ role: RendezvousRole; partner: RendezvousRole }>([
@@ -282,7 +286,7 @@ test.each<{ role: RendezvousRole; partner: RendezvousRole }>([
     const sockets = recordingRelaySockets();
     const open = async (
       side: RendezvousRole,
-      relayOptions: { socketFactory?: (url: string) => WebSocket } = {},
+      relayOptions: { createSocket?: () => WebSocket } = {},
     ) =>
       openWebRtcWithRelayFallback(
         {
@@ -296,9 +300,13 @@ test.each<{ role: RendezvousRole; partner: RendezvousRole }>([
           secret,
           side,
         ),
-        { redialIntervalMs: 200, ...relayOptions },
+        {
+          createSocket: relay.createSocket,
+          redialIntervalMs: 200,
+          ...relayOptions,
+        },
       );
-    const waiting = open(role, { socketFactory: sockets.socketFactory });
+    const waiting = open(role, { createSocket: sockets.createSocket });
     waiting.catch(() => {});
     await vi.waitFor(() => expect(silent.paired).toBe(true), 10_000);
     const [ownRaw, partnerRaw] = await Promise.all([waiting, open(partner)]);
@@ -330,22 +338,20 @@ test("two runs whose WebRTC paths fail at once or apart meet on the second relay
           adapter: CLI_RELAY_FALLBACK,
           park: async (url, role, createSocket, waits) => {
             const [dial] = await webSocketRelayDialsFor(
-              { websocketRelay: url },
+              { websocketRelay: url.replace(/^ws:/, "wss:") },
               secret,
               role,
             );
             return parkWebSocketRelay(dial, {
-              socketFactory: createSocket,
-              channelOpenTimeoutMs: waits.startTimeoutMs,
-              redialIntervalMs: waits.redialIntervalMs,
-              rendezvousTimeoutMs: waits.pairingTimeoutMs,
+              createSocket,
+              ...waits,
             });
           },
         };
         const [inviter, acceptor] = await raceOffsetStarts({
           inviter: party,
           acceptor: party,
-          relays: { left: relay.url, live: secondRelay.url },
+          relays: { left: relay.socketUrl, live: secondRelay.socketUrl },
           acceptorAfterMs,
           waits: {
             startTimeoutMs: 1_500,
@@ -400,7 +406,7 @@ test("a run that reaches no coordination server and whose relay partner never an
       secret,
       "acceptor",
     ),
-    { redialIntervalMs: 200 },
+    { createSocket: relay.createSocket, redialIntervalMs: 200 },
   ).catch((error: unknown) => error);
   expect(failureCauseOf(failure)).toMatchObject({
     kind: "relay-connection-failed",
@@ -460,8 +466,8 @@ test("an exchange whose offer's fingerprint is changed completes over the relay 
       await webSocketRelayDialsFor({ websocketRelay: relay.url }, secret, role),
       role === "inviter"
         ? {
-            socketFactory: (url) => {
-              const socket = new WebSocket(url);
+            createSocket: () => {
+              const socket = relay.createSocket();
               const send = socket.send.bind(socket);
               socket.send = (data) => {
                 if (typeof data === "string" && data.includes('"start"'))
@@ -477,7 +483,7 @@ test("an exchange whose offer's fingerprint is changed completes over the relay 
               return socket;
             },
           }
-        : {},
+        : { createSocket: relay.createSocket },
     );
   const startedAt = Date.now();
   const [inviter, acceptor] = await Promise.all([

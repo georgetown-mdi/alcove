@@ -21,6 +21,7 @@ import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partne
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
 import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
+import { fakeRelaySockets } from "@alcove/relay/testing/fakeRelaySocket";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
@@ -2189,46 +2190,13 @@ describe("the partner's progress figure", () => {
   });
 });
 
-/** A browser `WebSocket` to the relay, as the relay transport uses it, with
- * the relay's side driven by the test. */
-class FakeRelaySocket extends EventTarget {
-  binaryType: BinaryType = "blob";
-  readyState = 0;
-  bufferedAmount = 0;
-  readonly sent: Array<string | Uint8Array> = [];
-  closedWith: number | undefined;
-
-  send(data: string | Uint8Array): void {
-    this.sent.push(data);
-  }
-
-  close(code?: number): void {
-    if (this.readyState >= 2) return;
-    this.closedWith = code;
-    this.readyState = 3;
-  }
-
-  open(): void {
-    this.readyState = 1;
-    this.dispatchEvent(new Event("open"));
-  }
-
-  fromRelay(data: string | Uint8Array): void {
-    const payload =
-      typeof data === "string"
-        ? data
-        : data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
-    this.dispatchEvent(new MessageEvent("message", { data: payload }));
-  }
-}
-
 describe("runExchangeLifecycle over a WebSocket relay connection", () => {
   test("a relay-carried acquisition reaches the key exchange and closes through the relay", async () => {
     mockedAuthenticate.mockImplementation((connection) =>
       Promise.resolve(authenticatedOver(connection)),
     );
     mockedRunExchange.mockResolvedValue(STUB_EXCHANGE_RESULT);
-    const sockets: Array<FakeRelaySocket> = [];
+    const { createSocket, dialed } = fakeRelaySockets();
     const release = vi.fn();
     let relayConnection: MessageConnection | undefined;
     const acquire: Acquire = async ({ signal, onCloseOutcome }) => {
@@ -2240,11 +2208,7 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
           "1d970dcfd9f445a4c83c4ee3b03845209f891b2931e8b7bb2b41a17dd2249a9e",
         signal,
         onCloseOutcome,
-        createSocket: () => {
-          const socket = new FakeRelaySocket();
-          sockets.push(socket);
-          return socket as unknown as WebSocket;
-        },
+        createSocket,
       });
       return {
         connection: relayConnection,
@@ -2261,13 +2225,12 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
       signal: new AbortController().signal,
       ...s,
     });
-    await vi.waitFor(() => expect(sockets).toHaveLength(1));
-    const socket = sockets[0];
+    const socket = await dialed(1);
     socket.open();
-    socket.fromRelay('{"type":"paired"}');
-    socket.fromRelay('{"type":"start"}');
+    socket.control("paired");
+    socket.control("start");
     await vi.waitFor(() =>
-      expect(socket.sent.at(-1)).toEqual(packCloseSentinel()),
+      expect(socket.sent.at(-1)).toEqual(new Uint8Array(packCloseSentinel())),
     );
     socket.fromRelay(packCloseSentinel());
     await run;
@@ -2284,7 +2247,7 @@ describe("runExchangeLifecycle over a WebSocket relay connection", () => {
     expect(s.onResult).toHaveBeenCalledTimes(1);
     expect(s.onError).not.toHaveBeenCalled();
     expect(s.onWarning).not.toHaveBeenCalled();
-    expect(socket.closedWith).toBe(1000);
+    expect(socket.closeCalls).toEqual([1000]);
     expect(release).toHaveBeenCalledTimes(1);
   });
 });

@@ -21,10 +21,8 @@ import {
 } from "./weriftPeer";
 
 import type { WebRtcMessageConnectionOptions } from "./webrtcMessageConnection";
-import type {
-  WebSocketRelayConnectionOptions,
-  WebSocketRelayDial,
-} from "./websocketRelayConnection";
+import type { WebSocketRelayClientOptions } from "@alcove/relay/websocketRelayClient";
+import type { WebSocketRelayDial } from "./websocketRelayConnection";
 import type { WebRtcPeerOptions } from "./weriftPeer";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
@@ -110,7 +108,7 @@ export const CLI_RELAY_FALLBACK: RelayFallbackAdapter<MessageConnection> = {
 export async function openWebRtcWithRelayFallback(
   options: WebRtcPeerOptions & WebRtcMessageConnectionOptions,
   relays: ReadonlyArray<WebSocketRelayDial>,
-  relayOptions: WebSocketRelayConnectionOptions = {},
+  relayOptions: WebSocketRelayClientOptions = {},
 ): Promise<MessageConnection> {
   if (relays.length === 0) return openWebRtcMessageConnection(options);
   const secretsReplaced = async (): Promise<ConnectionError | undefined> =>
@@ -121,8 +119,8 @@ export async function openWebRtcWithRelayFallback(
     parked.some((relay) => relay.unanswered);
   const parked: Array<ParkedRelay> = relays.map((dial) =>
     parkWebSocketRelay(dial, {
-      rendezvousTimeoutMs: options.rendezvousTimeoutMs,
-      channelOpenTimeoutMs: options.channelOpenTimeoutMs,
+      pairingTimeoutMs: options.rendezvousTimeoutMs,
+      startTimeoutMs: options.channelOpenTimeoutMs,
       inactivityTimeoutMs: options.inactivityTimeoutMs,
       closeFlushTimeoutMs: options.closeFlushTimeoutMs,
       beforeRedial: () =>

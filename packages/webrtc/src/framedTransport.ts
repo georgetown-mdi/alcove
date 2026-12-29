@@ -1,23 +1,26 @@
-import { PeerJsFrameEncoder, toFrameBytes } from "@alcove/webrtc/peerjsWire";
-import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 
-import type { QueuedMessageConnection } from "@alcove/connection/messageConnection";
+import { PeerJsFrameEncoder, toFrameBytes } from "./peerjsWire.ts";
+import { BoundedInboundFrames } from "./webrtcInboundBounds.ts";
 
-type TransportControls = Parameters<
-  ConstructorParameters<typeof QueuedMessageConnection>[0]
->[0];
+import type { TransportControls } from "@alcove/connection/messageConnection";
+
+/** The send window's high mark: docs/spec/WEBRTC_TRANSPORT.md, Outbound pacing. */
+export const SEND_WINDOW_BYTES = 1024 * 1024;
+
+/** The send window's low mark: docs/spec/WEBRTC_TRANSPORT.md, Outbound pacing. */
+export const SEND_WINDOW_LOW_BYTES = 256 * 1024;
 
 /**
  * What one partner-bound transport supplies to {@link framedTransport}: the
- * WebRTC data channel and the WebSocket relay socket each keep their own
- * hand-off, window wait and close.
+ * command line's WebRTC data channel and the WebSocket relay socket each keep
+ * their own hand-off, window wait and close.
  */
 export interface FramedTransportHooks {
   /** Builds the inbound reassembler; a test lowers its limits through it. */
   inboundFrames?: () => BoundedInboundFrames;
   /** Hands one chunk envelope to the transport. */
-  send: (datagram: Buffer<ArrayBuffer>) => void;
+  send: (datagram: Uint8Array<ArrayBuffer>) => void;
   /** Whether a chunk handed over now would be delivered. */
   sendable: () => boolean;
   /**
@@ -27,6 +30,8 @@ export interface FramedTransportHooks {
   waitForWindow: () => Promise<void> | undefined;
   /** Runs on reading the partner's close sentinel, before the half-close. */
   onInboundClose: () => void;
+  /** Runs on an inbound message the reassembler refuses, before the failure. */
+  onInboundRefused?: () => void;
 }
 
 /** The framing both transports share, wired to one connection's controls. */
@@ -55,6 +60,14 @@ export function sendCutError(): ConnectionError {
   );
 }
 
+/** `bytes` as a view a socket or channel takes: itself when it is backed by an
+ * `ArrayBuffer`, as the encoder makes it, else a copy. */
+export function arrayBufferBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  return bytes.buffer instanceof ArrayBuffer
+    ? (bytes as Uint8Array<ArrayBuffer>)
+    : new Uint8Array(bytes);
+}
+
 /**
  * Frame a transport's traffic as docs/spec/WEBRTC_TRANSPORT.md, Framing,
  * states: outbound values BinaryPack-packed and chunked, one frame at a time
@@ -80,7 +93,7 @@ export function framedTransport(
       // complaint, so a datagram handed over then would never arrive; each
       // transport answers this before every hand-off.
       if (!transport.sendable()) throw sendCutError();
-      transport.send(Buffer.from(datagram));
+      transport.send(arrayBufferBytes(datagram));
     }
   };
 
@@ -99,6 +112,7 @@ export function framedTransport(
       try {
         outcome = bounds.accept(toFrameBytes(data));
       } catch (err) {
+        transport.onInboundRefused?.();
         controls.fail(asConnectionError(err, "protocol"));
         return;
       }

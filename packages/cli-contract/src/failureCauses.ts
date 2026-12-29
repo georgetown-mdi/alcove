@@ -11,6 +11,7 @@ import {
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
+import { toStreamCount } from "@alcove/failure-causes/streamCount";
 import type {
   FailureCause,
   FailureCauseKind,
@@ -29,15 +30,7 @@ type SinglePassPartySizeField = Extract<
   { limit: "value-slots" }
 >["local"];
 
-/**
- * A counter or duration as a non-negative whole number, so a malformed value
- * (undefined, NaN, negative, fractional) never produces an out-of-contract
- * numeric field. Every numeric field the stream holds goes through it; it is
- * a robustness floor, not a sanitizer.
- */
-export function toStreamCount(value: number): number {
-  return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
-}
+export { toStreamCount };
 
 /**
  * A value only this party chooses, a path or its SFTP username, as it was

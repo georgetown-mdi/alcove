@@ -71,25 +71,33 @@ async function dialFor(
   return dial;
 }
 
+/** Ask over Node's own WebSocket at the dial's address. */
 function ask(dial: WebSocketRelayDial) {
   return askWebSocketRelay(dial, AbortSignal.timeout(BOUND_MS));
 }
 
+/** Ask the relay process, which serves no TLS. */
+function askRelay(dial: WebSocketRelayDial) {
+  return askWebSocketRelay(dial, AbortSignal.timeout(BOUND_MS), {
+    socketFactory: relay.createSocket,
+  });
+}
+
 test("a relay holding the exchange's key admits the run's proof", async () => {
-  await expect(ask(await dialFor(SECRET))).resolves.toEqual({
+  await expect(askRelay(await dialFor(SECRET))).resolves.toEqual({
     outcome: "admitted",
   });
 });
 
 test("a relay holding no key for the exchange does not admit it, with 4003", async () => {
-  await expect(ask(await dialFor(UNENROLLED_SECRET))).resolves.toEqual({
+  await expect(askRelay(await dialFor(UNENROLLED_SECRET))).resolves.toEqual({
     outcome: "not_admitted",
     closeCode: 4003,
   });
 });
 
 test("a relay holding another key for the exchange does not admit it, with 4004", async () => {
-  await expect(ask(await dialFor(WRONG_KEY_SECRET))).resolves.toEqual({
+  await expect(askRelay(await dialFor(WRONG_KEY_SECRET))).resolves.toEqual({
     outcome: "not_admitted",
     closeCode: 4004,
   });
@@ -97,7 +105,9 @@ test("a relay holding another key for the exchange does not admit it, with 4004"
 
 test("a port nothing listens on is not reached", async () => {
   await expect(
-    ask(await dialFor(SECRET, `ws://127.0.0.1:${REFUSED_LOOPBACK_PORT}/relay`)),
+    ask(
+      await dialFor(SECRET, `wss://127.0.0.1:${REFUSED_LOOPBACK_PORT}/relay`),
+    ),
   ).resolves.toEqual({
     outcome: "not_reached",
     failure: "no-connection",
@@ -107,7 +117,7 @@ test("a port nothing listens on is not reached", async () => {
 
 test("a host name that does not resolve is not reached for its name", async () => {
   await expect(
-    ask(await dialFor(SECRET, "ws://relay.invalid/relay")),
+    ask(await dialFor(SECRET, "wss://relay.invalid/relay")),
   ).resolves.toEqual({
     outcome: "not_reached",
     failure: "name-not-resolved",
@@ -128,7 +138,7 @@ test.skipIf(loopbackTlsCert === null)(
 test("a partner waiting at the relay is paired with the check, and dials again once the check closes", async () => {
   const partner = parkWebSocketRelay(
     await dialFor(PARTNERED_SECRET, relay.url, "acceptor"),
-    { redialIntervalMs: 100 },
+    { createSocket: relay.createSocket, redialIntervalMs: 100 },
   );
   try {
     const pairedOnce = new Promise<void>((resolve) => {
@@ -139,7 +149,7 @@ test("a partner waiting at the relay is paired with the check, and dials again o
       });
     });
 
-    await expect(ask(await dialFor(PARTNERED_SECRET))).resolves.toEqual({
+    await expect(askRelay(await dialFor(PARTNERED_SECRET))).resolves.toEqual({
       outcome: "admitted",
     });
     await pairedOnce;
