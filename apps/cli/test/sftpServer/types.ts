@@ -509,9 +509,10 @@ export interface InProcessSftpServer extends SftpTestServer {
   passwordsOffered(): number;
   /** Refuse every sign-in from here on, as a server that has locked the account
    * does: with a refusal, with `drop` by closing the connection a credential is
-   * offered on, or with `silence` by never answering. Sessions already open go
-   * on. */
-  refuseSignIns(how?: "refusal" | "drop" | "silence"): void;
+   * offered on, with `silence` by never answering, or with `rekey` by starting
+   * a second key exchange on that connection under another host key. Sessions
+   * already open go on. */
+  refuseSignIns(how?: "refusal" | "drop" | "silence" | "rekey"): void;
   /**
    * Resolves once the server has seen every connection it accepted close on its
    * own side, at once when none is open, and rejects after `timeoutMs` (default

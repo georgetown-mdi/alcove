@@ -17,10 +17,11 @@ import { serverAuth } from "../sftpServer/testContext";
 
 // How often a run offers a password the server refuses, by the server's own
 // count: once, whatever the reconnect setting, wherever in the run the refusal
-// comes, teardown included, and whether the server states it or just closes the
-// connection. A real sshd's drop is in droppedSignIn.test.ts. Only the in-process backend counts the
-// passwords and can start refusing one it had taken. The whole command against
-// either backend is in sftpFailureCauses.test.ts.
+// comes, teardown included, and whether the server states it, just closes the
+// connection, or changes its host key before answering. A real sshd's drop is
+// in droppedSignIn.test.ts. Only the in-process backend counts the passwords and
+// can start refusing one it had taken. The whole command against either backend
+// is in sftpFailureCauses.test.ts.
 
 const TEST_TIMEOUT_MS = 60_000;
 
@@ -32,23 +33,39 @@ const failureOf = (work: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => error,
   );
 
-const ANSWERS = (
+const OFFERED = { username: "usera", credential: "password" } as const;
+
+// A host key refused after open() is reported in ssh2's words, with no cause.
+const ANSWERS = [
   [
-    ["refuses", "refusal", "sftp-sign-in-refused"],
-    ["closes the connection on", "drop", "sftp-sign-in-unfinished"],
-  ] as const
-).map(
-  ([answers, how, kind]) =>
-    [
-      answers,
-      how,
-      { kind, username: "usera", credential: "password" },
-    ] as const,
-);
+    "refuses",
+    "refusal",
+    { kind: "sftp-sign-in-refused", ...OFFERED },
+    "refused the password",
+  ],
+  [
+    "closes the connection on",
+    "drop",
+    { kind: "sftp-sign-in-unfinished", ...OFFERED },
+    "closed the connection during the sign-in",
+  ],
+  [
+    "changes its host key on",
+    "rekey",
+    undefined,
+    "Host denied (verification failed)",
+  ],
+] as const;
+
+/** A verifier that pins the first host key it is shown. */
+function pinningFirstKey(): (key: Buffer) => boolean {
+  let pinned: Buffer | undefined;
+  return (key) => (pinned ??= key).equals(key);
+}
 
 inProcessOnly.each(ANSWERS)(
   "a run's first connection offers a password the server %s once",
-  async (_, how, cause) => {
+  async (_, how, cause, report) => {
     const srv = await startInProcessSftpServer();
     srv.refuseSignIns(how);
     const adapter = new SSH2SFTPClientAdapter();
@@ -59,9 +76,11 @@ inProcessOnly.each(ANSWERS)(
         port,
         username: "usera",
         password: "wrong-password-value",
+        hostVerifier: pinningFirstKey(),
         maxReconnectAttempts: 3,
       };
       const failure = await failureOf(adapter.connect(options));
+      expect(String(failure)).toContain(report);
       expect(failureCauseOf(failure)).toEqual(cause);
       expect(adapter.connectRetryCount).toBe(0);
       expect(await failureOf(adapter.connect(options))).toBe(failure);
@@ -173,7 +192,7 @@ inProcessOnly(
 
 inProcessOnly.each(ANSWERS)(
   "a reconnection after a lost session offers a password the server %s once",
-  async (_, how, cause) => {
+  async (_, how, cause, report) => {
     const srv = await startInProcessSftpServer();
     const adapter = new SSH2SFTPClientAdapter();
     try {
@@ -182,6 +201,7 @@ inProcessOnly.each(ANSWERS)(
         host,
         port,
         ...serverAuth(usera),
+        hostVerifier: pinningFirstKey(),
         maxReconnectAttempts: 3,
       });
       expect(srv.passwordsOffered()).toBe(1);
@@ -192,6 +212,7 @@ inProcessOnly.each(ANSWERS)(
           for (;;) await adapter.list(remoteRoot);
         })(),
       );
+      expect(String(failure)).toContain(report);
       expect(failureCauseOf(failure)).toEqual(cause);
       expect(srv.passwordsOffered()).toBe(2);
 
@@ -209,7 +230,7 @@ inProcessOnly.each(ANSWERS)(
 
 inProcessOnly.each(ANSWERS)(
   "a connection_per_poll run ends at the first poll whose sign-in the server %s",
-  async (_, how, cause) => {
+  async (_, how, cause, report) => {
     const srv = await startInProcessSftpServer();
     const dir = await fsp.mkdtemp(
       path.join(srv.handle.backingDir, "refused-sign-in-"),
@@ -257,6 +278,7 @@ inProcessOnly.each(ANSWERS)(
       );
       expect(srv.passwordsOffered()).toBe(offered);
       expect(failures).toHaveLength(1);
+      expect(String(failures[0])).toContain(report);
       expect(failureCauseOf(failures[0])).toEqual(cause);
     } finally {
       await run.close().catch(() => {});

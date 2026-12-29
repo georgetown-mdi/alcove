@@ -10,7 +10,7 @@ import type { ConnectConfig } from "ssh2";
  * Why a dial ended, by this side's own evidence:
  *
  * - `host-key-refused`: the dial's verifier refused a host key the server
- *   presented, so no credential went to the holder of that key.
+ *   presented, at the first key exchange or a later one.
  * - `sign-in-refused`: the key exchange completed, so the server had proved a
  *   key the verifier accepted, and ssh2 then ran out of sign-in methods.
  * - `key-cannot-sign`: the server accepted the public key, and signing with the
@@ -38,8 +38,8 @@ const FAILED_SIGN_INS: ReadonlySet<DialEnding | undefined> = new Set([
   "sign-in-timed-out",
 ]);
 
-/** Whether the dial ended once its sign-in had begun, so that the server may
- * have refused the credential and no later dial may offer it. */
+/** Whether the ending is that of a sign-in that did not succeed, which the
+ * failure is then named for. */
 export const isFailedSignIn = (ending: DialEnding | undefined): boolean =>
   FAILED_SIGN_INS.has(ending);
 
@@ -84,6 +84,9 @@ export interface DialEndingWatch {
   /** Why the dial, which has failed, ended; undefined for one this side cannot
    * vouch for. */
   ending(): DialEnding | undefined;
+  /** Whether the key exchange completed and the sign-in did not succeed,
+   * whatever ended the dial: a credential may have been offered on it. */
+  signInUnfinished(): boolean;
   /** Required on every path: the `Client` outlives the dial. */
   cancel(): void;
 }
@@ -103,6 +106,7 @@ export function watchDialEnding(
   let hostKeyRefused = false;
   let keyExchanged = false;
   let signedIn = false;
+  const signInUnfinished = (): boolean => keyExchanged && !signedIn;
   const onHandshake = (): void => {
     keyExchanged = true;
   };
@@ -134,10 +138,9 @@ export function watchDialEnding(
       }),
     ending() {
       if (hostKeyRefused) return "host-key-refused";
-      return (
-        ending ?? (keyExchanged && !signedIn ? "sign-in-dropped" : undefined)
-      );
+      return ending ?? (signInUnfinished() ? "sign-in-dropped" : undefined);
     },
+    signInUnfinished,
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
       client?.removeListener?.("ready", onReady);

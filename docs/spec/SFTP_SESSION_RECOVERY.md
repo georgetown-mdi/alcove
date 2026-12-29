@@ -69,7 +69,7 @@ The adapter retains the full original connect options (including the pinned host
 It re-attaches the guarded fatal-`'error'` listener (a listener-free wrapper would turn the next malformed packet into a process crash - see the [crash-safety control](SFTP_CONNECTION.md#sftp-fatal-packet-crash-safety)), clears `fatalSftpError`, re-runs the enforcing fail-closed host-key verifier that rides the options, re-verifies the raw `sftp` methods, advances the heartbeat epoch, and re-applies `setNoDelay`/keepalive.
 There is **no re-prompt**: the pinned fingerprint and credentials are reused.
 A host-key mismatch on the re-dial is terminal through `connect()`'s own retry predicate, which reads the verdict the verifier gave in that dial and not the text of the rejection ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
-Such a re-dial sends no sign-in and ends the run, but it is reported as a transport failure: the run exits 69 with the dial's own rejection, and with neither the `sftp-host-key-changed` cause nor its next step, both of which only a run's first connection gives ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
+Such a re-dial ends the run, having sent no sign-in where the key was refused at its first key exchange, but it is reported as a transport failure: the run exits 69 with the dial's own rejection, and with neither the `sftp-host-key-changed` cause nor its next step, both of which only a run's first connection gives ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
 The next run's first connection reports the changed key, if the server still presents it.
 
 **A failed sign-in ends the run, in either session mode.**

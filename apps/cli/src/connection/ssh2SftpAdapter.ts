@@ -552,8 +552,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
   // for one that did not, or that this side cannot vouch for. Written and read
   // under the transition lock.
   private lastDialEnding: DialEnding | undefined;
-  // The failure of the dial whose sign-in the server refused or did not finish,
-  // or whose key this side could not sign with. Set, no later dial of this
+  // Whether that dial's key exchange completed and its sign-in did not succeed.
+  private lastDialSignInUnfinished = false;
+  // The failure of such a dial, whatever ended it. Set, no later dial of this
   // adapter, a teardown's included, offers the credential again: it is the one
   // the run read at its start, and repeats can lock the account.
   private signInFailure: { readonly failure: unknown } | undefined;
@@ -1773,7 +1774,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         explainKexNegotiationFailure(err, unavailablePrimitives),
         connectOptions,
       );
-      if (isFailedSignIn(this.lastDialEnding)) this.signInFailure = { failure };
+      if (this.lastDialSignInUnfinished) this.signInFailure = { failure };
       throw failure;
     }
 
@@ -1953,6 +1954,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     held: HeldSessionTransition,
   ): Promise<void> {
     this.lastDialEnding = undefined;
+    this.lastDialSignInUnfinished = false;
     const internals = this.client as unknown as Ssh2SftpClientInternals;
     const watch = watchSubsystemOpen(
       internals.client,
@@ -1987,6 +1989,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       // destroys the connection beneath a dial in flight, which is no server's
       // drop.
       const ending = dialEnding.ending();
+      this.lastDialSignInUnfinished = dialEnding.signInUnfinished();
       this.lastDialEnding =
         ending === "sign-in-dropped" && this.session.isClosing
           ? undefined
