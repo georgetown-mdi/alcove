@@ -4,9 +4,9 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { deriveRelayKey } from "@alcove/core/relayCredential";
-import { REMOVED_CREDENTIAL_TEXT } from "@alcove/core/relayRegistrarClient";
+import { serializeKeyFile } from "@alcove/session/keyFile";
+import { deriveRelayKey } from "@alcove/relay/relayCredential";
+import { REMOVED_CREDENTIAL_TEXT } from "@alcove/relay/relayRegistrarClient";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { enrollRelay, readFirstLine } from "../../../src/commands/enrollRelay";

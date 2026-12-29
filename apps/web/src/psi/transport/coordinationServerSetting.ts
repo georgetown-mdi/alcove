@@ -7,7 +7,7 @@
  */
 
 import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/core/config/invitation";
-import { publishedSignalingServerURL } from "@alcove/core/signalingDiscovery";
+import { publishedSignalingServerURL } from "@alcove/webrtc/signalingDiscovery";
 
 /** The longest label, the text between two dots, a DNS host name may have. */
 const MAX_HOST_LABEL_LENGTH = 63;
@@ -53,7 +53,7 @@ export function webAppAddressMessage(pageProtocol: string): string {
 
 /**
  * Read a coordination server address from `text` for a page served with
- * `pageProtocol`: core's {@link publishedSignalingServerURL} rule, the one
+ * `pageProtocol`: @alcove/webrtc's {@link publishedSignalingServerURL} rule, the one
  * the console and a build's own setting are held to, with the page's scheme
  * (`wss:` under `https`, `ws:` otherwise) and a port that can be dialed.
  * An address the URL parser would store percent-escaped, such as one with a

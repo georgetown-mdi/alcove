@@ -27,17 +27,17 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { HandshakeSecretKind } from "@alcove/core/auth";
+import type { HandshakeSecretKind } from "@alcove/session/auth";
 import type { ExchangeStageDefinition } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   PayloadColumnsChange,
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
@@ -329,9 +329,9 @@ export function buildMetricsEvent(
  * terminal without it: it is the only channel a consumer that reads fd 3 alone
  * has for what the agreed `deduplicate` pair resolved to.
  *
- * `entityClusters` is passed only for a run core composed a cluster summary
- * for, and is omitted entirely otherwise and where the summary holds more
- * shapes than {@link EVENT_RESULT_CLUSTER_SHAPES_MAX}.
+ * `entityClusters` is passed only for a run `@alcove/psi` composed a cluster
+ * summary for, and is omitted entirely otherwise and where the summary holds
+ * more shapes than {@link EVENT_RESULT_CLUSTER_SHAPES_MAX}.
  *
  * `table` is passed exactly when a result table was written, and is what
  * `resultWritten` is read off: the matched row count, and the result file's
@@ -370,9 +370,9 @@ export function buildResultEvent(
     },
     // The one numeric field of this stream that a partner can influence (the
     // count-report leg sends the receiver's tally to the sender), so it takes
-    // the same non-negative whole-number floor the metrics counters take. Core
-    // bounds the reported figure to the smaller of the two exchanged record
-    // counts before it gets here.
+    // the same non-negative whole-number floor the metrics counters take.
+    // `@alcove/psi` bounds the reported figure to the smaller of the two
+    // exchanged record counts before it gets here.
     ...(count !== undefined
       ? {
           intersectionCount: toStreamCount(count.intersectionCount),

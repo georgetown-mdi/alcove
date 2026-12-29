@@ -18,7 +18,8 @@ const SCRIPT = resolve(
 
 const LIBRARY = {
   "packages/core/package.json": '{ "name": "@alcove/core" }',
-  "packages/core/src/kex.ts": `
+  "packages/session/package.json": '{ "name": "@alcove/session" }',
+  "packages/session/src/kex.ts": `
 /** Runs the handshake. */
 export function runKex() {}
 /** @internal */
@@ -38,13 +39,13 @@ const listed = 1;
 export { listed };
 `,
   "packages/core/src/plain.ts": "export const plain = 1;\n",
-  "packages/core/src/again.ts": `
+  "packages/session/src/again.ts": `
 import { LABEL } from "./kex.ts";
 export { LABEL };
 export { computeKexKeys as keys, runKex } from "./kex.ts";
 export * as schedule from "./kex.ts";
 `,
-  "packages/core/src/star.ts": 'export * from "./again.ts";\n',
+  "packages/session/src/star.ts": 'export * from "./again.ts";\n',
   "packages/core/src/testing/samples.ts": "export const sample = 1;\n",
 };
 
@@ -74,48 +75,51 @@ const fromCli = (text) => check({ "apps/cli/src/index.ts": text });
 
 describe("shipped source importing a library's names", () => {
   it.each([
-    'import { runKex } from "@alcove/core/kex";',
-    'import type { runKex } from "@alcove/core/kex";',
-    'export { runKex } from "@alcove/core/again";',
+    'import { runKex } from "@alcove/session/kex";',
+    'import type { runKex } from "@alcove/session/kex";',
+    'export { runKex } from "@alcove/session/again";',
     'import * as plain from "@alcove/core/plain";',
     'export * from "@alcove/core/plain";',
-    'import "@alcove/core/kex";',
-    'const { runKex } = await import("@alcove/core/kex");',
-    'const run = (await import("@alcove/core/kex")).runKex;',
-    'let run: import("@alcove/core/kex").runKex;',
+    'import "@alcove/session/kex";',
+    'const { runKex } = await import("@alcove/session/kex");',
+    'const run = (await import("@alcove/session/kex")).runKex;',
+    'let run: import("@alcove/session/kex").runKex;',
     'import { computeKexKeys } from "./kex.ts";',
     'import { computeKexKeys } from "elsewhere/kex";',
-    "// import { computeKexKeys } from '@alcove/core/kex';",
-    "const text = \"import { LABEL } from '@alcove/core/kex'\";",
+    "// import { computeKexKeys } from '@alcove/session/kex';",
+    "const text = \"import { LABEL } from '@alcove/session/kex'\";",
   ])("may write %s", (text) => {
     expect(fromCli(text)).toMatchObject({ ok: true });
   });
 
   it.each([
-    ['import { computeKexKeys } from "@alcove/core/kex";', "computeKexKeys"],
+    ['import { computeKexKeys } from "@alcove/session/kex";', "computeKexKeys"],
     [
-      'import { computeKexKeys as k } from "@alcove/core/kex";',
+      'import { computeKexKeys as k } from "@alcove/session/kex";',
       "computeKexKeys",
     ],
-    ['import { runKex, LABEL } from "@alcove/core/kex";', "LABEL"],
-    ['import { OTHER_LABEL } from "@alcove/core/kex";', "OTHER_LABEL"],
-    ['import { overloaded } from "@alcove/core/kex";', "overloaded"],
-    ['import { listed } from "@alcove/core/kex";', "listed"],
-    ['import type { Schedule } from "@alcove/core/kex";', "Schedule"],
-    ['import { type Schedule } from "@alcove/core/kex";', "Schedule"],
-    ['export { LABEL } from "@alcove/core/kex";', "LABEL"],
-    ['import { LABEL } from "@alcove/core/again";', "LABEL"],
-    ['import { keys } from "@alcove/core/again";', "keys"],
-    ['import { schedule } from "@alcove/core/again";', "schedule"],
-    ['import { keys } from "@alcove/core/star";', "keys"],
-    ['import * as kex from "@alcove/core/kex";', "computeKexKeys"],
-    ['import type * as kex from "@alcove/core/kex";', "computeKexKeys"],
-    ['export * from "@alcove/core/star";', "keys"],
-    ['const { LABEL: l } = await import("@alcove/core/kex");', "LABEL"],
-    ['const { runKex, ...rest } = await import("@alcove/core/kex");', "LABEL"],
-    ['const l = (await import("@alcove/core/kex")).LABEL;', "LABEL"],
-    ['const kex = import("@alcove/core/kex");', "LABEL"],
-    ['let s: import("@alcove/core/kex").Schedule;', "Schedule"],
+    ['import { runKex, LABEL } from "@alcove/session/kex";', "LABEL"],
+    ['import { OTHER_LABEL } from "@alcove/session/kex";', "OTHER_LABEL"],
+    ['import { overloaded } from "@alcove/session/kex";', "overloaded"],
+    ['import { listed } from "@alcove/session/kex";', "listed"],
+    ['import type { Schedule } from "@alcove/session/kex";', "Schedule"],
+    ['import { type Schedule } from "@alcove/session/kex";', "Schedule"],
+    ['export { LABEL } from "@alcove/session/kex";', "LABEL"],
+    ['import { LABEL } from "@alcove/session/again";', "LABEL"],
+    ['import { keys } from "@alcove/session/again";', "keys"],
+    ['import { schedule } from "@alcove/session/again";', "schedule"],
+    ['import { keys } from "@alcove/session/star";', "keys"],
+    ['import * as kex from "@alcove/session/kex";', "computeKexKeys"],
+    ['import type * as kex from "@alcove/session/kex";', "computeKexKeys"],
+    ['export * from "@alcove/session/star";', "keys"],
+    ['const { LABEL: l } = await import("@alcove/session/kex");', "LABEL"],
+    [
+      'const { runKex, ...rest } = await import("@alcove/session/kex");',
+      "LABEL",
+    ],
+    ['const l = (await import("@alcove/session/kex")).LABEL;', "LABEL"],
+    ['const kex = import("@alcove/session/kex");', "LABEL"],
+    ['let s: import("@alcove/session/kex").Schedule;', "Schedule"],
   ])("may not write %s", (text, name) => {
     const { ok, message } = fromCli(`\n${text}\n`);
     expect(ok).toBe(false);
@@ -130,6 +134,10 @@ describe("a library's test material", () => {
     for (const [path, text] of [
       ["apps/web/src/a.tsx", SAMPLE],
       ["packages/relay/src/a.ts", SAMPLE],
+      [
+        "packages/relay/src/a.ts",
+        "const s = import(`@alcove/core/testing/samples`);\n",
+      ],
       [
         "packages/core/src/a.ts",
         'import { sample } from "./testing/samples.ts";\n',
@@ -160,7 +168,7 @@ describe("a library's test material", () => {
 it("admits a library's own use of its tagged names", () => {
   expect(
     check({
-      "packages/core/src/auth.ts":
+      "packages/session/src/auth.ts":
         'import { computeKexKeys } from "./kex.ts";\n',
     }),
   ).toMatchObject({ ok: true });
@@ -191,11 +199,11 @@ describe("the command", () => {
     const refused = run(
       "--root",
       tree({
-        "apps/cli/src/a.ts": 'export { LABEL } from "@alcove/core/kex";\n',
+        "apps/cli/src/a.ts": 'export { LABEL } from "@alcove/session/kex";\n',
       }),
     );
     expect(refused.status).toBe(1);
-    expect(refused.stderr).toContain("LABEL of @alcove/core/kex");
+    expect(refused.stderr).toContain("LABEL of @alcove/session/kex");
     expect(run("--root").status).toBe(2);
   });
 });

@@ -3,14 +3,14 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { firstLinkBehindTransportWraps } from "@alcove/core/failureClass";
 import type {
   PutOptions,
   PutSource,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 
 import { LocalFSClient } from "../../../src/connection/localFSClient";
 import { exitCodeForError } from "../../../src/util/exit";

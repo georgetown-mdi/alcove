@@ -1,4 +1,4 @@
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import {
   annotate,
   annotationKey,

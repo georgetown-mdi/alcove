@@ -4,7 +4,7 @@ import {
   fittedCauseLink,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
-} from "@alcove/core/connection/transportOperationBounds";
+} from "@alcove/file-sync/transportOperationBounds";
 import { TransportOperationStalledError } from "@alcove/errors/errors";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
@@ -17,8 +17,8 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
  * docs/spec/TRANSPORT_LIVENESS.md#slow-operation-notice).
  */
 
-// The stall deadline and the upload chunk size are core's, shared with the
-// browser SFTP transport.
+// The stall deadline and the upload chunk size are `@alcove/file-sync`'s,
+// shared with the browser SFTP transport.
 export { SFTP_PUT_PROGRESS_CHUNK_BYTES, SFTP_STALL_DEADLINE_MS };
 
 /**

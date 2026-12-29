@@ -44,7 +44,7 @@ import { fileURLToPath } from "node:url";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { canonicalBytes } from "@alcove/document-schema/canonical";
 
 const CERTIFICATE_VERSION = "alcove-signing-cert/v1";

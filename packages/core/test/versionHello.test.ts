@@ -8,7 +8,7 @@ import {
   responderConfirmTag,
   runKex,
   supportedVersions,
-} from "../src/kex.ts";
+} from "@alcove/session/kex";
 import {
   ENVELOPE_VERSION,
   noCommonVersionMessage,
@@ -26,19 +26,22 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
-import { EncryptedMessageConnection } from "../src/connection/encryptedMessageConnection.ts";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { MESSAGE_ENVELOPE_VERSION } from "@alcove/connection/fileSyncFraming";
 import {
   enc,
   fromBase64Url,
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
-import { deriveKeyAgreement } from "../src/kex.ts";
-import { drawRotationValue, wrapRotationValue } from "../src/nextSecret.ts";
-import { authenticateConnection, type AuthResult } from "../src/auth.ts";
+import { deriveKeyAgreement } from "@alcove/session/kex";
+import {
+  drawRotationValue,
+  wrapRotationValue,
+} from "@alcove/session/nextSecret";
+import { authenticateConnection, type AuthResult } from "@alcove/session/auth";
 import { exchangeTerms } from "../src/protocolSetup.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { recordingConnection } from "./utils/recordingConnection.ts";
+import { recordingConnection } from "@alcove/connection/testing/recordingConnection";
 
 const GENERIC_FAILURE = "key exchange authentication failed";
 const PSK = new Uint8Array(32).fill(0x42);

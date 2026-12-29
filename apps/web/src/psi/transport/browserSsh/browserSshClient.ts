@@ -67,7 +67,7 @@ export type BrowserSshConnectOptions = BrowserSshCredential & {
 };
 
 /**
- * A host-key verifier in the shape core's file-sync connection installs as
+ * A host-key verifier in the shape the file-sync connection installs as
  * `hostVerifier`: its pin check, its no-pin refusal, or its first-use capture
  * (docs/spec/SFTP_CONNECTION.md, SFTP host-key verification).
  */

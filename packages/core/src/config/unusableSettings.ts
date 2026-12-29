@@ -28,7 +28,10 @@ import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { unusableStandardizationParts } from "@alcove/standardization/unusableSteps";
 
-import { isBareSignalingHost, signalingServerRefusal } from "../rendezvous.ts";
+import {
+  isBareSignalingHost,
+  signalingServerRefusal,
+} from "@alcove/connection-settings/signalingServerAddress";
 import { CONFIG_PLACEHOLDER_PREFIX } from "./configPlaceholder.ts";
 import { parseExchangeSpec } from "./exchangeSpec.ts";
 import type { ExchangeSpec } from "./exchangeSpec.ts";
@@ -37,7 +40,7 @@ import {
   provisionRequest,
   serverProvisionOf,
 } from "./serverProvision.ts";
-import { mistypedSftpProviderOptions } from "./sftpProviderOptions.ts";
+import { mistypedSftpProviderOptions } from "@alcove/connection-settings/sftpProviderOptions";
 
 /** One setting no run can use. */
 export interface UnusableSetting {

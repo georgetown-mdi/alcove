@@ -1,7 +1,7 @@
 import fsp from "node:fs/promises";
 import path from "node:path";
 
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";

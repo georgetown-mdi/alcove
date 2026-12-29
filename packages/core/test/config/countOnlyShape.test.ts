@@ -24,7 +24,7 @@ import {
 } from "../../src/config/invitation.ts";
 import { assertAlgorithmImplemented } from "../../src/exchange.ts";
 import { UsageError } from "@alcove/errors/errors";
-import { encodeRawInvitation } from "../utils/support.ts";
+import { encodeRawInvitation } from "../utils/rawInvitation.ts";
 
 // The count-only shape refusals (docs/spec/PSI_C.md, PSI-C) are enforced
 // at two points core owns -- every PARSE path (a partner's invitation is

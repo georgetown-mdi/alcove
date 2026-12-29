@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 
 // A setup's sorting permutation at a set past V8's spread-argument limit
 // (~125k), where copying it by spreading into push() throws "RangeError:

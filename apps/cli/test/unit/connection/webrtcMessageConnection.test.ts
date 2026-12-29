@@ -6,11 +6,11 @@ import {
   packCloseSentinel,
   toFrameBytes,
   packValue,
-} from "@alcove/core/connection/peerjsWire";
+} from "@alcove/webrtc/peerjsWire";
 import {
   BoundedInboundFrames,
   boundedInboundFramesWithBounds,
-} from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/webrtcInboundBounds";
 import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";

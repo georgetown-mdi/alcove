@@ -11,7 +11,7 @@ import {
   SIGNING_IDENTITY_VERSION,
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";

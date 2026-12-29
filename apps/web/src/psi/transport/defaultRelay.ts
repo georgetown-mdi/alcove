@@ -9,7 +9,7 @@
  * its TURN url and its WebSocket relay
  * url beside any relay the invitation or the exchange's own relay names,
  * the last two once the run has enrolled its relay key at the relay's
- * registrar without a token (`enrollRelayKeyWithinWait` in core), right
+ * registrar without a token (`enrollRelayKeyWithinWait` in @alcove/relay), right
  * before it connects. The key and the exchange id it is enrolled under both
  * derive from the run's current shared secret. Switched off, a run lists each
  * of the three urls only where the invitation it accepted, or the exchange's
@@ -22,7 +22,7 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { enrollRelayKeyWithinWait } from "@alcove/relay/relayRegistrarClient";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { defaultRelayBuild } from "@utils/clientConfig";
@@ -156,7 +156,7 @@ export const DEFAULT_RELAY_DIAL_WAIT_MS = 3_000;
 export interface DefaultRelayDependencies {
   /** The default relay in use; {@link defaultRelayInUse} when unset. */
   setting?: () => DefaultRelaySetting | undefined;
-  /** The bounded enrollment; core's {@link enrollRelayKeyWithinWait}. */
+  /** The bounded enrollment; @alcove/relay's {@link enrollRelayKeyWithinWait}. */
   enroll?: typeof enrollRelayKeyWithinWait;
   /** Cancels the enrollment and the wait for it. */
   signal?: AbortSignal;

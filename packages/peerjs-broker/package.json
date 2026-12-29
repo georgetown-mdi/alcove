@@ -34,8 +34,8 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@alcove/core": "file:../../packages/core",
     "@alcove/testkit": "file:../../packages/testkit",
+    "@alcove/webrtc": "file:../../packages/webrtc",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16"
   }

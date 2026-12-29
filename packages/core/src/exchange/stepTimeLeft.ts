@@ -3,7 +3,7 @@
 // app's exchange screen and the console's run screen take their words from here.
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 
-import type { PsiOperation, PsiProgress } from "../psi/participant.ts";
+import type { PsiOperation, PsiProgress } from "@alcove/psi/participant";
 import type { PartnerWaitReporter } from "./stillWorking.ts";
 
 /** What a party is told once its partner is online over WebRTC and no

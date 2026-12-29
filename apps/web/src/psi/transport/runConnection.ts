@@ -8,7 +8,7 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type Peer from "peerjs";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { WebRtcPathFailure } from "./relayFallback";
 
 const log = getLogger("runConnection");

@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   PeerJsFrameEncoder,
   packCloseSentinel,
-} from "@alcove/core/connection/peerjsWire";
+} from "@alcove/webrtc/peerjsWire";
 import {
   checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,
@@ -15,7 +15,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
 import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {

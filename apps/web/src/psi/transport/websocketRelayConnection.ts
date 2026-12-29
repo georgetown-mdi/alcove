@@ -16,7 +16,7 @@ import {
   PeerJsFrameEncoder,
   packCloseSentinel,
   toFrameBytes,
-} from "@alcove/core/connection/peerjsWire";
+} from "@alcove/webrtc/peerjsWire";
 import {
   WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS,
   buildWebSocketRelayProof,
@@ -27,9 +27,9 @@ import {
   webSocketRelayRedialsOn,
 } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
-import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { RELAY_REDIAL_INTERVAL_MS } from "@alcove/core/connection/relayFallback";
+import { RELAY_REDIAL_INTERVAL_MS } from "@alcove/relay/relayFallback";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import { toStreamCount } from "@alcove/cli-contract";
 
@@ -42,7 +42,7 @@ import type {
   RelaySource,
 } from "@alcove/failure-causes/failureCause";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
+import type { ParkedRelay } from "@alcove/relay/relayFallback";
 import type { PeerCloseOutcome } from "./waitForPeerClose";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { WebSocketRelayProof } from "@alcove/relay-protocol/websocketRelayProof";
@@ -167,7 +167,7 @@ const MAX_RELAY_CONTROL_FRAME_LENGTH = JSON.stringify({
 }).length;
 
 /** `bytes` as a view `WebSocket.send` takes: itself when it is backed by an
- * `ArrayBuffer`, as core's encoder makes it, else a copy. */
+ * `ArrayBuffer`, as `@alcove/webrtc`'s encoder makes it, else a copy. */
 function ownedBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return bytes.buffer instanceof ArrayBuffer
     ? (bytes as Uint8Array<ArrayBuffer>)
@@ -484,7 +484,7 @@ function forwardingCloseError(
   }
 }
 
-/** What {@link parkWebSocketRelayConnection} returns: core's parked relay. */
+/** What {@link parkWebSocketRelayConnection} returns. */
 export type ParkedWebSocketRelayConnection = ParkedRelay;
 
 /**
@@ -514,7 +514,7 @@ export function parkWebSocketRelayConnection(
  *
  * It resolves once the relay has paired the partner and passed on the
  * partner's start. Frames are encoded and reassembled as on the WebRTC data
- * channel (core's `PeerJsFrameEncoder` and `BoundedInboundFrames`), and a
+ * channel (@alcove/webrtc's `PeerJsFrameEncoder` and `BoundedInboundFrames`), and a
  * send hands its datagrams over a window at a time against the socket's
  * `bufferedAmount`. The caller wraps the connection in the key exchange and
  * its AEAD envelope, as on WebRTC.

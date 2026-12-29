@@ -2,19 +2,19 @@ import PSI from "@openmined/psi.js";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import {
   decodeSinglePassReplyTail,
   encodeSinglePassReplyTail,
   singlePassReplyParts,
-} from "@alcove/core/psi/singlePassReplyCodec";
-import { linkViaSinglePassPSI } from "@alcove/core/psi/singlePassLink";
-import { PSIParticipant } from "@alcove/core/psi/participant";
+} from "@alcove/psi/singlePassReplyCodec";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
+import { PSIParticipant } from "@alcove/psi/participant";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetPartPayloadBytes,
-} from "@alcove/core/psi/psiSetParts";
+} from "@alcove/psi/psiSetParts";
 
 import { openWebRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import { startBrokerProcess } from "../../signaling/brokerProcess";

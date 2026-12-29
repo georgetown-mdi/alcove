@@ -88,7 +88,11 @@ const resolvePackagesInSandbox = {
 export default defineConfig({
   plugins: [widenStrykerTestNamePattern, resolvePackagesInSandbox],
   test: {
-    include: ["packages/core/test/**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+    // The packages that hold a mutated file, and core, whose tests drive them
+    // through a whole exchange.
+    include: [
+      "packages/{core,session,file-sync,connection}/test/**/*.{test,spec}.?(c|m)[jt]s?(x)",
+    ],
     exclude: [
       ...configDefaults.exclude,
       "packages/core/test/stress/**",

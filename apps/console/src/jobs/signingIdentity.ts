@@ -8,9 +8,9 @@ import {
   settledPath,
 } from "@alcove/cli-contract/config-paths";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
-import { MAX_SIGNING_IDENTITY_DOCUMENT_BYTES } from "@alcove/core/records/signingIdentity";
+import { MAX_SIGNING_IDENTITY_DOCUMENT_BYTES } from "@alcove/signing/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { locateSigningIdentity } from "@alcove/cli-contract/signing-identity-location";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
@@ -55,9 +55,9 @@ import type { CapturedChildStop } from "./capturedCliChild";
  *
  * The child prints its result as the `--json` line (`@alcove/cli-contract`,
  * `FingerprintOutput`), decoded as untrusted input with each fingerprint
- * re-validated against core's canonical regex; stderr is discarded where the
- * command can create (it can name filesystem paths) and kept as the reason of a
- * refused read, and the child is watchdog-bounded.
+ * re-validated against `@alcove/signing`'s canonical regex; stderr is discarded
+ * where the command can create (it can name filesystem paths) and kept as the
+ * reason of a refused read, and the child is watchdog-bounded.
  */
 
 /**

@@ -8,7 +8,7 @@ import {
 } from "@alcove/connection/partnerAbortFrame";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { PeerAbortError } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 
 import { failureFor } from "@exchange/runFailure";
 import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";

@@ -1,12 +1,12 @@
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import type {
   PsiBackendOptions,
   PsiBackendSelection,
-} from "@alcove/core/psi/psiBackend";
-import type { PsiWorkerInit } from "@alcove/core/psi/psiWorkerEngine";
+} from "@alcove/psi/psiBackend";
+import type { PsiWorkerInit } from "@alcove/psi/psiWorkerEngine";
 
 /**
  * Loads the native N-API PSI addon when a prebuild is available for this
@@ -64,8 +64,9 @@ export function loadCliPsiBackend(
 }
 
 /**
- * What the CLI's PSI worker is started with: core's seed and the backend the
- * host selected, which the memory check charged and the worker loads.
+ * What the CLI's PSI worker is started with: `@alcove/psi`'s seed and the
+ * backend the host selected, which the memory check charged and the worker
+ * loads.
  */
 export interface CliPsiWorkerInit extends PsiWorkerInit {
   readonly backend: PsiBackendSelection["backend"];

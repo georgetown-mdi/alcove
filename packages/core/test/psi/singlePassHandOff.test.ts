@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection.ts";
+import { MAX_AEAD_FRAME_BYTES } from "@alcove/session/encryptedMessageConnection";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   createMessagePipe,
@@ -12,17 +12,17 @@ import {
 } from "@alcove/connection/messageConnection";
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
 import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
-import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
-import { PSIParticipant } from "../../src/psi/participant.ts";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
+import { PSIParticipant } from "@alcove/psi/participant";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import {
   WorkerPsiEngine,
   servePsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerRequest,
-} from "../../src/psi/psiWorkerEngine.ts";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
-import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+} from "@alcove/psi/psiWorkerEngine";
+import { UNBOUNDED_PSI_ELEMENTS } from "@alcove/psi/testing/psiElementBounds";
+import { fanOutFreeBounds } from "@alcove/psi/testing/singlePassBounds";
 
 const psiLibrary = await PSI();
 

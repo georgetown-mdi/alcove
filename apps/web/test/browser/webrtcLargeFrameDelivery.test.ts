@@ -5,8 +5,8 @@ import { expect, inject, test } from "vitest";
 import { pack } from "peerjs-js-binarypack";
 
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
-import { encodeBinaryPackValue } from "@alcove/core/connection/binaryPackEncode";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
+import { encodeBinaryPackValue } from "@alcove/webrtc/binaryPackEncode";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection.js";
@@ -32,7 +32,7 @@ const hostString = `http://${addressInfo.address}:${String(addressInfo.port)}`;
 const serverUnreachableNote = `PeerJS coordination server at ${hostString} unreachable`;
 
 /** One entry per matched record, the shape the PSI round's iteration map takes
- * (packages/core/src/psi/cascadeLink.ts). */
+ * (packages/psi/src/cascadeLink.ts). */
 function iterationMap(
   records: number,
 ): Array<{ theirIndex: number; iteration: number }> {

@@ -18,11 +18,11 @@ import type {
 
 import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
 import { everyRunRefusals } from "@alcove/core/linkageTermsNegotiation";
-import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+import { providerTurnEntryToMint } from "@alcove/relay/turnProvider";
 import {
   selectRunRelay,
   type RunRelayConnection,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import type {
   InvitationRefusalReason,
   InvitationReviewOutput,

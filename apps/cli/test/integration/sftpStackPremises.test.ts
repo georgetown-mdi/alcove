@@ -837,8 +837,8 @@ async function portlessDialTarget(): Promise<{ host: string; port: number }> {
     const dial = trackDial(
       client.connect({
         host: LOOPBACK_HOST,
-        // No `port`: the case under test, and what core hands ssh2 for a config
-        // that sets none.
+        // No `port`: the case under test, and what the connection hands ssh2
+        // for a config that sets none.
         username: "unused",
         readyTimeout: READY_TIMEOUT_MS,
       }),
@@ -1321,7 +1321,7 @@ async function lateVerdictOutcome(
   }
 }
 
-// What `settleVerify` (packages/core/src/internal/connection/sftpConnect.ts) guards and
+// What `settleVerify` (packages/file-sync/src/internal/sftpConnect.ts) guards and
 // `hostKeyBlob` reads: on the pinned stack a verdict delivered after the
 // handshake tore down returns without throwing, whichever way it tore down, so
 // the guard's swallow is defensive; and the host key arrives as a view into a

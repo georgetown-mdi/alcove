@@ -23,9 +23,9 @@ import {
   DISPLAY_TRUNCATION_MARKER,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/core/config/invitation";
-import { keyTypeFromBlob } from "@alcove/core/utils/sshHostKey";
+import { keyTypeFromBlob } from "@alcove/file-sync/sshHostKey";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 
 import {
   establishHostKeyTrust,
@@ -415,11 +415,11 @@ test("a pre-pinned TTY-less run completes with no prompt (acceptance criterion)"
 
 test("a wrong pre-pin is still what reaches the connection for verification (fails closed downstream)", async () => {
   // establishHostKeyTrust's job ends at wiring the pin into the connection and
-  // skipping the prompt; the mismatch check itself lives in core's open() (see
+  // skipping the prompt; the mismatch check itself lives in open() (see
   // fileSyncConnection.ts) and is exercised there, not here. This test proves
   // the CLI plumbing hands a WRONG pre-pin through unmodified -- exactly the
   // value a stored (config-file) pin would hold -- so it reaches the identical
-  // core verification path rather than being silently accepted or altered.
+  // file-sync verification path rather than being silently accepted or altered.
   const wrong = "SHA256:" + "C".repeat(42) + "A";
   const base = sftpConn();
   const overrides = connectionOverridesFrom({
@@ -1099,8 +1099,8 @@ test("a control-laden host is escaped at the boundary and cannot forge a link", 
 // from a BEGIN marker to the end of the LINK the marker lands on. So a marker
 // planted in a chooser's fragment is what would consume first-party text sharing
 // that link, and each chooser's fragment is delivered one -- alone and with text
-// around it -- and measured at the rendered boundary. Core pins its own refusals
-// on the same deliveries (packages/core/test/connection/sftpSession.test.ts).
+// around it -- and measured at the rendered boundary. The library pins its own
+// refusals on the same deliveries (packages/file-sync/test/sftpSession.test.ts).
 const PEM_MARKER = "-----BEGIN OPENSSH PRIVATE KEY-----";
 const KEY_BODY = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB";
 const REDACTED = "[redacted private key]";

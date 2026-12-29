@@ -10,16 +10,16 @@ import { partyValues } from "./partyValues";
 import type { PartyLog, PartyResult } from "./stillWorkingParty";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
-import type { PsiEngine } from "@alcove/core/psi/psiEngine";
+import type { PsiEngine } from "@alcove/psi/psiEngine";
 import type { RoundSide } from "./wrappedRoundParty";
 
 // The measured page of browserStillWorking.ts, bundled by it: the web app's own
-// worker-backed PSI engine in one PSI round of core's participant through
-// core's still-working layer, over a PeerJS data channel opened as the web app
-// opens one. The bench hides this page for the round. Beside the frames and
-// steps the round logs, the page records every Long Task on its main thread,
-// its page lifecycle events, and its visibility on a timer of its own, which a
-// hidden page's throttling slows as it slows the layer's.
+// worker-backed PSI engine in one PSI round of `@alcove/psi`'s participant
+// through core's still-working layer, over a PeerJS data channel opened as the
+// web app opens one. The bench hides this page for the round. Beside the frames
+// and steps the round logs, the page records every Long Task on its main
+// thread, its page lifecycle events, and its visibility on a timer of its own,
+// which a hidden page's throttling slows as it slows the layer's.
 
 /** What the page recorded beside the round. */
 export interface PageTelemetry {

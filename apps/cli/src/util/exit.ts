@@ -33,7 +33,7 @@ import {
   olderVersionOf,
 } from "@alcove/core/failureClass";
 import { ISSUES_URL } from "@alcove/errors/projectLinks";
-import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
+import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   markOwnValues,

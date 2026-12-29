@@ -25,8 +25,8 @@ import type {
   BuiltExchangeRecord,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 
 import {
   denyDirectoryWrites,
@@ -327,7 +327,7 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
 
 vi.mock("@alcove/core/exchange", async (importActual) => {
   const actual = await importActual<typeof import("@alcove/core/exchange")>();
-  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
+  const { deriveNextSecret } = await import("@alcove/session/nextSecret");
   // The real runExchange stores the next secret inside its terms exchange
   // through `options.rotation`; every implementation this mock takes makes that
   // store first, as a proceeding terms exchange does -- the responder reports
@@ -389,8 +389,8 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/auth", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/auth")>();
+vi.mock("@alcove/session/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/session/auth")>();
   return {
     ...actual,
     authenticateConnection: vi.fn(actual.authenticateConnection),
@@ -434,8 +434,8 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
 // Replace the SFTP adapter with a transport mock whose connect() drives the
 // configured hostVerifier with a fixed ssh-ed25519 key blob (as ssh2 would)
 // and rejects with ssh2's host-denied message when the verifier refuses, the
-// same harness core's fileSyncConnection host-key tests use. This exercises
-// the real host-key verification wrap in core with no live SSH connection;
+// same harness the fileSyncConnection host-key tests use. This exercises
+// the real host-key verification wrap with no live SSH connection;
 // only the sftp-channel test below constructs this class.
 vi.mock("../../src/connection/ssh2SftpAdapter", () => {
   // A raw OpenSSH ssh-ed25519 host-key blob: uint32 len + "ssh-ed25519" +
@@ -490,15 +490,15 @@ vi.mock("../../src/connection/ssh2SftpAdapter", () => {
 import {
   NEW_INVITATION_REMEDY,
   authenticateConnection,
-} from "@alcove/core/auth";
+} from "@alcove/session/auth";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import {
   createMessagePipe,
   fromEventConnection,
 } from "@alcove/connection/messageConnection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { describeEntityClusters } from "@alcove/core/entityClusterReport";
+import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
 import {
   AuthenticationError,
   PeerAbortError,
@@ -537,8 +537,8 @@ import {
 import {
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
   supportedVersions,
-} from "@alcove/core/kex";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+} from "@alcove/session/kex";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
@@ -561,17 +561,17 @@ import { buildOutputTableRows } from "@alcove/core/payloadExchange";
 import {
   parseAgreedTerms,
   AGREED_TERMS_VERSION,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   parseExchangeRecord,
   parseVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/exchangeRecord";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
   withPartnerCertificateCondition,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -580,7 +580,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
@@ -595,7 +595,7 @@ import { shellWord } from "@alcove/party-files/commandLine";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import {
   isNoHealSaveFailure,
   markNoHealSaveFailure,
@@ -646,7 +646,7 @@ import {
 } from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
 import { fakeVault, type FakeVault } from "../fakeVault";
@@ -712,9 +712,9 @@ const TWO_PARTY_OPTIONS = {
 };
 
 // LONE_PARTY_PEER_BUDGET_MS is the peer-wait budget for lone-party cases that
-// wait for a partner who never arrives; each spends it in full, and core also
-// races every transport op against a copy of it. It must stay well above the
-// cost of one transport op, or a slow op reports a stalled-transport error
+// wait for a partner who never arrives; each spends it in full, and file-sync
+// also races every transport op against a copy of it. It must stay well above
+// the cost of one transport op, or a slow op reports a stalled-transport error
 // instead of the peer-silence timeout the case is testing. A case whose party
 // reaches teardown holding an unconsumed frame spends this budget a second
 // time, in the terminal-frame drain.
@@ -809,8 +809,8 @@ afterEach(async () => {
   vi.mocked(authenticateConnection).mockReset();
   vi.mocked(authenticateConnection).mockImplementation(
     (
-      await vi.importActual<typeof import("@alcove/core/auth")>(
-        "@alcove/core/auth",
+      await vi.importActual<typeof import("@alcove/session/auth")>(
+        "@alcove/session/auth",
       )
     ).authenticateConnection,
   );
@@ -1638,8 +1638,8 @@ async function runBothParties(): Promise<void> {
 
 test("states how the closure grouped the result a many-to-many run wrote", async () => {
   // The figures are the run's own; what this pins is that the seat states them
-  // where the operator reads its result, in core's composition rather than one
-  // the CLI writes itself.
+  // where the operator reads its result, in `@alcove/psi`'s composition rather
+  // than one the CLI writes itself.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE, {
       associationTable: [[], []],
@@ -1654,8 +1654,8 @@ test("states how the closure grouped the result a many-to-many run wrote", async
 }, 20_000);
 
 test("says nothing about clusters on a run that reported none", async () => {
-  // Every cardinality but the both-sided one leaves core reporting no summary,
-  // and the seat reads that rather than the cardinality label.
+  // Every cardinality but the both-sided one leaves `@alcove/psi` reporting no
+  // summary, and the seat reads that rather than the cardinality label.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE) as never,
   );
@@ -1718,8 +1718,8 @@ test("puts the cluster summary on the terminal event a many-to-many run emits", 
 }, 20_000);
 
 test("leaves the terminal event without the field on a run that grouped nothing", async () => {
-  // Core composes no summary under any other cardinality, and the seat reads
-  // that rather than the cardinality label: the field's absence is what a
+  // `@alcove/psi` composes no summary under any other cardinality, and the seat
+  // reads that rather than the cardinality label: the field's absence is what a
   // consumer keys on.
   vi.mocked(runExchange).mockImplementation(
     runExchangeConfirming(MANY_TO_MANY_SHAPE) as never,
@@ -2617,8 +2617,8 @@ test("a single-pass run's stages event names every stage id it emits", async () 
     "@alcove/core/exchange",
   );
   const { SINGLE_PASS_END_MARKER, SINGLE_PASS_STAGE_IDS } =
-    await vi.importActual<typeof import("@alcove/core/psi/singlePassLink")>(
-      "@alcove/core/psi/singlePassLink",
+    await vi.importActual<typeof import("@alcove/psi/singlePassLink")>(
+      "@alcove/psi/singlePassLink",
     );
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
@@ -2683,8 +2683,8 @@ test("a count-only run declaring single-pass lists the cascade's stages and no s
       "@alcove/core/exchange",
     );
   const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
-    typeof import("@alcove/core/psi/singlePassLink")
-  >("@alcove/core/psi/singlePassLink");
+    typeof import("@alcove/psi/singlePassLink")
+  >("@alcove/psi/singlePassLink");
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
   );
@@ -4145,9 +4145,9 @@ describe("a first accept that met another party's file as the youngest", () => {
     expect(buildErrorEvent(err, "run").nextStep).toBe(STEP(met));
   }, 20_000);
 
-  // The bounded window's own text is tested in core, where its 30 seconds can
-  // be shortened; this ending also comes before the partner is verified, from
-  // a refusal with no catalog cause.
+  // The bounded window's own text is tested in file-sync, where its 30 seconds
+  // can be shortened; this ending also comes before the partner is verified,
+  // from a refusal with no catalog cause.
   test("one joined by a later file ends with the refusal alone", async () => {
     strayHello(5);
     const met = strayHello(1);
@@ -4280,13 +4280,12 @@ test.each([
   "%s",
   async (_name, suite, line) => {
     const { authenticateConnection: actualAuthenticateConnection } =
-      await vi.importActual<typeof import("@alcove/core/auth")>(
-        "@alcove/core/auth",
+      await vi.importActual<typeof import("@alcove/session/auth")>(
+        "@alcove/session/auth",
       );
-    const { supportedVersions } =
-      await vi.importActual<typeof import("@alcove/core/kex")>(
-        "@alcove/core/kex",
-      );
+    const { supportedVersions } = await vi.importActual<
+      typeof import("@alcove/session/kex")
+    >("@alcove/session/kex");
     // This process passes the ML-KEM-1024 detection, so both parties offer
     // suite 4 unless one is held to the suite-3 offer.
     if (suite === 3)
@@ -6660,10 +6659,9 @@ test.each([
   { timeout: 30_000 },
   async ({ parties, narrowed, raised }) => {
     if (narrowed) {
-      const { authenticateConnection: actual } =
-        await vi.importActual<typeof import("@alcove/core/auth")>(
-          "@alcove/core/auth",
-        );
+      const { authenticateConnection: actual } = await vi.importActual<
+        typeof import("@alcove/session/auth")
+      >("@alcove/session/auth");
       vi.mocked(authenticateConnection).mockImplementationOnce(
         (conn, auth, role, encrypt, state) =>
           actual(conn, auth, role, encrypt, state, {
@@ -14113,9 +14111,9 @@ for (const writeWithoutRenaming of [true, false])
 // on the event stream from their REAL production paths (not a hand-built
 // ConnectionError): a failed key-exchange authentication driven by a genuine
 // mismatched-secret handshake over the real filedrop transport, and an SFTP
-// host-key verification failure driven through core's real hostVerifier wrap
-// (mocked transport). Both exit 77, the authentication code, pinned through the
-// real runOrExit mapper fed the real captured error.
+// host-key verification failure driven through file-sync's real hostVerifier
+// wrap (mocked transport). Both exit 77, the authentication code, pinned
+// through the real runOrExit mapper fed the real captured error.
 
 test("a mismatched shared secret under --event-stream emits category security and maps to exit 77", async () => {
   const keyFileA = path.join(tmpDir, "a.key");
@@ -14200,9 +14198,9 @@ test("a mismatched shared secret under --event-stream emits category security an
 }, 20_000);
 
 test("an SFTP host-key mismatch under --event-stream emits category security, its cause and its step, and maps to exit 77", async () => {
-  // The pinned fingerprint is well-formed but matches no key, so core's real
-  // hostVerifier wrap (driven by the mocked adapter's connect) fails closed
-  // with its mismatch error.
+  // The pinned fingerprint is well-formed but matches no key, so file-sync's
+  // real hostVerifier wrap (driven by the mocked adapter's connect) fails
+  // closed with its mismatch error.
   mockFd3Open();
   let err: unknown;
   try {

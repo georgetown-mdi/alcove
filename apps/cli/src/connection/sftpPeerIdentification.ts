@@ -273,8 +273,8 @@ export function explainPeerIdentificationFailure(
 
 /**
  * The endpoint the failed dial used, read from ssh2's connect options, whose
- * `host` and `port` core assigns after its `providerOptions` filter. A
- * portless config takes {@link SSH2_DEFAULT_PORT}, held equal to the pinned
+ * `host` and `port` the connection assigns after its `providerOptions` filter.
+ * A portless config takes {@link SSH2_DEFAULT_PORT}, held equal to the pinned
  * stack's by `apps/cli/test/integration/sftpStackPremises.test.ts`.
  * `undefined` when there is no host or the port is not a number, since the
  * endpoint cannot then be reproduced.

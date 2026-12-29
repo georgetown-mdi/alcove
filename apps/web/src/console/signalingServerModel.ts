@@ -4,7 +4,7 @@
  */
 
 import { RelayRegistrarSchema } from "@alcove/connection-settings/connection";
-import { publishedSignalingServerURL } from "@alcove/core/signalingDiscovery";
+import { publishedSignalingServerURL } from "@alcove/webrtc/signalingDiscovery";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {

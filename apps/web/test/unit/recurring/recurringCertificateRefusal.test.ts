@@ -9,13 +9,13 @@ import {
   assertPartnerCertificateTrusted,
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { PeerAbortError } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,

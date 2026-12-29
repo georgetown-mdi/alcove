@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   parseSigningConfig,
   safeParseSigningConfig,
-} from "../../src/config/signing.ts";
+} from "@alcove/signing/signing";
 import {
   NEWER_EXCHANGE_FILE_HINT,
   parseExchangeSpec,

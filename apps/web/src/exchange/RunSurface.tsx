@@ -17,8 +17,8 @@ import { Link } from "@tanstack/react-router";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { describeEntityClusters } from "@alcove/core/entityClusterReport";
-import { describeKexSuite } from "@alcove/core/kex";
+import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
+import { describeKexSuite } from "@alcove/session/kex";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -470,8 +470,8 @@ export function CompletionHeading({
  * cardinality label: every other cardinality groups by the table's own shape,
  * and the console's server-job path reads no table here.
  *
- * The sentence is core's own composition ({@link describeEntityClusters}), the
- * same one the CLI seat states, over integers core formats itself.
+ * The sentence is @alcove/psi's own composition ({@link describeEntityClusters}), the
+ * same one the CLI seat states, over integers that package formats itself.
  *
  * Exported for the copy-pin test.
  *
@@ -487,7 +487,7 @@ export function completionClusterReport(
 
 /**
  * The key-exchange suite this run completed on, as the line the panel states,
- * or `undefined` where the outputs name none. The words are core's
+ * or `undefined` where the outputs name none. The words are @alcove/session's
  * ({@link describeKexSuite}), the same line the CLI logs.
  *
  * Exported for the copy-pin test.

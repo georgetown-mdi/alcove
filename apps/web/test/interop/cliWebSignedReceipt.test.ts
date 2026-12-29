@@ -17,8 +17,8 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+} from "@alcove/signing/signingIdentity";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";

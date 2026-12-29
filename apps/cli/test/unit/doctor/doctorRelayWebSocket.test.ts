@@ -4,11 +4,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { UsageError } from "@alcove/errors/errors";
-import { WEBSOCKET_RELAY_LINE_BELOW } from "@alcove/core/relayCheck";
+import { WEBSOCKET_RELAY_LINE_BELOW } from "@alcove/relay/relayCheck";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import {
   checkWebSocketRelayProof,
   deriveWebSocketRelayProofKey,

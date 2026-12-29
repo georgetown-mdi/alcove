@@ -26,7 +26,7 @@ import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { STUB_CLI_PATH, awaitJobTerminalState } from "../utils/jobFixtures";
 
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 // A CLI warning is one composition, escaped once on its way to a console

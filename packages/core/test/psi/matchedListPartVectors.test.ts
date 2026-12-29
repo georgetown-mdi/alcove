@@ -8,19 +8,19 @@ import {
   mappedElementEntryBytes,
   mappedElementSource,
   returnedElementSource,
-} from "../../src/psi/cascadeLink.ts";
-import { resolvedTableSource } from "../../src/psi/singlePassLink.ts";
+} from "@alcove/psi/cascadeLink";
+import { resolvedTableSource } from "@alcove/psi/singlePassLink";
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListParts,
   receiveListParts,
   type BinaryListSource,
-} from "../../src/internal/psi/matchedListParts.ts";
+} from "@alcove/psi/matchedListParts";
 import { joinPayloadParts } from "../../src/payloadExchange.ts";
 import {
   payloadRowsSource,
   readPayloadPartBody,
-} from "../../src/internal/psi/payloadRowParts.ts";
+} from "@alcove/psi/payloadRowParts";
 import { plainPayload } from "../utils/plainPayload.ts";
 import {
   INDEX_LIST_LAYOUT,
@@ -33,7 +33,7 @@ import {
   RUN_LENGTHS_LAYOUT,
   wordListEntryBytes,
   wordListSource,
-} from "../../src/internal/psi/uint32ListParts.ts";
+} from "@alcove/psi/uint32ListParts";
 
 type MappedElementEntry = Parameters<typeof mappedElementSource>[0][number];
 

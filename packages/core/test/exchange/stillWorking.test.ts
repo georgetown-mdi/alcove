@@ -17,7 +17,7 @@ import {
 import {
   EncryptedMessageConnection,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "../../src/connection/encryptedMessageConnection.ts";
+} from "@alcove/session/encryptedMessageConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   isPartnerStopAtMatchingStart,
@@ -51,13 +51,13 @@ import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine.ts";
-import { WorkerPsiEngine } from "../../src/psi/psiWorkerEngine.ts";
-import { shardStalledError } from "../../src/psi/shardedPsiEngine.ts";
-import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
+} from "@alcove/psi/psiEngine";
+import { WorkerPsiEngine } from "@alcove/psi/psiWorkerEngine";
+import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
+import { psiElementBounds } from "@alcove/psi/singlePassSizing";
 import type { StandardizedKeyIterable } from "@alcove/standardization/standardization";
-import type { PsiOperation, PsiProgress } from "../../src/psi/participant.ts";
-import { prepared } from "../utils/support.ts";
+import type { PsiOperation, PsiProgress } from "@alcove/psi/participant";
+import { prepared } from "../utils/preparedExchange.ts";
 
 const HOUR_MS = 3_600_000;
 // The relay's idle limit less its close drain.

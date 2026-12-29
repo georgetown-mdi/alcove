@@ -16,8 +16,8 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
-import { recordingConnection } from "../utils/recordingConnection.ts";
-import { prepared } from "../utils/support.ts";
+import { recordingConnection } from "@alcove/connection/testing/recordingConnection";
+import { prepared } from "../utils/preparedExchange.ts";
 
 // --- Fixtures ----------------------------------------------------------------
 

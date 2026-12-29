@@ -51,11 +51,11 @@ import { createHash, generateKeyPair, getFips } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 // The parameter shapes Alcove's own calls put on the wire:
-// packages/core/src/connection/encryptedMessageConnection.ts imports a raw
+// packages/session/src/encryptedMessageConnection.ts imports a raw
 // 256-bit AES-GCM key and a 12-byte IV, the four helpers in
 // packages/crypto-primitives/src/crypto.ts derive 32 bytes with HKDF-SHA-256 under a
 // zero salt, sign with HMAC-SHA-256, and digest with SHA-256, and
-// packages/core/src/kex.ts agrees a session key over P-256.
+// packages/session/src/kex.ts agrees a session key over P-256.
 const AES_KEY_BYTES = 32;
 const AES_IV_BYTES = 12;
 const AES_PLAINTEXT = "Alcove fips image engagement";
@@ -241,7 +241,7 @@ async function ecdhP256DeriveBits() {
   }
 }
 
-// The rotation's call shapes (packages/core/src/nextSecret.ts): a 32-byte value
+// The rotation's call shapes (packages/session/src/nextSecret.ts): a 32-byte value
 // drawn as an extractable HMAC key, and its AES-KW wrap and unwrap under a key
 // HKDF derives straight to a non-extractable AES-KW key.
 async function rotationValueDraw() {

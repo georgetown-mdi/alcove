@@ -1,10 +1,10 @@
 import {
   assertSharedSecretReadyForHandshake,
   offerablePrevious,
-} from "@alcove/core/auth";
+} from "@alcove/session/auth";
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
@@ -12,8 +12,8 @@ import {
   WEBRTC_ROLE_MISSING,
   WEBRTC_ROLE_REMEDY,
 } from "@alcove/failure-causes/checkProblem";
-import { selectRunRelay } from "@alcove/core/relayCredential";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { markOwnValue } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
@@ -29,7 +29,7 @@ import type {
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import type { RelayCredential } from "@alcove/core/relayCredential";
+import type { RelayCredential } from "@alcove/relay/relayCredential";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
 import { allowedRelaysRunNotice } from "../allowedRelays";
@@ -246,7 +246,7 @@ export function webRtcDialWithProviderTurn(
 /**
  * The previous secret a webrtc run also waits for its partner under: the key
  * file's, on the acceptor, the only side that can be ahead there, where the
- * handshake would offer it at `now` (core's `offerablePrevious`). `undefined`
+ * handshake would offer it at `now` (@alcove/session's `offerablePrevious`). `undefined`
  * otherwise, so a run holding none, or holding one as the inviter, waits under
  * the current secret alone. The handshake decides again with its own clock, so
  * one that expires during the wait fails authentication there.

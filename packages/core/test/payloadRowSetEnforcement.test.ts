@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import type { AssociationTable } from "../src/psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 // Each party's association table is fixed per identity, so a test states the
 // pairs each side holds and the rows the sender's payload names follow from
@@ -43,9 +43,9 @@ import {
 import {
   reconstructCommittedData,
   verifyExchangeRecord,
-} from "../src/records/recordVerification.ts";
+} from "@alcove/records/recordVerification";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { firstNameAndSentNote, prepared } from "./utils/support.ts";
+import { firstNameAndSentNote, prepared } from "./utils/preparedExchange.ts";
 
 import type { CSVRow } from "@alcove/csv/file";
 import type { PartnerPayload } from "../src/payloadExchange.ts";

@@ -12,7 +12,7 @@ import {
   parseExchangeSpec,
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
-import { computeTermsHash } from "../../src/records/exchangeRecord.ts";
+import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import {
   camelizeKeys,
   KeyFoldCollisionError,

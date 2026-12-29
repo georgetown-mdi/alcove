@@ -4,7 +4,7 @@ import { runExchangeLifecycle } from "../../../src/psi/exchangeLifecycle.js";
 import { useWebAcceptorExchange } from "../../../src/web/useWebAcceptorExchange.js";
 
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 /**
  * The inviter's signing fingerprint an accepted invitation states reaches the

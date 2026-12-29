@@ -16,13 +16,13 @@
 import fs from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
-import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
+import { rotatedKeyExpires } from "@alcove/session/keyFile";
 import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
 import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
 import {
   deriveHistoryVerifier,
   pruneRotationHistory,
-} from "@alcove/core/rotationHistory";
+} from "@alcove/session/rotationHistory";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

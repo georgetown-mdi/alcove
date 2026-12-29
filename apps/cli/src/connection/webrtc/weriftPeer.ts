@@ -5,7 +5,7 @@ import {
   isTurnProviderEntry,
   turnUrlStunUrl,
 } from "@alcove/connection-settings/connection";
-import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
+import { PEERJS_SERIALIZATION } from "@alcove/webrtc/peerjsWire";
 import {
   chainDetailCauses,
   ConnectionError,
@@ -24,11 +24,9 @@ import {
   mintRunRelayCredential,
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   selectRunRelay,
-} from "@alcove/core/relayCredential";
-import {
-  deriveRendezvousPeerId,
-  signalingServerRefusal,
-} from "@alcove/core/rendezvous";
+} from "@alcove/relay/relayCredential";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
+import { signalingServerRefusal } from "@alcove/connection-settings/signalingServerAddress";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,
@@ -75,7 +73,7 @@ import type {
   RelayCredential,
   RunRelayConnection,
   RunTurnServer,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type {
   DtlsVersion,
@@ -597,9 +595,9 @@ const DEFAULT_BROKER_KEY = "peerjs";
 
 /**
  * The refusal an invite gets for a `connection.server.host` that is not a
- * bare authority by core's `isBareSignalingHost`, the rule every acceptor
+ * bare authority by @alcove/connection-settings's `isBareSignalingHost`, the rule every acceptor
  * applies, so no invitation goes out naming a host no acceptor dials. Value-free
- * for the reason core's `WEBRTC_BROKER_HOST_REFUSED` states.
+ * for the reason @alcove/connection-settings's `WEBRTC_BROKER_HOST_REFUSED` states.
  */
 export const WEBRTC_INVITATION_HOST_REFUSED =
   "this webrtc connection's server `host` is not a host name or IP address " +
@@ -620,10 +618,10 @@ export const WEBRTC_INVITATION_HOST_REFUSED =
  *
  * It is also where `host` and `path` are refused for shape, since both routes
  * here -- an operator's `alcove.yaml` and the invitation endpoint an offline
- * accept persists -- can hold a partner-supplied value. The rule is core's
+ * accept persists -- can hold a partner-supplied value. The rule is @alcove/connection-settings's
  * {@link signalingServerRefusal}, whose delimiters are the ones the browser
  * acceptor refuses. The rest of the bare-authority rule (no port
- * in the host) is core's `bareSignalingAuthority`, which the dial applies
+ * in the host) is @alcove/connection-settings's `bareSignalingAuthority`, which the dial applies
  * through `brokerAuthority` and the browser acceptor applies with the
  * delimiters. The refused characters and both routes are recorded in
  * docs/spec/WEBRTC_TRANSPORT.md.

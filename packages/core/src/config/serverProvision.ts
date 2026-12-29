@@ -25,7 +25,7 @@ import {
   NO_CONNECTION_CODES,
   formatWaitDuration,
 } from "@alcove/failure-causes/failureCause";
-import { fetchFailureCodes } from "../internal/utils/fetchFailureCodes.ts";
+import { fetchFailureCodes } from "@alcove/errors/fetchFailureCodes";
 import { isBareIpv6Address } from "@alcove/connection-settings/sftpUrl";
 import type {
   ConnectionConfig,

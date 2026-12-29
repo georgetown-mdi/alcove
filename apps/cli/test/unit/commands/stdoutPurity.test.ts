@@ -6,7 +6,7 @@ import type { Arguments } from "yargs";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   loadSigningIdentity,
   saveSigningIdentity,

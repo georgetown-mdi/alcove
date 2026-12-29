@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import {
   FileSyncConnection,
   type FileTransportClient,
-} from "../../src/connection/fileSyncConnection.ts";
+} from "@alcove/file-sync/fileSyncConnection";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
@@ -19,8 +19,8 @@ import {
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
 import { exchangePayloads } from "../../src/payloadExchange.ts";
-import { makeMockClient } from "../utils/support.ts";
-import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
+import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
+import { abortMarkerName } from "@alcove/file-sync/abortMarker";
 import {
   LOCK_HELLO_BODY,
   helloBodyFor,
@@ -28,7 +28,7 @@ import {
   joiningName,
   responsibleFilesOf,
   withCapturedLines,
-} from "../utils/fileSyncConnectionFixture.ts";
+} from "@alcove/file-sync/testing/fileSyncConnectionFixture";
 
 const ID_A = "00000000-0000-4000-8000-000000000001";
 const ID_B = "ffffffff-ffff-4fff-bfff-ffffffffffff";

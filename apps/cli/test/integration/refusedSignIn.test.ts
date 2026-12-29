@@ -4,7 +4,7 @@ import { generateKeyPairSync } from "node:crypto";
 import type { AddressInfo } from "node:net";
 
 import ssh2 from "ssh2";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { HostKeyRefusedError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
@@ -36,8 +36,8 @@ const failureOf = (work: Promise<unknown>): Promise<unknown> =>
 
 const OFFERED = { username: "usera", credential: "password" } as const;
 
-// The cause of a refused host key is core's, which an adapter dialed directly
-// is not given.
+// The cause of a refused host key is `@alcove/file-sync`'s, which an adapter
+// dialed directly is not given.
 const ANSWERS = [
   [
     "refuses",

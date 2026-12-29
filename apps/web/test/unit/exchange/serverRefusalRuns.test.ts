@@ -9,7 +9,7 @@ import {
 } from "vitest";
 
 import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
-import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
+import { computeHostKeyFingerprint } from "@alcove/file-sync/sshHostKey";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -34,7 +34,7 @@ import { transportHolding } from "../../utils/inMemorySftpTransport";
 
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
 import type { BrowserSftpTransportOptions } from "@psi/transport/browserSsh/browserSftpTransport";
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ServerRefusalWait } from "@psi/transport/serverRefusalRetry";
 

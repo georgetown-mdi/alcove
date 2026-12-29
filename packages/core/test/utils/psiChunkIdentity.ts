@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import {
   isPsiLibraryFailure,
   ProtocolRefusalError,
@@ -13,14 +13,14 @@ import { classifyFailure } from "../../src/failureClass.ts";
 import type {
   InProcessPsiEngineOptions,
   PsiEngineMode,
-} from "../../src/psi/psiEngine.ts";
-import { psiTestKey } from "./fixedKeyPsiLibrary.ts";
+} from "@alcove/psi/psiEngine";
+import { psiTestKey } from "@alcove/psi/testing/fixedKeyPsiLibrary";
 import {
   referenceAssociationTable,
   referenceSetup,
   reMaskedSet,
   maskedSet,
-} from "./packedPsiReference.ts";
+} from "@alcove/psi/testing/packedPsiReference";
 
 // The wire claim the chunked engine rests on: splitting one operation and
 // reassembling the chunk results yields the BYTES a single call over the whole

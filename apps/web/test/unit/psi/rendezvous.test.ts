@@ -7,7 +7,7 @@ import {
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
 import { ConnectionError } from "@alcove/errors/errors";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {

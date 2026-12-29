@@ -271,7 +271,7 @@ import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
-import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecordOutcome } from "@alcove/records/exchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";

@@ -26,7 +26,7 @@ import { z } from "zod";
 import {
   EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   FormatMigrationError,
   declaresLaterFormatVersion,
@@ -34,7 +34,7 @@ import {
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
 
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { ZodType } from "zod";
 
@@ -116,7 +116,7 @@ export interface RecoveredDisclosureAccounting {
   entries: ReadonlyArray<unknown>;
 }
 
-/** The envelope validator. The entries are validated one by one through core's own
+/** The envelope validator. The entries are validated one by one through
  * {@link parseExchangeRecord} rather than a schema restated here, so a stored entry
  * is held to the exchange-record format itself and this module cannot drift from
  * it. */
@@ -327,8 +327,8 @@ export function parseDisclosureAccounting(
  * record is never rewritten.
  *
  * Refuses wherever {@link parseDisclosureAccounting} refuses `current` or
- * core's parser refuses `record`, so an accounting this build cannot read
- * cannot be appended to either. A run already held is matched as
+ * `@alcove/records`'s parser refuses `record`, so an accounting this build
+ * cannot read cannot be appended to either. A run already held is matched as
  * {@link appendDisclosureRecord} matches it, and adds no entry.
  *
  * @param migrations the envelope's migrations; this build's by default.

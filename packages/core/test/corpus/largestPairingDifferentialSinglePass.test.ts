@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
-vi.mock("../../src/internal/psi/roundResolution.ts", async (importOriginal) =>
-  (await import("../utils/greedyRoundSweep.ts")).withGreedySwitch(
+vi.mock("@alcove/psi/roundResolution", async (importOriginal) =>
+  (await import("@alcove/psi/testing/greedyRoundSweep")).withGreedySwitch(
     await importOriginal(),
   ),
 );

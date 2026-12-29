@@ -8,7 +8,7 @@ import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
   aeadEnvelopeOverheadBytes,
-} from "../../src/connection/encryptedMessageConnection.ts";
+} from "@alcove/session/encryptedMessageConnection";
 import { fileSyncMessageFileBytes } from "@alcove/connection/fileSyncOutboundBound";
 import {
   MAX_FRAME_SIZE_BYTES,
@@ -24,15 +24,12 @@ import {
 } from "@alcove/connection/webrtcOutboundBound";
 import { RoundCapacityError, RoundSetLimitError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
-import { encodeIndexTable } from "../../src/internal/psi/countOnlyPermutation.ts";
-import { linkViaCountOnlyPSI } from "../../src/internal/psi/countOnlyRounds.ts";
-import {
-  PSIParticipant,
-  type PsiSetCeilings,
-} from "../../src/psi/participant.ts";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
-import { prepared } from "../utils/support.ts";
+import { encodeIndexTable } from "@alcove/psi/testing/countOnlyIndexTable";
+import { linkViaCountOnlyPSI } from "@alcove/psi/countOnlyRounds";
+import { PSIParticipant, type PsiSetCeilings } from "@alcove/psi/participant";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
+import { UNBOUNDED_PSI_ELEMENTS } from "@alcove/psi/testing/psiElementBounds";
+import { prepared } from "../utils/preparedExchange.ts";
 
 // A count-only round's index table goes in one frame of 4 * n_S bytes, not in
 // parts (docs/spec/PSI_C.md, PSI-C, The sender's pseudonyms and the index

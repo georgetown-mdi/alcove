@@ -123,7 +123,7 @@ Retrying loops straight back into the hang or the over-allocation the bound exis
 So the only effective response is to fail the exchange, which is why the poll loop stops on a `UsageError` (including from the consume-`delete`, which rethrows it rather than swallowing it as it does a transient delete failure), the rendezvous control-file gate (`readControlFileWithGate`) rethrows it, and the `send()`/joiner write paths propagate it.
 The terminal behavior keys off the `UsageError` base class rather than each subclass, so a future bound added to the family inherits it.
 This consumer rule is what makes the transport-layer bounds effective end to end.
-The consumers are pinned by behavioral tests in `packages/core/test/connection/fileSyncConnection.test.ts` that drive each with a `UsageError` from a transport call - a stalled read in the poll loop and the gate, a stalled consume-`delete` in the poll loop, and a stalled retain-mode ack-write in the poll loop.
+The consumers are pinned by behavioral tests in `packages/file-sync/test/fileSyncConnection.test.ts` that drive each with a `UsageError` from a transport call - a stalled read in the poll loop and the gate, a stalled consume-`delete` in the poll loop, and a stalled retain-mode ack-write in the poll loop.
 Each assertion checks that it is reported once and propagated (the exchange fails), never retried at the poll/gate cadence and never swallowed into a duplicate delivery.
 A new transport-call consumer must uphold the same rule; it is not enforced automatically, so adding one is a change to review against this rule.
 
@@ -138,7 +138,7 @@ It introduces no new required configuration.
 
 ## Browser SFTP transport liveness
 
-The web app's SFTP file transport ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)) holds the per-operation bounds above at the same figures, read from core (`packages/core/src/connection/transportOperationBounds.ts`).
+The web app's SFTP file transport ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)) holds the per-operation bounds above at the same figures, read from `@alcove/file-sync` (`packages/file-sync/src/transportOperationBounds.ts`).
 Each fails with a terminal `TransportOperationStalledError`.
 
 - **`list()`**: **16,384 READDIR round-trips** and **60 seconds** over the whole listing.
@@ -157,7 +157,7 @@ The second covers SFTP's INIT and VERSION exchange.
 Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase, except one during the sign-in, which rejects with a `BrowserSshSignInUnfinishedError`.
 The transport makes one dial attempt, and `end()` closes the session and the relay socket at once without waiting on the server.
 
-It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), core's one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
+It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), `@alcove/file-sync`'s one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:
 
 - A beat is one REALPATH of `.`, sent once the session has had no operation in flight for **60 seconds**, and every 60 seconds after while it stays idle.
 - An operation in flight, or a beat not yet answered, holds the next beat off; each operation's end restarts the idle interval.
@@ -175,7 +175,7 @@ A single-pass PSI round spends long stretches with no file traffic on the side t
 On weak hardware (old agency laptops) that masking can run for minutes even on the native backend (see [SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md)).
 The masking runs in a worker thread rather than on the event-loop-owning thread, so the loop stays free across such a round and this heartbeat can fire during it; run on the event-loop-owning thread, a multi-minute round would block every timer outright and no heartbeat could fill the gap.
 
-The heartbeat is core's `SftpHeartbeat`, a self-rescheduling timer the CLI's SFTP adapter and the browser SFTP transport both run, that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
+The heartbeat is `@alcove/file-sync`'s `SftpHeartbeat`, a self-rescheduling timer the CLI's SFTP adapter and the browser SFTP transport both run, that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
 It must be a real **SFTP** command, not an SSH-transport or TCP keepalive: a server keys idleness on the last SFTP protocol **request**, so transport-level traffic does not reset its timer.
 The interval is **60,000 ms (60 s)**, half of the tightest idle timeout it must survive (Azure's fixed two minutes), so a beat always lands with a full interval of margin even if one is delayed.
 The idle window is measured from the last observed activity, so a beat never fires more than one interval after the session actually went quiet.
@@ -186,7 +186,7 @@ Overlap itself is not the hazard that suppression covers: two operations in flig
 Measured against a real server, overlap on a **healthy** session is safe: over the operation pairs driven, the beat's own among them, each member returned its own correct result with no cross-talk and no mis-routed error, and a non-fatal failure of one member left the other undisturbed.
 What overlapping operations do cross is the **session-loss rejection**, which the library hands to the operation issued last while suppressing the earlier one's - so issuance order decides which of two concurrent operations takes which path out of a loss, and the two paths do not have the same outcome.
 That crossing is not the beat's to close.
-The adapter issues concurrent operations of its own with no suppression of any kind - a `send()` resuming from the protocol continuation runs its `put`/`rename`/`safeDelete` alongside the poll cycle's `list`/`get`/`delete`, and core's connection cleanup and rendezvous orphan sweeps fan `safeDelete` out with `Promise.all`.
+The adapter issues concurrent operations of its own with no suppression of any kind - a `send()` resuming from the protocol continuation runs its `put`/`rename`/`safeDelete` alongside the poll cycle's `list`/`get`/`delete`, and `@alcove/file-sync`'s connection cleanup and rendezvous orphan sweeps fan `safeDelete` out with `Promise.all`.
 So the suppression covers the beat and nothing else, and is not a control over concurrent operations generally.
 Leaving them unsuppressed is the posture rather than a gap for the beat's suppression to grow into, and what gets them through a session loss is the recovery re-dial's transport retirement.
 An operation outstanding when a concurrent operation's recovery runs is settled by the transport close that retirement waits out -- and, against a partner that withholds it, drives itself -- rather than being left for its own per-operation liveness deadline.

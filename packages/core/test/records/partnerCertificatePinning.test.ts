@@ -14,7 +14,7 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   ReceiptVerificationError,
   SIGNED_RECEIPT_V2_VERSION,
-} from "../../src/records/signedReceipt.ts";
+} from "@alcove/records/signedReceipt";
 import {
   PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -34,14 +34,14 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
   partnerCertificateCondition,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RunExchangeOptions } from "../../src/exchange.ts";
 import type { PartnerCertificateRefusalKind } from "../../src/exchange/signingChecks.ts";
-import { firstNameTerms, prepared } from "../utils/support.ts";
+import { firstNameTerms, prepared } from "../utils/preparedExchange.ts";
 
 /** The step a first contact's check-failure message adds to the registered
  * literal, written out whole so a byte moving in core fails here. */
@@ -187,8 +187,8 @@ function abortReasons(sent: Array<unknown>): unknown {
 
 /** Every frame outside the three a refusing party legitimately sends: its terms
  * envelope, the bare proceed decision, and the abort. Classified by exclusion
- * because a linkage-round frame is a raw `Uint8Array` (psi/participant.ts,
- * psi/cascadeLink.ts, psi/singlePassLink.ts), which a list of disclosing object shapes matches none of --
+ * because a linkage-round frame is a raw `Uint8Array` (@alcove/psi/participant,
+ * @alcove/psi/cascadeLink, @alcove/psi/singlePassLink), which a list of disclosing object shapes matches none of --
  * and that leak is what these assertions exist to catch. */
 function disclosingFrames(sent: Array<unknown>): Array<unknown> {
   return sent.filter(
@@ -821,7 +821,7 @@ describe("a run that does not sign in band presents no certificate", () => {
 });
 
 describe("every terms-time pin refusal states its own next step and condition", () => {
-  // Each of the five is raised with core's `markStatesItsOwnNextStep` mark,
+  // Each of the five is raised with the `markStatesItsOwnNextStep` mark,
   // whose two-state convention is that an error holds it exactly when its
   // message holds the step to take. What the mark buys is a display layer
   // showing the refusal instead of fixed copy for its category -- the CLI's

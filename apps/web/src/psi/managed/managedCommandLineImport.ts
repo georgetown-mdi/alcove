@@ -78,7 +78,7 @@ import {
   MAX_KEY_FILE_BYTES,
   keyFileRefusedAsNewer,
   keyFileUnreadFieldNames,
-} from "@alcove/core/config/keyFile";
+} from "@alcove/session/keyFile";
 import {
   MAX_RELAY_LOCATOR_URLS,
   isTurnProviderEntry,
@@ -104,9 +104,9 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
-import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
 import { isBareSftpHost } from "@alcove/connection-settings/sftpUrl";
-import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+import { providerTurnEntryToMint } from "@alcove/relay/turnProvider";
 
 import {
   MAX_RELAY_URLS,
@@ -145,7 +145,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { KeyFile } from "@alcove/session/keyFile";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { z } from "zod";
@@ -599,7 +599,7 @@ interface ImportedOwnRelay {
 /**
  * The record's own relay: the document's TURN, STUN, and WebSocket relay
  * urls, and a provider's TURN key, named by its id alone, its API token
- * dropped. A provider entry the command line would not mint from, as core's
+ * dropped. A provider entry the command line would not mint from, as @alcove/relay's
  * `providerTurnEntryToMint` judges it for the same configuration without the
  * entries {@link relaySettingsUsedHere} takes out, is not kept.
  */

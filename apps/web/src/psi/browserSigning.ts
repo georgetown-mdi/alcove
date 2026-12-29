@@ -8,7 +8,7 @@
 
 import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
 
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 import type { BrowserSigningIdentity } from "./signingIdentityStore";
 

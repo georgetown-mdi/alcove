@@ -1,0 +1,29 @@
+{
+  "name": "@alcove/signing",
+  "version": "0.1.0",
+  "description": "A party's signing identity: the ECDSA P-256 key and, in a dual certificate, the ML-DSA-87 key, the certificate that states them, and the signing part of a configuration",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/failure-causes": "file:../../packages/failure-causes"
+  }
+}

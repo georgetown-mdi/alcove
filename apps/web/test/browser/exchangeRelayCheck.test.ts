@@ -11,7 +11,7 @@ import "@mantine/core/styles.css";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {

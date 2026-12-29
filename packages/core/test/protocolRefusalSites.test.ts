@@ -40,7 +40,7 @@ const TERMS_CHANGE = "TermsChangeRefusedError";
 // Constructions under one anchor are listed in source order.
 const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   // The partner's envelope version byte is not this build's.
-  "packages/core/src/connection/fileSyncMessageLoop.ts :: FileSyncMessageLoop.consumeMessage > parseMessage":
+  "packages/file-sync/src/fileSyncMessageLoop.ts :: FileSyncMessageLoop.consumeMessage > parseMessage":
     [PARTNER],
   // The partner's first PSI-phase frame is data, then its local-fault abort,
   // where a still-working frame was due.
@@ -85,24 +85,27 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   "apps/web/src/psi/managed/managedTermsProposal.ts :: managedTermsChangeHandler":
     [TERMS_CHANGE, TERMS_CHANGE],
   // The partner's single-pass reply frame cannot be read.
-  "packages/core/src/psi/singlePassReplyCodec.ts :: decodeInt32LE": [PARTNER],
-  "packages/core/src/psi/singlePassReplyCodec.ts :: decodeSinglePassReply": [
+  "packages/psi/src/singlePassReplyCodec.ts :: decodeInt32LE": [PARTNER],
+  "packages/psi/src/singlePassReplyCodec.ts :: decodeSinglePassReply": [
     PARTNER,
   ],
-  "packages/core/src/psi/singlePassReplyCodec.ts :: decodeSinglePassReply > readSlice":
+  "packages/psi/src/singlePassReplyCodec.ts :: decodeSinglePassReply > readSlice":
     [PARTNER, PARTNER],
-  "packages/core/src/psi/singlePassReplyCodec.ts :: decodeSinglePassReplyTail":
-    [PARTNER],
+  "packages/psi/src/singlePassReplyCodec.ts :: decodeSinglePassReplyTail": [
+    PARTNER,
+  ],
   // The partner's PSI frames: unreadable, over the ceiling, a response with no
   // request, or a response larger than the request or of another element count.
-  "packages/core/src/psi/participant.ts :: PSIParticipant.assertResponseMatchesRequest":
+  "packages/psi/src/participant.ts :: PSIParticipant.assertResponseMatchesRequest":
     [PARTNER, PARTNER],
-  "packages/core/src/psi/participant.ts :: PSIParticipant.assertScanWithinCeiling":
-    [PARTNER, PARTNER],
-  "packages/core/src/psi/participant.ts :: PSIParticipant.requestAnswered": [
+  "packages/psi/src/participant.ts :: PSIParticipant.assertScanWithinCeiling": [
+    PARTNER,
     PARTNER,
   ],
-  "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.matchStreamed": [
+  "packages/psi/src/participant.ts :: PSIParticipant.requestAnswered": [
+    PARTNER,
+  ],
+  "packages/psi/src/psiEngine.ts :: InProcessPsiEngine.matchStreamed": [
     PARTNER,
   ],
   // A partner's PSI request that is not a whole number of elements, and a
@@ -112,45 +115,47 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   // than the first, or not a permutation; a response of the wrong size, not
   // a list of 49-byte elements, or repeating an element; and any round call
   // or count after one of those was refused.
-  "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.processClientRequest":
-    [PARTNER, PARTNER],
-  "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.permutedResponse": [
-    PARTNER,
-  ],
-  "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.takeIndexTable": [
+  "packages/psi/src/psiEngine.ts :: InProcessPsiEngine.processClientRequest": [
     PARTNER,
     PARTNER,
   ],
-  "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.refuseAfterFailedRound":
+  "packages/psi/src/psiEngine.ts :: InProcessPsiEngine.permutedResponse": [
+    PARTNER,
+  ],
+  "packages/psi/src/psiEngine.ts :: InProcessPsiEngine.takeIndexTable": [
+    PARTNER,
+    PARTNER,
+  ],
+  "packages/psi/src/psiEngine.ts :: InProcessPsiEngine.refuseAfterFailedRound":
     [PARTNER],
-  "packages/core/src/internal/psi/countOnlyPermutation.ts :: assertIndexTableNamesEachPseudonym > refusal":
+  "packages/psi/src/internal/countOnlyPermutation.ts :: assertIndexTableNamesEachPseudonym > refusal":
     [PARTNER],
-  "packages/core/src/psi/psiEngine.ts :: InProcessPsiEngine.permutedRoundOf": [
+  "packages/psi/src/psiEngine.ts :: InProcessPsiEngine.permutedRoundOf": [
     PARTNER,
   ],
-  "packages/core/src/internal/psi/countOnlyPermutation.ts :: assertResponseElementsDistinct > refusal":
+  "packages/psi/src/internal/countOnlyPermutation.ts :: assertResponseElementsDistinct > refusal":
     [PARTNER],
   // A count-only round's partner set or index table is not of the record
   // count the partner declared.
-  "packages/core/src/internal/psi/countOnlyPermutation.ts :: decodeIndexTable":
-    [PARTNER],
-  "packages/core/src/psi/participant.ts :: PSIParticipant.sendPermutedRound": [
+  "packages/psi/src/internal/countOnlyPermutation.ts :: decodeIndexTable": [
     PARTNER,
   ],
-  "packages/core/src/psi/participant.ts :: PSIParticipant.receivePermutedRound":
-    [PARTNER],
+  "packages/psi/src/participant.ts :: PSIParticipant.sendPermutedRound": [
+    PARTNER,
+  ],
+  "packages/psi/src/participant.ts :: PSIParticipant.receivePermutedRound": [
+    PARTNER,
+  ],
   // The partner's PSI setup is not in ascending order, or ends inside an
   // element.
-  "packages/core/src/psi/psiEngine.ts :: setupNotStrictlyAscendingError": [
-    PARTNER,
-  ],
-  "packages/core/src/psi/psiEngine.ts :: setupNotWholePointsError": [PARTNER],
+  "packages/psi/src/psiEngine.ts :: setupNotStrictlyAscendingError": [PARTNER],
+  "packages/psi/src/psiEngine.ts :: setupNotWholePointsError": [PARTNER],
   // A part of the partner's PSI set breaks the part sequence.
-  "packages/core/src/psi/psiSetParts.ts :: receivePsiSetInPieces > refuse": [
+  "packages/psi/src/psiSetParts.ts :: receivePsiSetInPieces > refuse": [
     PARTNER,
   ],
   // A worker's refusal rebuilt as the class it was.
-  "packages/core/src/psi/psiWorkerEngine.ts :: rebuildWorkerFailure": [
+  "packages/psi/src/psiWorkerEngine.ts :: rebuildWorkerFailure": [
     PARTNER,
     PLAIN,
   ],
@@ -158,8 +163,9 @@ const RECORDED_SITES: Readonly<Record<string, readonly string[]>> = {
   "packages/connection/src/versionHello.ts :: noCommonVersionError": [PARTNER],
   // The two rendezvous hellos of a run with no key exchange share no version
   // in a layer.
-  "packages/core/src/connection/fileSyncRendezvous.ts :: selectRendezvousVersions":
-    [PARTNER],
+  "packages/file-sync/src/fileSyncRendezvous.ts :: selectRendezvousVersions": [
+    PARTNER,
+  ],
 };
 
 // Each member class the scan finds, constructed bare, so the predicate is read

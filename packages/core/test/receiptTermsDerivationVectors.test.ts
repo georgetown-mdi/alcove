@@ -8,8 +8,8 @@ import {
   encodeTermsUpdate,
   termsUpdatePartnership,
 } from "../src/config/termsUpdate.ts";
-import type { CommittedPayload } from "../src/records/exchangeRecord.ts";
-import { buildReceiptContent } from "../src/records/signedReceipt.ts";
+import type { CommittedPayload } from "@alcove/records/exchangeRecord";
+import { buildReceiptContent } from "@alcove/records/signedReceipt";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 
 interface PayloadSide {

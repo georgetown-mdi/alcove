@@ -61,7 +61,7 @@
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 
 import {
   ManagedExchangeSecretChangedError,
@@ -87,7 +87,7 @@ import { managedRunHold } from "./managedRunHold";
 import { runRotationPrevious } from "./managedRecordRotation";
 import { withManagedExchangeLock } from "./managedExchangeLock";
 
-import type { AuthResult } from "@alcove/core/auth";
+import type { AuthResult } from "@alcove/session/auth";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 
 import type {

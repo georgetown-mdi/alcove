@@ -1,12 +1,12 @@
 import { parentPort, workerData } from "node:worker_threads";
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { servePsiWorker } from "@alcove/core/psi/psiWorkerEngine";
+import { servePsiWorker } from "@alcove/psi/psiWorkerEngine";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "@alcove/core/psi/psiWorkerEngine";
+} from "@alcove/psi/psiWorkerEngine";
 
 import { loadNamedCliPsiBackend, type CliPsiWorkerInit } from "./psiBackend";
 import { exposeGc } from "./util/exposeGc";

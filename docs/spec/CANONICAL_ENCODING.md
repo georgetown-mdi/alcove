@@ -309,7 +309,7 @@ the exchange has disclosed.
 
 A received payload frame MUST be well-formed the same way -- every column name
 and every cell. The frame holds them as UTF-8, and the payload part reader
-(`packages/core/src/internal/psi/payloadRowParts.ts`) refuses a part whose bytes are not
+(`packages/psi/src/payloadRowParts.ts`) refuses a part whose bytes are not
 well-formed UTF-8 where the part is read, so no name or value it yields holds
 an unpaired surrogate. Those names and values are committed verbatim by the
 receipt MACs and by the record's payload commitments, which are likewise

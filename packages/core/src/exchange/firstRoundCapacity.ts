@@ -17,8 +17,8 @@ import {
   candidatesWithinWidth,
   countOnlyWidthsOfRounds,
   type CountOnlyRoundWidths,
-} from "../internal/psi/countOnlyRounds.ts";
-import { RoundSetCounter, requireSingleCandidate } from "../psi/roundSet.ts";
+} from "@alcove/psi/countOnlyRounds";
+import { RoundSetCounter, requireSingleCandidate } from "@alcove/psi/roundSet";
 import {
   declaredKeyWidth,
   localFanOutFactor,
@@ -31,7 +31,7 @@ import { yieldToEventLoop } from "@alcove/large-collections/eventLoop";
 import type { LinkageRound } from "@alcove/linkage-terms/linkageKeyCondition";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "../exchange.ts";
-import type { PsiProgressReporter } from "../psi/participant.ts";
+import type { PsiProgressReporter } from "@alcove/psi/participant";
 
 // The first-round capacity checks: the count of the values this party's first
 // round sends, held to one PSI set's maximum before contact and to the

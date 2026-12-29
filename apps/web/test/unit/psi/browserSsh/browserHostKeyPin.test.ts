@@ -1,20 +1,20 @@
 import { describe, expect, test } from "vitest";
 
 import { AuthenticationError } from "@alcove/errors/errors";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import { computeHostKeyFingerprint } from "@alcove/file-sync/sshHostKey";
 
 import { BrowserSshHostKeyRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { onHostKeyFromVerifier } from "@psi/transport/browserSsh/browserSshClient";
 
 import type { BrowserSshHostVerifier } from "@psi/transport/browserSsh/browserSshClient";
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**
- * Core's host-key pin check reaching the browser SSH client's `onHostKey`
- * through {@link onHostKeyFromVerifier}. The transport below steps as
- * `connectBrowserSsh` does: the host-key answer first, and a credential only
+ * `@alcove/file-sync`'s host-key pin check reaching the browser SSH client's
+ * `onHostKey` through {@link onHostKeyFromVerifier}. The transport below steps
+ * as `connectBrowserSsh` does: the host-key answer first, and a credential only
  * once it is yes.
  */
 

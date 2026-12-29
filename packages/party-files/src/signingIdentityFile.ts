@@ -13,19 +13,19 @@ import {
   READABLE_SIGNING_IDENTITY_VERSIONS,
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type {
   SigningCertificate,
   SigningIdentity,
   SigningIdentityV2,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import {

@@ -10,7 +10,7 @@ import { createServer } from "vite";
 import {
   SIGNALING_DISCOVERY_PATH,
   signalingServerFromDiscoveryDocument,
-} from "@alcove/core/signalingDiscovery";
+} from "@alcove/webrtc/signalingDiscovery";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 
 import { OWN_SIGNALING_PATH } from "@psi/transport/signalingAddress";

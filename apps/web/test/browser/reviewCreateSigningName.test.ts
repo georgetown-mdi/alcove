@@ -42,7 +42,7 @@ vi.mock("@utils/clientConfig", async (importOriginal) =>
 );
 
 /** A canonical 43-character fingerprint: the last character comes from the
- * aligned set core's regex requires. */
+ * aligned set `@alcove/signing`'s regex requires. */
 const FINGERPRINT = "B".repeat(42) + "A";
 
 const csv: AcquiredCsv = {

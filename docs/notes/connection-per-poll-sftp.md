@@ -170,12 +170,12 @@ per-poll has already removed the between-cycles drop it was handling.
 ## The placement: an adapter-owned ephemeral session
 
 The connect/disconnect bracket lives **inside the SFTP adapter**, as an ephemeral-
-session mode driven by a cycle-boundary signal from the core loop -- not as a
-connect/disconnect bracket threaded through the core poll orchestration.
+session mode driven by a cycle-boundary signal from the file-sync loop -- not as a
+connect/disconnect bracket threaded through the file-sync poll orchestration.
 
-Both placements need a boundary signal from core, because only the loop knows where
+Both placements need a boundary signal from file-sync, because only the loop knows where
 a cycle ends; the adapter cannot infer it. Given the signal is required either way,
-the only real question is whether core *drives* connect and disconnect per cycle or
+the only real question is whether file-sync *drives* connect and disconnect per cycle or
 merely *notifies* a boundary and lets the adapter own the mechanism. Notifying is
 the smaller change and the safer one:
 
@@ -183,10 +183,10 @@ the smaller change and the safer one:
   re-pinning, the heartbeat, retained connect options, credentials, and -- the key
   reuse -- a proven, already-security-reviewed re-dial-from-a-cleared-session path.
   An idle-release at a cycle boundary reuses that machinery; the delta is small.
-  Driving the bracket from core would instead land connect/disconnect logic in the
+  Driving the bracket from file-sync would instead land connect/disconnect logic in the
   poll loop, the rendezvous coordinator, the send path, and the delicate `close()`
   teardown -- the most security-sensitive, most-recently-decomposed surface -- and
-  would force core to re-supply and re-verify SFTP connect options it discards by
+  would force file-sync to re-supply and re-verify SFTP connect options it discards by
   design after `open()`.
 - **Invariant ownership stays put.** The adapter's serialization of `end()`
   against an in-flight re-dial covers the session transitions themselves, not the
@@ -198,7 +198,7 @@ the smaller change and the safer one:
   client rather than under it, whatever operations are in flight meanwhile. An
   idle release is one more transition on that lock, and keeping the lifecycle
   with the adapter keeps the lock with the transitions it orders. The correctness
-  concern that the invariants live in core is met regardless: the teardown *ordering*
+  concern that the invariants live in file-sync is met regardless: the teardown *ordering*
   guarantee stays in `close()` (below); what moves into the adapter is only the
   mechanism.
 - **Testability.** The mode is unit-testable at the adapter boundary against the
@@ -206,7 +206,7 @@ the smaller change and the safer one:
   signal is a single call site.
 
 The boundary signal is modeled on the existing optional-capability pattern (the
-inbound-frame-cap method core calls only when the transport implements it): core
+inbound-frame-cap method file-sync calls only when the transport implements it): file-sync
 invokes an optional release/ensure-connected method at the idle boundary, and a
 transport that does not implement it is unaffected. The release must be
 **non-terminal** -- it must not run the adapter's `end()` (which latches a sticky
@@ -284,7 +284,7 @@ adapter's tests assert rather than what its prose claims:
   teardown's wait at the dial's whole budget, around two minutes at the defaults
   and without a practical limit as the operator raises the connect timeout: neither
   teardown-scale nor a bound the wait owns. The transition being waited on stays
-  unbounded here, because its ceiling is its caller's: core wraps a data-plane
+  unbounded here, because its ceiling is its caller's: file-sync wraps a data-plane
   operation in the peer-inactivity budget and `close()` in its own shorter teardown
   budget, and forwards the two cycle-boundary signals unwrapped.
 - **A waiter whose bound expires never proceeds into its own session action.** Not
@@ -319,7 +319,7 @@ acquire ceiling, so the signal waits the teardown out rather than giving up on i
 Past the ceiling the signal abandons instead, which is what keeps a transition
 running AHEAD of the teardown -- a dial spending its whole connect budget -- from
 reaching the signal at all. Neither signal is awaited by the teardown, so no cycle
-can form: core stops the poll loop before it closes the transport, and its
+can form: file-sync stops the poll loop before it closes the transport, and its
 `close()` never joins the loop. The integration suite drives the close half against
 the partner that spends those bounds in full -- one that accepts the disconnect and
 never closes the connection -- and pins the wait as bounded: about five seconds,
@@ -345,7 +345,7 @@ issued while a teardown is IN FLIGHT parks for that teardown's own bounds before
 refusing the re-open, rather than refusing at once: the refusal is identical
 either way, and shortening it with a pre-acquire reading of the latch would buy
 back the second, out-of-lock reading this design replaced, in exchange for a
-faster failure on a path nothing in the tree takes -- core's `open()` and
+faster failure on a path nothing in the tree takes -- file-sync's `open()` and
 `close()` are not concurrent. A `connect()` after a teardown has SETTLED does
 not park at all: the queue is drained, so it enters its critical section in the
 same tick and the refusal is immediate.
@@ -420,12 +420,12 @@ its own temp with. Its never-reject contract keeps it outside the recovery
 chokepoint, so it reaches no gate at op entry; and issued after the boundary
 rather than before it, it is not an outstanding op the release could have held
 the boundary for. Against a released session it therefore removes nothing --
-while resolving, so the caller in core cannot tell. Nothing else in the run
+while resolving, so the caller in file-sync cannot tell. Nothing else in the run
 sweeps that temp: it is in no responsible-file set, and the entry guard that
 recognizes the shape ran before the loop started. The adapter is the only layer
 that can tell a no-op cleanup from a performed one, so it is the layer that
 records one and re-issues it at its next re-establishment, which is also why this
-does not become a precondition spread over core's call sites. Only that temp
+does not become a precondition spread over file-sync's call sites. Only that temp
 shape is recorded: `safeDelete` is also handed durable protocol files and names
 the peer wrote, and a re-issue deferred to a later point could reach a different
 file at such a name. The mechanism, the shape narrowing, and the bounds on both
@@ -624,7 +624,7 @@ surface. They converged on the posture (observable and bounded so a held session
 cannot reconnect forever), on connection-per-poll as the structural fix kept as a
 hybrid, on the local non-bilateral explicit opt-in, and -- three of four, including
 the architecture and reliability leads -- on the adapter-owned placement; the lone
-dissent for a core-owned placement rested on a concern (invariants live in core)
+dissent for a core-owned placement rested on a concern (invariants live in file-sync)
 that the adapter placement satisfies by keeping the teardown ordering in `close()`.
 The critical factual claims underneath the decision -- the operative dialing-retry
 default of three, the surrounding bounds that terminate genuine failures, the

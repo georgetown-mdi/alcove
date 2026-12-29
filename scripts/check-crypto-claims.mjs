@@ -202,7 +202,7 @@ export const NODE_CRYPTO_USES = [
  */
 export const ENCRYPTING_MODULES = [
   {
-    file: "packages/core/src/connection/encryptedMessageConnection.ts",
+    file: "packages/session/src/encryptedMessageConnection.ts",
     count: 1,
     reason: "the application-layer AEAD over every frame sent to the partner",
   },
@@ -212,7 +212,7 @@ export const ENCRYPTING_MODULES = [
     reason: "the same AEAD's chunked envelope, version 2",
   },
   {
-    file: "packages/core/src/nextSecret.ts",
+    file: "packages/session/src/nextSecret.ts",
     count: 1,
     reason:
       "the AES-KW wrap of this party's rotation value, sent to the partner in a key-exchange or terms message",

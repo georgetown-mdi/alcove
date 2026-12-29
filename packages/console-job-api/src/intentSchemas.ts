@@ -46,7 +46,7 @@ import {
 } from "@alcove/csv/csvDelimiter";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
-import { MAX_SIGNALING_SERVER_URL_LENGTH } from "@alcove/core/signalingDiscovery";
+import { MAX_SIGNALING_SERVER_URL_LENGTH } from "@alcove/webrtc/signalingDiscovery";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
@@ -65,7 +65,7 @@ import type { OpenedSftpServerChange } from "./sftpConnection.ts";
 import type { OtherSettingValues } from "./otherSettings.ts";
 import type { PeerIdFieldSource } from "@alcove/connection-settings/peerIdTemplate";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** Upper bound on a zero-setup `identity` label, the CLI's `--identity` value. */

@@ -14,8 +14,8 @@ import {
 import {
   SINGLE_PASS_END_MARKER,
   SINGLE_PASS_STAGE_IDS,
-} from "@alcove/core/psi/singlePassLink";
-import { ProcessState } from "@alcove/core/psi/participant";
+} from "@alcove/psi/singlePassLink";
+import { ProcessState } from "@alcove/psi/participant";
 import { isProgressPercent } from "@alcove/cli-contract";
 
 import { WAITING_STAGE_ID } from "@psi/waitingStage";
@@ -25,9 +25,9 @@ import type {
   StepReports,
 } from "@alcove/core/exchange/stepTimeLeft";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import type { PsiProgress } from "@alcove/core/psi/participant";
+import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { SinglePassStageId } from "@alcove/core/psi/singlePassLink";
+import type { SinglePassStageId } from "@alcove/psi/singlePassLink";
 import type { StageDefinition } from "@psi/exchangeLifecycle";
 
 /**

@@ -54,7 +54,7 @@ import type { ReactElement } from "react";
 // it ran, up to and including putting back a mode the operator had left.
 
 /** A canonical 43-character fingerprint: the final character comes from the
- * aligned set core's regex requires. */
+ * aligned set `@alcove/signing`'s regex requires. */
 const FINGERPRINT = "B".repeat(42) + "A";
 
 const IDENTITY_FILE = ".alcove-signing-identity.json";

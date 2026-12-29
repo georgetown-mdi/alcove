@@ -16,17 +16,17 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
 import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
+import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
 import { runExchange } from "@alcove/core/exchange";
 
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import { StandardizedDataset } from "@alcove/standardization/standardization";
 
 import {
@@ -73,11 +73,11 @@ import type {
   PreparedExchange,
   RunExchangeOptions,
 } from "@alcove/core/exchange";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { PsiProgress } from "@alcove/core/psi/participant";
+import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 

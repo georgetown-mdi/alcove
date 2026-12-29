@@ -17,9 +17,9 @@ import {
   declaresLaterFormatVersion,
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
-import { parseExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { ZodType } from "zod";
 
@@ -219,7 +219,7 @@ export interface UnfiledDisclosure {
 
 /**
  * The stored note's entries as the next visit reads them, oldest first, each
- * retained record validated through core's {@link parseExchangeRecord}. A
+ * retained record validated through @alcove/records's {@link parseExchangeRecord}. A
  * refused record leaves the entry with no record, marked retained but
  * unreadable; the stored bytes are untouched, since only a write prunes an
  * entry.

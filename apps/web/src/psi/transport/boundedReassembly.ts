@@ -1,17 +1,17 @@
 // The web app's WebRTC data-channel inbound bound (docs/spec/TRANSPORT_BOUNDS.md):
-// every datagram PeerJS's data channel delivers is read through core's bounded
+// every datagram PeerJS's data channel delivers is read through the bounded
 // reassembler, `BoundedInboundFrames`, the one the CLI and both WebSocket relay
 // paths read through, so every inbound path applies one set of bounds in one
 // set of words.
 
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
-import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { binaryByteLength } from "@alcove/connection/binaryValue";
-import { toFrameBytes } from "@alcove/core/connection/peerjsWire";
+import { toFrameBytes } from "@alcove/webrtc/peerjsWire";
 
 import type { DataConnection } from "peerjs";
-import type { InboundOutcome } from "@alcove/core/connection/webrtcInboundBounds";
+import type { InboundOutcome } from "@alcove/webrtc/webrtcInboundBounds";
 
 /** A message handed to PeerJS's `_handleDataMessage`: `data` is what the data
  * channel delivered, binary for a PeerJS sender, but a data channel types each

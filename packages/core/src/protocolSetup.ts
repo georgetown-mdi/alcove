@@ -7,7 +7,7 @@ import type {
   LinkageTerms,
   Output,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PresentedHostKey } from "./utils/sshHostKey.ts";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import {
   parseLinkageTerms,
   safeParseLinkageTerms,
@@ -43,7 +43,7 @@ import {
   randomBytes,
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
-import { isExpired, sharedSecretUnusableError } from "./auth.ts";
+import { isExpired, sharedSecretUnusableError } from "@alcove/session/auth";
 import {
   WRAPPED_ROTATION_VALUE_BYTES,
   deriveNextSecret,
@@ -51,8 +51,8 @@ import {
   importRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "./nextSecret.ts";
-import type { NextSecretInputs } from "./nextSecret.ts";
+} from "@alcove/session/nextSecret";
+import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -80,7 +80,7 @@ import {
   parseOrProtocolError,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
-import { boundedWireCertificateSchema } from "./records/signingIdentity.ts";
+import { boundedWireCertificateSchema } from "@alcove/signing/signingIdentity";
 import {
   decisionOnlyAbortFrame,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
@@ -89,7 +89,7 @@ import {
   sendAbortFrame,
 } from "@alcove/connection/partnerAbortFrame";
 
-import type { SigningCertificate } from "./records/signingIdentity.ts";
+import type { SigningCertificate } from "@alcove/signing/signingIdentity";
 
 // --- Message schemas ---------------------------------------------------------
 

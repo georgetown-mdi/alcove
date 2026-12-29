@@ -1281,7 +1281,7 @@ Test stages for one changed file, measured 2026-12-22 in the 10-CPU dev containe
 
 | Changed file | `vitest related` | Changed tests and direct imports |
 |---|---|---|
-| `packages/core/src/records/signedReceipt.ts` | 2,350 CPU-seconds, 1,450 s | 29 CPU-seconds, 26 s |
+| `packages/records/src/signedReceipt.ts` | 2,350 CPU-seconds, 1,450 s | 29 CPU-seconds, 26 s |
 | `apps/web/src/psi/managed/managedExchangeRecord.ts` | 255 CPU-seconds, 181 s | 110 CPU-seconds, 97 s |
 
 ### What selection misses, and what catches it

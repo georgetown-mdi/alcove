@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, inject, test, vi } from "vitest";
 
 import Peer from "peerjs";
 
-import { PEERJS_SERIALIZATION } from "@alcove/core/connection/peerjsWire";
+import { PEERJS_SERIALIZATION } from "@alcove/webrtc/peerjsWire";
 import { binaryBytes } from "@alcove/connection/binaryValue";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";

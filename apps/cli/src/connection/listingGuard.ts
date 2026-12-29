@@ -1,9 +1,9 @@
-import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
+import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import {
   fittedCauseLink,
   MAX_DIRECTORY_ENTRIES,
   MAX_LISTING_READDIR_BATCHES,
-} from "@alcove/core/connection/transportOperationBounds";
+} from "@alcove/file-sync/transportOperationBounds";
 import {
   DirectoryListingBoundsError,
   type TransportOperationStalledError,
@@ -17,14 +17,15 @@ import { transportOperationStalledError } from "./sftpLivenessGuard";
  * Directory-listing bounds shared by `LocalFSClient` and the SFTP adapter,
  * refused before the listing is materialized:
  * docs/spec/TRANSPORT_BOUNDS.md#directory-listing-bound. The entry and
- * round-trip figures are core's, shared with the browser SFTP transport.
+ * round-trip figures are `@alcove/file-sync`'s, shared with the browser SFTP
+ * transport.
  */
 
 export { MAX_DIRECTORY_ENTRIES, MAX_LISTING_READDIR_BATCHES };
 
 /**
  * Maximum UTF-8 byte length of one entry's filename, measured by
- * {@link filenameByteLength}: core's `MAX_FILE_NAME_BYTES`.
+ * {@link filenameByteLength}: @alcove/file-sync's `MAX_FILE_NAME_BYTES`.
  */
 export const MAX_FILENAME_BYTES = MAX_FILE_NAME_BYTES;
 

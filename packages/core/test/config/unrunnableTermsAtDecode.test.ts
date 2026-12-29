@@ -14,7 +14,7 @@ import {
   MAX_KEY_CANDIDATE_WIDTH,
 } from "@alcove/linkage-terms/fanOutFunctions";
 import { REGEX_STEP_PATTERN_PARAM } from "@alcove/linkage-terms/transformRegexDialect";
-import { encodeRawInvitation } from "../utils/support.ts";
+import { encodeRawInvitation } from "../utils/rawInvitation.ts";
 
 // The strings a partner authors in the document below. A refusal locates the
 // offending key by its position and states a fixed literal, so none of these

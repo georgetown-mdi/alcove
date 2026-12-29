@@ -2,7 +2,7 @@ import type { Argv, Arguments } from "yargs";
 
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import { parseSftpServerAddress } from "@alcove/connection-settings/sftpUrl";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
@@ -12,7 +12,7 @@ import {
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { PeerIdentificationDiagnosis } from "../connection/sftpPeerIdentification";
 
 import { channelFromURL } from "../connectionFromUrl";
@@ -180,9 +180,9 @@ function assertCanonicalFingerprint(presented: PresentedHostKey): void {
 }
 
 /** The single stdout line the `--json` form emits: snake_case keys, the machine
- * form the console consumes. `keyType` is the server's choice within core's
- * charset and length bound, so it is included as a JSON string value and
- * re-validated at the console's trust boundary; the line rides
+ * form the console consumes. `keyType` is the server's choice within
+ * `@alcove/file-sync`'s charset and length bound, so it is included as a JSON
+ * string value and re-validated at the console's trust boundary; the line rides
  * {@link asciiSafeJsonLine} like every machine line this command emits, so a
  * bound that ever admitted a byte outside printable ASCII could still not put
  * one on a terminal. */
@@ -231,7 +231,7 @@ export function probeDiagnosisJsonLine(
 }
 
 /** The human-readable summary, mirroring the trust-prompt copy in
- * hostKeyTrust.ts. `keyType` is the server's choice within core's bound, so it
+ * hostKeyTrust.ts. `keyType` is the server's choice within the library's bound, so it
  * is escaped before display like sftpSession.ts; the fingerprint is base64
  * and format-validated, and the host -- already a bare address -- is escaped
  * defensively too, both ahead of the out-of-band verification step so neither

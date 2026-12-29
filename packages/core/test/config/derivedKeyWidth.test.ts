@@ -31,7 +31,7 @@ import type { ResolvedRunShape } from "../../src/pairTableProjection.ts";
 import { UsageError } from "@alcove/errors/errors";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
-import { recordingConnection } from "../utils/recordingConnection.ts";
+import { recordingConnection } from "@alcove/connection/testing/recordingConnection";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,

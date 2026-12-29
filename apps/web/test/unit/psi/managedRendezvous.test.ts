@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { default as EventEmitter } from "eventemitter3";
 
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
-import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
+import { enrollRelayKeyWithinWait } from "@alcove/relay/relayRegistrarClient";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";

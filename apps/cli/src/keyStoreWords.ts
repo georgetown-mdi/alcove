@@ -1,4 +1,4 @@
-import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { NEW_INVITATION_REMEDY } from "@alcove/session/auth";
 import { NEW_SHARED_SECRET_STEP } from "@alcove/failure-causes/checkProblem";
 import {
   annotate,

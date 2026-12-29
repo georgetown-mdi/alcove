@@ -5,7 +5,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { failedRunRecordOffer, recordDownloadUrls } from "@psi/runOutputs";
 
 import type { AvailableRecordOffer } from "@psi/runOutputs";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 
 const log = getLogger("useFailedRunRecord");
 

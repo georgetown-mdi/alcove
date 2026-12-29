@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   AEAD_ENVELOPE_VERSION,
   EncryptedMessageConnection,
-} from "@alcove/core/connection/encryptedMessageConnection";
+} from "@alcove/session/encryptedMessageConnection";
 import {
   ConnectionError,
   PartnerCopyBehindError,
@@ -13,21 +13,22 @@ import {
   isPartnerProtocolRefusal,
   olderVersionOf,
 } from "@alcove/core/failureClass";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { noCommonVersionMessage } from "@alcove/connection/versionHello";
 
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { runKex } from "@alcove/core/kex";
+import { runKex } from "@alcove/session/kex";
 
 import { authenticateExchange } from "../../../src/psi/authenticateExchange.js";
 
-import type * as AuthModule from "@alcove/core/auth";
+import type * as AuthModule from "@alcove/session/auth";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 
-// Core's handshake runs for real; one test forces its result to carry no
-// encryption decision, which the OR of the two requests cannot produce.
+// `@alcove/session`'s handshake runs for real; one test forces its result to
+// carry no encryption decision, which the OR of the two requests cannot
+// produce.
 const forceNoEncryption = vi.hoisted(() => ({ value: false }));
-vi.mock("@alcove/core/auth", async (importOriginal) => {
+vi.mock("@alcove/session/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof AuthModule>();
   return {
     ...actual,
@@ -80,7 +81,7 @@ const FUTURE_EXPIRES = "2999-01-01T00:00:00.000Z";
 /** The web handshake role assignment (ExchangeView.tsx): inviter -> responder,
  * acceptor -> initiator. Both ends share `expires` when given (an invitation
  * has one bound both peers read); omitting it models an unbounded
- * credential, leaving core's expiry guards no-op. */
+ * credential, leaving `@alcove/session`'s expiry guards no-op. */
 function runBothEnds(
   connInitiator: MessageConnection,
   connResponder: MessageConnection,
@@ -192,7 +193,7 @@ describe("authenticateExchange", () => {
   );
 
   test("refuses to run the exchange bare when the handshake returns without the wrap", async () => {
-    // Unreachable through core's OR of the two requests; pinned so a change
+    // Unreachable through the OR of the two requests; pinned so a change
     // there cannot leave the web exchange unwrapped.
     forceNoEncryption.value = true;
     const [connA, connB] = createMessagePipe();
@@ -376,11 +377,11 @@ describe("authenticateExchange", () => {
 
   // --- Threaded invitation expiry ------------------------------------------
   //
-  // authenticateExchange forwards the invitation's `expires` into core's auth
-  // parameters, arming the pre- and post-handshake expiry guards. The guards live
-  // in core (covered there); these pin that the web wrapper threads the value
-  // and re-tags an expiry failure as the trust-distinct `security` kind, not the
-  // generic retryable bucket.
+  // authenticateExchange forwards the invitation's `expires` into
+  // `@alcove/session`'s auth parameters, arming the pre- and post-handshake
+  // expiry guards. The guards live in session (covered there); these pin that
+  // the web wrapper threads the value and re-tags an expiry failure as the
+  // trust-distinct `security` kind, not the generic retryable bucket.
 
   test("an already-past expires fails closed as security before any frame is sent", async () => {
     const [connA] = createMessagePipe();

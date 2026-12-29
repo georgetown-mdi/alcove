@@ -3,7 +3,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { expect } from "vitest";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
@@ -295,8 +295,8 @@ inProcessOnly(
 
     // Every release the poll loop issues, timed where it settles: reading the clock
     // around the loop would measure the whole cycle instead. Shadowed BEFORE the
-    // connection is constructed, because core binds the two cycle-boundary signals
-    // once there rather than looking them up per call.
+    // connection is constructed, because it binds the two cycle-boundary
+    // signals once there rather than looking them up per call.
     const releases: number[] = [];
     const release = adapter.releaseForIdle.bind(adapter);
     let parked: Promise<unknown> | undefined;

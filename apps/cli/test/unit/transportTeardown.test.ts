@@ -4,7 +4,7 @@ import {
   CONNECTION_CLOSE_TIMEOUT_MS,
   RENDEZVOUS_SETTLE_TIMEOUT_MS,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { TEARDOWN_NOTICE_OPENING } from "@alcove/connection/transportTeardownNotice";
 

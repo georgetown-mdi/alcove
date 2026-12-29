@@ -9,8 +9,8 @@ import {
   normalizeAllowedRelay,
 } from "@alcove/connection-settings/connection";
 import { CSV_LINE_BYTE_CEILING } from "@alcove/csv/file";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
+import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isCsvDelimiterChoice } from "@alcove/csv/csvDelimiter";
@@ -325,7 +325,7 @@ function isBoundedString(value: unknown, maxLength: number): value is string {
   return typeof value === "string" && value.length <= maxLength;
 }
 
-/** The longest file name kept. Core bounds its own file names at
+/** The longest file name kept. Alcove bounds its own file names at
  * MAX_FILE_NAME_BYTES UTF-8 bytes; the browser hands a file name over as code
  * points, so this bound reuses the number in that unit. */
 const MAX_FILE_NAME_CODE_POINTS = MAX_FILE_NAME_BYTES;

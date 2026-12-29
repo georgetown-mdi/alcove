@@ -1,6 +1,6 @@
 // The send-side half of the WebRTC data-channel frame bound
 // (docs/spec/TRANSPORT_BOUNDS.md, "WebRTC data-channel inbound bound"). The PSI
-// set part size (psi/psiSetParts.ts) goes through `webrtcFrameExceedsBound`, so
+// set part size (@alcove/psi/psiSetParts) goes through `webrtcFrameExceedsBound`, so
 // it agrees with the receivers on where the bound falls.
 
 import {

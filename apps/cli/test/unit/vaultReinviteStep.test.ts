@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 
-import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { NEW_INVITATION_REMEDY } from "@alcove/session/auth";
 import {
   failureCauseSentence,
   markFailureCause,

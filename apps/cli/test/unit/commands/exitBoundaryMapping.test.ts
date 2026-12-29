@@ -74,11 +74,9 @@ vi.mock("../../../src/connection/ssh2SftpAdapter", () => ({
   SSH2SFTPClientAdapter: class {},
 }));
 
-vi.mock("@alcove/core/connection/fileSyncConnection", async (importActual) => {
+vi.mock("@alcove/file-sync/fileSyncConnection", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/connection/fileSyncConnection")
-    >();
+    await importActual<typeof import("@alcove/file-sync/fileSyncConnection")>();
   return {
     ...actual,
     FileSyncConnection: class {

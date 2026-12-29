@@ -17,7 +17,7 @@ The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI
 ## What existed, checked at staging 9232a4c74
 
 - **PSI already runs off the thread that owns the connection.**
-  The browser runs it in Web Workers (`apps/web/src/psi/workers/psiCryptoController.ts`, `psiWorkerPool.ts`), the CLI in a worker thread (`apps/cli/src/psiWorkerHost.ts`, core `psi/psiWorkerEngine.ts`).
+  The browser runs it in Web Workers (`apps/web/src/psi/workers/psiCryptoController.ts`, `psiWorkerPool.ts`), the CLI in a worker thread (`apps/cli/src/psiWorkerHost.ts`, `packages/psi/src/psiWorkerEngine.ts`).
   No thread move is needed, and the sender lives in core alone.
 - **Sends must not overlap.**
   `EncryptedMessageConnection` supports one `send()` at a time, since two would race its per-direction sequence counter, which is the AES-GCM nonce.
@@ -29,7 +29,7 @@ The normative rows are in [WEBRTC_TRANSPORT.md, The wait through a partner's PSI
 ## Measurements
 
 Run 2026-11-08 in the development container (aarch64 Linux, 10 CPUs, Node v26.13.0) with a local script, not kept in the tree.
-It drives core's `InProcessPsiEngine` through `observeProcessedElements` for each of the four identifier-revealing operations and records the gap between consecutive progress reports.
+It drives `@alcove/psi`'s `InProcessPsiEngine` through `observeProcessedElements` for each of the four identifier-revealing operations and records the gap between consecutive progress reports.
 Commands: `node measure.mjs native 200000`, `node measure.mjs native 2000000`, `node measure.mjs wasm 100000`.
 The one-minute load average was 1.2 to 11 during the runs.
 

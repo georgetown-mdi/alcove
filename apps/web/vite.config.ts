@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import {
   SIGNALING_DISCOVERY_PATH,
   signalingDiscoveryDocumentSource,
-} from "@alcove/core/signalingDiscovery";
+} from "@alcove/webrtc/signalingDiscovery";
 import { defineConfig, loadEnv } from "vite";
 import logLibrary from "loglevel";
 import { playwright } from "@vitest/browser-playwright";

@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { PSIParticipant } from "../../src/psi/participant.ts";
+import { PSIParticipant } from "@alcove/psi/participant";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
+import { psiElementBounds } from "@alcove/psi/singlePassSizing";
 
 // End-to-end stress: a full identifyIntersection round at large N,
 // exercising the whole pipeline including protobuf marshalling cost --

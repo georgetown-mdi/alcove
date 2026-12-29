@@ -87,8 +87,8 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/auth", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/auth")>();
+vi.mock("@alcove/session/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/session/auth")>();
   return {
     ...actual,
     authenticateConnection: vi.fn(
@@ -130,7 +130,7 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   const { NEXT_SECRET_STORE_FAILED_ABORT_REASON } = await vi.importActual<
     typeof import("@alcove/connection/partnerAbortFrame")
   >("@alcove/connection/partnerAbortFrame");
-  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
+  const { deriveNextSecret } = await import("@alcove/session/nextSecret");
   const stubLinkageTerms = getDefaultLinkageTerms("Acceptor");
   return {
     ...actual,
@@ -281,7 +281,7 @@ const {
   WEBRTC_ATTEMPT_MS,
 } = await import("../../../src/connection/webrtc/weriftPeer");
 const { WEBRTC_BROKER_HOST_REFUSED, WEBRTC_BROKER_PATH_REFUSED } =
-  await import("@alcove/core/rendezvous");
+  await import("@alcove/connection-settings/signalingServerAddress");
 const { loadKeyFile, saveKeyFile } = await import("../../../src/keyFile");
 const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
   await import("../../../src/connection/webrtc/webrtcMessageConnection");
@@ -290,19 +290,19 @@ const { ConnectionError, UsageError, RoundSetLimitError } =
   await import("@alcove/errors/errors");
 const { formatWaitDuration, markFailureCause, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("@alcove/failure-causes/failureCause");
-const { NEW_INVITATION_REMEDY } = await import("@alcove/core/auth");
+const { NEW_INVITATION_REMEDY } = await import("@alcove/session/auth");
 const { DISPLAY_TRUNCATION_MARKER } =
   await import("@alcove/untrusted-text/sanitizeForDisplay");
 const { EncryptedMessageConnection } =
-  await import("@alcove/core/connection/encryptedMessageConnection");
+  await import("@alcove/session/encryptedMessageConnection");
 const {
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   deriveRelayExchangeId,
   deriveRelayKey,
   mintRunRelayCredential,
-} = await import("@alcove/core/relayCredential");
+} = await import("@alcove/relay/relayCredential");
 const { REMOVED_EXCHANGE_ID_TEXT, REMOVED_RELAY_KEY_TEXT } =
-  await import("@alcove/core/relayRegistrarClient");
+  await import("@alcove/relay/relayRegistrarClient");
 const { assertFirstRoundWithinSetMaximum } =
   await import("@alcove/core/exchange/firstRoundCapacity");
 const { prepareForExchange } = await import("@alcove/core/exchange");

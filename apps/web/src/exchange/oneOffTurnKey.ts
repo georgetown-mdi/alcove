@@ -33,7 +33,7 @@ import type {
 import type { ExchangeSeat } from "./exchangeRun";
 import type { ProviderTurnMintError } from "@psi/transport/providerTurn";
 import type { RunFailure } from "./runFailure";
-import type { TurnProviderTransport } from "@alcove/core/turnProvider";
+import type { TurnProviderTransport } from "@alcove/relay/turnProvider";
 import type { TurnTokenSave } from "./manageOfferModel";
 
 /** The API token typed for a one-off run's TURN key, read each time a run

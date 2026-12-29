@@ -3,7 +3,7 @@ import fs from "node:fs";
 import type { Argv, Arguments } from "yargs";
 
 import { anchoredPath } from "@alcove/cli-contract/config-paths";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
 import { bytesEqual } from "@alcove/crypto-primitives/crypto";
 import {

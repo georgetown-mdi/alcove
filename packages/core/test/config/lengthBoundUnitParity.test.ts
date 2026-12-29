@@ -17,18 +17,18 @@ import {
   overlongDisclosedColumnPositions,
 } from "@alcove/linkage-terms/metadata";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
-import { parseExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 import {
   SIGNING_CERTIFICATE_VERSION,
   boundedWireCertificateSchema,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 import { exchangePayloads } from "../../src/payloadExchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
-import type { ExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import { partFrame } from "../utils/matchedListPartFrames.ts";
+import { partFrame } from "@alcove/psi/testing/matchedListPartFrames";
 
 // The most payload rows a test admits from its partner.
 const PAYLOAD_ROWS_ADMITTED = 1_000;

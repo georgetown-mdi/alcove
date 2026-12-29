@@ -3,11 +3,11 @@ import { describe, expect, test, vi } from "vitest";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import {
   REMOVED_EXCHANGE_ID_TEXT,
   REMOVED_RELAY_KEY_TEXT,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import type { EventStreamEmitter } from "../../src/eventStream";
 
 import {

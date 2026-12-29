@@ -20,7 +20,7 @@ import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { stringify as stringifyYaml } from "yaml";

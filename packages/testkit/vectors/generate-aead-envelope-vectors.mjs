@@ -17,7 +17,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Must match AEAD_ENVELOPE_VERSION in
-// packages/core/src/connection/encryptedMessageConnection.ts.
+// packages/session/src/encryptedMessageConnection.ts.
 const ENVELOPE_VERSION = 1;
 const TYPE_JSON = 0;
 const TYPE_BINARY = 1;

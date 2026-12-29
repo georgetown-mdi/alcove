@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
-import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { FileDropConnectionConfig } from "@alcove/connection-settings/connection";
 import {
   PeerAbortError,
@@ -25,9 +25,9 @@ import { toBase64Url } from "@alcove/crypto-primitives/crypto";
 import {
   abortMarkerBody,
   abortMarkerName,
-} from "../../src/internal/connection/abortMarker.ts";
-import { abortNameFor } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+} from "@alcove/file-sync/abortMarker";
+import { abortNameFor } from "@alcove/file-sync/testing/fileSyncConnectionFixture";
+import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
 
 // Short marker-write / decision-grace budget mirrored from the production
 // constant ABORT_MARKER_WRITE_BUDGET_MS (module-private), referenced here so the
@@ -90,7 +90,7 @@ async function makeArmedConn(
   await conn.open(config);
   // peerId is normally committed by synchronize(); the read-side tests set it
   // directly to drive poll() without a full rendezvous (mirroring the existing
-  // poll() tests in fileSyncConnection.test.ts).
+  // poll() tests in packages/file-sync/test/fileSyncConnection.test.ts).
   if (opts?.peerId !== undefined) conn.peerId = opts.peerId;
   if (opts?.arm !== false) conn.armAbort(TOKEN_SELF, TOKEN_PEER);
   return conn;

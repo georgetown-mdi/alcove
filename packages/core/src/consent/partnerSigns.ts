@@ -1,4 +1,4 @@
-import type { SigningMode } from "../config/signing.ts";
+import type { SigningMode } from "@alcove/signing/signing";
 
 /**
  * Whether accepting an invitation stating `inviterSigningFingerprint` leaves

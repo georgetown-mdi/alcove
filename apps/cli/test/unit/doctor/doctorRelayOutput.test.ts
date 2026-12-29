@@ -7,8 +7,8 @@ import YAML from "yaml";
 import {
   RELAY_CHECK_ENROLLMENT_ID,
   relayCheckHeadline,
-} from "@alcove/core/relayCheck";
-import type { RelayCheckFields } from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
+import type { RelayCheckFields } from "@alcove/relay/relayCheck";
 import type { RTCIceServer } from "werift";
 
 import { checkRelay } from "../../../src/commands/relayCheck";

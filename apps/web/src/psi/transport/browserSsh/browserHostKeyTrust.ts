@@ -1,8 +1,8 @@
 /**
  * First-use host-key trust for a browser SFTP run: the browser counterpart of
  * the CLI's first-use step (`apps/cli/src/hostKeyTrust.ts`). It decides the
- * pin a run connects with; the check against that pin is core's verifier,
- * which the run's connect hands the SSH client's `onHostKey`
+ * pin a run connects with; the check against that pin is `@alcove/file-sync`'s
+ * verifier, which the run's connect hands the SSH client's `onHostKey`
  * ({@link ./browserSshClient.ts}). Rules: docs/spec/SFTP_CONNECTION.md, SFTP
  * host-key verification, The browser SFTP path.
  */
@@ -14,7 +14,7 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 const HOST_KEY_NOT_TRUSTED: FailureCause = {
@@ -51,7 +51,7 @@ export interface BrowserHostKeyTrustContext {
 /** The steps that reach the server or the operator, injected by the page. */
 export interface BrowserHostKeyTrustDeps {
   /**
-   * Read the server's host key without authenticating: core's
+   * Read the server's host key without authenticating: @alcove/file-sync's
    * `FileSyncConnection.probeHostKeyFingerprint` over the browser transport.
    */
   probe: (connection: SFTPConnectionConfig) => Promise<PresentedHostKey>;

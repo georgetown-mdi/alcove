@@ -12,7 +12,7 @@ import {
   turnUrlTransport,
   WEBSOCKET_RELAY_LINE_BELOW,
   webSocketRelayCheckId,
-} from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
 import {
   INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
@@ -26,12 +26,12 @@ import {
   WEBSOCKET_RELAY_NOT_REACHED_MEANING,
   webSocketRelayRefusalWords,
   webSocketRelayUnexpectedMessageWords,
-} from "@alcove/core/relayCheckWords";
-import { selectRunRelay } from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCheckWords";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
 import {
   CLOUDFLARE_TURN_HOST,
   providerTurnEntryToMint,
-} from "@alcove/core/turnProvider";
+} from "@alcove/relay/turnProvider";
 import type {
   ConnectionConfig,
   TurnProviderEntry,
@@ -42,13 +42,13 @@ import type {
   RelayCheckHeadlineOptions,
   RelayCheckPlan as RelayCheckHostPlan,
   RelayCheckWebSocketRelay,
-} from "@alcove/core/relayCheck";
-import type { RelayCheckWords } from "@alcove/core/relayCheckWords";
+} from "@alcove/relay/relayCheck";
+import type { RelayCheckWords } from "@alcove/relay/relayCheckWords";
 import type {
   RelayCredential,
   RunRelayConnection,
   RunTurnServer,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import type { RTCIceServer } from "werift";
 
 import type { ProviderTurnRun } from "../connection/webrtc/providerTurn";
@@ -90,7 +90,7 @@ import type {
 // first TURN url the run lists, every WebSocket relay it dials, and the
 // invitation's registrar only where the run enrolls there. It runs only when
 // the operator names it. The plan, the host statement and each check's
-// headline are composed in core (relayCheck.ts).
+// headline are composed in @alcove/relay (relayCheck.ts).
 // Contract: docs/spec/CLI_DOCTOR.md; operator page: docs/CLI.md, Checking the
 // relay of a WebRTC exchange.
 
@@ -153,8 +153,8 @@ export interface RelayCheckLaterUrl extends RunTurnServer {
 }
 
 /**
- * Core's plan, with what the check presents to the TURN url it asks and to
- * each WebSocket relay, one dial for each, in the plan's order.
+ * `@alcove/relay`'s plan, with what the check presents to the TURN url it asks
+ * and to each WebSocket relay, one dial for each, in the plan's order.
  */
 export interface RelayCheckPlan extends RelayCheckHostPlan {
   contacted?: RelayCheckTarget;
@@ -312,8 +312,8 @@ function mintedByOf(
 }
 
 /**
- * The record of `check`, its summary the headline core composes from the
- * check's own `--json` fields.
+ * The record of `check`, its summary the headline `@alcove/relay` composes from
+ * the check's own `--json` fields.
  */
 function withHeadline(
   check: Omit<DoctorCheckRecord, "summary">,

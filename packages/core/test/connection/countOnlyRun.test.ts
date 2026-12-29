@@ -11,8 +11,8 @@ import PSI from "@openmined/psi.js";
 import { exchangeRecordFromFailure } from "../../src/exchange/failureRecords.ts";
 import { resolveCountOnlyRun, runExchange } from "../../src/exchange.ts";
 import { assertKeyConditionsAdmitted } from "@alcove/linkage-terms/linkageKeyCondition";
-import { receiveCountReport } from "../../src/internal/psi/countReport.ts";
-import { verifyCommitmentOpening } from "../../src/records/exchangeRecord.ts";
+import { receiveCountReport } from "@alcove/psi/countReport";
+import { verifyCommitmentOpening } from "@alcove/records/exchangeRecord";
 import {
   UsageError,
   AlgorithmDivergenceError,
@@ -28,7 +28,7 @@ import type {
   LinkageTerms,
   Output,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { prepared, withSentNote } from "../utils/support.ts";
+import { prepared, withSentNote } from "../utils/preparedExchange.ts";
 
 const psiLibrary = await PSI();
 

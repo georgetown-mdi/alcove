@@ -21,7 +21,7 @@ A plain `z.array(element).max(N)` closes neither: Zod v4 validates every element
 
 Two strategies bound the complete set of partner-parsed collections, chosen per field by whether a legitimate value is large:
 
-- A collection legitimately in the millions - the payload rows and row indices - travels as binary parts that no Zod schema reads: each part's body is checked against every length it states, as UTF-8, and against the column bounds before anything is allocated for its rows (`readPayloadPartBody`, `packages/core/src/internal/psi/payloadRowParts.ts`; `packages/core/test/psi/payloadRowParts.test.ts`), and a refusal is one error naming the part.
+- A collection legitimately in the millions - the payload rows and row indices - travels as binary parts that no Zod schema reads: each part's body is checked against every length it states, as UTF-8, and against the column bounds before anything is allocated for its rows (`readPayloadPartBody`, `packages/psi/src/payloadRowParts.ts`; `packages/psi/test/payloadRowParts.test.ts`), and a refusal is one error naming the part.
   So an arbitrarily large *valid* message still parses while a hostile one fails as a clean, bounded rejection.
   A count cap is unusable here - any bound low enough to forestall the `RangeError` would reject a real result.
 - A collection whose legitimate count is small - the linkage fields and keys, each constraint's `exclude` denylist, a transform step list, a key's elements, the payload `send`/`receive` column lists, the abort-reason list - has a count gate (`packages/document-schema/src/boundedArray.ts`).
@@ -42,13 +42,13 @@ The declared-type check that reads such a list emits at most ONE issue per param
 That per-param bound, not the count bound, is what holds the safe-parse contract on the operator's own `standardization` block, which is not partner-controlled and takes no count gate.
 
 A partner-supplied **signing certificate** is bounded the same way, on both frames that hold one -- the terms exchange's `certificate` field and the receipt swap's frame.
-One bounded schema (`boundedWireCertificateSchema`, `packages/core/src/records/signingIdentity.ts`) length-caps every partner-controlled field of it: the `identity` at `MAX_TEXT_LENGTH`, and each base64url value (the two public-key coordinates and the self-signature) at 256 characters, far above the 43 and 86 a real one holds.
+One bounded schema (`boundedWireCertificateSchema`, `packages/signing/src/signingIdentity.ts`) length-caps every partner-controlled field of it: the `identity` at `MAX_TEXT_LENGTH`, and each base64url value (the two public-key coordinates and the self-signature) at 256 characters, far above the 43 and 86 a real one holds.
 The `identity` must also be well-formed UTF-16: an unpaired surrogate has no canonical encoding, so the pin match and the self-signature check could not read it, and the parse refuses it like an over-bound value, with the abort frame the terms-time refusal sends.
 The bound runs at the parse, before any fingerprint or signature work reads the value, so a frame within the frame-size cap cannot drive a hash or a curve operation proportional to a field above it.
 The shared on-disk certificate schema, which parses an operator's own identity file, is unbounded by design; these two wire frames never use it.
 The v2 certificate adds an ML-DSA-87 public key and self-signature, which the same schema bounds on both frames at 3,456 and 6,170 characters, the one length each has ([SIGNED_RECEIPT.md](SIGNED_RECEIPT.md#bounds-on-the-v2-fields)).
 
-Independently of the count/CPU-burn class above, the partner-supplied payload **column names** have a per-element length bound (`MAX_NAME_LENGTH` = 256, in `packages/linkage-terms/src/linkageTermsSchema.ts`), checked by the same payload part read (`readPayloadPartBody`, `packages/core/src/internal/psi/payloadRowParts.ts`; `packages/core/test/psi/payloadRowParts.test.ts`) so it adds no per-element issue accumulation.
+Independently of the count/CPU-burn class above, the partner-supplied payload **column names** have a per-element length bound (`MAX_NAME_LENGTH` = 256, in `packages/linkage-terms/src/linkageTermsSchema.ts`), checked by the same payload part read (`readPayloadPartBody`, `packages/psi/src/payloadRowParts.ts`; `packages/psi/test/payloadRowParts.test.ts`) so it adds no per-element issue accumulation.
 This is not a DoS control - the part read already bounds a column list of any size, at most `MAX_PAYLOAD_ENTRIES` names - but a data-hygiene one: a received column name flows verbatim into this party's local exchange-record file (the `governance.payloadReceived` categories of the audit artifact in [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md)).
 So the wire bounds its length to the same `MAX_NAME_LENGTH` ceiling the operator's own `terms.payload.receive` names have.
 Both that upper bound and the `.min(1)` floor those local-terms names also have are enforced on the wire.
@@ -279,7 +279,7 @@ The direction differs by whose input it is -- the operator's own header is repai
 A transform `params` string value (bounded at `MAX_TRANSFORM_PARAM_LENGTH`) and a name-constraint `allowedCharacters` class (bounded at `MAX_NAME_LENGTH`) are length-bounded only: each is data a step matches or substitutes with rather than a name, so a tab is a plausible delimiter and a line feed a plausible replacement, and a character rule there would refuse legitimate terms.
 A `params` record KEY is not: it is the parameter's name -- the label a step's implementation is looked up by -- so it matches `NAME_SHAPE_PATTERN` beside its `MAX_NAME_LENGTH` cap, like the `function` name beside it.
 `version` needs no rule of its own, its semver regex admitting neither class already.
-And the exchange-record reader (`records/exchangeRecord.ts`) and the wire-certificate schema (`boundedWireCertificateSchema` in `records/signingIdentity.ts`) stay permissive toward what a possibly different-version writer recorded, relying on display escaping at their render sites, as [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#record-fields) states.
+And the exchange-record reader (`packages/records/src/exchangeRecord.ts`) and the wire-certificate schema (`boundedWireCertificateSchema` in `packages/signing/src/signingIdentity.ts`) stay permissive toward what a possibly different-version writer recorded, relying on display escaping at their render sites, as [EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#record-fields) states.
 
 **Not redundant with the display escaping.**
 The escaping at each render site neutralizes a name on its way to this implementation's own screens, logs, and errors.
@@ -288,7 +288,7 @@ The schema rule is what keeps such a name out of the artifact rather than out of
 
 **The three free-text fields a record holds.**
 That argument reaches three fields that are not names as well: the party `identity`, the legal agreement's `purpose`, and a payload column's `description`.
-Each is written into both parties' exchange records as the document states it (`packages/core/src/records/exchangeRecord.ts`), where a layout scope opened in one of them reorders the copy a reader outside Alcove sees.
+Each is written into both parties' exchange records as the document states it (`packages/records/src/exchangeRecord.ts`), where a layout scope opened in one of them reorders the copy a reader outside Alcove sees.
 So each refuses the nine bidirectional characters beside the Cc controls every free-text field refuses, reported at the field's issue path under a fixed message of its own (`TEXT_DIRECTION_MESSAGE`) that echoes no submitted value.
 The implicit marks `U+200E`, `U+200F` and `U+061C` stay admitted, as they do in a name.
 The refusal holds on the same paths the name-class rule holds on.

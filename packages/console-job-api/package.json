@@ -25,7 +25,10 @@
     "@alcove/document-schema": "file:../../packages/document-schema",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
+    "@alcove/relay": "file:../../packages/relay",
+    "@alcove/signing": "file:../../packages/signing",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "@alcove/webrtc": "file:../../packages/webrtc",
     "zod": "^4.6.7"
   }
 }

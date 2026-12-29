@@ -30,14 +30,11 @@ import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
-import {
-  PSI_ENGINE_SUITE,
-  InProcessPsiEngine,
-} from "../../src/psi/psiEngine.ts";
-import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { PSI_ENGINE_SUITE, InProcessPsiEngine } from "@alcove/psi/psiEngine";
+import { PSI_SET_PART_HEADER_BYTES } from "@alcove/psi/psiSetParts";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { PsiEngineMode } from "@alcove/psi/psiEngine";
 
 /** What `generate` prints. */
 export interface GenerateProbeResult {

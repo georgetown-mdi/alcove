@@ -12,7 +12,7 @@ import {
   type StepReports,
 } from "../../src/exchange/stepTimeLeft.ts";
 
-import type { PsiOperation } from "../../src/psi/participant.ts";
+import type { PsiOperation } from "@alcove/psi/participant";
 
 const MINUTE_MS = 60_000;
 const START_MS = 5_000_000;

@@ -4,7 +4,7 @@
 import { describe, expect, test } from "vitest";
 
 import { RENDEZVOUS_ROLES } from "@alcove/relay-protocol/rendezvousRoles";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 
 import { prepareAcceptedInvitation } from "@psi/acceptInvitation";

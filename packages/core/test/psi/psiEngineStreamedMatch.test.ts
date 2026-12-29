@@ -15,21 +15,21 @@ import {
   setupNotStrictlyAscendingError,
   setupNotWholePointsError,
   type InProcessPsiEngineOptions,
-} from "../../src/psi/psiEngine.ts";
+} from "@alcove/psi/psiEngine";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
   ProtocolRefusalError,
 } from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { psiTestKey } from "@alcove/psi/testing/fixedKeyPsiLibrary";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import {
   maskedSet,
   reMaskedSet,
   referenceAssociationTable,
   referenceSetup,
-} from "../utils/packedPsiReference.ts";
+} from "@alcove/psi/testing/packedPsiReference";
 
 // The streamed match against the engine's one-piece match, under one key on
 // both sides, on every backend the platform has: the setup fed in pieces cut

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
-import { KeyFileSchema } from "../../src/config/keyFile.ts";
+import { KeyFileSchema } from "@alcove/session/keyFile";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,

@@ -20,7 +20,8 @@ import {
   safeParseExchangeSpec,
 } from "../../src/config/exchangeSpec.ts";
 import { decodeInvitation } from "../../src/config/invitation.ts";
-import { encodeRawInvitation, minimalSsnTerms } from "../utils/support.ts";
+import { encodeRawInvitation } from "../utils/rawInvitation.ts";
+import { minimalSsnTerms } from "../utils/preparedExchange.ts";
 
 import type { InvitationToken } from "../../src/config/invitation.ts";
 

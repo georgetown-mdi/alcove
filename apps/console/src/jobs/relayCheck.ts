@@ -15,9 +15,9 @@ import {
   relayCheckHeadline,
   relayCheckPlan,
   relayHostStatement,
-} from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
-import { selectRunRelay } from "@alcove/core/relayCredential";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { isRelayCheckStatus } from "@alcove/console-job-api/relayCheckResponses";
@@ -35,7 +35,7 @@ import type {
   RelayHostStatement,
   RelayTransport,
   WebSocketRelayCheckOutcome,
-} from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
 
 import type {
   RelayCheckLine,
@@ -49,12 +49,13 @@ import type { CapturedChildStop } from "./capturedCliChild";
  * against the working folder's `alcove.yaml` and `.alcove.key` -- the files a
  * run of the exchange uses -- so the check asks the relay from where the run
  * connects. Before the spawn, the console states the hosts the check
- * contacts, from core's plan of the same file ({@link relayCheckOffer}); the
- * child's own statement goes to its stderr, which is discarded.
+ * contacts, from `@alcove/relay`'s plan of the same file ({@link
+ * relayCheckOffer}); the child's own statement goes to its stderr, which is
+ * discarded.
  *
  * Every verdict field is re-validated at this boundary: the check id, the
  * statuses, the transport, the outcome, the close code and the lapse against
- * closed sets; each check's headline composed by core's `relayCheckHeadline`
+ * closed sets; each check's headline composed by @alcove/relay's `relayCheckHeadline`
  * from those fields, and it and the `meaning` and `action` escaped and
  * bounded. A url or a registrar
  * can come from the partner's invitation, so none crosses unescaped.

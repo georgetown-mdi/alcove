@@ -11,8 +11,8 @@ channel, and what a clean close has to do before it tears the channel down.
 Two implementations speak this wire and must agree on every line of it: the web
 app, which runs the PeerJS client in the browser (`apps/web/src/psi/`), and the
 CLI, which drives werift's `RTCPeerConnection` directly instead of running
-PeerJS. The CLI's framing and bounded reassembly are Alcove's own, in core
-(`packages/core/src/connection/peerjsWire.ts` and `webrtcInboundBounds.ts`);
+PeerJS. The CLI's framing and bounded reassembly are Alcove's own
+(`packages/webrtc/src/peerjsWire.ts` and `webrtcInboundBounds.ts`);
 the werift socket and the broker client stay with the CLI transport
 (`apps/cli/src/connection/webrtc/`). None of it is
 Alcove's own protocol to define -- it is PeerJS 1.5.5's, measured on the wire
@@ -126,7 +126,7 @@ against the configured host once more before the socket is constructed, so an
 address naming another authority opens nothing.
 
 The web app's acceptor and the console's accept apply the same two rules --
-one implementation, shared from `@alcove/core` -- to the `host` and `path` of
+one implementation, shared from `@alcove/connection-settings` -- to the `host` and `path` of
 the invitation endpoint, so `alcove accept`, the web app and the console give
 one verdict on it; the web app refuses before it constructs a peer. The rule
 judges the host an acceptance writes or a run dials; an acceptance that keeps
@@ -294,7 +294,7 @@ scheme does not match the page's: `wss:` under an `https` page, `ws:` under an
 A new invitation names the coordination server in its Connection settings,
 which starts from the deployment's address. The address entered is held to
 the rule the published file's reader applies
-(`publishedSignalingServerURL` in core) with the page's scheme, a port from
+(`publishedSignalingServerURL` in `@alcove/webrtc`) with the page's scheme, a port from
 1 to 65535, a host of at most 256 characters (`MAX_ENDPOINT_HOST_LENGTH`, the
 invitation endpoint's bound) with no label, the text between two dots, over
 63, and no character the URL parser stores percent-escaped, such as a
@@ -370,7 +370,7 @@ by the static host like any other file, and holds one field:
   page dials.
 - **Who reads it.** `alcove invite` given an `http:` or `https:` web app
   address, and the console's job server given one as the coordination server
-  to set (`apps/console/src/jobs/signalingServer.ts`). Both read it through core's
+  to set (`apps/console/src/jobs/signalingServer.ts`). Both read it through `@alcove/webrtc`'s
   `resolveWebAppSignalingServer`; the job server answers with its own
   refusals ([SERVER_JOB_CONNECTIONS.md, The coordination server](SERVER_JOB_CONNECTIONS.md#the-coordination-server)).
   The CLI requests `/alcove.json` at the address's own
@@ -514,7 +514,7 @@ with them are specified in
 ### Outbound encoding
 
 Both parties encode an outbound frame with Alcove's own BinaryPack encoder
-(`encodeBinaryPackValue`, `packages/core/src/connection/binaryPackEncode.ts`)
+(`encodeBinaryPackValue`, `packages/webrtc/src/binaryPackEncode.ts`)
 rather than with `peerjs-js-binarypack`'s `pack`. It walks a frame's arrays and
 objects with an explicit stack, so a frame's element count is bounded by memory;
 the library's own packer descends one call frame per element and overflows the

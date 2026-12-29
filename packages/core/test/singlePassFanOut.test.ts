@@ -2,17 +2,17 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { makeParticipant } from "./utils/support.ts";
+import { makeParticipant } from "@alcove/psi/testing/psiRuns";
 import {
   prepareForExchange,
   runExchange,
   type ExchangeResult,
 } from "../src/exchange.ts";
-import { decodeRaggedIndexTable } from "../src/psi/singlePassIndexTable.ts";
+import { decodeRaggedIndexTable } from "@alcove/psi/singlePassIndexTable";
 import {
   linkViaSinglePassPSI,
   type SinglePassSessionBounds,
-} from "../src/psi/singlePassLink.ts";
+} from "@alcove/psi/singlePassLink";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   declaredEffectiveKeyCount,
@@ -27,12 +27,12 @@ import { formatCount } from "@alcove/failure-causes/formatCount";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../src/internal/psi/singlePassSizing.ts";
+} from "@alcove/psi/singlePassSizing";
 import { MAX_LINKAGE_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { UsageError, ConnectionError } from "@alcove/errors/errors";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { AssociationTable } from "../src/psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 const psiLibrary = await PSI();
 

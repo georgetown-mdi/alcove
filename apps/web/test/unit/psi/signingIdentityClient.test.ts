@@ -18,7 +18,7 @@ import {
 // arrived. These pin that re-validation and the status/HTTP dispatch around it.
 
 /** A canonical 43-character fingerprint (the final character drawn from the
- * aligned set core's regex requires). */
+ * aligned set `@alcove/signing`'s regex requires). */
 const FINGERPRINT = "B".repeat(42) + "A";
 
 const IDENTITY_FILE = ".alcove-signing-identity.json";

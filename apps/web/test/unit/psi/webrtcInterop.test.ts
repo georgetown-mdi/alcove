@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { default as EventEmitter } from "eventemitter3";
 
 import { ConnectionError } from "@alcove/errors/errors";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { supportedVersions } from "@alcove/core/kex";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
+import { supportedVersions } from "@alcove/session/kex";
 
 import {
   dialAsAcceptor,

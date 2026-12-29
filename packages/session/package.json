@@ -1,0 +1,28 @@
+{
+  "name": "@alcove/session",
+  "version": "0.1.0",
+  "description": "The secured session two parties hold: the key exchange, authentication, the encrypted connection, and the shared secret's rotation",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/connection": "file:../../packages/connection",
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/failure-causes": "file:../../packages/failure-causes",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "zod": "^4.6.7"
+  }
+}

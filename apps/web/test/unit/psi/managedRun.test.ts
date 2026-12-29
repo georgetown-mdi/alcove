@@ -1090,7 +1090,7 @@ describe("rerunFailureLastRun: the runner's failure bookkeeping", () => {
   });
 
   test("a security-kind failure after the data exchange began records transport, not auth", () => {
-    // Core's EncryptedMessageConnection can raise a security-kind error on a tampered
+    // @alcove/session's EncryptedMessageConnection can raise a security-kind error on a tampered
     // frame mid-data-exchange; past the phase boundary that is not the pre-disclosure
     // handshake failure, so it records "transport" (the neither-way disclosure bucket)
     // rather than the nothing-disclosed "auth".
@@ -1234,7 +1234,7 @@ describe("rerunFailureLastRun: the runner's failure bookkeeping", () => {
 describe("remapLapsedRunFailure: a bound that lapses mid-run", () => {
   const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 
-  /** Core's expiry errors have the recovery-hint mark (preserved across the
+  /** The expiry errors have the recovery-hint mark (preserved across the
    * security re-wrap). */
   function taggedExpiryError(): Error {
     return markStatesItsOwnNextStep(
@@ -1273,7 +1273,7 @@ describe("remapLapsedRunFailure: a bound that lapses mid-run", () => {
   });
 
   test("an internal fault on a lapsed record is not re-mapped to the expiry", () => {
-    // Core's single-pass reply-cap safety check raises a marked
+    // `@alcove/psi`'s single-pass reply-cap safety check raises a marked
     // InternalConsistencyError mid-data-exchange -- so a bound that lapses
     // during a long run satisfies the mark and the lapse alike, unlike the
     // handshake-time expiry the re-map exists for. Re-mapping it would report a

@@ -18,7 +18,7 @@ import type {
   LinkageTerms,
   Output,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { partFrame } from "../utils/matchedListPartFrames.ts";
+import { partFrame } from "@alcove/psi/testing/matchedListPartFrames";
 
 // The most payload rows a test admits from its partner.
 const PAYLOAD_ROWS_ADMITTED = 1_000;

@@ -13,19 +13,19 @@ import {
 import {
   generateSigningIdentity,
   computeCertificateFingerprint,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { SigningConfig } from "@alcove/core/config/signing";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type { SigningConfig } from "@alcove/signing/signing";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import {
   signReceiptContent,
   verifyReceiptSignature,
-} from "@alcove/core/records/signedReceipt";
-import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
+import type { ReceiptContent } from "@alcove/records/signedReceipt";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import {

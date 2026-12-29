@@ -6,7 +6,7 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 
 import { parkWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
 import { webSocketRelayDialsFor } from "../../../src/connection/webrtc/websocketRelayDial";

@@ -13,23 +13,23 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import {
   EXCHANGE_KEYS_VERSION,
   EXCHANGE_RECORD_VERSION,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   serializeDualSignedRecord,
   SIGNED_RECEIPT_VERSION,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
+import type { ReceiptContent } from "@alcove/records/signedReceipt";
 import * as fileUtils from "@alcove/party-files/fileUtils";
 import * as identityFile from "@alcove/party-files/signingIdentityFile";
 

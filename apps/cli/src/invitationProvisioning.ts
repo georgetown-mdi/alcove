@@ -10,16 +10,16 @@
 
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
-import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
+import { computeCertificateFingerprint } from "@alcove/signing/signingIdentity";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type { ExchangeDataSpec } from "@alcove/core/exchange";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 import { shownPath } from "@alcove/party-files/commandLine";
 
 import {

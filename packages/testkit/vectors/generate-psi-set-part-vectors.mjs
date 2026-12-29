@@ -10,7 +10,7 @@
 // followed by the next slice of the set (docs/spec/LINKAGE_MESSAGES.md, "A PSI set is
 // sent in parts"). The headers are written here with Buffer's own integer
 // writers rather than by the module under test, and
-// packages/core/test/psi/psiSetPartVectors.test.ts replays the file against
+// packages/psi/test/psiSetPartVectors.test.ts replays the file against
 // psiSetParts and receivePsiSet. The set bytes are synthetic: the engine's own
 // serialization is pinned by psi-engine-wire-vectors.json, and what is pinned
 // here is how a set is cut and framed.
@@ -99,7 +99,7 @@ const vectors = {
     "synthetic; the engine's serialization is pinned by " +
     "psi-engine-wire-vectors.json. `refusals` are part sequences a receiver " +
     "refuses before joining them, with the refusal's fixed tail. Replayed by " +
-    "packages/core/test/psi/psiSetPartVectors.test.ts; regenerate with " +
+    "packages/psi/test/psiSetPartVectors.test.ts; regenerate with " +
     "generate-psi-set-part-vectors.mjs in this directory.",
   headerBytes: HEADER_BYTES,
   sets,

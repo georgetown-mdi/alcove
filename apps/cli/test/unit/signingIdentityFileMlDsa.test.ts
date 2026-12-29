@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { UsageError } from "@alcove/errors/errors";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   loadSigningCertificate,
@@ -15,9 +15,9 @@ import { pathAsShellWord } from "../platformPaths";
 
 // This runtime does ML-DSA-87; the loader is put on one that verifies it and
 // cannot sign with it, as a runtime without ML-DSA-87 signing would be.
-vi.mock("@alcove/core/records/signingIdentity", async (importActual) => {
+vi.mock("@alcove/signing/signingIdentity", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/records/signingIdentity")>();
+    await importActual<typeof import("@alcove/signing/signingIdentity")>();
   return {
     ...actual,
     parseSigningIdentity: (raw: unknown) =>

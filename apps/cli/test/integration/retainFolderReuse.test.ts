@@ -8,7 +8,7 @@ import {
   type FileSyncOptions,
   type SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 

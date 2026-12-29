@@ -19,12 +19,12 @@ import {
   classifyFailure,
   firstLinkBehindTransportWraps,
 } from "@alcove/core/failureClass";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import {
   classifyInboundValue,
   concatChunks,
   unpackFrame,
-} from "@alcove/core/connection/peerjsWire";
+} from "@alcove/webrtc/peerjsWire";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { saveKeyFile } from "../../../src/keyFile";
@@ -64,8 +64,8 @@ const mockState = vi.hoisted(() => ({
   forceRequestEncryptionOff: false,
 }));
 
-vi.mock("@alcove/core/auth", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/auth")>();
+vi.mock("@alcove/session/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/session/auth")>();
   return {
     ...actual,
     authenticateConnection: (

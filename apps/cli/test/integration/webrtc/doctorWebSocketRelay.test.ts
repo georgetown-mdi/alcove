@@ -4,7 +4,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 

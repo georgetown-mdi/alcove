@@ -2,22 +2,22 @@ import { existsSync } from "node:fs";
 import * as path from "node:path";
 import { Worker, isMarkedAsUntransferable } from "node:worker_threads";
 
-import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
+import { type InboundFrameMemoryCheck } from "@alcove/file-sync/fileSyncMessageLoop";
 import { INBOUND_FRAME_MEMORY_MULTIPLES } from "@alcove/connection/inboundFrameMemory";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
   type PsiFrameHandOff,
-} from "@alcove/core/psi/psiEngine";
-import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+} from "@alcove/psi/psiEngine";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
 import {
   WorkerPsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerRequest,
   type PsiWorkerResponse,
   type WorkerPsiEngineOptions,
-} from "@alcove/core/psi/psiWorkerEngine";
+} from "@alcove/psi/psiWorkerEngine";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type { CliPsiWorkerInit } from "./psiBackend";

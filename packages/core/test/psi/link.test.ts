@@ -2,28 +2,28 @@ import { expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import type { PSIParticipant } from "../../src/psi/participant.ts";
+import type { PSIParticipant } from "@alcove/psi/participant";
 import {
   linkViaPSI,
   exchangeMappedElements,
   mappedElementEntryBytes,
   mappedElementSource,
   returnedElementSource,
-} from "../../src/psi/cascadeLink.ts";
+} from "@alcove/psi/cascadeLink";
 import {
   linkViaSinglePassPSI,
   receiveResolvedTable,
   resolvedTableSource,
   sendResolvedTable,
   type SinglePassSessionBounds,
-} from "../../src/psi/singlePassLink.ts";
+} from "@alcove/psi/singlePassLink";
 import {
   encodeInt32LE,
   decodeInt32LE,
   encodeSinglePassReply,
   decodeSinglePassReply,
-} from "../../src/psi/singlePassReplyCodec.ts";
-import { getDistinctValuesAndIndices } from "../../src/psi/singlePassIndexTable.ts";
+} from "@alcove/psi/singlePassReplyCodec";
+import { getDistinctValuesAndIndices } from "@alcove/psi/singlePassIndexTable";
 import {
   withholdsSenderAssociationTable,
   type LinkageCardinality,
@@ -49,12 +49,12 @@ import { formatCount } from "@alcove/failure-causes/formatCount";
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../../src/internal/psi/singlePassSizing.ts";
+} from "@alcove/psi/singlePassSizing";
 import {
   singlePassCeilingBreach,
   singlePassDatasetExceedsCap,
 } from "@alcove/failure-causes/singlePassSize";
-import { MAX_AEAD_FRAME_BYTES } from "../../src/connection/encryptedMessageConnection.ts";
+import { MAX_AEAD_FRAME_BYTES } from "@alcove/session/encryptedMessageConnection";
 
 import {
   createMessagePipe,
@@ -65,8 +65,8 @@ import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessage,
 } from "@alcove/connection/fileSyncFraming";
-import { makeConnectedConn } from "../utils/fileSyncConnectionFixture.ts";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import { makeConnectedConn } from "@alcove/file-sync/testing/fileSyncConnectionFixture";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import {
   InternalConsistencyError,
   ProtocolRefusalError,
@@ -83,19 +83,23 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
-import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
+import { sortAssociationTable } from "@alcove/psi/testing/associationTableOrder";
 import { ISSUES_URL } from "@alcove/errors/projectLinks";
-import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
-import { partFrame, readPartFrame } from "../utils/matchedListPartFrames.ts";
-import { sendMatchedList } from "../../src/internal/psi/matchedListParts.ts";
+import { fanOutFreeBounds } from "@alcove/psi/testing/singlePassBounds";
+import {
+  partFrame,
+  readPartFrame,
+} from "@alcove/psi/testing/matchedListPartFrames";
+import { sendMatchedList } from "@alcove/psi/matchedListParts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   RESOLVED_TABLE_LAYOUT,
   RETURNED_ELEMENT_LAYOUT,
   receiveWordList,
-} from "../../src/internal/psi/uint32ListParts.ts";
-import { mirrorCardinality } from "../utils/candidateSetBounds.ts";
-import { makeMockClient, makeParticipant } from "../utils/support.ts";
+} from "@alcove/psi/uint32ListParts";
+import { mirrorCardinality } from "@alcove/psi/testing/candidateSetBounds";
+import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
+import { makeParticipant } from "@alcove/psi/testing/psiRuns";
 
 const psiLibrary = await PSI();
 

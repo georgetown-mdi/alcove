@@ -11,10 +11,10 @@ import {
   RENDEZVOUS_ROLES,
   deriveRendezvousPeerId,
   handshakeRoleForRendezvousRole,
-} from "../../src/rendezvous.ts";
+} from "@alcove/webrtc/rendezvous";
 
 import type { InvitationToken } from "../../src/config/invitation.ts";
-import type { RendezvousRole } from "../../src/rendezvous.ts";
+import type { RendezvousRole } from "@alcove/webrtc/rendezvous";
 
 /**
  * The core half of the CLI<->web WebRTC interop conformance check: a CLI

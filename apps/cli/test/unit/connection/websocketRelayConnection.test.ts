@@ -4,11 +4,11 @@ import {
   PeerJsFrameEncoder,
   packCloseSentinel,
   packValue,
-} from "@alcove/core/connection/peerjsWire";
+} from "@alcove/webrtc/peerjsWire";
 import {
   BoundedInboundFrames,
   boundedInboundFramesWithBounds,
-} from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/webrtcInboundBounds";
 import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import {
   ConnectionError,
@@ -22,7 +22,7 @@ import {
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   checkWebSocketRelayProof,
@@ -60,7 +60,7 @@ import type {
 } from "../../../src/connection/webrtc/websocketRelayConnection";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { InboundBoundOverrides } from "@alcove/core/connection/webrtcInboundBounds";
+import type { InboundBoundOverrides } from "@alcove/webrtc/webrtcInboundBounds";
 
 /**
  * A WebSocket stand-in with the surface the relay transport uses, standing in

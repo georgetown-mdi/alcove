@@ -10,7 +10,7 @@
  * the control flow.
  */
 
-import { rotatedKeyExpires } from "@alcove/core/config/keyFile";
+import { rotatedKeyExpires } from "@alcove/session/keyFile";
 
 import type {
   ManagedExchangeFailureKind,
@@ -33,7 +33,7 @@ export interface RotationWriteBack {
 
 /**
  * Compute the rotation write-back for a run. With `tokenMaxAgeDays` set,
- * `expires` is restamped by core's {@link rotatedKeyExpires}, the rule the CLI
+ * `expires` is restamped by @alcove/session's {@link rotatedKeyExpires}, the rule the CLI
  * key file uses; without it, `expires` is `null`.
  *
  * @throws {RangeError} as {@link rotatedKeyExpires} does, prefixed with

@@ -15,8 +15,8 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
-import { KeyFileSchema } from "@alcove/core/config/keyFile";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { KeyFileSchema } from "@alcove/session/keyFile";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 
 import {
   CREDENTIAL_FILE_FIELDS,

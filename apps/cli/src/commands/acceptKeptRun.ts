@@ -1,5 +1,5 @@
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
-import { partnerPinIsPresent } from "@alcove/core/config/signing";
+import { partnerPinIsPresent } from "@alcove/signing/signing";
 import { withInvitationRetainMode } from "@alcove/core/config/invitationFileHandling";
 import {
   unusableSettings,

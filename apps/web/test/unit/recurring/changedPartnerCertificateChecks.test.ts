@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
 
@@ -13,7 +13,7 @@ import { rerunFailureLastRun } from "@psi/managed/managedRun";
 
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
-import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
+import type { SigningCertificate } from "@alcove/signing/signingIdentity";
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
   (await import("../../utils/clientConfigMock")).clientConfigMock(

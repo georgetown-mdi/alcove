@@ -45,7 +45,7 @@ Four properties of the code fix what a mechanism can do.
    The peer ids, the relay key and the token-less exchange id all derive from the current secret ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation)).
    Anything compared in the handshake is compared only between parties that already share a secret.
 2. **On `sftp` and `filedrop`, they do meet.**
-   The rendezvous is the configured folder, and each party names its files under a fresh random id (`uuidv4()` in `FileSyncConnection`, `packages/core/src/connection/fileSyncConnection.ts`), so two parties on different secrets reach the key exchange and fail there.
+   The rendezvous is the configured folder, and each party names its files under a fresh random id (`uuidv4()` in `FileSyncConnection`, `packages/file-sync/src/fileSyncConnection.ts`), so two parties on different secrets reach the key exchange and fail there.
 3. **The first key-exchange message does not depend on the secret.**
    Message 1 is the initiator's ephemeral share and its encryption flag; the secret first shapes a message in the responder's confirmation tag in message 2 ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Message flow).
    So the initiator does not commit to a secret before the responder has answered.
@@ -133,7 +133,7 @@ What the responder value adds is the property the shipped derivation has against
 
 - **One party's predictable randomness exposes nothing.** An adversary who can predict the initiator's randomness knows its ephemeral scalar and `N_I`, and so computes the ECDH shared secret and its derived blocks from the responder's public share, but `N_R` travels under a key derived from the session key, which mixes the pre-shared secret.
   The same holds the other way for the responder, so either party's sound random source keeps the next secret from an outsider.
-  That holds whichever party initiates: on `webrtc` the acceptor always does ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#roles)), and on `sftp` and `filedrop` the role follows arrival order (`packages/core/src/connection/fileSyncRendezvous.ts`).
+  That holds whichever party initiates: on `webrtc` the acceptor always does ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#roles)), and on `sftp` and `filedrop` the role follows arrival order (`packages/file-sync/src/fileSyncRendezvous.ts`).
 - **Both parties' predictable randomness exposes the next secret.** An adversary who can predict both computes `ka`, `N_I` and `N_R` from the recorded handshake, and so the next secret, without ever holding a secret; from then on it holds the current secret.
   The shipped derivation mixes the pre-shared secret into the rotated secret, so that adversary computes nothing today.
   Every next secret independent of the current one has this exposure: its inputs are the key agreement and fresh randomness, and that adversary knows all of them.
@@ -226,7 +226,7 @@ So no sequence of cut runs leaves the two sides without a common secret, within 
 Which side holds a previous secret follows from this order.
 A side keeps one only when it stored as the initiator of the run that rotated, and it keeps the secret that run's handshake used; a store made as responder keeps none, and drops any previous or unshared secret the side held.
 In a cut run the side left ahead is that run's initiator and the side left behind its responder.
-The ahead side may take either role in the next run: on `sftp` and `filedrop` the role follows arrival order (`packages/core/src/connection/fileSyncRendezvous.ts`), so it swaps from run to run, and a heal run can have the ahead side as responder, as above.
+The ahead side may take either role in the next run: on `sftp` and `filedrop` the role follows arrival order (`packages/file-sync/src/fileSyncRendezvous.ts`), so it swaps from run to run, and a heal run can have the ahead side as responder, as above.
 On `webrtc` the roles are fixed, the acceptor always the initiator ([WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#roles)), so there only the acceptor ever holds a previous secret.
 
 - **A heal run** completes under the previous secret and draws fresh `N_I` and `N_R` like any run, from which both sides derive a next secret with that run's `ka`.

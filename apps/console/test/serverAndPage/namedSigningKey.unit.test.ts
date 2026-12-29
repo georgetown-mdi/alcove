@@ -14,7 +14,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   fetchSharedSigningKeys,
   resolveSigningFingerprint,

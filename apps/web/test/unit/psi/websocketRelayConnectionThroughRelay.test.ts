@@ -8,7 +8,7 @@ import { ConnectionError } from "@alcove/errors/errors";
 import { RELAY_PATH } from "@alcove/websocket-relay/protocol";
 import { attachWebSocketRelay } from "@alcove/websocket-relay";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { raceOffsetStarts } from "@alcove/core/testing/connection/relayFallbackStarts";
+import { raceOffsetStarts } from "@alcove/relay/testing/relayFallbackStarts";
 
 import {
   openWebSocketRelayConnection,
@@ -23,7 +23,7 @@ import type {
 } from "../../../src/psi/transport/websocketRelayConnection.js";
 import type { AddressInfo } from "node:net";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { OffsetStartParty } from "@alcove/core/testing/connection/relayFallbackStarts";
+import type { OffsetStartParty } from "@alcove/relay/testing/relayFallbackStarts";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "../../../src/psi/transport/runConnection.js";

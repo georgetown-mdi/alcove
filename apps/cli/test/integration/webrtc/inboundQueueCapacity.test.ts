@@ -6,7 +6,7 @@ import {
   MAX_PSI_SET_WEBRTC_FRAMES,
   countOnlyRunAheadBytes,
 } from "@alcove/connection/messageConnection";
-import { psiSetByteBound } from "@alcove/core/psi/psiSetParts";
+import { psiSetByteBound } from "@alcove/psi/psiSetParts";
 
 import { startBrokerProcess } from "../../signaling/brokerProcess";
 import {

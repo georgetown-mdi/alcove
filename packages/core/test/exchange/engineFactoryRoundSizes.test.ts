@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 import { runExchange } from "../../src/exchange.ts";
 
 import type {

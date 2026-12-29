@@ -4,7 +4,7 @@
  * a run connects of a registration the registrar did not confirm, the signed
  * registration of the rotated key after a run, and the enrollment made with
  * the relay-owner token, and the registration a re-invite makes of its fresh
- * secret's key. The requests and their answers are core's
+ * secret's key. The requests and their answers are @alcove/relay's
  * (`relayRegistrarClient.ts`), shared with the command line.
  *
  * Where each credential lives. The pre-rotation secret a registration is
@@ -26,7 +26,7 @@ import {
   relayRegistrarLabel,
   relayRegistrationNotice,
   relayRegistrationOutcomeDetail,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import {
   failureCauseSentence,
   markFailureCause,
@@ -49,7 +49,7 @@ import type {
 import type {
   RelayRegistrationEnvironment,
   RelayRegistrationOutcome,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 import type {

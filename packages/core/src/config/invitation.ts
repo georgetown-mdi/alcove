@@ -13,7 +13,7 @@ import {
   relayLocatorSchema,
 } from "@alcove/connection-settings/connection";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
-import { FINGERPRINT_REGEX } from "./signing.ts";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import {
   directoryFormsAreExclusive,
   fileSyncDirectories,

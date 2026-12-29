@@ -1,6 +1,6 @@
 /**
  * The browser's minting of a TURN credential from the relay provider's TURN
- * key an exchange's own relay names, through core's
+ * key an exchange's own relay names, through @alcove/relay's
  * `mintProviderTurnCredential`, so the browser and the command line send the
  * same request: the lifetime set on every call, and only `turns:` urls on the
  * provider's own host kept, port 443 first (docs/spec/RELAY_CREDENTIALS.md,
@@ -13,7 +13,7 @@ import {
   mintProviderTurnCredential,
   providerTurnEntryToMint,
   turnProviderMintFailureCause,
-} from "@alcove/core/turnProvider";
+} from "@alcove/relay/turnProvider";
 import {
   failureCauseOf,
   failureCauseSentence,
@@ -25,7 +25,7 @@ import type {
   MintedTurnServer,
   TurnProviderMintOutcome,
   TurnProviderTransport,
-} from "@alcove/core/turnProvider";
+} from "@alcove/relay/turnProvider";
 import type { OwnRelayProvider } from "./ownRelaySetting";
 import type { RunRelayPlan } from "./runRelayPlan";
 import type { TURN_KEY_REFUSED_STATUSES } from "@alcove/connection-settings/turnProviders";
@@ -234,7 +234,7 @@ function providerEntryToMint(
 }
 
 /** Whether a run mints from `provider`'s TURN key: false where
- * `allowedRelays` leave the provider's TURN host out, as core's
+ * `allowedRelays` leave the provider's TURN host out, as @alcove/relay's
  * `providerTurnEntryToMint` judges it. */
 export function providerTurnMintsUnder(
   provider: OwnRelayProvider,
@@ -337,7 +337,7 @@ export interface RunProviderTurn {
   /** The key's API token, read as the run mints; undefined where none is
    * held. */
   readToken: () => string | undefined | Promise<string | undefined>;
-  /** How the mint is sent; core's default when unset. */
+  /** How the mint is sent; `@alcove/relay`'s default when unset. */
   transport?: TurnProviderTransport;
   /** The run's own signal, which ends the mint. */
   signal?: AbortSignal;

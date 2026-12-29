@@ -12,7 +12,7 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/config/invitation";
-import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
+import { isProtocolGrammarName } from "@alcove/file-sync/fileSyncNames";
 
 import { MAX_INPUT_NAME_LENGTH } from "@alcove/console-job-api/workInputName";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";

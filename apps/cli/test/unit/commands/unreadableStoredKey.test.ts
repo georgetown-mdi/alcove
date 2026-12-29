@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 
 import { buildCli } from "../../../src/cliParser";
 import { saveKeyFile } from "../../../src/keyFile";

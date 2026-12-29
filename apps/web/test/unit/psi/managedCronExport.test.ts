@@ -11,8 +11,8 @@ import {
 import {
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
-} from "@alcove/core/relayCredential";
-import { KeyFileSchema } from "@alcove/core/config/keyFile";
+} from "@alcove/relay/relayCredential";
+import { KeyFileSchema } from "@alcove/session/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";

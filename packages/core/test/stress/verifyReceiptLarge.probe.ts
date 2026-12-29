@@ -10,19 +10,19 @@
 
 import { performance } from "node:perf_hooks";
 
-import { buildExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import { buildExchangeRecord } from "@alcove/records/exchangeRecord";
 import {
   reconstructCommittedData,
   verifyExchangeRecord,
-} from "../../src/records/recordVerification.ts";
+} from "@alcove/records/recordVerification";
 
-import type { CommittedPayload } from "../../src/records/exchangeRecord.ts";
+import type { CommittedPayload } from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { CSVRow } from "@alcove/csv/file";
 import type {
   RecordVerificationOutcome,
   RetainedResult,
-} from "../../src/records/recordVerification.ts";
+} from "@alcove/records/recordVerification";
 
 export interface ProbeResult {
   readonly rows: number;

@@ -8,7 +8,7 @@ import {
   buildExchangeRecord,
   parseExchangeRecord,
   serializeExchangeRecord,
-} from "../../src/records/exchangeRecord.ts";
+} from "@alcove/records/exchangeRecord";
 import {
   matchedPairCount,
   prepareForExchange,
@@ -25,7 +25,7 @@ import {
   reconstructCommittedData,
   toRetainedResult,
   verifyExchangeRecord,
-} from "../../src/records/recordVerification.ts";
+} from "@alcove/records/recordVerification";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import type {
@@ -37,8 +37,8 @@ import type {
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
 import type { PartnerPayload } from "../../src/payloadExchange.ts";
-import type { RetainedResult } from "../../src/records/recordVerification.ts";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import type { RetainedResult } from "@alcove/records/recordVerification";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { CSVRow } from "@alcove/csv/file";
 
 const psiLibrary = await PSI();

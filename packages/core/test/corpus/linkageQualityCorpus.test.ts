@@ -7,7 +7,7 @@ import { runExchange } from "../../src/exchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import type { ExchangeResult } from "../../src/exchange.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 import {
   buildCorpus,
   CORPUS_COLUMNS,

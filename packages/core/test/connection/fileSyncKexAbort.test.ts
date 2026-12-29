@@ -8,12 +8,12 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { describe, expect, test, vi } from "vitest";
 
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import {
   FileSyncConnection,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "../../src/connection/fileSyncConnection.ts";
-import { ackMarkerName } from "../../src/connection/fileSyncNames.ts";
+} from "@alcove/file-sync/fileSyncConnection";
+import { ackMarkerName } from "@alcove/file-sync/fileSyncNames";
 import {
   fromEventConnection,
   type MessageConnection,
@@ -23,12 +23,12 @@ import {
   ConnectionError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
-import { runKex, supportedVersions } from "../../src/kex.ts";
+import { runKex, supportedVersions } from "@alcove/session/kex";
 import {
   isKeyExchangeAbort,
   partnerAbortedKeyExchange,
-} from "../../src/keyExchangeAbort.ts";
-import { deriveHistoryVerifier } from "../../src/rotationHistory.ts";
+} from "@alcove/connection/keyExchangeAbort";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import * as BoundedJson from "@alcove/untrusted-text/boundedJson";
 import {
   encodeHello,
@@ -36,7 +36,7 @@ import {
   readHello,
 } from "@alcove/connection/versionHello";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
 
 vi.mock("@alcove/untrusted-text/boundedJson", async (importOriginal) => {
   const original = await importOriginal<typeof BoundedJson>();

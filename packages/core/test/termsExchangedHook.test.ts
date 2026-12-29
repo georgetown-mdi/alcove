@@ -9,7 +9,7 @@ import {
   InvitationTermDivergenceError,
   PeerAbortError,
 } from "@alcove/errors/errors";
-import type { NextSecretInputs } from "../src/nextSecret.ts";
+import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { randomBytes } from "@alcove/crypto-primitives/crypto";
 import { getLogger } from "@alcove/untrusted-text/logger";

@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 
 import { IMAGE_HEAP_LIMIT_MIB, suggestedHeapMiB } from "@alcove/cli-contract";
-import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
+import { type InboundFrameMemoryCheck } from "@alcove/file-sync/fileSyncMessageLoop";
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
 import {
   inboundPsiFramePeakBytes,
@@ -17,8 +17,8 @@ import {
   markFailureCause,
   type FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
-import { type PsiBackendSelection } from "@alcove/core/psi/psiBackend";
-import { type JoinedSetCheck } from "@alcove/core/psi/psiSetParts";
+import { type PsiBackendSelection } from "@alcove/psi/psiBackend";
+import { type JoinedSetCheck } from "@alcove/psi/psiSetParts";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import { exposeGc } from "./util/exposeGc";

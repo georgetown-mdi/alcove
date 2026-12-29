@@ -294,7 +294,7 @@ function createIdentityExclusively(filePath) {
  * file holds none. */
 async function fingerprintLineOf(filePath) {
   const { certificateFromIdentityDocument, computeCertificateFingerprint } =
-    await import("@alcove/core/records/signingIdentity");
+    await import("@alcove/signing/signingIdentity");
   try {
     const certificate = await certificateFromIdentityDocument(
       JSON.parse(fs.readFileSync(filePath, "utf8")),

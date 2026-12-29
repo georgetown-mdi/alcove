@@ -16,7 +16,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 
 import {
   AGREED_TERMS_DOWNLOAD_LABEL,

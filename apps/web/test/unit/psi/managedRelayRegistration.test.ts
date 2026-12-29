@@ -2,7 +2,7 @@ import {
   RelayRegistrarSchema,
   generateSharedSecret,
 } from "@alcove/connection-settings/connection";
-import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { deriveRelayKey } from "@alcove/relay/relayCredential";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";

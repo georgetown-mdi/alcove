@@ -14,8 +14,8 @@ import {
   drawRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "../src/nextSecret.ts";
-import type { NextSecretInputs } from "../src/nextSecret.ts";
+} from "@alcove/session/nextSecret";
+import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
@@ -39,7 +39,7 @@ import {
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { recordingConnection } from "./utils/recordingConnection.ts";
+import { recordingConnection } from "@alcove/connection/testing/recordingConnection";
 
 // The rotation step of the terms exchange: the responder's value on terms
 // message 2, its rules, and the store order

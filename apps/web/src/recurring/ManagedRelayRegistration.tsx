@@ -14,7 +14,7 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { RelayRegistrarSchema } from "@alcove/connection-settings/connection";
-import { relayRegistrarLabel } from "@alcove/core/relayRegistrarClient";
+import { relayRegistrarLabel } from "@alcove/relay/relayRegistrarClient";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {

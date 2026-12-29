@@ -6,7 +6,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { besideFile } from "@alcove/cli-contract/config-paths";
-import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { NEW_INVITATION_REMEDY } from "@alcove/session/auth";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
 import {
   keyFileRefusedAsNewer,
@@ -14,7 +14,7 @@ import {
   KeyFileSchema,
   rotatedKeyExpires,
   serializeKeyFile,
-} from "@alcove/core/config/keyFile";
+} from "@alcove/session/keyFile";
 import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
@@ -29,8 +29,8 @@ import {
   deriveHistoryVerifier,
   isHistoryVerifierOf,
   pruneRotationHistory,
-} from "@alcove/core/rotationHistory";
-import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
+} from "@alcove/session/rotationHistory";
+import { MS_PER_DAY } from "@alcove/session/msPerDay";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -46,9 +46,9 @@ import { sentenceWithOwnValue } from "./ownValueSentence";
 import { parseSensitiveJson, type SensitiveFileLabel } from "./sensitiveFile";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { KeyFile } from "@alcove/session/keyFile";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 import type {
   FailureCauseOfKind,
   KeyFileUnusableFailure,
@@ -73,7 +73,7 @@ import { pathForSystem } from "@alcove/party-files/realPath";
 import type { KeyStore } from "./keyStore";
 import { keyStoreWords, sentenceStart } from "./keyStoreWords";
 
-export type { KeyFile } from "@alcove/core/config/keyFile";
+export type { KeyFile } from "@alcove/session/keyFile";
 
 /** A store's kind and location, all a message about it reads. */
 type StoreNamed = Pick<KeyStore, "kind" | "location">;
@@ -346,7 +346,7 @@ function parseKeyFile(source: string, keyFilePath: string): KeyFile {
 
 /**
  * Build the `.alcove.key` contents to persist after a successful key exchange.
- * When `tokenMaxAgeDays` is set, `expires` is stamped by core's
+ * When `tokenMaxAgeDays` is set, `expires` is stamped by @alcove/session's
  * {@link rotatedKeyExpires}; when omitted, the rotated token holds no
  * `expires`.
  *
@@ -924,9 +924,9 @@ const KEY_FILE_PARSE_FAILURE_SUFFIX = "could not be parsed as JSON";
 /**
  * The stored key, with a key file the run cannot read refused as an
  * unreadable entry (exit 64): a file that does not parse as JSON, a failure of
- * core's key-file schema (a newer format included), or a system error of the
- * read. The refusal carries a cause only for the system error; the others'
- * text is already the detail. Any other error the load raises, and any
+ * `@alcove/session`'s key-file schema (a newer format included), or a system
+ * error of the read. The refusal carries a cause only for the system error; the
+ * others' text is already the detail. Any other error the load raises, and any
  * failure of a secrets manager, which states its own class and message, pass
  * through.
  */

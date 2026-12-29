@@ -11,7 +11,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -106,7 +106,7 @@ import type {
   ReceiptsPartnerFingerprint,
   SigningKeyInUse,
 } from "@psi/receiptsModel";
-import type { CertificateBody } from "@alcove/core/records/signingIdentity";
+import type { CertificateBody } from "@alcove/signing/signingIdentity";
 import type { JobSigningChoice } from "@alcove/console-job-api/intentSchemas";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";

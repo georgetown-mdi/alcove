@@ -2,16 +2,16 @@ import { RTCPeerConnection } from "werift";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
-import { authenticateConnection } from "@alcove/core/auth";
+import { authenticateConnection } from "@alcove/session/auth";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { raceOffsetStarts } from "@alcove/core/testing/connection/relayFallbackStarts";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
+import { raceOffsetStarts } from "@alcove/relay/testing/relayFallbackStarts";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 
 import {
@@ -29,7 +29,7 @@ import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { OffsetStartParty } from "@alcove/core/testing/connection/relayFallbackStarts";
+import type { OffsetStartParty } from "@alcove/relay/testing/relayFallbackStarts";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RTCIceServer } from "werift";
 

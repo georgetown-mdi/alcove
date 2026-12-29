@@ -13,19 +13,23 @@ vi.mock("@alcove/linkage-terms/linkageTermsPolicy", async (importOriginal) => {
   return { ...original, candidateSetIsImplementedForStrategy: () => true };
 });
 
-import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import { recordingConnection } from "../utils/recordingConnection.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
+import { recordingConnection } from "@alcove/connection/testing/recordingConnection";
 import {
   candidateSetBounds,
   declaredKeyWidths,
   mirrorCardinality,
   type Column,
-} from "../utils/candidateSetBounds.ts";
-import { readPartFrame } from "../utils/matchedListPartFrames.ts";
-import { makeParticipant, runCascade, settleWithin } from "../utils/support.ts";
+} from "@alcove/psi/testing/candidateSetBounds";
+import { readPartFrame } from "@alcove/psi/testing/matchedListPartFrames";
+import {
+  makeParticipant,
+  runCascade,
+  settleWithin,
+} from "@alcove/psi/testing/psiRuns";
 import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 // The conformance corpus over ragged and fanned-out inputs together that

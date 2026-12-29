@@ -4,10 +4,10 @@ import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   MAX_SIGNALING_SERVER_URL_LENGTH,
   publishedSignalingServerURL,
-} from "@alcove/core/signalingDiscovery";
+} from "@alcove/webrtc/signalingDiscovery";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
-import { resolveWebAppSignalingServer } from "@alcove/core/webAppSignaling";
+import { resolveWebAppSignalingServer } from "@alcove/webrtc/webAppSignaling";
 
 import {
   OWN_RELAY_REFUSED_PREFIX,
@@ -47,9 +47,9 @@ export interface AuthoredSignalingServer {
 
 /**
  * Thrown when the web app the operator named cannot be reached, or does not
- * answer usably in time. The message is core's, ending on what to type
- * instead, then what to check about the network's proxy where the read went
- * through one; the route answers it with a `502`.
+ * answer usably in time. The message is `@alcove/webrtc`'s, ending on what to
+ * type instead, then what to check about the network's proxy where the read
+ * went through one; the route answers it with a `502`.
  */
 export class SignalingServerUnreachableError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -141,7 +141,7 @@ async function serverPublishedBy(
 
 /**
  * Validate a `PUT /api/jobs/webrtc` body and resolve the coordination server
- * it names: a `ws:`/`wss:` address held to core's
+ * it names: a `ws:`/`wss:` address held to @alcove/webrtc's
  * {@link publishedSignalingServerURL}, the rule the web app's build applies
  * to the server it publishes, or an `http:`/`https:` web app address resolved
  * through the server that app publishes. A `ws:` server is admitted with

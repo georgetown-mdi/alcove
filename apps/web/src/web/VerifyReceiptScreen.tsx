@@ -20,14 +20,14 @@ import {
   reproductionMismatchCauses,
   toRetainedResult,
   verifyExchangeRecord,
-} from "@alcove/core/records/recordVerification";
-import { MAX_AGREED_TERMS_FILE_BYTES } from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/recordVerification";
+import { MAX_AGREED_TERMS_FILE_BYTES } from "@alcove/records/agreedTerms";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { verificationTerms } from "@alcove/core/records/verificationTerms";
+import { verificationTerms } from "@alcove/records/verificationTerms";
 
 import {
   INITIAL_CSV_DELIMITER_CHOICE,
@@ -75,7 +75,7 @@ import {
 import type {
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type { ReactNode, Ref } from "react";
 import type {
   SavedExchangePartnerValues,
@@ -85,11 +85,11 @@ import type {
   VerdictTone,
   VerdictViewModel,
 } from "./verifyReceiptModel";
-import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { FileChoice } from "@components/FileDropzone";
-import type { RecordVerificationReport } from "@alcove/core/records/recordVerification";
+import type { RecordVerificationReport } from "@alcove/records/recordVerification";
 import type { StatusColour } from "@theme";
 
 const log = getLogger("VerifyReceiptScreen");
@@ -871,9 +871,9 @@ export function VerifyReceiptScreen() {
       }
       if (signedView !== undefined) setSignedVerdict(signedView);
     } catch (error) {
-      // The verify path is fail-safe in core (every check yields a status), so a
-      // throw here is an unexpected fault -- show it sanitized, never raw,
-      // and only while it is still this run's inputs that faulted.
+      // The verify path is fail-safe in `@alcove/records` (every check yields a
+      // status), so a throw here is an unexpected fault -- show it sanitized,
+      // never raw, and only while it is still this run's inputs that faulted.
       if (verdictGeneration.isCurrent(token)) {
         setVerdict(undefined);
         setSignedVerdict(undefined);

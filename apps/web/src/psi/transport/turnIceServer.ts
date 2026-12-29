@@ -8,12 +8,13 @@ import {
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   deriveRelayKey,
   mintRelayCredential,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 
 /**
  * Lifetime of the relay credential a run mints. It must outlast the peer wait
  * (`DEFAULT_PEER_WAIT_TIMEOUT_MS` in ./waitForConnection.ts) and the exchange
- * after it, and core refuses anything over one hour, so it is that ceiling.
+ * after it, and `@alcove/relay` refuses anything over one hour, so it is that
+ * ceiling.
  */
 export const RELAY_CREDENTIAL_TTL_SECONDS = RELAY_CREDENTIAL_MAX_TTL_SECONDS;
 

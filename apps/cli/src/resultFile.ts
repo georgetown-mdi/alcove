@@ -10,9 +10,9 @@ import {
   SHARED_SIGNING_KEY_CONSEQUENCE,
   UNUSED_SHARED_SIGNING_KEY_REMEDY,
 } from "@alcove/failure-causes/sharedSigningKey";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { UsageError } from "@alcove/errors/errors";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   messageWithOperatorText,

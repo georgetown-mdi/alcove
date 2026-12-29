@@ -9,7 +9,7 @@
 
 import { performance } from "node:perf_hooks";
 
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   fromEventConnection,
@@ -21,18 +21,18 @@ import {
   mappedElementEntryBytes,
   mappedElementSource,
   returnedElementSource,
-} from "../../src/psi/cascadeLink.ts";
+} from "@alcove/psi/cascadeLink";
 import {
   MAPPED_ELEMENT_LAYOUT,
   RETURNED_ELEMENT_LAYOUT,
   receiveWordList,
   wordListEntryBytes,
   type WordListLayout,
-} from "../../src/internal/psi/uint32ListParts.ts";
-import { makeRendezvousPair } from "../utils/fileSyncConnectionFixture.ts";
+} from "@alcove/psi/uint32ListParts";
+import { makeRendezvousPair } from "@alcove/file-sync/testing/fileSyncConnectionFixture";
 
-import type { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
-import type { BinaryListSource } from "../../src/internal/psi/matchedListParts.ts";
+import type { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import type { BinaryListSource } from "@alcove/psi/matchedListParts";
 
 export const PROBE_CASES = ["mappedElements", "payload"] as const;
 export type ProbeCase = (typeof PROBE_CASES)[number];

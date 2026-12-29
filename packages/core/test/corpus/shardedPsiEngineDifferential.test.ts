@@ -5,15 +5,15 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { PSI_SHARD_MIN_ELEMENTS } from "../../src/psi/shardedPsiEngine.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { PSI_SHARD_MIN_ELEMENTS } from "@alcove/psi/shardedPsiEngine";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import {
   fixEveryPermutation,
   keyedEngine,
   shardedEngine,
-} from "../utils/shardedPsiEngines.ts";
+} from "@alcove/psi/testing/shardedPsiEngines";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { PsiEngineMode } from "@alcove/psi/psiEngine";
 
 const wasm = await PSI();
 const native = await loadNativeAddonOrSkip();
@@ -46,7 +46,7 @@ describe.each([
         ctx.skip();
         return;
       }
-      const draws = fixEveryPermutation();
+      const draws = fixEveryPermutation((owner) => vi.spyOn(owner, "draw"));
       const values = permutedValues(elementsFor(engines));
       const single = {
         starter: keyedEngine(library, "starter", mode),
@@ -115,7 +115,7 @@ describe.each([
       ctx.skip();
       return;
     }
-    const draws = fixEveryPermutation();
+    const draws = fixEveryPermutation((owner) => vi.spyOn(owner, "draw"));
     const values = permutedValues(elementsFor(3));
     const single = keyedEngine(library, "starter", mode);
     const sharded = shardedEngine(

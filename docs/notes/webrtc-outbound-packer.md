@@ -70,7 +70,7 @@ The whole encoder was built, for two reasons the panel did not weigh.
 
 - Delegating leaves means importing the library at run time from
   `packages/core`, where it was a devDependency when the encoder was built.
-  Core's inbound structural scan reads the same wire format with no runtime
+  `@alcove/connection`'s inbound structural scan reads the same wire format with no runtime
   dependency on the package, by decision, so that the guard holds whether or not an app keeps it; the two
   halves of one format should not rest on different assumptions.
 - Delegation costs a `Packer` per leaf and an extra copy of every byte-array

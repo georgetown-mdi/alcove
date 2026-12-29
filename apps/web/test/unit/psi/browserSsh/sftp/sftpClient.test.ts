@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { MAX_DIRECTORY_ENTRIES } from "@alcove/core/connection/transportOperationBounds";
+import { MAX_DIRECTORY_ENTRIES } from "@alcove/file-sync/transportOperationBounds";
 
 import {
   SFTP_MAX_INBOUND_PACKET_LENGTH,

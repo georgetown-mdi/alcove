@@ -14,14 +14,14 @@ import {
   exchangeRecordOwedButUnbuilt,
 } from "@alcove/core/exchange/failureRecords";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
-import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { deriveRelayKey } from "@alcove/relay/relayCredential";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";
 
@@ -29,8 +29,8 @@ import {
   minimalExchangeResult,
   minimalPreparedExchange,
 } from "@alcove/core/testing/minimalExchange";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
-import { AGREED_TERMS_VERSION } from "@alcove/core/records/agreedTerms";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
+import { AGREED_TERMS_VERSION } from "@alcove/records/agreedTerms";
 
 import {
   DISCLOSURE_NOT_FILED_WARNING,
@@ -130,16 +130,16 @@ import type * as ExchangeModule from "@alcove/core/exchange";
 import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords";
 import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
 import type * as ManagedRelayRegistration from "../../../src/psi/managed/managedRelayRegistration.js";
-import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
+import type * as PsiBackendModule from "@alcove/psi/psiBackend";
 import type * as WebSocketRelayTransport from "../../../src/psi/transport/websocketRelayConnection.js";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import type { PsiBackendSelection } from "@alcove/psi/psiBackend";
 import type { ReleasableTermsRotation } from "@alcove/core/protocolSetup";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
 import type { RunExchangeOptions } from "@alcove/core/exchange";
@@ -351,8 +351,8 @@ vi.mock("@psi/runOutputs", () => ({
   buildRunOutputs: vi.fn(() => OUTPUTS),
 }));
 // The WASM library the driver loads for the exchange: mocked at both ends (the
-// engine module and core's backend selection) so no WASM is loaded for a run
-// whose exchange is itself mocked.
+// engine module and `@alcove/psi`'s backend selection) so no WASM is loaded for
+// a run whose exchange is itself mocked.
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
@@ -366,7 +366,7 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
+vi.mock("@alcove/psi/psiBackend", async (importOriginal) => {
   const actual = await importOriginal<typeof PsiBackendModule>();
   return {
     ...actual,

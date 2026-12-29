@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { parseIceServers } from "werift";
 
 import { UsageError } from "@alcove/errors/errors";
-import { mintRunRelayCredential } from "@alcove/core/relayCredential";
+import { mintRunRelayCredential } from "@alcove/relay/relayCredential";
 
 import {
   NO_STUN_URL_WARNING,
@@ -169,7 +169,7 @@ test("a run mints a credential only when it lists a TURN url that takes one", as
 // Bytes 0x00..0x1f, base64url-encoded.
 const FIXED_SECRET = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 // Computed outside this code, by OpenSSL 3.0, under the relay key HKDF-derived
-// from FIXED_SECRET (packages/core/test/relayCredential.test.ts):
+// from FIXED_SECRET (packages/relay/test/relayCredential.test.ts):
 //   printf '%s' 1767229200:alcove \
 //     | openssl dgst -sha1 -hmac <FIXED_RELAY_KEY> -binary | openssl base64
 const FIXED_RUN_CREDENTIAL = "2G+e9Dny8I6qYzO6gHfnNmkIiYI=";

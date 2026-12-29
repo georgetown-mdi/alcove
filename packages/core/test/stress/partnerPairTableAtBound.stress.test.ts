@@ -4,7 +4,7 @@ import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import {
   assertPartnerPairTable,
   MAX_PARTNER_ROWS_OF_ONE_ROW,
-} from "../../src/internal/utils/partnerIndices.ts";
+} from "@alcove/psi/partnerIndices";
 import { stressMemory } from "./stressMemory.ts";
 
 // A both-sided table's partner rows paired with one of this party's rows are

@@ -6,21 +6,21 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import {
   ReceiptVerificationError,
   exchangeSignedReceipt,
-} from "../../src/records/signedReceipt.ts";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   partnerCertificateCondition,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 
-import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type { PinnedCertificateSelfSignature } from "../../src/exchange/signingChecks.ts";
-import type { ReceiptContent } from "../../src/records/signedReceipt.ts";
+import type { ReceiptContent } from "@alcove/records/signedReceipt";
 import type {
   DualSigningCertificate,
   SigningCertificate,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 
 // The terms exchange tells its caller how it checked the certificate it pins at
 // a first contact, without changing what it accepts or refuses (docs/spec/SIGNED_RECEIPT.md, "Limits").

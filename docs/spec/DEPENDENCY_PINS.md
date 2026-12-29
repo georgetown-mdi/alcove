@@ -62,7 +62,7 @@ section each row links.
 
 | Pin | Where | Recorded as | Route | How it moves |
 | --- | --- | --- | --- | --- |
-| `@openmined/psi.js` | `lib/openmined-psi.js-<version>.tgz`, a `file:` dependency of `packages/core`, `apps/cli` and `apps/web` | Version in the file name, the sha256 sidecar, and the lockfile `integrity` | automatic | The `npm` block at `/` ignores every version update of it. `psi_revendor.yaml` reads this repository's `engine-v<version>` GitHub Releases daily and, when the highest version is newer than the vendored one, verifies the tarball's attestation and opens the re-vendor pull request into `staging` as a draft, by [PREBUILD_REVENDOR.md](../PREBUILD_REVENDOR.md), which stays the manual route. It pushes and opens it with the `ALCOVE_REVENDOR_TOKEN` secret, whose renewal is in [RELEASES.md](../RELEASES.md#4-review-and-audit-dependencies). On that pull request `psi_engine_rebuild.yaml` rebuilds the tarball's source commit and compares the result with it file by file. [The vendored @openmined/psi.js addon](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) states what a rebuild must keep. |
+| `@openmined/psi.js` | `lib/openmined-psi.js-<version>.tgz`, a `file:` dependency of `packages/psi`, `apps/cli` and `apps/web`, and a development dependency of `packages/core` | Version in the file name, the sha256 sidecar, and the lockfile `integrity` | automatic | The `npm` block at `/` ignores every version update of it. `psi_revendor.yaml` reads this repository's `engine-v<version>` GitHub Releases daily and, when the highest version is newer than the vendored one, verifies the tarball's attestation and opens the re-vendor pull request into `staging` as a draft, by [PREBUILD_REVENDOR.md](../PREBUILD_REVENDOR.md), which stays the manual route. It pushes and opens it with the `ALCOVE_REVENDOR_TOKEN` secret, whose renewal is in [RELEASES.md](../RELEASES.md#4-review-and-audit-dependencies). On that pull request `psi_engine_rebuild.yaml` rebuilds the tarball's source commit and compares the result with it file by file. [The vendored @openmined/psi.js addon](THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) states what a rebuild must keep. |
 | The PSI engine's npm tree | `engine/package.json` and `engine/package-lock.json`, outside the workspaces | Ranges in the manifest, versions and `integrity` in the lockfile | automatic | The `npm` block at `/engine`, weekly: the two runtime dependencies one pull request each, the development tree's minor and patch bumps grouped. `psi_engine.yaml` builds and tests each bump. |
 | Bazel | `engine/.bazelversion` | The exact version `8.2.1` | none | No Dependabot ecosystem reads it. bazelisk runs the release it names in `psi_engine.yaml` and `psi_engine_build.yaml`. |
 | bazelisk | The `bazelisk-version` input of the setup-bazel steps in `psi_engine.yaml` and `psi_engine_build.yaml` | `1.28.1` | none | No Dependabot block reads an action input, so it moves by hand, compared with the latest bazelisk release when setup-bazel moves. `psi_engine_rebuild.yaml` passes none, so its bazelisk is the one the pinned setup-bazel selects. The development container carries the same release, in the row below. |
@@ -165,17 +165,17 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   exchange decode its wire format, not because Alcove uses its internals: Alcove
   calls only its public `pack` and `unpack`, and the bound's marker scan
   (`packages/connection/src/binaryPackBounds.ts`) reads the wire format
-  itself. `packages/core` declares it too, with the same range, because core's
-  PeerJS framing (`packages/core/src/connection/peerjsWire.ts`) unpacks the wire
+  itself. `packages/webrtc` declares it too, with the same range, because its
+  PeerJS framing (`packages/webrtc/src/peerjsWire.ts`) unpacks the wire
   with it. `packages/connection` declares it for its tests, because the marker
   scan's differential test drives the real encoder as its oracle -- so the
   guard over the shared bound holds whether or not an app keeps the dependency.
   Both applications' WebRTC transports read the wire through that framing and
-  core's bounded reassembler, the web transport in place of PeerJS's own
+  the same package's bounded reassembler, the web transport in place of PeerJS's own
   unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
   The shared WebRTC inbound frame fixtures both transports are held to are
-  built with the real packer in core as well
-  (`packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`). The three declarations must move together -- a browser peer and a CLI
+  built with the real packer in `packages/webrtc` as well
+  (`packages/webrtc/src/testing/webrtcInboundFrameFixtures.ts`). The three declarations must move together -- a browser peer and a CLI
   peer that pack differently cannot exchange a frame, and a scan or a
   shared fixture set differentiated against a different version than either app
   ships is not testing the shipped assumption.

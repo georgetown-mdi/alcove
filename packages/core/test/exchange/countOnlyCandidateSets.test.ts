@@ -15,16 +15,16 @@ import { expandsOnReceiverOnly } from "@alcove/linkage-terms/fuzzyComparisons";
 import {
   countOnlyRoundWidths,
   countOnlyWidthsOfRounds,
-} from "../../src/internal/psi/countOnlyRounds.ts";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+} from "@alcove/psi/countOnlyRounds";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import {
   servePsiWorker,
   WorkerPsiEngine,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
-import { maskedSet } from "../utils/packedPsiReference.ts";
+} from "@alcove/psi/psiWorkerEngine";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
+import { maskedSet } from "@alcove/psi/testing/packedPsiReference";
 import {
   phaseResult,
   runPsiPhasePair,
@@ -36,7 +36,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "../../src/exchange.ts";
-import type { PsiProgress } from "../../src/psi/participant.ts";
+import type { PsiProgress } from "@alcove/psi/participant";
 
 // Count-only terms whose keys declare candidate sets -- a fuzzy comparison, a
 // fan-out -- beside a swapped key order, run through the PSI phase both parties enter

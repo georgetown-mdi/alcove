@@ -1,11 +1,12 @@
 // Names, by the failure-cause catalog, a first dial that never reached the SFTP
 // server, a sign-in the server refused or did not finish on any dial, and a
 // folder it does not have; and
-// states a server lost after the run had connected in core's account of it. ssh2
-// reports each in words of its own that name no server, user or folder, and a
-// server can write any of those words into its disconnect message, so what
-// decides is a network error code of this host's or the dial's own ending
-// (./sftpDialEnding). A failure with neither is returned as it stands.
+// states a server lost after the run had connected in `@alcove/file-sync`'s
+// account of it. ssh2 reports each in words of its own that name no server,
+// user or folder, and a server can write any of those words into its disconnect
+// message, so what decides is a network error code of this host's or the dial's
+// own ending (./sftpDialEnding). A failure with neither is returned as it
+// stands.
 
 import {
   NAME_NOT_RESOLVED_CODES,
@@ -14,7 +15,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { serverLostError } from "@alcove/core/connection/fileSyncMessageLoop";
+import { serverLostError } from "@alcove/file-sync/fileSyncMessageLoop";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -31,7 +32,7 @@ import { peerProbeTargetFromConnectOptions } from "./sftpPeerIdentification";
 import { isFailedSignIn } from "./sftpDialEnding";
 import type { DialEnding } from "./sftpDialEnding";
 
-/** The connect options this module reads, as core assigns them. */
+/** The connect options this module reads, as the connection assigns them. */
 interface DialOptions {
   host?: unknown;
   port?: unknown;
@@ -159,9 +160,10 @@ export function explainDialFailure(
 
 /**
  * The failure of a re-dial that ends a run which had connected: where
- * {@link explainDialFailure} would name a first dial's, core's account of a
- * server lost for `failedForMs`, in whole seconds rounded up, else `error` as
- * it stands. A failed sign-in arrives named already and keeps its own cause.
+ * {@link explainDialFailure} would name a first dial's, `@alcove/file-sync`'s
+ * account of a server lost for `failedForMs`, in whole seconds rounded up, else
+ * `error` as it stands. A failed sign-in arrives named already and keeps its
+ * own cause.
  *
  * @internal
  */

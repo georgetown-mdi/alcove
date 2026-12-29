@@ -45,7 +45,7 @@ import {
   neighbouringRecordVersion,
 } from "../utils/disclosureFixtures";
 
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 /**

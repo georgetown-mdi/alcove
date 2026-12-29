@@ -10,7 +10,7 @@ import {
   invitationRetainModeApplies,
   RETAIN_MODE_OPTIONS,
 } from "@alcove/core/config/invitationFileHandling";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withTimeout } from "@alcove/connection-settings/promise";

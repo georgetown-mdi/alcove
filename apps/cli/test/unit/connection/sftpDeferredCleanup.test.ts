@@ -76,12 +76,12 @@ const settleQueue = async (turns = 10): Promise<void> => {
 
 describe("what the record admits", () => {
   test("admits only the protocol's own in-flight temp shapes", () => {
-    // safeDelete is a public transport method core also calls with the shared
-    // rendezvous lock path and with peer-written names read from a directory
-    // listing, not just this party's own temp. A record is keyed on a path and
-    // re-issued later, so admitting one of those risks deleting whatever has
-    // since come to occupy that name. Only the temp shape's per-file v4 UUID
-    // makes deferral safe.
+    // safeDelete is a public transport method file-sync also calls with the
+    // shared rendezvous lock path and with peer-written names read from a
+    // directory listing, not just this party's own temp. A record is keyed on a
+    // path and re-issued later, so admitting one of those risks deleting
+    // whatever has since come to occupy that name. Only the temp shape's
+    // per-file v4 UUID makes deferral safe.
     const { record } = makeRecord();
 
     const refused = [
@@ -337,12 +337,13 @@ describe("the drain", () => {
   });
 
   test("holds each re-issue to the drain bound and keeps what it could not perform", async () => {
-    // Core forwards ensureConnected unwrapped and close() awaits it with no
-    // budget above, so the drain's wait lands on teardown and on the recovery
-    // gate's first attempt after an idle gap. A partner that ACCEPTS delete
-    // requests and WITHHOLDS their callbacks must therefore not cost either of
-    // them a whole per-operation deadline. The re-issues go out concurrently, so
-    // a record at its cap ends at the same bound one entry does.
+    // The connection forwards ensureConnected unwrapped and close() awaits it
+    // with no budget above, so the drain's wait lands on teardown and on the
+    // recovery gate's first attempt after an idle gap. A partner that ACCEPTS
+    // delete requests and WITHHOLDS their callbacks must therefore not cost
+    // either of them a whole per-operation deadline. The re-issues go out
+    // concurrently, so a record at its cap ends at the same bound one entry
+    // does.
     vi.useFakeTimers();
     try {
       const { record, issued } = makeRecord({
@@ -379,7 +380,7 @@ describe("the drain", () => {
   });
 
   test("resolves whatever a re-issue does, so a cleanup sweep can never fail an exchange", async () => {
-    // Core's poll loop treats an ensureConnected rejection as a TERMINAL dial
+    // The poll loop treats an ensureConnected rejection as a TERMINAL dial
     // error, and the drain hangs off ensureConnected: a best-effort cleanup
     // sweep must not be able to end an exchange, however its re-issues settle.
     const outcomes = [

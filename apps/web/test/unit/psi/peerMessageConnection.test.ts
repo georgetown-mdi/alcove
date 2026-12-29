@@ -6,8 +6,8 @@ import { BROWSER_QUEUE_BYTE_CAPACITY } from "@alcove/connection/messageConnectio
 import { ConnectionError } from "@alcove/errors/errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { PeerJsFrameEncoder } from "@alcove/webrtc/peerjsWire";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";
@@ -53,9 +53,9 @@ class FakeDataConnection extends EventEmitter {
   });
 
   // The PeerJS receive internal openPeerMessageConnection replaces to read every
-  // datagram through core's bounded reassembler (see boundedReassembly.ts).
-  // Modeled here so the install assertion passes; the read itself is exercised
-  // in boundedReassembly.test.ts.
+  // datagram through `@alcove/webrtc`'s bounded reassembler (see
+  // boundedReassembly.ts). Modeled here so the install assertion passes; the
+  // read itself is exercised in boundedReassembly.test.ts.
   _handleDataMessage = (_message: unknown) => {};
 
   // The PeerJS send internals openPeerMessageConnection replaces so an outbound

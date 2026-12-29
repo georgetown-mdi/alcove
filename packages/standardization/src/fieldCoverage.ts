@@ -3,7 +3,7 @@
  * never its value, so a pipeline that collapses a field to all-null passes it
  * yet yields no keys, indistinguishable from a real empty intersection; this
  * runs each field's pipeline over every row so the operator sees the collapse
- * before launch. A constant key is not flagged: core drops a key value
+ * before launch. A constant key is not flagged: `@alcove/psi` drops a key value
  * duplicated within a dataset before the PSI round.
  */
 

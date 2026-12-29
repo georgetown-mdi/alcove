@@ -16,7 +16,7 @@ import {
   PayloadDisclosureDivergenceError,
 } from "@alcove/errors/errors";
 
-import type { BuiltExchangeRecord } from "../src/records/exchangeRecord.ts";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type {
   LinkageStrategy,
   LinkageTerms,
@@ -32,10 +32,10 @@ import {
   firstNameTerms,
   prepared,
   withSentNote,
-} from "./utils/support.ts";
-import { readPartFrame } from "./utils/matchedListPartFrames.ts";
+} from "./utils/preparedExchange.ts";
+import { readPartFrame } from "@alcove/psi/testing/matchedListPartFrames";
 import { plainPayload } from "./utils/plainPayload.ts";
-import { RESOLVED_TABLE_LAYOUT } from "../src/internal/psi/uint32ListParts.ts";
+import { RESOLVED_TABLE_LAYOUT } from "@alcove/psi/uint32ListParts";
 
 // Single-pass message 3, the resolved table a helper is or is not sent.
 const isResolvedTable = (frame: unknown): boolean =>

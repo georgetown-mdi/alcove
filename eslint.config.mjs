@@ -188,7 +188,7 @@ const DISPLAYABLE_VALUE = [
 // `...Error`), and the two composers that fold labelled fragments into a cause
 // chain -- chainDetailCauses (packages/errors/src/errors.ts), which builds one
 // Error per fragment, and fittedCauseLink
-// (packages/core/src/connection/transportOperationBounds.ts), whose result is
+// (packages/file-sync/src/transportOperationBounds.ts), whose result is
 // one such fragment.
 const ERROR_TEXT_COMPOSITION = [
   "NewExpression[callee.name=/Error$/]",
@@ -331,8 +331,8 @@ const librarySourceRestrictedSyntax = [
   ...noBareStringLengthBound,
 ];
 
-// The named-import route to the raw YAML parsers, closed across
-// packages/core/src. Factored out so the narrower core block below that sets
+// The named-import route to the raw YAML parsers, closed across every library
+// package's src/. Factored out so the narrower core block below that sets
 // its own no-restricted-imports options can re-carry it.
 const coreYamlRawParserImportBan = {
   name: "yaml",
@@ -515,7 +515,7 @@ export default tseslint.config(
       ],
       // no-restricted-properties (a property-access ban, not a CallExpression
       // selector) so the ban also catches an alias, a computed access, and a
-      // destructure -- same form as packages/core/src's ban below.
+      // destructure -- same form as the library packages' ban below.
       "no-restricted-properties": [
         "error",
         {
@@ -677,7 +677,7 @@ export default tseslint.config(
     // replaces a rule's options. A dynamic import() is not matched.
     // Coverage: scripts/eslint-binarypack-library-import-ban.test.mjs.
     files: [
-      "packages/core/src/connection/binaryPackEncode.ts",
+      "packages/webrtc/src/binaryPackEncode.ts",
       "packages/connection/src/binaryPackBounds.ts",
     ],
     rules: {

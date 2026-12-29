@@ -17,7 +17,7 @@
 /**
  * Maximum size, in bytes, of a single inbound frame the web WebRTC
  * data-channel receive path will reassemble into memory. The web
- * peer-to-peer transport runs the PeerJS data channel directly, and core's
+ * peer-to-peer transport runs the PeerJS data channel directly, and @alcove/session's
  * `EncryptedMessageConnection` above it (see
  * `apps/web/src/psi/authenticateExchange.ts`) checks its ~512 MiB
  * `MAX_FRAME_SIZE_BYTES` only after the transport has reassembled a frame, so

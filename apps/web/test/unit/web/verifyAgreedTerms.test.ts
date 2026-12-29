@@ -3,20 +3,20 @@ import { describe, expect, test } from "vitest";
 import {
   AGREED_TERMS_VERSION,
   serializeAgreedTerms,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   SIGNED_RECEIPT_VERSION,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { verificationTerms } from "@alcove/core/records/verificationTerms";
-import { verifyExchangeRecord } from "@alcove/core/records/recordVerification";
+} from "@alcove/signing/signingIdentity";
+import { verificationTerms } from "@alcove/records/verificationTerms";
+import { verifyExchangeRecord } from "@alcove/records/recordVerification";
 
-import { buildExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import { buildExchangeRecord } from "@alcove/records/exchangeRecord";
 
 import {
   pageSignedVerdict,
@@ -27,12 +27,12 @@ import {
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import type {
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/exchangeRecord";
+import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 type ExchangeRecordInputs = Parameters<typeof buildExchangeRecord>[0];

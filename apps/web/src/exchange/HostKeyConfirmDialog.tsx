@@ -11,7 +11,7 @@ import type {
   BrowserHostKeyServer,
   BrowserHostKeyTrustDeps,
 } from "@psi/transport/browserSsh/browserHostKeyTrust";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { ReactElement } from "react";
 
 /** The question the dialog asks, as its title. */

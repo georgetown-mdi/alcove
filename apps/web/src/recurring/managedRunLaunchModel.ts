@@ -28,8 +28,8 @@ import {
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
-import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
+import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
+import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {

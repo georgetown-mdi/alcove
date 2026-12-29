@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 
 import {
   dialAsAcceptor,
@@ -17,7 +17,7 @@ import { waitForIncomingConnection } from "../../../src/psi/transport/waitForCon
 
 import type * as ExchangeModule from "@alcove/core/exchange";
 import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
-import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
+import type * as PsiBackendModule from "@alcove/psi/psiBackend";
 import type {
   InvitationToken,
   WebRTCEndpoint,
@@ -31,7 +31,7 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 import type { PreparedExchange } from "@alcove/core/exchange";
-import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import type { PsiBackendSelection } from "@alcove/psi/psiBackend";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunFailure } from "../../../src/exchange/runFailure.js";
 
@@ -152,7 +152,7 @@ vi.mock("react", async (importOriginal) => {
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
-vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
+vi.mock("@alcove/psi/psiBackend", async (importOriginal) => {
   const actual = await importOriginal<typeof PsiBackendModule>();
   return {
     ...actual,

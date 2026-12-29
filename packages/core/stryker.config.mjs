@@ -1,6 +1,7 @@
 // Stryker configuration for the mutation-testing leg over the
-// security-bearing files of core and `@alcove/connection`, run by
-// scripts/stryker-security.mjs (`npm run test:mutation`) and nightly by
+// security-bearing files of `@alcove/session`, `@alcove/file-sync` and
+// `@alcove/connection`, run by scripts/stryker-security.mjs
+// (`npm run test:mutation`) and nightly by
 // .github/workflows/nightly_mutation.yaml.
 //
 // The runner reads BOTH exports: `scoreFloors` below is the corpus -- its keys
@@ -20,10 +21,10 @@
 // bookkeeping flags with no external observer, which a test can only pin by
 // asserting the text.
 export const scoreFloors = {
-  "packages/core/src/auth.ts": 92,
-  "packages/core/src/internal/connection/abortMarker.ts": 94,
+  "packages/session/src/auth.ts": 92,
+  "packages/file-sync/src/abortMarker.ts": 94,
   "packages/connection/src/chunkedAead.ts": 100,
-  "packages/core/src/connection/encryptedMessageConnection.ts": 99,
+  "packages/session/src/encryptedMessageConnection.ts": 99,
 };
 
 export default {

@@ -1,0 +1,33 @@
+{
+  "name": "@alcove/file-sync",
+  "version": "0.1.0",
+  "description": "The transport for SFTP and shared folders: how two parties meet, name and publish files, wait on each other, and leave a folder clean",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage"
+  },
+  "dependencies": {
+    "@alcove/connection": "file:../../packages/connection",
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/failure-causes": "file:../../packages/failure-causes",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "eventemitter3": "^5.0.1",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/testkit": "file:../../packages/testkit",
+    "loglevel": "^1.9.2"
+  }
+}

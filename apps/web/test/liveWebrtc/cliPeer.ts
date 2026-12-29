@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 
 import {

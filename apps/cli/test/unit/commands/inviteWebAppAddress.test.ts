@@ -11,7 +11,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   WEB_APP_ADDRESS_REFUSED,
   webAppOrigin,
-} from "@alcove/core/webAppSignaling";
+} from "@alcove/webrtc/webAppSignaling";
 
 import {
   resolveInvitePositionals,

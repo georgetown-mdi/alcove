@@ -48,11 +48,11 @@ import {
   declaresLaterFormatVersion,
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/core/config/keyFile";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
+import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/session/keyFile";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/core/relayRegistrarClient";
-import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/relay/relayRegistrarClient";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
 import { StoredRecordExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
@@ -85,8 +85,8 @@ import type { DefaultRelayRefusalCause } from "../transport/defaultRelayRefusal"
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
-import type { KeyFile } from "@alcove/core/config/keyFile";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { KeyFile } from "@alcove/session/keyFile";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 import type { TurnKeyFailure } from "../transport/providerTurn";
 import type { ZodType } from "zod";
 

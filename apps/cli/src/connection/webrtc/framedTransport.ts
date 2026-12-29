@@ -1,8 +1,5 @@
-import {
-  PeerJsFrameEncoder,
-  toFrameBytes,
-} from "@alcove/core/connection/peerjsWire";
-import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { PeerJsFrameEncoder, toFrameBytes } from "@alcove/webrtc/peerjsWire";
+import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 
 import type { QueuedMessageConnection } from "@alcove/connection/messageConnection";

@@ -5,7 +5,7 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { ConnectionError } from "@alcove/errors/errors";
-import { RELAY_CHECK_BOUND_MS } from "@alcove/core/relayCheck";
+import { RELAY_CHECK_BOUND_MS } from "@alcove/relay/relayCheck";
 
 import {
   HELLO_ANSWER_WAIT_MS,

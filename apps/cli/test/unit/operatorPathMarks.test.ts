@@ -13,8 +13,8 @@ import type { WarningSource } from "@alcove/cli-contract";
 import type {
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 
 import { assertNoProvisionConflicts } from "../../src/commands/provision";
 import {

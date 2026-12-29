@@ -15,7 +15,7 @@ import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
 } from "@alcove/connection/frameSize";
-import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import { chromium } from "playwright";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
@@ -45,19 +45,19 @@ import type { RoundOutcome, RoundSide } from "./wrappedRoundParty.ts";
 import type { StepWindow, WorkerHeapStep } from "./browserRoundMemory.ts";
 import type { Worker as PageWorker } from "playwright";
 import type { PartnerProbe } from "./browserWrappedRound.partner.page.ts";
-import type { PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import type { PsiEngineMode } from "@alcove/psi/psiEngine";
 
 // One PSI round with the browser as one party, its sets crossing a WebRTC data
-// channel as the web app's do: core's participant over the web app's PeerJS
-// connection (openPeerMessageConnection) wrapped in core's
+// channel as the web app's do: `@alcove/psi`'s participant over the web app's
+// PeerJS connection (openPeerMessageConnection) wrapped in @alcove/session's
 // EncryptedMessageConnection, so the part framing, the element scan, the
 // receive ceiling and the wrap's copies of each frame all run. The measured
 // page's engine is the web app's own WebAssembly engine, on as many workers as
 // the app runs in this browser, role and set size (psiShardPolicy.ts), or as
-// many as --workers names. The partner is core's participant in a second
-// Chromium, driving a Node engine on the native addon where one ships. It
-// records what browserSameSizeRound.ts records for each engine operation, the
-// same way, and for the measured page
+// many as --workers names. The partner is `@alcove/psi`'s participant in a
+// second Chromium, driving a Node engine on the native addon where one ships.
+// It records what browserSameSizeRound.ts records for each engine operation,
+// the same way, and for the measured page
 // through the whole round: its V8 heap and the bytes its ArrayBuffers hold
 // (DevTools' Runtime.getHeapUsage, once a second), its
 // `performance.memory.usedJSHeapSize` (sampled in the page every 100 ms),

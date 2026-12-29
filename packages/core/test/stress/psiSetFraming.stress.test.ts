@@ -3,13 +3,13 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
-import { PSI_ENGINE_SUITE } from "../../src/psi/psiEngine.ts";
+import { PSI_ENGINE_SUITE } from "@alcove/psi/psiEngine";
 import {
   PSI_ENCODED_ELEMENT_BYTES,
   PSI_SET_MAX_FRAMING_BYTES,
 } from "@alcove/connection/webrtcOutboundBound";
-import { psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
-import { maskedSet } from "../utils/packedPsiReference.ts";
+import { psiTestKey } from "@alcove/psi/testing/fixedKeyPsiLibrary";
+import { maskedSet } from "@alcove/psi/testing/packedPsiReference";
 
 // The framing a PSI set adds to its elements, at the largest set any sender
 // sends: a server setup of the per-set maximum, sorted by the engine as the

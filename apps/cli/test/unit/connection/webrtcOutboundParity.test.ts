@@ -1,18 +1,18 @@
 import { describe, expect, test } from "vitest";
 
-import { packValue } from "@alcove/core/connection/peerjsWire";
+import { packValue } from "@alcove/webrtc/peerjsWire";
 import {
   WEBRTC_INBOUND_FRAME_FIXTURES,
   packWithLibrary,
   unpackWithLibrary,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
 
 // The outbound counterpart of webrtcInboundParity.test.ts: the shared frame set
 // is decoded and re-encoded, once by the pinned `peerjs-js-binarypack` packer a
 // partner decodes with and once by the CLI's own send path, and the two byte
-// strings must agree. The set is in core's testing/ folder, shared with the web
-// app's inbound suite, so one corpus covers both directions and every marker it
-// holds.
+// strings must agree. The set is in `@alcove/webrtc`'s testing/ folder, shared
+// with the web app's inbound suite, so one corpus covers both directions and
+// every marker it holds.
 //
 // A fixture the library cannot re-encode -- its own recursion ceiling is why the
 // CLI no longer calls it -- is held by a round trip through the real unpacker

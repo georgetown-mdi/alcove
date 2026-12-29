@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { toFrameBytes, chunkPacked } from "@alcove/core/connection/peerjsWire";
+import { toFrameBytes, chunkPacked } from "@alcove/webrtc/peerjsWire";
 import {
   BoundedInboundFrames,
   boundedInboundFramesWithBounds,
-} from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/webrtcInboundBounds";
 import { ConnectionError } from "@alcove/errors/errors";
 import {
   WEBRTC_CHUNK_ENVELOPE_FIXTURES,
@@ -14,25 +14,26 @@ import {
   comparableVerdict,
   frameScanRefusal,
   preScanVerdict,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
 
 import type {
   CappedRule,
   FrameVerdict,
   WebrtcFrameFixture,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
 
 // The WebRTC inbound bound applies the structural pre-scan
 // (packages/connection/src/binaryPackBounds.ts), which decides what a frame
-// costs and which rule refuses it, through core's reassembler, which calls that
-// scan on each datagram and on each frame its chunks assemble into. The labelled
-// fixture set is driven through both below and every divergence fails: a frame the
-// scan refuses that the reassembler delivers, a frame the scan admits that the
-// reassembler refuses, a refusal the two attribute to different rules, and a rule
-// that fires on a whole frame but not on the same frame arriving in chunks.
+// costs and which rule refuses it, through `@alcove/webrtc`'s reassembler,
+// which calls that scan on each datagram and on each frame its chunks assemble
+// into. The labelled fixture set is driven through both below and every
+// divergence fails: a frame the scan refuses that the reassembler delivers, a
+// frame the scan admits that the reassembler refuses, a refusal the two
+// attribute to different rules, and a rule that fires on a whole frame but not
+// on the same frame arriving in chunks.
 //
-// The set itself is in core's testing/ folder, shared with the web app's receive
-// path, which is held to it the same way (apps/web/test/unit/psi/
+// The set itself is in @alcove/webrtc's testing/ folder, shared with the web
+// app's receive path, which is held to it the same way (apps/web/test/unit/psi/
 // webrtcInboundParity.test.ts) -- so the two transports' verdicts are compared
 // against one reference and therefore against each other. The assertion driving
 // the reassembler lives in this app's test tree so that the reassembler and the

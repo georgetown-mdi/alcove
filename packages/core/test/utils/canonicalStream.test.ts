@@ -10,17 +10,17 @@ import {
 import {
   MATCHED_LIST_PART_HEADER_BYTES,
   matchedListParts,
-} from "../../src/internal/psi/matchedListParts.ts";
+} from "@alcove/psi/matchedListParts";
 import {
   payloadRowsSource,
   readPayloadPartBody,
-} from "../../src/internal/psi/payloadRowParts.ts";
+} from "@alcove/psi/payloadRowParts";
 import {
   computeCommitment,
   type CommitmentName,
   type CommittedPayload,
-} from "../../src/records/exchangeRecord.ts";
-import { buildReceiptContent } from "../../src/records/signedReceipt.ts";
+} from "@alcove/records/exchangeRecord";
+import { buildReceiptContent } from "@alcove/records/signedReceipt";
 import {
   CanonicalArraySource,
   canonicalBytes,

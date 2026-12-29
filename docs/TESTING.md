@@ -607,8 +607,8 @@ reporting a pass with no tests run.
 
 One piece of the web party is the harness's rather than the app's, because the
 app has no counterpart it could use: the file-drop directory client.
-`FileSyncConnection` lives in core but its filesystem client (`LocalFSClient`)
-lives in `apps/cli`, which `apps/web` may not import. The harness supplies one
+`FileSyncConnection` lives in `packages/file-sync` but its filesystem client
+(`LocalFSClient`) lives in `apps/cli`, which `apps/web` may not import. The harness supplies one
 scoped to what the file-sync protocol calls, not a second copy of the shipped
 client's hardening.
 
@@ -917,7 +917,7 @@ Dispatch the `weekly` or `all` tier only to confirm a change to the PSI engine p
 
 ## Fuzzing the PSI readers
 
-`npm run fuzz:psi -w packages/core` feeds seeded, malformed messages to every reader of a partner's bytes and numbers during a match: the PSI engine as vendored in `lib/`, on WebAssembly and on the native addon, and core's readers of sets, index lists, groupings, index tables, mapped-element lists, the single-pass reply and the reported count. It runs from source under Node and needs no build. The harness is in `packages/core/test/fuzz/`. A target builds a conforming message, changes it as bytes or as a whole message a sender could have composed, and calls the reader the way core does.
+`npm run fuzz:psi -w packages/core` feeds seeded, malformed messages to every reader of a partner's bytes and numbers during a match: the PSI engine as vendored in `lib/`, on WebAssembly and on the native addon, and `@alcove/psi`'s readers of sets, index lists, groupings, index tables, mapped-element lists, the single-pass reply and the reported count. It runs from source under Node and needs no build. The harness is in `packages/core/test/fuzz/`. A target builds a conforming message, changes it as bytes or as a whole message a sender could have composed, and calls the reader the way an exchange does.
 
 A case fails when a reader ends in any way but these: it returns the value a reference reader written from the spec returns, it raises its typed refusal where the reference refuses, it states this party's own limit, or it asks for a frame the script does not hold. The two engine builds must end alike. A reader that asks for memory out of proportion to the frames it received, a crash, a hang and a process that grows without bound fail too.
 
@@ -1143,8 +1143,8 @@ A helper used by one group of tests moves with that group when the file
 splits. A helper used across a workspace's own test tree lives in that
 workspace's test tree -- `packages/core/test/utils/`, `apps/cli/test/`,
 `apps/web/test/utils/`, `apps/console/test/utils/` are the four today. In core,
-`packages/core/test/utils/support.ts` holds the helpers core's suites
-share, so a suite imports them rather than defining its own copy. A
+each file of `packages/core/test/utils/` holds the helpers of one subject, so a
+suite imports them rather than defining its own copy. A
 helper more than one workspace needs takes one of the two channels documented in
 [Shared test material](#shared-test-material) below -- core's `testing/` folder
 or `@alcove/testkit` -- whose admission rule lives there, not here; see also
@@ -1247,8 +1247,8 @@ handshake-role contract -- splits both ways:
 Each of those projects runs on every pull request that can touch the contract,
 so a divergence fails there rather than at first cross-application contact.
 `kex-vectors.json` splits on the platform axis alone
-(`packages/core/test/kex.test.ts` and `apps/web/test/browser/kex.test.ts`): both
-applications drive the key schedule through the same core entry point, so it has
+(`packages/session/test/kex.test.ts` and `apps/web/test/browser/kex.test.ts`): both
+applications drive the key schedule through the same `@alcove/session` entry point, so it has
 no per-application call sites to guard.
 
 ## Verifying Windows owner-only file protections
@@ -1359,11 +1359,12 @@ changes), never an absolute whole-repo percentage -- and even that stays opt-in.
 ## Mutation testing
 
 A nightly leg mutates four security-bearing files --
-`packages/core/src/auth.ts`,
-`packages/core/src/internal/connection/abortMarker.ts`,
-`packages/core/src/connection/encryptedMessageConnection.ts`, and
+`packages/session/src/auth.ts`,
+`packages/file-sync/src/abortMarker.ts`,
+`packages/session/src/encryptedMessageConnection.ts`, and
 `packages/connection/src/chunkedAead.ts` -- and runs against every mutant
-the tests of `packages/core`'s unit tier that reach it. It measures something
+the unit tests of `packages/core` and of the packages that hold them that reach
+it (`include` in `packages/core/vitest.stryker.config.ts`). It measures something
 the coverage report above cannot: a line can be executed by a test that passes
 just as happily when the line's behavior is changed, and the mutation score
 counts only the mutants some test actually distinguishes. That is the gap it

@@ -9,11 +9,11 @@ import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
 import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import YAML from "yaml";
-import { assertSharedSecretReadyForHandshake } from "@alcove/core/auth";
+import { assertSharedSecretReadyForHandshake } from "@alcove/session/auth";
 import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { serializeKeyFile } from "@alcove/session/keyFile";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { csvDelimiterRefusal } from "@alcove/csv/csvDelimiter";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
@@ -25,15 +25,15 @@ import { prepareForExchange } from "@alcove/core/exchange";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   camelizeKeys,
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { computeTermsHash } from "@alcove/core/records/exchangeRecord";
+import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "@alcove/core/exchange";
@@ -156,8 +156,8 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/auth", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/auth")>();
+vi.mock("@alcove/session/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/session/auth")>();
   return {
     ...actual,
     assertSharedSecretReadyForHandshake: vi.fn(

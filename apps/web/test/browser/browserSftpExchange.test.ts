@@ -66,7 +66,7 @@ import type { GeneratedInvitation } from "@psi/invitation";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**

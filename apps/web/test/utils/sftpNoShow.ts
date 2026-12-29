@@ -2,7 +2,7 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
@@ -82,7 +82,7 @@ async function failedRun(
 }
 
 /** What a browser SFTP run fails with once it has waited in its exchange
- * directory and no partner came: the failure core's own wait raises. */
+ * directory and no partner came: the failure file-sync's own wait raises. */
 export function sftpNoShowError(): Promise<unknown> {
   return failedRun(new Map(), { peerTimeoutMs: 20, pollIntervalMs: 5 });
 }

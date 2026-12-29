@@ -14,13 +14,13 @@ import {
   reconstructCommittedData,
   toRetainedResult,
   verifyExchangeRecord,
-} from "@alcove/core/records/recordVerification";
-import { buildExchangeRecord } from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/recordVerification";
+import { buildExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { CSVRow } from "@alcove/csv/file";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import { writeOutput } from "../../../src/util/dataIo";
 

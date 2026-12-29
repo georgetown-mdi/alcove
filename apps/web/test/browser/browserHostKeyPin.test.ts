@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 
 import { AuthenticationError } from "@alcove/errors/errors";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 
 import {
   connectBrowserSsh,
@@ -20,12 +20,12 @@ import type {
   SshTarget,
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**
- * Core's host-key pin check, handed to the browser SSH client's `onHostKey`,
- * against a real OpenSSH sshd through the SFTP relay
+ * `@alcove/file-sync`'s host-key pin check, handed to the browser SSH client's
+ * `onHostKey`, against a real OpenSSH sshd through the SFTP relay
  * (test/devServer/sshTargetCommands.ts).
  */
 
@@ -65,7 +65,7 @@ function unused(): never {
   throw new Error("not reached in a connect test");
 }
 
-/** Just enough of a file transport for core's connect and probe. */
+/** Just enough of a file transport for file-sync's connect and probe. */
 class ConnectOnlyTransport implements FileTransportClient {
   session: BrowserSshSftpSession | undefined;
 

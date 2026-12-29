@@ -7,7 +7,7 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { cliEntry } from "@alcove/testkit/cliParty";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";

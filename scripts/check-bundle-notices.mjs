@@ -66,7 +66,8 @@ const NOTICE = "NOTICE";
  * What this check reads from the tree, relative to `root`, for `npm run
  * check:changed`. `inputs`: each bundle's config, the lockfile and the root and
  * workspace manifests `npm ls` and the bundlers resolve packages from, the
- * tsconfigs the builds compile under, and NOTICE. The packages a bundle inlines
+ * tsconfigs the builds compile under, the webrtc package, whose code the web
+ * app's config runs, and NOTICE. The packages a bundle inlines
  * come from its module graph, which only this check's own builds produce, so
  * `newPackageImports` stands for them: a diff adding a package import to
  * workspace source.
@@ -80,6 +81,7 @@ export function bundleNoticesInputs(root = repoRoot) {
       LOCKFILE,
       ...workspaceFiles(root, "package.json"),
       ...workspaceFiles(root, "tsconfig*.json"),
+      "packages/webrtc/src/**",
       NOTICE,
     ],
     newPackageImports: true,

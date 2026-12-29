@@ -43,8 +43,8 @@ The measurement scripts are not kept;
 **Mechanism.**
 Where a round's candidate pairs admit more than one largest pairing, the sweep keeps the first in (sender rank, receiver rank) order,
 so the role, and each party's row order, decide which largest pairing the table holds.
-Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/core/src/internal/psi/roundResolution.ts`,
-fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/core/src/psi/singlePassReplay.ts`) under single-pass.
+Code: `roundCandidatePairSweep` and `firstLargestPairing` in `packages/psi/src/roundResolution.ts`,
+fed ranks from the two groupings under the cascade and rows by `replaySinglePassCascade` (`packages/psi/src/singlePassReplay.ts`) under single-pass.
 Spec: the stated limit in [Record-level resolution: canonical order and tiebreak](../spec/FAN_OUT_MATCHING.md#record-level-resolution-canonical-order-and-tiebreak).
 
 **Driven input.**
@@ -91,7 +91,7 @@ It costs nothing in disclosure or traffic, and leaves the row-order dependence i
 and the within-round uniqueness rule then reads the expanded candidates,
 so a variant can collide with another of a party's own records only when that party receives.
 Code: `expandsOnReceiverOnly` and `expandFuzzyComparisons` (`packages/linkage-terms/src/fuzzyComparisons.ts`);
-the drop in `SingleHolderRoundSet` (`packages/core/src/psi/roundSet.ts`) and `RoundValueParticipation` (`packages/core/src/psi/singlePassReplay.ts`).
+the drop in `SingleHolderRoundSet` (`packages/psi/src/roundSet.ts`) and `RoundValueParticipation` (`packages/psi/src/singlePassReplay.ts`).
 Spec: the stated limit in [Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions),
 and its count-only reading in [Candidate sets under count-only](../spec/PSI_C.md#candidate-sets-under-count-only).
 
@@ -200,7 +200,7 @@ They become run-to-run differences when the assignment moves between runs over t
   Driven: the equal-count rows of the cycle table above.
 - **Who initiates, on file-sync and SFTP.**
   Over WebRTC the initiator is fixed by the invitation ([WEBRTC_TRANSPORT.md, Roles](../spec/WEBRTC_TRANSPORT.md#roles)).
-  Over a synced folder or SFTP the handshake role follows the rendezvous: the party that arrives second, or whose hello file name sorts second on a collision, initiates (`setHandshakeRole` in `packages/core/src/connection/fileSyncRendezvous.ts`; [FILE_SYNC_RUN.md, Phase 1](../spec/FILE_SYNC_RUN.md#phase-1----rendezvous-lock-path)).
+  Over a synced folder or SFTP the handshake role follows the rendezvous: the party that arrives second, or whose hello file name sorts second on a collision, initiates (`setHandshakeRole` in `packages/file-sync/src/fileSyncRendezvous.ts`; [FILE_SYNC_RUN.md, Phase 1](../spec/FILE_SYNC_RUN.md#phase-1----rendezvous-lock-path)).
   So on those channels, in the build measured, an equal-count tie, and every source above under it, depended on arrival timing.
   This was read from the code, not driven over a real directory.
   The tie-break below removes that dependence for two parties with different names.
@@ -266,16 +266,16 @@ Each of these was driven or is pinned by a suite, and none changed a table or a 
 
 - **Repeated runs in one role.**
   Every run draws fresh PSI keys, and every configuration above gave one outcome in 20 of 20 runs.
-  The PSI setup uses the library's exact `Raw` structure (`packages/core/src/psi/psiEngine.ts`), so there is no false-positive rate to vary.
+  The PSI setup uses the library's exact `Raw` structure (`packages/psi/src/psiEngine.ts`), so there is no false-positive rate to vary.
 - **Count-only randomness.**
-  The dummies (`CountOnlyDummies`, `packages/core/src/internal/psi/countOnlyRounds.ts`) and the permutation (`drawUniformPermutation`, `packages/core/src/internal/psi/countOnlyPermutation.ts`) are drawn fresh each run, and every `psi-c` count above reproduced 20 of 20.
+  The dummies (`CountOnlyDummies`, `packages/psi/src/countOnlyRounds.ts`) and the permutation (`drawUniformPermutation`, `packages/psi/src/internal/countOnlyPermutation.ts`) are drawn fresh each run, and every `psi-c` count above reproduced 20 of 20.
 - **Linkage strategy.**
-  Every configuration gave the same table under `cascade` and `single-pass`, as [`strategyDifferentialVectors.test.ts`](../../packages/core/test/psi/strategyDifferentialVectors.test.ts) pins.
+  Every configuration gave the same table under `cascade` and `single-pass`, as [`strategyDifferentialVectors.test.ts`](../../packages/psi/test/strategyDifferentialVectors.test.ts) pins.
 - **Sharding.**
-  A round split across one, two, three or five engines puts one engine's bytes on the wire and computes the same table ([`shardedPsiEngine.test.ts`](../../packages/core/test/psi/shardedPsiEngine.test.ts)).
+  A round split across one, two, three or five engines puts one engine's bytes on the wire and computes the same table ([`shardedPsiEngine.test.ts`](../../packages/psi/test/shardedPsiEngine.test.ts)).
 - **Chunking and pacing.**
   A chunked round reproduces the single call byte for byte ([`psiEngineChunkIdentity.test.ts`](../../packages/core/test/psi/psiEngineChunkIdentity.test.ts)),
-  and the paced sweep resolves a round as the unpaced one does ([`roundPacing.test.ts`](../../packages/core/test/psi/roundPacing.test.ts)).
+  and the paced sweep resolves a round as the unpaced one does ([`roundPacing.test.ts`](../../packages/psi/test/roundPacing.test.ts)).
 - **Map iteration.**
   JavaScript `Map` and `Set` iterate in insertion order, which follows row order, so they add no dependence beyond source 1's and source 6's;
   the spec states the resolution reads no iteration order.

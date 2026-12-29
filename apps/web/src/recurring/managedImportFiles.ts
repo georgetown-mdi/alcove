@@ -12,7 +12,7 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { CLOUDFLARE_TURN_HOST } from "@alcove/core/turnProvider";
+import { CLOUDFLARE_TURN_HOST } from "@alcove/relay/turnProvider";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { orderedRelayUrls, ownRelayRead } from "@psi/transport/ownRelaySetting";

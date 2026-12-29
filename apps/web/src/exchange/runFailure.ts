@@ -35,7 +35,7 @@ import {
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
-import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
+import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 
 import {
   BrowserSftpFileHandlingMismatchError,
@@ -1887,11 +1887,11 @@ function connectionContent(
   if (stalled !== undefined) return { category, ...stalled };
   // A failure whose own message states the cause and the next step -- relayed
   // with `recoveryHint` (docs/spec/CLI_EVENTS.md) or raised marked in this
-  // browser, such as core's reply-cap fault: "report it; retrying will not
-  // help". The transport copy below would contradict that step, so a sentence
-  // pointing at the report replaces it. The report stays in the labeled block:
-  // unlike the pin refusals above, its chain can hold a partner- or
-  // server-chosen detail.
+  // browser, such as `@alcove/psi`'s reply-cap fault: "report it; retrying will
+  // not help". The transport copy below would contradict that step, so a
+  // sentence pointing at the report replaces it. The report stays in the
+  // labeled block: unlike the pin refusals above, its chain can hold a partner-
+  // or server-chosen detail.
   if (hasRecoveryHint(error)) {
     const reported = sanitizedFailureMessage(error);
     return {

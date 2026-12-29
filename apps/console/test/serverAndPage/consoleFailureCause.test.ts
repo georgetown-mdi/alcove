@@ -50,7 +50,7 @@ import {
   proxyFailureSteps,
   useEnvironmentProxy,
 } from "@alcove/connection-settings/environmentProxy";
-import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
+import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/session/kex";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
 

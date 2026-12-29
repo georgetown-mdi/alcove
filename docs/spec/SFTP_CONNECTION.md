@@ -181,7 +181,7 @@ And on the deliberate first-use probe, a *capture* verifier records the presente
 The enforcing verifier accepts a presented key matching *any* listed fingerprint, which gives zero-downtime host-key rotation: an operator stages the incoming key alongside the current one for the rekey window so either is accepted with no failed exchange in between, then drops the old entry after the cutover.
 The single-fingerprint form is the one-element case and behaves identically.
 The verifier records the *matched* pin as the observed host key (`FileSyncConnection.observedHostKey`) -- the one fingerprint the server actually presented, not the whole set -- so the cross-party reconciliation below still compares one observed key per party even when each party pins several.
-The set membership lives in one tested primitive (`matchHostKeyFingerprint`, `packages/core/src/utils/sshHostKey.ts`), so there is a single decode-and-compare implementation.
+The set membership lives in one tested primitive (`matchHostKeyFingerprint`, `packages/file-sync/src/sshHostKey.ts`), so there is a single decode-and-compare implementation.
 On a mismatch the error's own message names the presented fingerprint and how many pins were compared against; the set itself rides a labelled cause link of its own, so a many-pin config spends its own link's budget rather than the refusal's (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
 
 The control is fail-closed on every path.
@@ -231,7 +231,7 @@ A file-drop makes no SSH connection, so it runs no ssh2 `hostVerifier`.
 An attacker cannot induce the unpinned state to inject their own key, because the pin is configured out-of-band (or established on first use, below) and the invitation endpoint schema rejects a `host_key_fingerprint` field outright (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#transport-layer-authentication)).
 
 **A stated limit: the host-key types offered include `ssh-rsa`.**
-The host-key types a connection offers are not configurable: `provider_options.algorithms` admits no `serverHostKey` (`SFTP_ALGORITHMS_ALLOWED_SUBKEYS`, `packages/core/src/config/sftpProviderOptions.ts`), and the offer includes `ssh-rsa`, whose signature uses SHA-1.
+The host-key types a connection offers are not configurable: `provider_options.algorithms` admits no `serverHostKey` (`SFTP_ALGORITHMS_ALLOWED_SUBKEYS`, `packages/connection-settings/src/sftpProviderOptions.ts`), and the offer includes `ssh-rsa`, whose signature uses SHA-1.
 A server that offers only `ssh-rsa` is negotiated with, and a pin binds the server's key, not the signature algorithm ([FIPS_SFTP_PROFILE.md](../FIPS_SFTP_PROFILE.md#host-key-types-cannot-be-constrained)).
 
 **No-pin default: fail-closed.**
@@ -437,7 +437,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
 
 - **The check.**
   The browser SSH client (`apps/web/src/psi/transport/browserSsh/browserSshClient.ts`) passes the server's host key to its `onHostKey` hook after the key exchange has verified that the server has the key, and before it signs anything; a `false` answer ends the session there, so no credential is presented.
-  `onHostKeyFromVerifier` answers that hook with core's verifier, the one `FileSyncConnection` installs as `hostVerifier`, so the browser path runs the enforcing, fail-closed, and capture verifiers above unchanged.
+  `onHostKeyFromVerifier` answers that hook with `@alcove/file-sync`'s verifier, the one `FileSyncConnection` installs as `hostVerifier`, so the browser path runs the enforcing, fail-closed, and capture verifiers above unchanged.
   The fingerprint comparison, the multiple pins for rotation, the mismatch refusal naming the presented fingerprint with the pinned ones on a cause link of their own, and the recorded `observedHostKey` are therefore the CLI's.
   A verifier that throws, or returns a promise that rejects, refuses the key.
   A verifier that never answers is bounded by the connect deadline: `connectBrowserSsh` stops only on its `AbortSignal`, and the browser SFTP transport aborts that signal when the connection's `server_connect_timeout_ms` runs out.
@@ -454,7 +454,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A connection with a pin is returned unchanged, and its connect checks the server against it.
   An empty `host_key_fingerprint` list, which the CLI rejects at parse, is treated here as no pin.
   With no pin, a scheduled run, which has no one to ask, refuses before contacting the server, as a non-interactive CLI run does.
-  Through either relay, the party's own or the one the invitation names, an attended run probes as the CLI does, with core's capture verifier through the hook, shows the fingerprint and key type, and pins the key on the operator's yes; on no, nothing is pinned and the run is refused before it signs in (owner ruling, 2026-12-01).
+  Through either relay, the party's own or the one the invitation names, an attended run probes as the CLI does, with `@alcove/file-sync`'s capture verifier through the hook, shows the fingerprint and key type, and pins the key on the operator's yes; on no, nothing is pinned and the run is refused before it signs in (owner ruling, 2026-12-01).
   The relay the invitation names connects to a server its operator, not the invitation, chose, so the key it shows is the one the operator is asked about: the operator checks it with the server's administrator before trusting it, as at a CLI's first-use prompt.
   The question is a dialog (`useHostKeyConfirmation`, `apps/web/src/exchange/HostKeyConfirmDialog.tsx`), and closing it answers no; the hosted inviter's and acceptor's SFTP runs ask with it when the connection has no pin and the page keeps none for the invitation.
   A recurring exchange's run started on its page asks with it when the record holds no pin, saying that Alcove saves the key with the exchange, and `persistManagedExchangeHostKeyPin` stores the key trusted before the run signs in ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
@@ -466,7 +466,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   `establishBrowserHostKeyTrust` refuses, before contacting the server, an exchange any entry of whose `host_key_fingerprint` starts with `@`, saying the fingerprint is given as a file reference the browser cannot read and that the operator should enter the fingerprint itself, a `SHA256:` value, as the SFTP server's fingerprint, then run the exchange again.
   Without that refusal the connect would compare the server's key with the literal path and report a mismatch.
 - **The refusal's recovery step.**
-  A mismatch is refused with core's message and the browser's own recovery step for its cause: confirm the new fingerprint with whoever runs the server before accepting it, and if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
+  A mismatch is refused with `@alcove/file-sync`'s message and the browser's own recovery step for its cause: confirm the new fingerprint with whoever runs the server before accepting it, and if the server's administrator confirms the key was changed, enter the new fingerprint in the SFTP connection, then run the exchange again.
   The step is the web application's remedy for `sftp-host-key-changed` (`WEB_FAILURE_REMEDIES` in `apps/web/src/exchange/webFailureRemedy.ts`).
   The run connection (`apps/web/src/psi/transport/sftpRunConnection.ts`) marks that refusal as stating its own next step (`markStatesItsOwnNextStep`), so the inviter's and the acceptor's alerts show the refusal with the browser's step as their message, in place of the fixed copy for a failed partner check.
   Both alerts take the title "The SFTP server's key does not match" (`HOST_KEY_MISMATCH_TITLE` in `apps/web/src/exchange/webFailureRemedy.ts`, `isBrowserHostKeyMismatch` in `apps/web/src/psi/transport/browserSsh/browserHostKeyMismatch.ts`).
@@ -513,7 +513,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A scheduled run dials once and is retried only by its schedule ([MANAGED_EXCHANGE_SCHEDULE.md](MANAGED_EXCHANGE_SCHEDULE.md)).
 - **A refused rename.**
   A server that refuses the rename of this party's own file ends the run with the catalog's `rename-refused` cause and the browser's remedy in place of the CLI's, which names a configuration key the web app does not set: ask the server's administrator to let the account rename files in the exchange directory (`webFailureRemedy.ts`).
-  A session that ends during the rename fails the rename with the SFTP client's own session-closed message, which core passes through unchanged.
+  A session that ends during the rename fails the rename with the SFTP client's own session-closed message, which `@alcove/file-sync` passes through unchanged.
 - **A partner that handles the files differently.**
   The `inviterRetainsFiles` declaration is the inviter's own and can be absent while its run retains, and a CLI acceptor sets its mode from its own configuration, so the hello's `BilateralModeMismatchError` can still stop a browser SFTP run, on either seat.
   The run connection replaces it with `BrowserSftpFileHandlingMismatchError` (`apps/web/src/psi/transport/browserSftpFileHandlingMismatch.ts`), tagged with the same `file-handling-mismatch` cause and holding no cause link, so no rendering of the failure names a configuration key.

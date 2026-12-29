@@ -974,19 +974,19 @@ describe("the facts read from this repository", () => {
     );
   });
 
-  it("leaves the app tests that import a changed core file to CI", async () => {
+  it("leaves the app tests that import a changed library file to CI", async () => {
     const real = await repositoryFacts(ROOT);
     const importer = "apps/cli/test/unit/keyFile.test.ts";
-    expect(real.read(importer)).toContain("@alcove/core/");
-    for (const path of [
-      "packages/core/src/config/keyFile.ts",
-      "packages/core/src/testing/minimalExchange.ts",
+    expect(real.read(importer)).toContain("@alcove/session/keyFile");
+    for (const [path, own] of [
+      ["packages/session/src/keyFile.ts", "packages/session"],
+      ["packages/core/src/testing/minimalExchange.ts", "packages/core"],
     ]) {
       const { run } = planChecks({ paths: [path] }, real).tests;
       expect(
         run.map((entry) => entry.project),
         path,
-      ).toEqual(["packages/core"]);
+      ).toEqual([own]);
     }
   });
 
@@ -1016,6 +1016,13 @@ describe("the facts read from this repository", () => {
     ["packages/failure-causes/src/failureCause.ts", "packages/failure-causes"],
     ["packages/standardization/src/date.ts", "packages/standardization"],
     ["packages/connection/src/frameSize.ts", "packages/connection"],
+    ["packages/file-sync/src/abortMarker.ts", "packages/file-sync"],
+    ["packages/relay/src/relayFallback.ts", "packages/relay"],
+    ["packages/webrtc/src/rendezvous.ts", "packages/webrtc"],
+    ["packages/session/src/kex.ts", "packages/session"],
+    ["packages/psi/src/roundSet.ts", "packages/psi"],
+    ["packages/signing/src/signingKeys.ts", "packages/signing"],
+    ["packages/records/src/signedReceipt.ts", "packages/records"],
   ])(
     "runs for a change to %s the tests of its own package alone",
     async (path, own) => {
@@ -1283,7 +1290,7 @@ describe("the inputs the skippable checks derive", () => {
     ["check:web-config-native-load", "apps/web/vite.config.ts"],
     [
       "check:webrtc-provider-options-unread",
-      "packages/core/src/connection/peerjsWire.ts",
+      "packages/webrtc/src/peerjsWire.ts",
     ],
   ])("run %s for a change to %s", (script, path) => {
     expect(real.files, `${path} is gone: name another input`).toContain(path);

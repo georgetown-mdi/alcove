@@ -5,7 +5,7 @@ import PSI from "@openmined/psi.js";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
-import { entityClusters } from "../src/psi/entityClosure.ts";
+import { entityClusters } from "@alcove/psi/entityClosure";
 import { runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
@@ -16,7 +16,7 @@ import type {
   LinkageKeyElement,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { prepared } from "./utils/support.ts";
+import { prepared } from "./utils/preparedExchange.ts";
 
 // The terms Alcove ships, driven through the exchange boundary: the fields
 // and keys getDefaultLinkageTerms emits, under the strategy it emits them

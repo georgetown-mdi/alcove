@@ -21,6 +21,9 @@
     "@alcove/errors": "file:../../packages/errors",
     "@alcove/failure-causes": "file:../../packages/failure-causes",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/psi": "file:../../packages/psi",
+    "@alcove/session": "file:../../packages/session",
+    "@alcove/signing": "file:../../packages/signing",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text"
   }
 }

@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { Readable, Writable } from "node:stream";
 
 import { describe, expect, test, vi } from "vitest";
-import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core/connection/transportOperationBounds";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/file-sync/transportOperationBounds";
 import {
   TransportOperationStalledError,
   TransportWriteIndeterminateError,

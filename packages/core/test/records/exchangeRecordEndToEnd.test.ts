@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { prepareForExchange, runExchange } from "../../src/exchange.ts";
-import { verifyCommitmentOpening } from "../../src/records/exchangeRecord.ts";
+import { verifyCommitmentOpening } from "@alcove/records/exchangeRecord";
 import { toCommittedPayload } from "../../src/payloadExchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { StandardizedDataset } from "@alcove/standardization/standardization";
@@ -14,7 +14,7 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
-import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeResult } from "../../src/exchange.ts";
 import {
@@ -22,7 +22,7 @@ import {
   firstNameTerms,
   prepared,
   withSentNote,
-} from "../utils/support.ts";
+} from "../utils/preparedExchange.ts";
 
 // End-to-end coverage of the record boundary in runExchange: two parties run
 // a full exchange over an in-memory pipe (real PSI), and we assert the

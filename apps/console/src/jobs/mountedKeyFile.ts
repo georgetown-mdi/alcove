@@ -15,7 +15,7 @@ import {
   KeyFileSchema,
   MAX_KEY_FILE_BYTES,
   keyFileRefusedAsNewer,
-} from "@alcove/core/config/keyFile";
+} from "@alcove/session/keyFile";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";

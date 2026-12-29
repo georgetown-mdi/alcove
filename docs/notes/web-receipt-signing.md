@@ -35,22 +35,22 @@ Driven in Node v26.14.0 on 2026-12-01, against the built `@alcove/core`, with a 
 - `structuredClone` of the non-extractable key keeps `extractable` false: the path IndexedDB stores a `CryptoKey` by.
 - A v1 certificate given a fifth body member is accepted by `parseCertificate` with the member dropped, and its fingerprint is unchanged.
 
-So core's verifier needs no change to accept a browser-signed receipt, and a v1 certificate from the browser is the same format as one from the CLI.
+So `@alcove/records`'s verifier needs no change to accept a browser-signed receipt, and a v1 certificate from the browser is the same format as one from the CLI.
 What has to change is the signing side, which reads the private key as a JWK.
 The last measurement bears on part 1: a member outside the versioned body is invisible to the fingerprint and discarded on read, so a certificate can state nothing more about its key without a new certificate version.
 
 Browser behavior was not driven here.
-The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, Browser SFTP client key), and the browser suite runs core's signing path in Chromium.
+The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, Browser SFTP client key), and the browser suite runs `@alcove/signing`'s signing path in Chromium.
 Stage 2's own unit test makes the first two signing measurements a check.
 
 ## 1. Whether a certificate records how its key is held
 
 ### The facts
 
-- The certificate body is exactly `version`, `algorithm`, `identity` and `publicKey` (`packages/core/src/records/signingIdentity.ts:93-100`, `:219-231`), and nothing in it says how the private key is held.
+- The certificate body is exactly `version`, `algorithm`, `identity` and `publicKey` (`packages/signing/src/signingIdentity.ts:93-100`, `:219-231`), and nothing in it says how the private key is held.
 - The fingerprint covers the body, including its `version` (`signingIdentity.ts:240-245`, `:259-263`), so any member added to the body changes the fingerprint, and a pinned certificate can never be migrated to a new body.
 - `SIGNING_CERTIFICATE_VERSION` is one of the six record-format literals reset at 0.9.0, and the canonical release version is `0.9.0-beta.1`, so a change to it bumps its version and adds a migration step (`docs/RELEASES.md:38`, `:48`, `:212`).
-- The signed receipt's `version` moves with the certificate format it embeds (`packages/core/src/records/signedReceipt.ts:49-54`), and a receipt migration step may move only what no signature covers (`signedReceipt.ts:56-71`).
+- The signed receipt's `version` moves with the certificate format it embeds (`packages/records/src/signedReceipt.ts:49-54`), and a receipt migration step may move only what no signature covers (`signedReceipt.ts:56-71`).
 - The receipt's signed bytes name each signer by fingerprint, not by certificate body (`signedReceipt.ts:257-275`), so the receipt content domain does not depend on the body's members.
 - WebCrypto offers no key attestation: nothing the platform provides lets a verifier confirm how a key is held.
 - A browser key and a CLI key differ in who can sign with them.
@@ -249,15 +249,15 @@ A web acceptance of an invitation that states no fingerprint, such as one minted
 
 ## 5. The stage 2 interface
 
-Core signs through a key handle and never reads a private key as a JWK.
-The CLI's identity file, its loading, and its permissions are unchanged; only the value it hands to core changes.
+Signing goes through a key handle and never reads a private key as a JWK.
+The CLI's identity file, its loading, and its permissions are unchanged; only the value it hands to `@alcove/signing` changes.
 The certificate, the signed receipt, and the identity file all stay at v1.
 
 Parts 2 and 3 do not change this interface: every identity the browser holds, made there or loaded from a CLI file, is the same handle over a certificate and a `CryptoKey`.
 
 ### The new type
 
-In `packages/core/src/records/signingIdentity.ts`, exported from `main.ts`:
+In `packages/signing/src/signingIdentity.ts`, exported from `main.ts`:
 
 ```ts
 /** This party's signer: its certificate, and the platform key that signs for it. */
@@ -273,7 +273,7 @@ export interface SigningKeyHandle {
 - **`createSigningCertificate(identity, keyPair)`** builds and self-signs a v1 certificate from a `CryptoKeyPair`, exporting only the public key.
   It checks the exported coordinates' encoding through `importPublicSigningKey`, the check generation makes now by importing the private JWK (`signingIdentity.ts:295-299`).
   The browser calls it with a non-extractable pair from `generateKey`.
-- **`signingKeyHandleFromIdentity(identity: SigningIdentity)`** imports the file's private key once, non-extractable, through `importPrivateSigningKey` (`packages/core/src/records/signingKeys.ts:179-206`), and returns the handle.
+- **`signingKeyHandleFromIdentity(identity: SigningIdentity)`** imports the file's private key once, non-extractable, through `importPrivateSigningKey` (`packages/signing/src/signingKeys.ts:179-206`), and returns the handle.
   It is also the browser's import path for a CLI identity file (part 2).
 - **`assertSigningKeyHandle(handle)`** checks the key's algorithm, curve and `sign` usage, then signs the keypair probe and verifies it under the certificate's public key.
   It is `assertPrivateKeyMatchesPublic` (`signingKeys.ts:248-269`) without the JWK coordinate comparison, and the browser runs it whenever it loads its stored key.

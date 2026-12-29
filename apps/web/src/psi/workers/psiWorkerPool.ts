@@ -1,5 +1,5 @@
-import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
-import { WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
+import { WorkerPsiEngine } from "@alcove/psi/psiWorkerEngine";
 
 import {
   BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS,
@@ -14,7 +14,7 @@ import type {
   PsiEngine,
   PsiEngineMode,
   PsiProcessedElementsReporter,
-} from "@alcove/core/psi/psiEngine";
+} from "@alcove/psi/psiEngine";
 
 import type {
   BrowserPsiEngineFactory,

@@ -13,8 +13,8 @@ import { prepareForExchange } from "@alcove/core/exchange";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 

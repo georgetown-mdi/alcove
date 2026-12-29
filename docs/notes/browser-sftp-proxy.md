@@ -174,10 +174,10 @@ The recommendation is the browser-local setting: the value sits where its only r
 
 ### The SSH client in the browser
 
-The client must speak SSH and SFTP over a WebSocket-backed byte stream and implement core's `FileTransportClient` (`packages/core/src/connection/fileSyncConnection.ts`), so the file-sync stack above it runs unchanged.
+The client must speak SSH and SFTP over a WebSocket-backed byte stream and implement `@alcove/file-sync`'s `FileTransportClient` (`packages/file-sync/src/fileSyncConnection.ts`), so the file-sync stack above it runs unchanged.
 Candidates, and what spike S8 found of each in the browser on 2026-10-29 ([web-websocket-transport.md](web-websocket-transport.md#the-spikes)):
 
-- **`ssh2` bundled for the browser**, given a WebSocket-backed duplex through its `sock` option (named in `packages/core/src/internal/connection/sftpConnect.ts`).
+- **`ssh2` bundled for the browser**, given a WebSocket-backed duplex through its `sock` option (named in `packages/file-sync/src/internal/sftpConnect.ts`).
   S8: it passed only against a server that also offers an ECDSA host key, running its session crypto in JavaScript polyfills; against an ed25519-only server it failed.
 - **A C SSH library compiled to WebAssembly.**
   S8 tried `@verdigris/libssh2.js` 0.1.9, which failed: it exports no host-key function and no signer callback.
@@ -192,7 +192,7 @@ The CLI adapter's transport [memory](../spec/TRANSPORT_BOUNDS.md) and [liveness]
 ### Host-key verification
 
 [Host-key verification](../spec/SFTP_CONNECTION.md#sftp-host-key-verification) is scoped to the CLI `sftp` channel, so a browser path needs a client that exposes the raw host-key blob before authentication.
-Core's fingerprint computation and match run on WebCrypto (`packages/core/src/utils/sshHostKey.ts`), so the comparison can run in the tab, and the CLI's first-use prompt becomes a confirm step.
+`@alcove/file-sync`'s fingerprint computation and match run on WebCrypto (`packages/file-sync/src/sshHostKey.ts`), so the comparison can run in the tab, and the CLI's first-use prompt becomes a confirm step.
 With a raw relay the browser observes the real server's key, so cross-party host-key reconciliation works as on the CLI.
 With a terminating proxy the browser observes none and reconciles to no divergence (`packages/core/src/hostKeyReconciliation.ts`), losing the check that catches a one-sided interception.
 
@@ -271,7 +271,7 @@ Sources: `npm view` (licence, release dates) and `gh api` (repository state), bo
 
 ### What the client needs on the wire
 
-Each `FileTransportClient` member (`packages/core/src/connection/fileSyncConnection.ts`), the SFTP version 3 requests it sends, and the CLI adapter's bound it takes over (`apps/cli/src/connection/`; the figures are in [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md) and [TRANSPORT_LIVENESS.md](../spec/TRANSPORT_LIVENESS.md)):
+Each `FileTransportClient` member (`packages/file-sync/src/fileSyncConnection.ts`), the SFTP version 3 requests it sends, and the CLI adapter's bound it takes over (`apps/cli/src/connection/`; the figures are in [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md) and [TRANSPORT_LIVENESS.md](../spec/TRANSPORT_LIVENESS.md)):
 
 | Member | Requests (replies) | Bound |
 | --- | --- | --- |
@@ -294,7 +294,7 @@ The browser's SFTP client (`apps/web/src/psi/transport/browserSsh/sftp/`) sends 
 It reassembles SFTP packets from channel data itself, and each packet declares its own length, so it caps that length at the DATA reply to its largest READ ([TRANSPORT_BOUNDS.md, Browser SFTP packet bound](../spec/TRANSPORT_BOUNDS.md#browser-sftp-packet-bound)).
 That cap is a frame-size control, which puts the SFTP client under security review in its own right.
 The bounds in the table above are the file transport's, not the SFTP client's.
-The browser's file transport (`browserSftpTransport.ts`) takes each of them at core's figures, except the `put` retry and the heartbeat, and its `end` closes the session without waiting on the server ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](../spec/TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)).
+The browser's file transport (`browserSftpTransport.ts`) takes each of them at `@alcove/file-sync`'s figures, except the `put` retry and the heartbeat, and its `end` closes the session without waiting on the server ([TRANSPORT_LIVENESS.md, Browser SFTP transport liveness](../spec/TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)).
 
 The file-sync engine uses Node's global `Buffer` (`fileSyncConnection.ts`, `fileSyncFraming.ts`, `fileSyncMessageLoop.ts`, `abortMarker.ts`, `controlEnvelope.ts`), and the web application defines none; the SSH client provides the `buffer` package as one.
 `FileSyncConnection` runs in a browser on that global with two Node-only calls replaced: a timer's `unref`, and the frame header's `writeBigUInt64BE`, which the `buffer` package lacks before version 6 (the web app resolves 5.7.1).
@@ -321,7 +321,7 @@ Everything in the table is built except session recovery, which is a stated limi
 | | `Buffer` global, and a session drop as a stated limit in `SFTP_SESSION_RECOVERY.md` | 20-40 | |
 | | **Total, a session drop ending the run** | **730-930** | |
 | | Session recovery: re-dial, re-issue, the deferred-cleanup record, the transition lock, the idle release | 1,000-1,500 more | the CLI's: `sftpSessionState.ts`, `sftpDeferredCleanup.ts`, `sftpIdleBoundary.ts`, `sftpAdapterLedger.ts` (738 lines) and about 1,400 lines of the adapter's session lifecycle |
-| Host-key pin in the browser | Pin storage with the exchange, first-use confirmation, mismatch refusal, rotation pins, reconciliation | 350-550, coarse | core's `sshHostKey.ts` and `hostKeyReconciliation.ts` are reused |
+| Host-key pin in the browser | Pin storage with the exchange, first-use confirmation, mismatch refusal, rotation pins, reconciliation | 350-550, coarse | `@alcove/file-sync`'s `sshHostKey.ts` and core's `hostKeyReconciliation.ts` are reused |
 | Browser key pair for scheduled runs | Key generation and storage, `authorized_keys` display, deletion with the exchange | 250-400, coarse | the non-extractable key part above |
 
 Proposed splits:
@@ -347,7 +347,7 @@ How that reads for each proxy shape:
   A terminating proxy also holds the SFTP credential and reads every file: the rendezvous files, the handshake frames and abort marker outside the wrap, and on a quick exchange everything.
 - **The wrap.**
   The `sftp` channel requests the wrap whatever the client, so any browser SFTP path, not only a terminating one, needs the web side to apply it on `sftp`, as it does on `webrtc`.
-  Core's wrap runs on WebCrypto (`packages/core/src/connection/encryptedMessageConnection.ts`), and the web application runs it on every WebRTC exchange.
+  `@alcove/session`'s wrap runs on WebCrypto (`packages/session/src/encryptedMessageConnection.ts`), and the web application runs it on every WebRTC exchange.
 - **Quick exchanges.**
   A quick exchange relies on SSH alone, which a raw relay leaves intact; a terminating proxy could read it, so a quick exchange would be refused there.
 

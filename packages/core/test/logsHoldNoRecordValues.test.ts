@@ -16,7 +16,7 @@ import { payloadRow, payloadRowCount } from "../src/payloadExchange.ts";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 import {
   getDiagnosticSink,
   getLogger,

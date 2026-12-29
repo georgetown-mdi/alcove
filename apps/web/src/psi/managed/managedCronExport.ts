@@ -87,10 +87,10 @@
  */
 
 import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
-import { relayRegistrarLabel } from "@alcove/core/relayRegistrarClient";
-import { selectRunRelay } from "@alcove/core/relayCredential";
+import { relayRegistrarLabel } from "@alcove/relay/relayRegistrarClient";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
 import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 
 import {
   turnUrlIsAllowed,

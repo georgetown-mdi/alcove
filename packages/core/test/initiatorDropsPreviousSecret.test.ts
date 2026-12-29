@@ -6,7 +6,7 @@ import { prepareForExchange, runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { TermsRotation } from "../src/protocolSetup.ts";
-import type { NextSecretInputs } from "../src/nextSecret.ts";
+import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,

@@ -46,7 +46,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
@@ -228,9 +228,9 @@ export interface ManagedRerunOptions {
  * failure is stamped into the record's `lastRun` best-effort
  * ({@link rerunFailureLastRun}) and then propagates unchanged. A bound that
  * lapses mid-run -- after the pre-connection check but before the handshake
- * completes -- fails the handshake through core's own expiry guards and is
- * re-mapped to the same {@link ManagedExchangeExpiredError} the pre-connection
- * check raises ({@link remapLapsedRunFailure}).
+ * completes -- fails the handshake through `@alcove/session`'s own expiry
+ * guards and is re-mapped to the same {@link ManagedExchangeExpiredError} the
+ * pre-connection check raises ({@link remapLapsedRunFailure}).
  *
  * @throws {ManagedExchangeExpiredError} if the stored secret has lapsed -- before
  *   any input read or connection, or during the run (re-mapped from the
@@ -393,7 +393,7 @@ export async function runManagedRerun<TInput, THandshake, TExchange>(
  * Re-map a run failure caused by the bound lapsing MID-RUN -- after the
  * pre-connection expiry check passed but before the handshake completed -- to
  * the benign {@link ManagedExchangeExpiredError}, or `undefined` when the
- * failure is not that case. Core's expiry guards throw errors marked as
+ * failure is not that case. The expiry guards throw errors marked as
  * stating their own next step (the mark survives the security re-wrap; see
  * {@link hasRecoveryHint}); the re-map additionally requires the record's bound
  * has in fact lapsed by `now`, since the mark alone also covers a

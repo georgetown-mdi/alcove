@@ -10,14 +10,14 @@ import { performance } from "node:perf_hooks";
 import {
   buildExchangeRecord,
   verifyRecordCommitments,
-} from "../../src/records/exchangeRecord.ts";
-import { buildReceiptContent } from "../../src/records/signedReceipt.ts";
+} from "@alcove/records/exchangeRecord";
+import { buildReceiptContent } from "@alcove/records/signedReceipt";
 import { randomBytes } from "@alcove/crypto-primitives/crypto";
 
 import type {
   CommittedPayload,
   ExchangeRecordInputs,
-} from "../../src/records/exchangeRecord.ts";
+} from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 export interface ProbeResult {

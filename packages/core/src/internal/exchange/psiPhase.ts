@@ -3,12 +3,12 @@
 import {
   countOnlyWidthsOfRounds,
   linkViaCountOnlyPSI,
-} from "../psi/countOnlyRounds.ts";
-import { PSIParticipant } from "../../psi/participant.ts";
-import { InProcessPsiEngine } from "../../psi/psiEngine.ts";
-import { reportsCountToSender } from "../psi/countReport.ts";
-import { linkViaPSI } from "../../psi/cascadeLink.ts";
-import { linkViaSinglePassPSI } from "../../psi/singlePassLink.ts";
+} from "@alcove/psi/countOnlyRounds";
+import { PSIParticipant } from "@alcove/psi/participant";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
+import { reportsCountToSender } from "@alcove/psi/countReport";
+import { linkViaPSI } from "@alcove/psi/cascadeLink";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
 import { connectionEndReader } from "@alcove/connection/messageConnection";
 import {
   abortSentOn,
@@ -28,20 +28,20 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { operationPercentTracker } from "../../exchange/stillWorking.ts";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PsiElementBounds } from "../psi/singlePassSizing.ts";
+import type { PsiElementBounds } from "@alcove/psi/singlePassSizing";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RunExchangeOptions } from "../../exchange.ts";
-import type { EntityClusterSummary } from "../../psi/entityClosure.ts";
-import type { SinglePassSessionBounds } from "../../psi/singlePassLink.ts";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
+import type { SinglePassSessionBounds } from "@alcove/psi/singlePassLink";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type {
   PackedEngine,
   PsiEngine,
   PsiEngineMode,
-} from "../../psi/psiEngine.ts";
+} from "@alcove/psi/psiEngine";
 import type { StillWorkingLayer } from "../../exchange/stillWorking.ts";
 import type { StandardizedKeyIterable } from "@alcove/standardization/standardization";
-import type { AssociationTable } from "../../psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 /** The id a party's PSI participant and its messages name it by. */
 export function psiParticipantId(isReceiver: boolean): "client" | "server" {

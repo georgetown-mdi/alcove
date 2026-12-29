@@ -9,7 +9,7 @@ import {
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -20,14 +20,14 @@ import { editOwnSettings, statedSettings } from "@jobs/ownSettingsEdit";
 
 import { acceptedConfigDocument } from "../../utils/jobFixtures";
 
-import type * as SigningIdentityModule from "@alcove/core/records/signingIdentity";
-import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
+import type * as SigningIdentityModule from "@alcove/signing/signingIdentity";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type { OwnSettingValues } from "@jobs/ownSettingsEdit";
 
 // This runtime signs with ML-DSA-87; a test puts the loader on one that
 // verifies it and cannot sign with it.
 const runtime = vi.hoisted((): { mlDsa87?: MlDsa87Support } => ({}));
-vi.mock("@alcove/core/records/signingIdentity", async (importActual) => {
+vi.mock("@alcove/signing/signingIdentity", async (importActual) => {
   const actual = await importActual<typeof SigningIdentityModule>();
   return {
     ...actual,

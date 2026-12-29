@@ -43,7 +43,7 @@ import {
 // send/receive on that party can diverge on a half-closed connection, and the
 // marker write this test guards is issued by runProtocol's catch on the
 // underlying FileSyncConnection, which this send override never touches. The
-// connection's own teardown-window race is covered separately in core's
+// connection's own teardown-window race is covered separately in
 // fileSyncAbortMarker.test.ts.
 const fault = vi.hoisted(() => ({
   inject: true,

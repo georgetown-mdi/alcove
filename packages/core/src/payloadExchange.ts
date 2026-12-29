@@ -1,5 +1,5 @@
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { AssociationTable } from "./psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type {
   Metadata,
   OwnColumnSelection,
@@ -31,19 +31,19 @@ import {
 } from "@alcove/csv/csvDelimiter";
 import { readRowColumn } from "@alcove/csv/file";
 import type { CSVRow } from "@alcove/csv/file";
-import type { CommittedPayload } from "./records/exchangeRecord.ts";
+import type { CommittedPayload } from "@alcove/records/exchangeRecord";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import {
   receiveListParts,
   sendMatchedList,
-} from "./internal/psi/matchedListParts.ts";
+} from "@alcove/psi/matchedListParts";
 import {
   ReceivedPayloadRows,
   payloadRowsSource,
   readPayloadPartBody,
   type PayloadPart,
   type PayloadRowsToSend,
-} from "./internal/psi/payloadRowParts.ts";
+} from "@alcove/psi/payloadRowParts";
 import { ShardedMap } from "@alcove/large-collections/shardedMap";
 import { CanonicalArraySource } from "@alcove/document-schema/canonical";
 import { distinctMatchedRows } from "@alcove/large-collections/distinctValues";

@@ -7,7 +7,7 @@ import type { AddressInfo, Socket } from "node:net";
 import logLibrary from "loglevel";
 import ssh2 from "ssh2";
 import { afterEach, expect, test, vi } from "vitest";
-import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
+import { computeHostKeyFingerprint } from "@alcove/file-sync/sshHostKey";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { setLogLevel } from "@alcove/untrusted-text/logger";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";

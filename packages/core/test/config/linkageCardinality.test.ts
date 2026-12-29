@@ -23,7 +23,7 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { validateCompatibility } from "../../src/linkageTermsNegotiation.ts";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { entityClusters } from "../../src/psi/entityClosure.ts";
+import { entityClusters } from "@alcove/psi/entityClosure";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { mintExchangeFile } from "../../src/config/exchangeFile.ts";
 import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
@@ -44,7 +44,7 @@ import type {
 import type { CSVRow } from "@alcove/csv/file";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { plainPayload } from "../utils/plainPayload.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 
 // The cardinality runExchange passes to the linkage strategies comes from the
 // agreed `deduplicate` settings. Both strategies run every cardinality the

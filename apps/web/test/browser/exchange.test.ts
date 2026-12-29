@@ -3684,8 +3684,8 @@ describe("inviter screen", () => {
     );
     await createSealedInvitation();
     lifecycleCall(0).onStage("waiting for peer");
-    // The marked expiry error core's guards raise (the mark flags its message
-    // as locally-composed recovery guidance, safe to show).
+    // The marked expiry error the handshake's guards raise (the mark flags its
+    // message as locally-composed recovery guidance, safe to show).
     lifecycleCall(0).onError({
       category: "security",
       error: markStatesItsOwnNextStep(
@@ -4599,7 +4599,7 @@ describe("a hosted SFTP invite run in this tab", () => {
 
     // The run signs in by the typed password alone, through the party's own
     // relay, with the key the operator trusted pinned, and waits for the
-    // partner no longer than the core peer wait.
+    // partner no longer than the file-sync peer wait.
     const opened = await acquireUpToTheOpen(0);
     expect(sftpRunHarness.probedWith).toEqual([
       { relayUrl: RELAY_URL, password: PASSWORD },

@@ -5,7 +5,7 @@ import {
 } from "@alcove/errors/failureAnnotation";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
-import type { BuiltExchangeRecord } from "../records/exchangeRecord.ts";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 
 // The self-attested record a terminated run leaves on the error it throws, and
 // the accessors a caller reads it back with.

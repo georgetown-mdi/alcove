@@ -20,7 +20,7 @@ import {
   decodeInvitation,
   readInvitationText,
 } from "@alcove/core/config/invitation";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { describeDecodeError } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";

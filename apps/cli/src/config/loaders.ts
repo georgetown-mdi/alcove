@@ -9,7 +9,7 @@ import type {
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
 import { safeParseKeyStoreEntry } from "@alcove/core/config/keyStore";
@@ -18,7 +18,7 @@ import { safeParseMetadataTheReaderWrote } from "@alcove/linkage-terms/metadata"
 import {
   safeParsePartnerFingerprint,
   safeParseSigningConfig,
-} from "@alcove/core/config/signing";
+} from "@alcove/signing/signing";
 import {
   type SettingsRead,
   unusableSettings,

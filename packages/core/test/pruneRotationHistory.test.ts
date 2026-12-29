@@ -2,11 +2,11 @@ import { describe, expect, test, vi } from "vitest";
 
 import { AuthenticationSchema } from "@alcove/connection-settings/connection";
 import { decodeInvitation } from "../src/config/invitation.ts";
-import { KeyFileSchema, rotatedKeyExpires } from "../src/config/keyFile.ts";
+import { KeyFileSchema, rotatedKeyExpires } from "@alcove/session/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { pruneRotationHistory } from "../src/rotationHistory.ts";
-import { rotationHistoryPruneFixtures } from "../src/testing/rotationHistoryPruneFixtures.ts";
-import { encodeRawInvitation } from "./utils/support.ts";
+import { pruneRotationHistory } from "@alcove/session/rotationHistory";
+import { rotationHistoryPruneFixtures } from "@alcove/session/testing/rotationHistoryPruneFixtures";
+import { encodeRawInvitation } from "./utils/rawInvitation.ts";
 
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const VERIFIER = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM";

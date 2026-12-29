@@ -1,7 +1,7 @@
 import {
   RELAY_CHECK_BOUND_MS,
   turnUrlTransport,
-} from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {

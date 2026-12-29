@@ -16,7 +16,7 @@ import {
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../../src/internal/psi/singlePassSizing.ts";
+} from "@alcove/psi/singlePassSizing";
 import {
   ConnectionError,
   PartnerProtocolRefusalError,
@@ -26,7 +26,7 @@ import {
   connectionLayer,
   PARTNER_SET_OVER_CAPACITY_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   decodeSinglePassReply,
@@ -35,26 +35,23 @@ import {
   encodeSinglePassReplyTail,
   singlePassReplyParts,
   SINGLE_PASS_REPLY_LENGTH_FIELDS_BYTES,
-} from "../../src/psi/singlePassReplyCodec.ts";
+} from "@alcove/psi/singlePassReplyCodec";
 import {
   linkViaSinglePassPSI,
   singlePassMessageInParts,
   singlePassReplyQueueBytes,
-} from "../../src/psi/singlePassLink.ts";
+} from "@alcove/psi/singlePassLink";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetPartPayloadBytes,
   psiSetParts,
-} from "../../src/psi/psiSetParts.ts";
+} from "@alcove/psi/psiSetParts";
 import { runExchange } from "../../src/exchange.ts";
 import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
-import {
-  distinctFirstName,
-  makeParticipant,
-  prepared,
-} from "../utils/support.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
+import { fanOutFreeBounds } from "@alcove/psi/testing/singlePassBounds";
+import { distinctFirstName, prepared } from "../utils/preparedExchange.ts";
+import { makeParticipant } from "@alcove/psi/testing/psiRuns";
 
 const psiLibrary = await PSI();
 

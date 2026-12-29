@@ -8,19 +8,19 @@ import {
   prepareForExchange,
   type PreparedExchange,
 } from "../../src/exchange.ts";
-import { PSIParticipant } from "../../src/psi/participant.ts";
+import { PSIParticipant } from "@alcove/psi/participant";
 import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+} from "@alcove/psi/psiEngine";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import { phaseResult, runPsiPhasePair } from "../utils/psiPhasePair.ts";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "@alcove/psi/testing/psiElementBounds";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PsiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
+import type { PsiElementBounds } from "@alcove/psi/singlePassSizing";
 
 // A partner's PSI setup, request and response must each be a whole number of
 // PSI_ELEMENT_BYTES-byte elements, on every channel and strategy, and one

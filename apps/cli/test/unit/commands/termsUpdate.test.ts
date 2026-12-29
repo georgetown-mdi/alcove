@@ -9,8 +9,8 @@ import YAML from "yaml";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { serializeKeyFile } from "@alcove/session/keyFile";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   decodeTermsUpdate,

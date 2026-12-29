@@ -9,7 +9,7 @@ import {
 } from "@alcove/untrusted-text/logger";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
+import { raceWebRtcAgainstRelays } from "@alcove/relay/relayFallback";
 
 import {
   PartnerNoShowError,
@@ -25,17 +25,17 @@ import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import type {
   ParkedRelay,
   WebRtcPathFailure,
-} from "@alcove/core/connection/relayFallback";
+} from "@alcove/relay/relayFallback";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type Peer from "peerjs";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { WebRtcPathHooks } from "@psi/transport/relayFallback";
 
-// The web app's side of core's fallback race -- what it resolves with, which
-// failure stays fatal, what it closes and releases, and how it logs -- and the
-// run's open around it. The race itself is held in
-// packages/core/test/connection/relayFallback.test.ts.
+// The web app's side of `@alcove/relay`'s fallback race -- what it resolves
+// with, which failure stays fatal, what it closes and releases, and how it logs
+// -- and the run's open around it. The race itself is held in
+// packages/relay/test/relayFallback.test.ts.
 
 const logLines: Array<string> = [];
 const priorSink = getDiagnosticSink();

@@ -3,8 +3,8 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, test, vi } from "vitest";
-import { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
-import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core/connection/transportOperationBounds";
+import { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/file-sync/transportOperationBounds";
 import { UsageError } from "@alcove/errors/errors";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 

@@ -30,7 +30,7 @@ import {
   parseDualSignedRecord,
   SIGNED_RECEIPT_V2_VERSION,
   type DualSignedRecord,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 
 import {
   receiptFilePathIn,
