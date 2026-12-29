@@ -558,7 +558,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect.poll(() => region.textContent).toBe("Signed receipt verified");
     const said = Array.from(
       document.querySelectorAll('[role="alert"], [role="status"]'),
-    ).filter((region) => region.textContent.includes("Signed receipt"));
+    ).filter((live) => live.textContent.includes("Signed receipt"));
     expect(said).toEqual([region]);
   });
 
@@ -940,18 +940,31 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeEnabled();
   });
 
-  test("a second record refused for the same reason takes the focus again, in a new alert", async () => {
+  test("a refused record is spoken after its name, once for each file, and the focus stays on the file button", async () => {
     await mountVerifyScreen();
-    const alert = () =>
-      page
-        .getByRole("alert")
-        .filter({ hasText: "This record could not be used" });
+    const button = document.querySelector<HTMLInputElement>(
+      'input[type="file"][aria-label="Exchange record"]',
+    );
+    button?.focus();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const refused = (name: string) =>
+      expect.stringMatching(
+        new RegExp(
+          `^You chose ${name}\\.json\\. This record could not be used\\. .+`,
+        ),
+      );
     await uploadAt(0, jsonFile("first.json", "{ not json"));
-    await expect.element(alert()).toHaveFocus();
-    const first = alert().element();
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual([refused("first")]);
     await uploadAt(0, jsonFile("second.json", "{ not json"));
-    await expect.poll(() => first.isConnected).toBe(false);
-    await expect.element(alert()).toHaveFocus();
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual([refused("first"), refused("second")]);
+    expect(document.activeElement).toBe(button);
+    // The box holds the same words, so it is no live region of its own.
+    expect(page.getByRole("alert").query()).toBeNull();
   });
 
   // A rejected read is named in the slot's alert, not left unhandled.
@@ -982,13 +995,16 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
           }),
         );
 
+      const listening = listenForStatus();
+      onTestFinished(() => listening.stop());
       await uploadTo(label, jsonFile(unreadableName, "{}"));
 
+      const message = `Could not read the file "${unreadableName}". Check that it still exists and that you can open it, then choose it again.`;
+      await expect.element(page.getByText(title)).toBeVisible();
+      await expect.element(page.getByText(message)).toBeVisible();
       await expect
-        .element(page.getByRole("alert").filter({ hasText: title }))
-        .toHaveTextContent(
-          `${title}Could not read the file "${unreadableName}". Check that it still exists and that you can open it, then choose it again.`,
-        );
+        .poll(() => listening.heard(), { timeout: 5000 })
+        .toEqual([`You chose ${unreadableName}. ${title}. ${message}`]);
       await expect
         .element(page.getByRole("button", { name: "Verify", exact: true }))
         .toBeDisabled();

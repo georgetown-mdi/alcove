@@ -103,6 +103,13 @@ export const QUIET_ERROR_ALERTS = [
   },
   {
     file: "apps/web/src/web/VerifyReceiptScreen.tsx",
+    component: "ParseAlert",
+    title: "{title}",
+    reason:
+      "the dropzone's status region speaks the refusal after the file's name, once the file dialog has closed",
+  },
+  {
+    file: "apps/web/src/web/VerifyReceiptScreen.tsx",
     component: "VerdictHeadline",
     title: "{spokenTitle}",
     reason:

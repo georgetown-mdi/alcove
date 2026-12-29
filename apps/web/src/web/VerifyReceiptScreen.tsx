@@ -46,6 +46,7 @@ import { CsvDelimiterField } from "@components/CsvDelimiterField";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { FileDropzone } from "@components/FileDropzone";
 import { PartyFingerprintFields } from "@components/PartyFingerprintFields";
+import { SpokenReadyLine } from "@components/SpokenReadyLine";
 import { fileRejectionMessage } from "@components/csvIntake";
 import { loadCSVFileOffMainThread } from "@psi/workers/csvParseController";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
@@ -149,8 +150,6 @@ interface ChosenFile extends FileChoice {
 
 interface ParsedRecordState {
   file: ChosenFile;
-  /** Which read of the slot this is. */
-  read: number;
   /** The labels of the files this one cleared. */
   cleared: ReadonlyArray<string>;
   record?: ExchangeRecord;
@@ -159,8 +158,6 @@ interface ParsedRecordState {
 
 interface ParsedKeysState {
   file: ChosenFile;
-  /** Which read of the slot this is. */
-  read: number;
   /** The labels of the files this one cleared. */
   cleared: ReadonlyArray<string>;
   keys?: VerificationKeys;
@@ -169,16 +166,12 @@ interface ParsedKeysState {
 
 interface ParsedAgreedTermsState {
   file: ChosenFile;
-  /** Which read of the slot this is. */
-  read: number;
   agreedTerms?: AgreedTerms;
   alert?: string;
 }
 
 interface ParsedSignedRecordState {
   file: ChosenFile;
-  /** Which read of the slot this is. */
-  read: number;
   record?: DualSignedRecord;
   carriedTermsSetAside?: boolean;
   alert?: string;
@@ -188,6 +181,11 @@ const AGREED_TERMS_LABEL = "Agreed terms";
 const INPUT_CSV_LABEL = "Your input CSV";
 const RESULT_CSV_LABEL = "Your result CSV";
 const SIGNED_RECEIPT_LABEL = "Signed receipt";
+
+const RECORD_REFUSED_TITLE = "This record could not be used";
+const KEYS_REFUSED_TITLE = "These keys could not be used";
+const AGREED_TERMS_REFUSED_TITLE = "These agreed terms could not be used";
+const SIGNED_RECEIPT_REFUSED_TITLE = "This signed receipt could not be used";
 
 const ONE_CSV_NOTICE =
   "Supply both the input and the result to open the commitments, or neither.";
@@ -203,6 +201,20 @@ function clearedSentence(
     return undefined;
   const listed = new Intl.ListFormat("en-US").format(cleared);
   return `Other files on this page were cleared: ${listed}. Choose them again if you need them.`;
+}
+
+/** What a slot's dropzone speaks after the name of the file chosen: why the
+ * page cannot use it, under the title `refusedTitle`, and what it cleared. */
+function saidAfterName(
+  refusedTitle: string,
+  slot: { alert?: string; cleared?: ReadonlyArray<string> } | undefined,
+  held: ReadonlyArray<string> = [],
+): string | undefined {
+  const said = [
+    slot?.alert === undefined ? undefined : `${refusedTitle}. ${slot.alert}`,
+    clearedSentence(slot?.cleared, held),
+  ].filter((sentence) => sentence !== undefined);
+  return said.length === 0 ? undefined : said.join(" ");
 }
 
 /** Shown at both call sites the one-CSV state reaches: the re-supply section
@@ -259,7 +271,7 @@ function VerifyFileInput({
   hint,
   chosenName,
   readFrom,
-  cleared,
+  alsoSaid,
   onFile,
 }: {
   kind: keyof typeof DROPZONE_KINDS;
@@ -270,8 +282,8 @@ function VerifyFileInput({
   /** Where the page reads the file before it names it: the choice the name was
    * read from. */
   readFrom?: FileChoice | undefined;
-  /** What the choice of this file cleared, spoken after its name. */
-  cleared?: string | undefined;
+  /** What the choice of this file led to, spoken after its name. */
+  alsoSaid?: string | undefined;
   onFile: (file: File, choice: FileChoice) => void;
 }) {
   const { accept, maxSize, noun } = DROPZONE_KINDS[kind];
@@ -307,7 +319,7 @@ function VerifyFileInput({
           setRejection(undefined);
           onFile(file, choice);
         }}
-        alsoSaid={cleared}
+        alsoSaid={alsoSaid}
         onReject={handleReject}
         accept={[...accept]}
         maxSize={maxSize}
@@ -329,22 +341,15 @@ function VerifyFileInput({
   );
 }
 
-/** A dashed inset for a designed parse-failure alert, focused when it appears so
- * the failure is announced without clearing the input. Keyed by the read it
- * answers, so that the same refusal of another file is announced too. */
+/** Why the page cannot use a file, shown beside its dropzone, whose status
+ * region speaks it once the file dialog has closed ({@link saidAfterName}). */
 function ParseAlert({ title, message }: { title: string; message: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
   return (
     <Alert
-      role="alert"
+      role="presentation"
       color="error"
       title={title}
       icon={<IconAlertCircle aria-hidden />}
-      ref={ref}
-      tabIndex={-1}
       mt="xs"
     >
       {/* sanitizeErrorForDisplay separates a cause chain with newlines; pre-line
@@ -681,7 +686,7 @@ export function VerifyReceiptScreen() {
     const parsed = await readAndParse(file, parseRecordDocument);
     if (!recordReads.isCurrent(read)) return;
     const cleared = clearExchangeScopedInputs();
-    const chosen = { file: choice, read, cleared };
+    const chosen = { file: choice, cleared };
     if (parsed.kind === "ok") setRecord({ ...chosen, record: parsed.record });
     else setRecord({ ...chosen, alert: parsed.message });
     invalidateVerdicts();
@@ -693,7 +698,7 @@ export function VerifyReceiptScreen() {
     const parsed = await readAndParse(file, parseKeysDocument);
     if (!keysReads.isCurrent(read)) return;
     const cleared = clearExchangeScopedInputs();
-    const chosen = { file: choice, read, cleared };
+    const chosen = { file: choice, cleared };
     if (parsed.kind === "ok") setKeys({ ...chosen, keys: parsed.keys });
     else setKeys({ ...chosen, alert: parsed.message });
     invalidateVerdicts();
@@ -704,7 +709,7 @@ export function VerifyReceiptScreen() {
     invalidateVerdicts();
     const parsed = await readAndParse(file, parseAgreedTermsDocument);
     if (!agreedTermsReads.isCurrent(read)) return;
-    const chosen = { file: choice, read };
+    const chosen = { file: choice };
     if (parsed.kind === "ok")
       setAgreedTerms({ ...chosen, agreedTerms: parsed.agreedTerms });
     else setAgreedTerms({ ...chosen, alert: parsed.message });
@@ -716,7 +721,7 @@ export function VerifyReceiptScreen() {
     invalidateVerdicts();
     const parsed = await readAndParse(file, parseSignedRecordDocument);
     if (!signedRecordReads.isCurrent(read)) return;
-    const chosen = { file: choice, read };
+    const chosen = { file: choice };
     if (parsed.kind === "ok")
       setSignedRecord({
         ...chosen,
@@ -899,6 +904,9 @@ export function VerifyReceiptScreen() {
   // re-supplied CSVs, so a half-supplied pair blocks a run exactly when that leg
   // is the one that would run. A signed-record-only run never reads them.
   const oneCsvStarvesRun = recordReady && oneCsvSupplied;
+  const readyLine = recordReady
+    ? "Ready to verify."
+    : "Ready to verify the signed receipt.";
   const oneCsvAnnouncement = useDeferredAnnouncement(
     oneCsvSupplied ? ONE_CSV_NOTICE : "",
   );
@@ -947,15 +955,11 @@ export function VerifyReceiptScreen() {
           hint="The shareable record: alcove-record-<time>.json"
           chosenName={record?.file.name}
           readFrom={record?.file}
-          cleared={clearedSentence(record?.cleared, held)}
+          alsoSaid={saidAfterName(RECORD_REFUSED_TITLE, record, held)}
           onFile={(file, choice) => void onRecordFile(file, choice)}
         />
         {record?.alert !== undefined && (
-          <ParseAlert
-            key={record.read}
-            title="This record could not be used"
-            message={record.alert}
-          />
+          <ParseAlert title={RECORD_REFUSED_TITLE} message={record.alert} />
         )}
 
         <VerifyFileInput
@@ -964,15 +968,11 @@ export function VerifyReceiptScreen() {
           hint="The private keys: alcove-record-<time>.keys.json"
           chosenName={keys?.file.name}
           readFrom={keys?.file}
-          cleared={clearedSentence(keys?.cleared, held)}
+          alsoSaid={saidAfterName(KEYS_REFUSED_TITLE, keys, held)}
           onFile={(file, choice) => void onKeysFile(file, choice)}
         />
         {keys?.alert !== undefined && (
-          <ParseAlert
-            key={keys.read}
-            title="These keys could not be used"
-            message={keys.alert}
-          />
+          <ParseAlert title={KEYS_REFUSED_TITLE} message={keys.alert} />
         )}
 
         <VerifyFileInput
@@ -981,12 +981,12 @@ export function VerifyReceiptScreen() {
           hint="Optional. Both parties' linkage terms, your copy or your partner's: alcove-record-<time>.terms.json"
           chosenName={agreedTerms?.file.name}
           readFrom={agreedTerms?.file}
+          alsoSaid={saidAfterName(AGREED_TERMS_REFUSED_TITLE, agreedTerms)}
           onFile={(file, choice) => void onAgreedTermsFile(file, choice)}
         />
         {agreedTerms?.alert !== undefined && (
           <ParseAlert
-            key={agreedTerms.read}
-            title="These agreed terms could not be used"
+            title={AGREED_TERMS_REFUSED_TITLE}
             message={agreedTerms.alert}
           />
         )}
@@ -999,13 +999,13 @@ export function VerifyReceiptScreen() {
         >
           Verify
         </Button>
+        <SpokenReadyLine
+          line={canVerify && !oneCsvStarvesRun ? readyLine : undefined}
+        />
         <p className={styles.statusLine}>
           {!recordReady && !signedReady
             ? "Load the exchange record and its keys, or a signed receipt, to verify."
-            : (inputProblem ??
-              (recordReady
-                ? "Ready to verify."
-                : "Ready to verify the signed receipt."))}
+            : (inputProblem ?? readyLine)}
         </p>
         {oneCsvStarvesRun && <OneCsvNotice />}
       </div>
@@ -1179,12 +1179,15 @@ export function VerifyReceiptScreen() {
               hint="The receipt both parties signed: alcove-receipt-<time>.json"
               chosenName={signedRecord?.file.name}
               readFrom={signedRecord?.file}
+              alsoSaid={saidAfterName(
+                SIGNED_RECEIPT_REFUSED_TITLE,
+                signedRecord,
+              )}
               onFile={(file, choice) => void onSignedRecordFile(file, choice)}
             />
             {signedRecord?.alert !== undefined && (
               <ParseAlert
-                key={signedRecord.read}
-                title="This signed receipt could not be used"
+                title={SIGNED_RECEIPT_REFUSED_TITLE}
                 message={signedRecord.alert}
               />
             )}

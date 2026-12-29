@@ -224,6 +224,7 @@ afterEach(async () => {
 });
 
 test("invite: the blank column stops the page until it may be blank", async () => {
+  const spoken = listenForStatus();
   await inviteToColumns();
   await expect.element(checkbox()).not.toBeChecked();
   expect(described()).toContain(PROBLEM);
@@ -231,8 +232,18 @@ test("invite: the blank column stops the page until it may be blank", async () =
     "Your partner's software may be able to tell that a column had no values.",
   );
   await expect
-    .element(page.getByTestId("blank-columns-announcement"))
-    .toMatchTextContent(PROBLEM);
+    .poll(() => spoken.heard(), { timeout: 5000 })
+    .toContainEqual(expect.stringContaining(`Problem: ${PROBLEM}`));
+  // Said last, after every line that arrives with the step.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(spoken.heard().at(-1)).toContain(`Problem: ${PROBLEM}`);
+  expect(spoken.heard().filter((text) => text.includes(PROBLEM))).toHaveLength(
+    1,
+  );
+  expect(spoken.heard()).toContainEqual(
+    expect.stringContaining("No columns will be sent"),
+  );
+  spoken.stop();
   await expectStepAccessible(app.container);
 
   await toggle(mayBeBlank);

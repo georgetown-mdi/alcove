@@ -468,7 +468,7 @@ describe("acceptor verdict (re-shown, not re-derived)", () => {
   });
 
   test("a blank column takes the place of an all-clear verdict, and of no other", () => {
-    const blank = [{ name: "first_name", type: "first_name" }];
+    const blank = [{ name: "first_name", type: "first_name" as const }];
     const over = (columns: Array<string>) =>
       acceptorVerdict(
         columns,

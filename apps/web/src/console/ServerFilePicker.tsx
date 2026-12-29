@@ -37,6 +37,7 @@ import {
   RefreshButton,
 } from "./mountListing";
 import { STAGE_HEADING, useStageFocus } from "./stageFocus";
+import { useListing } from "./useListing";
 
 import type {
   JobInputProfileResult,
@@ -121,7 +122,8 @@ function profileLiveMessage(
  * file" commits the profile to the console.
  *
  * Focus moves to the heading of each stage the operator's own press shows
- * ({@link useStageFocus}), and a polite status region announces every
+ * ({@link useStageFocus}) and stays on Refresh while it reads the folder again
+ * ({@link useListing}), and a polite status region announces every
  * listing/profile update. The mounted directory is the operator's own trusted
  * data, so the file is read in place with no drift or freshness re-check.
  *
@@ -167,9 +169,7 @@ export function ServerFilePicker({
    * Continue until a fresh "Use this file". */
   onInvalidate?: () => void;
 }) {
-  const [listing, setListing] = useState<JobInputsResult | "loading">(
-    "loading",
-  );
+  const { listing, refreshing, readAgain } = useListing<JobInputsResult>();
   const [selectedName, setSelectedName] = useState<string>();
   const [profile, setProfile] = useState<JobInputProfileResult | "loading">();
   // The file "Use this file" took, until the next press.
@@ -178,11 +178,10 @@ export function ServerFilePicker({
     delimiter === undefined || !delimiter.ok ? undefined : delimiter.delimiter;
   const delimiterRefused = delimiter !== undefined && !delimiter.ok;
 
-  // A monotonic id per listing/profile fetch so a superseded resolution (a refresh
-  // spam, or a second row picked mid-profile) falls on the floor instead of
-  // clobbering the current state. `mounted` additionally drops a resolution that
-  // lands after unmount, so no state update races the teardown.
-  const listingId = useRef(0);
+  // A monotonic id per profile fetch so a superseded resolution (a second row
+  // picked mid-profile) falls on the floor instead of clobbering the current
+  // state. `mounted` additionally drops a resolution that lands after unmount, so
+  // no state update races the teardown.
   const profileId = useRef(0);
   const mounted = useRef(true);
   useEffect(() => {
@@ -192,13 +191,10 @@ export function ServerFilePicker({
     };
   }, []);
 
-  const loadListing = useCallback(async () => {
-    const id = ++listingId.current;
+  const loadListing = useCallback(() => {
     setChosen(undefined);
-    setListing("loading");
-    const result = await fetchJobInputs();
-    if (mounted.current && id === listingId.current) setListing(result);
-  }, []);
+    return readAgain(fetchJobInputs);
+  }, [readAgain]);
 
   useEffect(() => {
     void loadListing();
@@ -261,7 +257,7 @@ export function ServerFilePicker({
       ? profileLiveMessage(profile)
       : chosen !== undefined
         ? `You chose ${sanitizeForDisplay(chosen)}.`
-        : listingLiveMessage(listing);
+        : listingLiveMessage(refreshing ? "loading" : listing);
 
   return (
     <Stack gap="md" mt="md">
@@ -283,6 +279,7 @@ export function ServerFilePicker({
         ) : (
           <ListingView
             listing={listing}
+            refreshing={refreshing}
             committed={committed}
             selectionClosed={delimiterRefused}
             onRefresh={() => void loadListing()}
@@ -298,12 +295,14 @@ export function ServerFilePicker({
  * refresh control. */
 function ListingView({
   listing,
+  refreshing,
   committed,
   selectionClosed,
   onRefresh,
   onSelect,
 }: {
   listing: JobInputsResult | "loading";
+  refreshing: boolean;
   committed: WorkInputReference | undefined;
   /** Set while the delimiter choice is refused: no file is profiled by a value the
    * rule rejects, so the row actions are closed until the choice resolves. */
@@ -311,7 +310,9 @@ function ListingView({
   onRefresh: () => void;
   onSelect: (name: string) => void;
 }) {
-  const refreshButton = <RefreshButton onRefresh={onRefresh} />;
+  const refreshButton = (
+    <RefreshButton refreshing={refreshing} onRefresh={onRefresh} />
+  );
 
   if (listing === "loading")
     return <MountLoading message="Loading files from the console..." />;

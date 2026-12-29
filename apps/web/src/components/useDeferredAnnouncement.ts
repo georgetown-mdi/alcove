@@ -8,6 +8,10 @@ export const ARRIVAL_DELAY_MS = 250;
  * closed by then, and the button the focus is back on has been read. */
 export const AFTER_FILE_DIALOG_MS = 1000;
 
+/** How long after a file is chosen the page speaks of what the choice made
+ * ready: the file's name is spoken first. */
+export const AFTER_FILE_NAMED_MS = 2 * AFTER_FILE_DIALOG_MS;
+
 /** How long a line that must be heard waits for the others of its page: the
  * columns a page sends are spoken 600 ms after it arrives. */
 export const AFTER_OTHER_LINES_MS = 1000;

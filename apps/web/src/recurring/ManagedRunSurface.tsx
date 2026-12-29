@@ -470,18 +470,18 @@ export function ManagedRunSurface({ id }: { id: string }) {
               />
             ) : (
               failure !== undefined &&
-              !stoppedByAnswer && (
-                <Alert
-                  // Only the stop is news: a save that changes the text has its
-                  // own answer, which this would cut off.
-                  role={failure.message === stopped?.message ? "alert" : "note"}
-                  color="error"
-                  title={failure.title}
-                  mb="md"
-                >
+              !stoppedByAnswer &&
+              (failure.message === stopped?.message ? (
+                <Alert role="alert" color="error" title={failure.title} mb="md">
                   <FailureBody failure={failure} />
                 </Alert>
-              )
+              ) : (
+                // The save that changed the text has its own answer, which a
+                // live region would cut off.
+                <Alert role="note" color="warn" title={failure.title} mb="md">
+                  <FailureBody failure={failure} />
+                </Alert>
+              ))
             )}
             {serverRefusalNotice}
             {/* One mount for the run and its failure, so the polite region

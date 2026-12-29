@@ -100,6 +100,70 @@ describe("the working folder's file picker", () => {
     await expect.poll(focusedText).toBe("Choose a file from your folder");
   });
 
+  test("Refresh keeps the list, the button and the focus, and speaks the same count again", async () => {
+    stubConsoleJobApi();
+    const answered = window.fetch.bind(window);
+    let answer: (() => void) | undefined;
+    let held = false;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      held && String(input) === "/api/jobs/inputs"
+        ? new Promise<void>((resolve) => (answer = resolve)).then(() =>
+            answered(input, init),
+          )
+        : answered(input, init),
+    );
+    app.render(createElement(DirectExchangeScreen));
+    const refresh = button(/^Refresh/);
+    await expect.element(refresh).toBeInTheDocument();
+    const pressed = refresh.element();
+    held = true;
+    listening = listenForStatus();
+    for (const presses of [1, 2]) {
+      await refresh.click();
+      await expect
+        .element(refresh)
+        .toHaveAccessibleName(/^Refresh \(working\)$/);
+      expect(document.activeElement).toBe(pressed);
+      expect(button("Select clients.csv").query()).not.toBeNull();
+      answer?.();
+      await expect
+        .poll(() => listening?.heard())
+        .toEqual(Array(presses).fill("Loaded 1 file from your folder."));
+      await expect.element(refresh).toHaveAccessibleName("Refresh");
+      expect(document.activeElement).toBe(pressed);
+    }
+  });
+
+  test("Refresh in Safari, which gives a clicked button no focus, moves the focus to no heading", async () => {
+    stubConsoleJobApi();
+    app.render(createElement(DirectExchangeScreen));
+    const refresh = button(/^Refresh/);
+    await expect.element(refresh).toBeInTheDocument();
+    listening = listenForStatus();
+    (refresh.element() as HTMLElement).click();
+    expect(document.activeElement).toBe(document.body);
+    await expectHeard("Loaded 1 file from your folder.");
+    await flushPendingUpdates();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("a Refresh that finds something else focuses what the folder says", async () => {
+    const inputs = { listing: undefined as unknown };
+    stubConsoleJobApi();
+    const answered = window.fetch.bind(window);
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      inputs.listing !== undefined && String(input) === "/api/jobs/inputs"
+        ? Promise.resolve(Response.json(inputs.listing))
+        : answered(input, init),
+    );
+    app.render(createElement(DirectExchangeScreen));
+    const refresh = button(/^Refresh/);
+    await expect.element(refresh).toBeInTheDocument();
+    inputs.listing = { files: [], configured: true, readable: true };
+    await refresh.click();
+    await expect.poll(focusedText).toBe("No usable files in your folder");
+  });
+
   test("leaves the focus alone as the page opens", async () => {
     stubConsoleJobApi();
     app.render(createElement(DirectExchangeScreen));
@@ -134,6 +198,14 @@ test("a credential file's picker focuses each folder it opens, then its button a
   await expect.element(button("Open ssh")).toBeInTheDocument();
   await button("Open ssh").click();
   await expect.poll(focusedText).toBe("Files in ssh");
+  await expect
+    .element(page.getByRole("heading", { level: 3, name: "Files in ssh" }))
+    .toHaveFocus();
+  const refresh = button(/^Refresh/);
+  await refresh.click();
+  await expect.element(refresh).toHaveAccessibleName(/^Refresh \(working\)$/);
+  await expect.element(refresh).toHaveAccessibleName("Refresh");
+  await expect.element(refresh).toHaveFocus();
 
   listening = listenForStatus();
   await button("Use id_ed25519").click();

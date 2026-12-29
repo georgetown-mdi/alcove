@@ -27,6 +27,7 @@ import { DisclosureSection } from "@components/DisclosureSection";
 import { FileDropzone } from "@components/FileDropzone";
 import { Ledger } from "@exchange/Ledger";
 import { NewTabLink } from "@components/NewTabLink";
+import { SpokenReadyLine } from "@components/SpokenReadyLine";
 import { StatusRegion } from "@components/StatusRegion";
 
 import { createAppMount } from "./renderApp";
@@ -148,14 +149,40 @@ describe("a drop zone's file button", () => {
     expect(document.activeElement).toBe(focused);
   });
 
-  test("a file the page has from elsewhere empties the input, and the label names it", async () => {
+  test("a file the page has from elsewhere is held by the input in its name, with nothing in it", async () => {
     app.render(createElement(Holder));
-    await pick("clients.csv");
-    await expect.poll(label).toBe("Your data file");
-
+    await expect.poll(input).not.toBeNull();
     nameChosen("sample.csv");
-    await expect.poll(label).toBe("Your data file, chosen: sample.csv");
-    expect(heldFile()).toBeUndefined();
+    await expect.poll(heldFile).toBe("sample.csv");
+    expect(input().files?.item(0)?.size).toBe(0);
+    expect(label()).toBe("Your data file");
+
+    await pick("clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
+    nameChosen("other.csv");
+    await expect.poll(heldFile).toBe("other.csv");
+    expect(label()).toBe("Your data file");
+    expect(taken).toEqual(["clients.csv"]);
+  });
+
+  test("a file dropped on the zone is held by the input in its name", async () => {
+    app.render(createElement(Holder));
+    await expect.poll(input).not.toBeNull();
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["a\n"], "dropped.csv"));
+    page
+      .getByText("Drop your CSV here, or browse")
+      .element()
+      .dispatchEvent(
+        new DragEvent("drop", {
+          dataTransfer,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    await expect.poll(() => taken).toEqual(["dropped.csv"]);
+    await expect.poll(heldFile).toBe("dropped.csv");
+    expect(label()).toBe("Your data file");
   });
 
   test("a file the page drops leaves the input too, and can be picked again", async () => {
@@ -176,33 +203,45 @@ describe("a drop zone's file button", () => {
     app.render(createElement(Holder));
     await expect.poll(input).not.toBeNull();
     nameChosen("clients.csv");
-    await expect.poll(label).toBe("Your data file, chosen: clients.csv");
+    await expect.poll(heldFile).toBe("clients.csv");
 
     await pick("clients.csv");
-    await expect.poll(label).toBe("Your data file");
+    await expect.poll(() => input().files?.item(0)?.size).toBeGreaterThan(0);
     expect(heldFile()).toBe("clients.csv");
+    expect(label()).toBe("Your data file");
   });
 
-  test("a file it turns away leaves the input, and the label names the one the page has", async () => {
+  test("a file it turns away leaves the input to the one the page has", async () => {
     app.render(createElement(Holder));
     await pick("clients.csv");
     await expect.poll(heldFile).toBe("clients.csv");
 
     await pick("large.csv", "x".repeat(11));
-    await expect.poll(label).toBe("Your data file, chosen: clients.csv");
-    expect(heldFile()).toBeUndefined();
+    await expect.poll(heldFile).toBe("clients.csv");
+    expect(label()).toBe("Your data file");
+    expect(taken).toEqual(["clients.csv"]);
   });
 
-  test("a chooser opened by the keyboard leaves the page's file named, and the same file is read again", async () => {
+  test("a chooser opened by the keyboard leaves the page's file named, closed or not, and the same file is read again", async () => {
     app.render(createElement(Holder));
     await pick("clients.csv");
     await expect.poll(label).toBe("Your data file");
     expect(taken).toEqual(["clients.csv"]);
 
+    // Headless Chromium closes the chooser at once; the page is told of it
+    // below.
+    const holdBack = (event: Event) => {
+      if (event.isTrusted) event.stopPropagation();
+    };
+    window.addEventListener("cancel", holdBack, true);
+    onTestFinished(() => window.removeEventListener("cancel", holdBack, true));
     input().focus();
     await userEvent.keyboard("{Enter}");
     await expect.poll(label).toBe("Your data file, chosen: clients.csv");
     expect(heldFile()).toBeUndefined();
+    input().dispatchEvent(new Event("cancel", { bubbles: true }));
+    await expect.poll(label).toBe("Your data file");
+    expect(heldFile()).toBe("clients.csv");
 
     await pick("clients.csv");
     await expect.poll(() => taken).toEqual(["clients.csv", "clients.csv"]);
@@ -222,13 +261,14 @@ describe("a drop zone's file button", () => {
       await userEvent.click(page.getByText("Drop your CSV here, or browse"));
       expect(opened).toHaveBeenCalled();
       window.dispatchEvent(new Event("focus"));
-      await expect.poll(label).toBe("Your data file, chosen: clients.csv");
+      await expect.poll(heldFile).toBe("clients.csv");
+      expect(label()).toBe("Your data file");
     } finally {
       opened.mockRestore();
     }
   });
 
-  test("is the one stop there, and says which file it takes, then the one it holds", async () => {
+  test("is the one stop there, and says which file it takes", async () => {
     app.render(zone({}));
     await expect
       .element(page.getByLabelText("Your data file"))
@@ -238,14 +278,6 @@ describe("a drop zone's file button", () => {
     expect(input().getAttribute("aria-label")).toBe("Your data file");
     await userEvent.tab();
     expect(app.container.contains(document.activeElement)).toBe(false);
-
-    app.render(zone({ chosenName: "clients.csv" }));
-    await expect
-      .element(page.getByLabelText("Your data file, chosen: clients.csv"))
-      .toBeInTheDocument();
-    expect(input().getAttribute("aria-label")).toBe(
-      "Your data file, chosen: clients.csv",
-    );
   });
 
   test("keeps the focus while its file is read, and is said to be unavailable", async () => {
@@ -297,6 +329,60 @@ describe("a drop zone's file button", () => {
     await expect.poll(() => opened).toBe(1);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(opened).toBe(1);
+  });
+});
+
+describe("the line that says a step can be left", () => {
+  const line = (text?: string) =>
+    createElement(SpokenReadyLine, { line: text });
+
+  test("is spoken after the name of the file that made it ready", async () => {
+    const step = (chosenName?: string) =>
+      createElement(
+        "div",
+        null,
+        line(chosenName === undefined ? undefined : "Ready to continue."),
+        createElement(FileDropzone, {
+          label: "Your data file",
+          chosenName,
+          prompt: "Drop your CSV here, or browse",
+          maxMb: 5,
+          onFile: () => undefined,
+        }),
+      );
+    app.render(step());
+    await expect
+      .element(page.getByLabelText("Your data file"))
+      .toBeInTheDocument();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    app.render(step("sample.csv"));
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual(["You chose sample.csv.", "Ready to continue."]);
+  });
+
+  test("waits for the field being typed in to be left", async () => {
+    const step = (ready: boolean) =>
+      createElement(
+        "div",
+        null,
+        createElement("input", { "aria-label": "Your name" }),
+        line(ready ? "Ready to continue." : undefined),
+      );
+    app.render(step(false));
+    const name = page.getByLabelText("Your name");
+    await expect.element(name).toBeVisible();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    await userEvent.click(name);
+    app.render(step(true));
+    await new Promise((resolve) => setTimeout(resolve, 2300));
+    expect(listening.heard()).toEqual([]);
+    await userEvent.tab();
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual(["Ready to continue."]);
   });
 });
 

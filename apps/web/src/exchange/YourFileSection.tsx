@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { Alert, Button, TextInput } from "@mantine/core";
 import { IconAlertCircle, IconInfoCircle } from "@tabler/icons-react";
 
+import { SpokenReadyLine } from "@components/SpokenReadyLine";
 import { focusIsOnCsvDelimiter } from "@components/CsvDelimiterField";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
@@ -18,6 +19,8 @@ import type { ReactNode } from "react";
 /** Where the Customize controls are, as each layout shows them. */
 const CUSTOMIZE_WIDE = "use the Customize list in the This exchange panel";
 const CUSTOMIZE_NARROW = "open Customize at the top of this page";
+
+const READY_LINE = "Ready to continue.";
 
 /**
  * Step 1 of the inviter spine: the inviter's name and file. Presentational --
@@ -137,6 +140,7 @@ export function YourFileSection({
         <Button disabled={!ready} onClick={onContinue}>
           Continue to matching &amp; sharing
         </Button>
+        <SpokenReadyLine line={ready ? READY_LINE : undefined} />
         <p
           className={
             ready
@@ -145,7 +149,7 @@ export function YourFileSection({
           }
         >
           {ready
-            ? "Ready to continue."
+            ? READY_LINE
             : !delimiterUsable
               ? "Enter a field separator your file uses to proceed."
               : "A name and a file are needed to proceed."}

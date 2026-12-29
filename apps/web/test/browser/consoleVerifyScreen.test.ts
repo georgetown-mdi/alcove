@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page } from "vitest/browser";
 
@@ -17,6 +17,7 @@ import {
 import { ConsoleVerifyScreen } from "@console/ConsoleVerifyScreen";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { listenForStatus } from "./spokenStatus";
 
 // The console's verify page, whose checks alcove record verify runs on the
 // server: what the request sends, what the page announces and where focus
@@ -393,6 +394,16 @@ describe("the console verify page's input folder", () => {
         inputFile: { name: "cohort.csv" },
       },
     ]);
+  });
+
+  test("says that it is ready once the record is chosen", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+    await expect.element(verifyButton()).toBeInTheDocument();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    await pick(RECORD_SLOT, "alcove-record-1.json");
+    await expect.poll(() => listening.heard().at(-1)).toBe("Ready to verify.");
   });
 
   test("keeps offering the input folder while a listing refresh is pending and after one fails", async () => {
