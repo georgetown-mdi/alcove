@@ -3048,12 +3048,14 @@ test("close() emits an info log at drain entry when the last sent file is still 
     );
 
     const entryLog = logs.find(
-      (l) => l.level === "INFO" && l.message.includes("close: waiting up to"),
+      (l) => l.level === "INFO" && l.message.includes("waiting up to"),
     );
     expect(entryLog).toBeDefined();
-    expect(entryLog!.message).toContain("500 ms");
-    expect(entryLog!.message).toContain(capturedOutName);
-    expect(logs.some((l) => l.message.includes("drain deadline reached"))).toBe(
+    expect(entryLog!.message).toContain(
+      "waiting up to 1 second for your partner to pick up this run's last file",
+    );
+    expect(logs.some((l) => l.message.includes(capturedOutName))).toBe(false);
+    expect(logs.some((l) => l.message.includes("your partner did not"))).toBe(
       false,
     );
   } finally {
@@ -3096,18 +3098,19 @@ test("close() emits an info log when the drain deadline fires", async () => {
     );
 
     const entryLog = logs.find(
-      (l) => l.level === "INFO" && l.message.includes("close: waiting up to"),
+      (l) => l.level === "INFO" && l.message.includes("waiting up to"),
     );
     expect(entryLog).toBeDefined();
-    expect(entryLog!.message).toContain("50 ms");
-    expect(entryLog!.message).toContain(capturedOutName);
 
     const deadlineLog = logs.find(
-      (l) => l.level === "INFO" && l.message.includes("drain deadline reached"),
+      (l) => l.level === "INFO" && l.message.includes("your partner did not"),
     );
     expect(deadlineLog).toBeDefined();
-    expect(deadlineLog!.message).toContain("50 ms");
-    expect(deadlineLog!.message).toContain(capturedOutName);
+    expect(deadlineLog!.message).toContain(
+      "your partner did not pick up this run's last file within 1 second, so " +
+        "this run deletes it; ask your partner whether their run finished",
+    );
+    expect(logs.some((l) => l.message.includes(capturedOutName))).toBe(false);
   } finally {
     logLibrary.setLevel(prevLevel);
   }
@@ -3167,10 +3170,8 @@ test("close() does not emit the deadline log when the final poll observes the fi
 
     // The entry log still fires (file present at entry), but the deadline log
     // must NOT: the peer's consumption was observed, so this was a clean drain.
-    expect(logs.some((l) => l.message.includes("close: waiting up to"))).toBe(
-      true,
-    );
-    expect(logs.some((l) => l.message.includes("drain deadline reached"))).toBe(
+    expect(logs.some((l) => l.message.includes("waiting up to"))).toBe(true);
+    expect(logs.some((l) => l.message.includes("your partner did not"))).toBe(
       false,
     );
   } finally {
@@ -3213,14 +3214,11 @@ test("close() drain is bounded by the fixed terminal-frame budget, not the full 
       (level) => level === "INFO",
     );
 
-    const entryLog = logs.find((l) =>
-      l.message.includes("close: waiting up to"),
-    );
+    const entryLog = logs.find((l) => l.message.includes("waiting up to"));
     expect(entryLog).toBeDefined();
     expect(entryLog!.message).toContain(
-      `${TERMINAL_FRAME_DRAIN_TIMEOUT_MS} ms`,
+      `waiting up to ${TERMINAL_FRAME_DRAIN_TIMEOUT_MS / 1000} seconds for`,
     );
-    expect(entryLog!.message).not.toContain(`${hugeInactivityTimeoutMs} ms`);
   } finally {
     logLibrary.setLevel(prevLevel);
   }

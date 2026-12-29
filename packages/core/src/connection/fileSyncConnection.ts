@@ -1163,14 +1163,17 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
         };
         try {
           if (await filePresent()) {
+            const drainSeconds = Math.ceil(drainTimeoutMs / 1000);
+            const drainTime = `${drainSeconds} second${drainSeconds === 1 ? "" : "s"}`;
+            this.log.info(
+              `waiting up to ${drainTime} for your partner to pick up this ` +
+                "run's last file",
+            );
             // Not escaped: this party's own message name, built from this.id (a
             // local UUID or the operator's peer_id), which no partner input sets.
-            this.log.info(
+            this.log.debug(
               `[${this.role}] close: waiting up to ${drainTimeoutMs} ms for ` +
                 `peer to consume ${lastSentFile} before cleanup`,
-            );
-            this.log.debug(
-              `[${this.role}] draining ${lastSentFile} before cleanup`,
             );
             // The last observed presence, so the timeout log fires only when
             // the peer never consumed the file, not on the clock alone.
@@ -1186,6 +1189,11 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
             }
             if (stillPresent) {
               this.log.info(
+                "your partner did not pick up this run's last file within " +
+                  `${drainTime}, so this run deletes it; ask your partner ` +
+                  "whether their run finished",
+              );
+              this.log.debug(
                 `[${this.role}] close: drain deadline reached after ` +
                   `${drainTimeoutMs} ms; deleting ${lastSentFile} as fallback`,
               );

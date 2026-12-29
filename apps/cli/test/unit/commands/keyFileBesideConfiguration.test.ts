@@ -13,6 +13,7 @@ import {
   defaultKeyFileFor,
   loadKeyFile,
   needsNoKeyFileFlag,
+  useDefaultKeyFileFor,
 } from "../../../src/keyFile";
 import { captureProcessExit } from "../../exitCapture";
 import { fakeVault } from "../../fakeVault";
@@ -122,6 +123,12 @@ async function run(
 
 const besideConfiguration = (): string => path.join(folder, ".alcove.key");
 const exportedName = (): string => path.join(folder, "alcove.key");
+/** The warning where a `.alcove.key` and a different `alcove.key` are there. */
+const unusedWarning = (): string =>
+  `this run uses the key file ${besideConfiguration()}, not ` +
+  `${exportedName()}, which is beside it and differs. If you meant that ` +
+  "file, name it with --key-file; if you no longer need it, move it to " +
+  "another folder.";
 const inWorkingDirectory = (): string =>
   path.join(workingDirectory, ".alcove.key");
 
@@ -263,7 +270,7 @@ describe.each([
       writeKey(exportedName());
       const { output } = await readKey();
       expect(output).toContain(besideConfiguration());
-      expect(output).not.toContain(exportedName());
+      expect(output.replace(unusedWarning(), "")).not.toContain(exportedName());
     });
   },
 );
@@ -426,6 +433,63 @@ describe("a key file only in the working directory", () => {
     expect(exit).toBe("");
     expect(output).not.toContain("there is no key file beside");
     expect(loadKeyFile(besideConfiguration())).toBeDefined();
+  });
+});
+
+describe("a .alcove.key and an alcove.key both beside the configuration", () => {
+  test.each([
+    ["exchange", true],
+    ["exchange", false],
+    ["terms apply", true],
+  ])(
+    "%s warns of it once, naming the one used, with --config-file given: %s",
+    async (command, named) => {
+      const reader = READERS.find((entry) => entry.command === command)!;
+      writeConfig();
+      fs.writeFileSync(besideConfiguration(), NOT_A_KEY);
+      const unused = writeKey(exportedName());
+      if (!named) process.chdir(folder);
+      const { output } = await run([
+        ...command.split(" "),
+        ...(named ? ["--config-file", configFile] : []),
+        ...reader.args(),
+      ]);
+      expect(output.split(unusedWarning())).toHaveLength(2);
+      const [secret] = /[\w-]{43}/.exec(unused)!;
+      expect(secret).toBeTruthy();
+      expect(output).not.toContain(secret);
+    },
+  );
+
+  test("is not warned of where the two hold the same key, nor once the run saves its next one", () => {
+    const contents = writeKey(besideConfiguration());
+    fs.writeFileSync(exportedName(), contents);
+    const stdio = captureStdio();
+    try {
+      const keyFile = useDefaultKeyFileFor(configFile);
+      loadKeyFile(keyFile);
+      writeKey(besideConfiguration());
+      loadKeyFile(keyFile);
+    } finally {
+      stdio.restore();
+    }
+    expect(stdio.stderrWrites.join("")).not.toContain("this run uses");
+  });
+
+  test("is not warned of where --key-file names the .alcove.key", async () => {
+    writeConfig();
+    fs.writeFileSync(besideConfiguration(), NOT_A_KEY);
+    writeKey(exportedName());
+    const { output } = await run([
+      "terms",
+      "apply",
+      "--config-file",
+      configFile,
+      "--key-file",
+      besideConfiguration(),
+      "not-an-update",
+    ]);
+    expect(output).not.toContain(exportedName());
   });
 });
 

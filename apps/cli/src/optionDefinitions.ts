@@ -24,7 +24,6 @@ import { expandTilde } from "@alcove/party-files/fileUtils";
 import { type ConnectionOverrides, DEFAULT_CONFIG_PATH } from "./config";
 import {
   DEFAULT_KEY_FILE_HELP,
-  defaultKeyFileFor,
   NEW_KEY_FILE_HELP,
   useDefaultKeyFileFor,
 } from "./keyFile";
@@ -103,14 +102,7 @@ export function keyFileFlag(argv: Arguments): string {
     `to use ${DEFAULT_KEY_FILE_HELP}`,
   );
   if (given !== undefined) return given;
-  const configFile = localPathFlag(
-    argv,
-    "config-file",
-    `to use ${DEFAULT_CONFIG_PATH}`,
-  );
-  return configFile === undefined
-    ? defaultKeyFileFor(DEFAULT_CONFIG_PATH)
-    : useDefaultKeyFileFor(configFile);
+  return useDefaultKeyFileFor(configFileFlag(argv));
 }
 
 /**
@@ -1158,6 +1150,21 @@ function flagsSet(
       : options[key] !== undefined;
     return set && include(entry) ? [entry.flag] : [];
   });
+}
+
+/**
+ * The {@link CONNECTION_FLAGS} given on `options`, by flag, a toggle's
+ * `--no-` form included: the settings a run over a configuration took from its
+ * command line.
+ */
+export function connectionFlagsGiven(
+  options: ConnectionOverrideOptions,
+): ReadonlySet<string> {
+  return new Set(
+    CONNECTION_FLAG_KEYS.filter((key) => options[key] !== undefined).map(
+      (key) => CONNECTION_FLAGS[key].flag,
+    ),
+  );
 }
 
 /**

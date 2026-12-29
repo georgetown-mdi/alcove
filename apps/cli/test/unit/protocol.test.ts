@@ -5753,6 +5753,14 @@ test(
   },
 );
 
+const PARTNER_NOT_TOLD =
+  "your partner's run may not know that this run stopped, and can go on " +
+  "waiting. Tell your partner to stop that run before either of you runs " +
+  "the exchange again.";
+
+const partnerNotToldWarnings = (): string[] =>
+  mockState.warnings.filter((line) => line.includes(PARTNER_NOT_TOLD));
+
 /** The messages in the exchange folder, without its control files. */
 const messagesInFolder = (): string[] =>
   fs
@@ -5845,6 +5853,7 @@ test(
         results: fs.readdirSync(output),
         exits: exitSpy.mock.calls,
       }).toEqual({ laterMessages: [], results: [], exits: [[130]] });
+      expect(partnerNotToldWarnings()).toHaveLength(1);
     } finally {
       await partner.close().catch(() => {});
       await Promise.allSettled([stopped]);
@@ -5852,6 +5861,31 @@ test(
     }
   },
 );
+
+test("a signal before any partner has started says nothing of a partner's run", async () => {
+  const exitSpy = recordProcessExit();
+  const stopped = runProtocol({
+    connection: {
+      channel: "filedrop",
+      path: dropDir,
+      options: TWO_PARTY_OPTIONS,
+    },
+    auth: null,
+    prepared: minimalPrepared,
+    output: undefined,
+    verbosity: -1,
+    loggerName: "test-a",
+  });
+  try {
+    await waitForFirstPartyHello(dropDir);
+    process.emit("SIGINT");
+    await awaitSignalExits(exitSpy, 130, 1);
+    expect(partnerNotToldWarnings()).toEqual([]);
+  } finally {
+    await Promise.allSettled([stopped]);
+    exitSpy.mockRestore();
+  }
+});
 
 // --- Abort-marker echo suppression via runProtocol ---------------------------
 //
@@ -5955,6 +5989,7 @@ test(
   async () => {
     await interruptArmedPair(() => {});
     expect(abortMarkersLeft()).toHaveLength(2);
+    expect(partnerNotToldWarnings()).toEqual([]);
   },
 );
 
@@ -6065,7 +6100,7 @@ test.each([
     debugged: "abort marker write",
   },
 ])(
-  "a signal whose abort marker write $failure still ends the run by the signal's exit code, with a debug line alone",
+  "a signal whose abort marker write $failure still ends the run by the signal's exit code, and says to tell the partner",
   { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 10_000 },
   async ({ put, debugged }) => {
     const putSpy = vi.spyOn(LocalFSClient.prototype, "put");
@@ -6084,6 +6119,7 @@ test.each([
           line.includes(debugged),
       ),
     ).toHaveLength(2);
+    expect(partnerNotToldWarnings()).toHaveLength(2);
     expect([...mockState.warnings, ...mockState.errors].join("\n")).not.toMatch(
       /marker|could not tell the partner/,
     );

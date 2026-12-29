@@ -161,6 +161,39 @@ test("each party states a linkage strategy difference from its own side", async 
     );
 }, 30_000);
 
+test("the party whose partner refused reads the received columns that differ too", async () => {
+  const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
+  const receiving = (
+    strategy: LinkageTerms["linkageStrategy"],
+    column: string,
+  ): PreparedExchange =>
+    prepareForExchange(
+      {
+        linkageTerms: {
+          ...firstNameTerms,
+          identity: `${strategy} Co`,
+          linkageStrategy: strategy,
+          payload: { receive: [{ name: column }] },
+        },
+      },
+      `${strategy} Co`,
+      [{ first_name: "Bob" }],
+      ["first_name"],
+    );
+  const [rendered] = await withCapturedLogs(
+    () =>
+      Promise.all([
+        run("cascade", dropDir, receiving("cascade", "notes")),
+        run("single-pass", dropDir, receiving("single-pass", "phone")),
+      ]),
+    () => true,
+  );
+  for (const [index, column] of ["notes", "phone"].entries())
+    expect(rendered[index]).toContain(
+      `payload mismatch: your receive columns ["${column}"] do not match your partner's send columns []`,
+    );
+}, 30_000);
+
 // Neither party's terms are known to be the changed ones, so the two sides read
 // one account and one plan whichever connects first and refuses, on a first run
 // and on a later one.

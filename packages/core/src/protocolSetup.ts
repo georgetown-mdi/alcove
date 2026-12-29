@@ -15,6 +15,7 @@ import {
 import {
   adoptableWithoutPreparing,
   compareTerms,
+  differencesPartnerDidNotName,
   localLinkageKeysDifferingFrom,
   partnerRefusalDifferences,
   partnerRefusedTermKinds,
@@ -364,7 +365,8 @@ const PARTNER_ABORT_REASON_LABEL = "reason your partner gave: ";
  * term, so the error names the ones this party's own comparison finds, in place
  * of that reason. Where the comparison finds none, the term is the
  * `deduplicate` the partner holds this party to, the one term that comparison
- * does not reach.
+ * does not reach. The differences the partner did not name follow, since this
+ * party would meet them on its next run.
  */
 const partnerAbortError = (
   reasons: PartnerAbortReasons | undefined,
@@ -387,13 +389,21 @@ const partnerAbortError = (
     ]),
   ];
   const overTerms = differingTerms.length > 0 || reasons.changeNotAccepted;
+  const notNamed =
+    comparison === undefined
+      ? []
+      : differencesPartnerDidNotName(differingTerms, comparison);
+  const alsoDiffer =
+    notNamed.length === 0
+      ? ""
+      : `. These differ too, though your partner's refusal did not name them: ${notNamed.join("; ")}`;
   const message =
     differingTerms.length > 0
       ? `${PARTNER_TERMS_REFUSAL_MESSAGE}: ${partnerRefusalDifferences(
           differingTerms,
           presented,
           partnerTerms,
-        ).join("; ")}`
+        ).join("; ")}${alsoDiffer}`
       : overTerms
         ? PARTNER_TERMS_REFUSAL_MESSAGE
         : PARTNER_ABORT_MESSAGE;
@@ -413,7 +423,12 @@ const partnerAbortError = (
   const delta: TermsDelta = {
     ...comparison.delta,
     otherTerms: partnerRefusalDifferences(
-      differingTerms.filter((kind) => kind !== "payload"),
+      [
+        ...new Set([
+          ...differingTerms.filter((kind) => kind !== "payload"),
+          ...comparison.otherTermDifferences.map(({ kind }) => kind),
+        ]),
+      ],
       presented,
       partnerTerms,
     ),

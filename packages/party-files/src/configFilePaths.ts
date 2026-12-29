@@ -423,6 +423,46 @@ export function warnOfDefaultKeyFileConflict(
   );
 }
 
+/** Whether the files at `first` and `second` hold different bytes; `false`
+ * where that cannot be told. */
+function contentsDiffer(first: string, second: string): boolean {
+  try {
+    const stats = [fs.statSync(first), fs.statSync(second)];
+    if (!stats.every((stat) => stat.isFile())) return false;
+    if (stats[0].size !== stats[1].size) return true;
+    return !fs.readFileSync(first).equals(fs.readFileSync(second));
+  } catch {
+    return false;
+  }
+}
+
+const keyFilesCompared = new Set<string>();
+
+/**
+ * Warn where the key file `keyFile`, the default beside the configuration file
+ * `configFile`, is the `.alcove.key` and an `alcove.key` beside it differs: the
+ * run uses the first. The two are compared once per process, since a run that
+ * saves its next secret makes two equal files differ.
+ */
+export function warnOfUnusedExportedKeyFile(
+  configFile: string,
+  keyFile: string,
+): void {
+  if (path.basename(keyFile) !== DEFAULT_KEY_FILE_NAME) return;
+  const folder = configFileFolder(configFile);
+  const used = resolveWrittenPath(folder, DEFAULT_KEY_FILE_NAME);
+  if (keyFilesCompared.has(used)) return;
+  keyFilesCompared.add(used);
+  const unused = resolveWrittenPath(folder, EXPORTED_KEY_FILE_NAME);
+  if (!contentsDiffer(used, unused)) return;
+  getLogger("config").warn(
+    `this run uses the key file ${shownPath(used)}, not ` +
+      `${shownPath(unused)}, which is beside it and differs. If you meant ` +
+      "that file, name it with --key-file; if you no longer need it, move it " +
+      "to another folder.",
+  );
+}
+
 const WINDOWS_FORM_REASON: Record<
   Exclude<UnusablePathForm, "drive">,
   string

@@ -464,6 +464,26 @@ export function partnerRefusalDifferences(
 }
 
 /**
+ * The differences `comparison` finds that a partner's refusal over `kinds`
+ * does not name, worded from this party's side: the terms its reasons left out,
+ * the partner's `deduplicate`, and the columns this party receives, which are
+ * this party's own to refuse.
+ */
+export function differencesPartnerDidNotName(
+  kinds: ReadonlyArray<TermsDifferenceKind>,
+  comparison: TermsComparison,
+): string[] {
+  return [
+    ...comparison.otherTermDifferences
+      .filter(({ kind }) => !kinds.includes(kind))
+      .map(({ message }) => message),
+    kinds.includes("payload") ? undefined : comparison.sentMessage,
+    comparison.partnerDeduplicateMessage,
+    comparison.receivedMessage,
+  ].filter((message) => message !== undefined);
+}
+
+/**
  * What {@link compareTerms} holds the partner to beside the two documents:
  * `partnerDeduplicate` is the `deduplicate` this party holds the partner to;
  * undefined compares no `deduplicate`, since the term is each party's own.

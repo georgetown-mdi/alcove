@@ -45,6 +45,7 @@ import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 
 import { builder as acceptOptions } from "../../src/commands/accept";
+import { builder as exchangeOptions } from "../../src/commands/exchange";
 import { builder as inviteOptions } from "../../src/commands/invite";
 import { builder as quickExchangeOptions } from "../../src/commands/zeroSetup";
 import {
@@ -1816,6 +1817,92 @@ test.each([
       ]),
     );
     for (const option of named) expect(taken).toContain(option);
+  },
+);
+
+/** The remedy of an `alcove exchange` that failed on `cause`, given `options`
+ * over its configuration. */
+const exchangeStep = (cause: FailureCause, options: string[]): string =>
+  failureRemedy(
+    markRemedyContext(
+      markFailureCause(new Error(failureCauseSentence(cause)), cause),
+      { sftpSettings: "configuration", settingOptions: new Set(options) },
+    ),
+  ) ?? "";
+
+test.each<[string, FailureCause, string[], string]>([
+  [
+    "a refused password",
+    { kind: "sftp-sign-in-refused", credential: "password", user: "u" },
+    ["--server-password"],
+    "(connection.server.username and --server-password)",
+  ],
+  [
+    "a refused username",
+    { kind: "sftp-sign-in-refused", credential: "key", user: "u" },
+    ["--server-username"],
+    "(--server-username and connection.server.private_key)",
+  ],
+  [
+    "a refused password and key",
+    {
+      kind: "sftp-sign-in-refused",
+      credential: "password-and-key",
+      user: "u",
+    },
+    ["--server-username", "--server-password", "--server-private-key"],
+    "(--server-username, --server-password and --server-private-key)",
+  ],
+  [
+    "a sign-in the server did not finish",
+    { kind: "sftp-sign-in-unfinished", credential: "password", user: "u" },
+    ["--server-password"],
+    "(connection.server.username and --server-password)",
+  ],
+  [
+    "a port that takes no connection",
+    { kind: "sftp-server-unreachable", failure: "no-connection" },
+    ["--server-port"],
+    "the server's host (connection.server.host) and port (--server-port)",
+  ],
+  [
+    "a folder not there",
+    SAMPLES["sftp-folder-missing"][0],
+    ["--outbound-path"],
+    "under connection.server (or in --outbound-path)",
+  ],
+  [
+    "a differing retain-files",
+    {
+      kind: "file-handling-mismatch",
+      setting: "retain-files",
+      thisSideOn: true,
+    },
+    ["--retain-files"],
+    "Run again with --retain-files or --no-retain-files, whichever matches your partner's setting.",
+  ],
+  [
+    "a differing lockless-rendezvous",
+    {
+      kind: "file-handling-mismatch",
+      setting: "lockless-rendezvous",
+      thisSideOn: false,
+    },
+    ["--lockless-rendezvous"],
+    "Run again with --lockless-rendezvous or --no-lockless-rendezvous,",
+  ],
+])(
+  "alcove exchange's step for %s names the option the setting came from, and the configuration's key without one",
+  (_, cause, options, named) => {
+    expect(exchangeStep(cause, options)).toContain(named);
+    // An option that gave another setting changes nothing.
+    for (const others of [[], ["--connection-timeout"]])
+      expect(exchangeStep(cause, others)).toBe(remedyForCause(cause));
+    const parser = exchangeOptions(yargs([])) as unknown as {
+      getOptions(): { key: Record<string, unknown> };
+    };
+    const taken = Object.keys(parser.getOptions().key);
+    for (const option of options) expect(taken).toContain(option.slice(2));
   },
 );
 

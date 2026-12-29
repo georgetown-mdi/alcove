@@ -40,7 +40,10 @@ import {
   describeResolvedMatching,
   describeResolvedRunShape,
 } from "@alcove/core/pairTableProjection";
-import { sendLocalFaultAbort } from "@alcove/connection/partnerAbortFrame";
+import {
+  abortSentOn,
+  sendLocalFaultAbort,
+} from "@alcove/connection/partnerAbortFrame";
 import {
   releasableTermsRotation,
   breaksRoleTieOnIdentity,
@@ -112,6 +115,7 @@ import {
   bothSweptStep,
   configurationStepIncomplete,
   failureRemedy,
+  FILE_HANDLING_OPTIONS,
   hostKeyRefusedWarning,
   isConfigAppearedLate,
   keyFileStateStep,
@@ -360,6 +364,9 @@ export interface FileSyncRuntimeOptions {
    * `--inactivity-timeout`'s, so a run it ends during matching can say to
    * remove the line. */
   inactivityTimeoutSetInConfiguration?: boolean;
+  /** The options, each as `--name`, given in place of a setting of the run's
+   * configuration, which a failure's next step names. */
+  settingOptions?: ReadonlySet<string>;
   /**
    * `--event-stream`: emit the opt-in NDJSON machine-interface stream on fd 3
    * (see eventStream.ts and docs/spec/CLI_EVENTS.md). Unset (the default)
@@ -1780,13 +1787,20 @@ const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
  */
 const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
+/** What a stopped run warns of where its partner's run was not told. */
+const PARTNER_NOT_TOLD_OF_STOP =
+  "your partner's run may not know that this run stopped, and can go on " +
+  "waiting. Tell your partner to stop that run before either of you runs " +
+  "the exchange again.";
+
 /**
  * Tell a waiting partner that this run has ended, unless the exchange completed
  * or this run ended on the partner's abort: the abort marker once the key
  * exchange armed it, else, on a fault, the abort frame once the terms exchange
  * agreed. A signal sends no frame: that is a message of the connection, and
  * waiting for it would hold the run open
- * (docs/spec/CHANNEL_SECURITY.md#authenticated-abort-marker).
+ * (docs/spec/CHANNEL_SECURITY.md#authenticated-abort-marker). A stop that met
+ * its partner's run and did not tell it warns the operator.
  * Best-effort, and it never rejects. A WebRTC run sends nothing: its close tells
  * the partner.
  */
@@ -1806,13 +1820,18 @@ async function tellPartnerRunEnded(params: {
   if (build.fileSync.abortArmed)
     await build.fileSync
       .writeAbortMarker(stopped ? STOPPED_RUN_MARKER_BUDGET_MS : undefined)
-      .catch((err: unknown) =>
+      .catch((err: unknown) => {
         log.debug(
           "could not tell the partner that this run ended:",
           sanitizeErrorForDisplay(err),
-        ),
-      );
-  else if (!stopped && build.transport !== undefined && run.termsAgreed)
+        );
+        if (stopped) log.warn(PARTNER_NOT_TOLD_OF_STOP);
+      });
+  else if (stopped) {
+    const told = build.transport !== undefined && abortSentOn(build.transport);
+    if (build.fileSync.peerId !== undefined && !told)
+      log.warn(PARTNER_NOT_TOLD_OF_STOP);
+  } else if (build.transport !== undefined && run.termsAgreed)
     await sendLocalFaultAbort(build.transport, LOCAL_FAULT_ABORT_WAIT_MS);
 }
 
@@ -2481,16 +2500,19 @@ export async function runProtocol(
     // with nothing left to remove them, and they accumulate where a caller
     // drives runProtocol in-process.
     try {
-      // Started and not awaited: the close first ends the run's waits, so no
-      // further message starts, and then waits for the marker write itself.
-      if (run.signalReceived !== undefined)
-        void tellPartnerRunEnded({ build, run, log });
+      // Awaited only below the close: the close first ends the run's waits, so
+      // no further message starts, and then waits for the marker write itself.
+      const partnerTold =
+        run.signalReceived === undefined
+          ? undefined
+          : tellPartnerRunEnded({ build, run, log });
       const teardown = await closeRunLayers({
         build,
         run,
         log,
         ceilingMs: transportTeardownCeilingMs(connection.channel),
       });
+      await partnerTold;
       // The one bounded obligation reached its bound. Cleanup runs after the
       // terminal event, so this goes to the operator log alone -- at error
       // level, the one level an unattended run is certain to keep -- and never
@@ -2880,6 +2902,10 @@ export async function runProtocol(
         auth === null || onlineSetup !== undefined
           ? "command-line"
           : "configuration",
+      settingOptions:
+        auth === null || onlineSetup?.kept === false
+          ? FILE_HANDLING_OPTIONS
+          : fileSyncRuntime.settingOptions,
       keptHostKeyPin: onlineSetup?.keptHostKeyPin,
       // A run whose key file was there before it started may hold an older copy.
       fromKeyFile:
