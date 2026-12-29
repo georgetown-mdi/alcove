@@ -32,7 +32,7 @@ import {
   denyDirectoryWrites,
   restoreDirectoryWrites,
 } from "../directoryWriteAccess";
-import { pathAsDisplayed } from "../platformPaths";
+import { pathAsDisplayed, sharedFolderAsOpened } from "../platformPaths";
 import { setPlatform } from "../stubPlatform";
 import { loadCliPsiBackend } from "../../src/psiBackend";
 
@@ -7835,15 +7835,12 @@ test("a first-contact pin is recorded and stated on both sinks, unattended", asy
   // The stderr line names the value and the file it went into. The two
   // parties run concurrently, so it is found by the file it names rather than
   // by its position in the log.
-  const displayedConfigA = pathAsDisplayed(configA);
-  const stated = mockState.infos.find((m) => m.includes(displayedConfigA));
+  const stated = mockState.infos.find((m) => m.includes(configA));
   expect(stated).toBeDefined();
-  // The path is the operator's own argument and reaches them through one
-  // escape pass, so a separator the escape doubles must not arrive quadrupled.
-  // Where the separator is not a backslash the two forms are one string and
-  // there is nothing for a second pass to change.
-  if (displayedConfigA !== configA)
-    expect(stated).not.toContain(pathAsDisplayed(displayedConfigA));
+  // The path is the operator's own argument, so it reaches them as typed.
+  // Where the separator is not a backslash the two forms are one string.
+  const escapedConfigA = pathAsDisplayed(configA);
+  if (escapedConfigA !== configA) expect(stated).not.toContain(escapedConfigA);
   expect(stated).toContain(ADOPTED_FINGERPRINT);
   // The invitation's channel is trusted, so the line asks for no comparison
   // over another one.
@@ -7883,12 +7880,11 @@ test("a signing identity file inside the shared folder is warned of on both sink
     String(line.message).includes("signing key file"),
   );
   expect(identityEvents).toHaveLength(1);
-  expect(identityEvents[0].message).toContain(pathAsDisplayed(sharedIdentity));
-  expect(
-    mockState.warnings.filter((m) =>
-      m.includes(`signing key file ${sharedIdentity}`),
-    ),
-  ).toHaveLength(1);
+  const found =
+    `the signing key file ${sharedIdentity} is inside the shared folder ` +
+    `${sharedFolderAsOpened(dropDir)}. `;
+  expect(identityEvents[0].message).toContain(found);
+  expect(mockState.warnings.filter((m) => m.includes(found))).toHaveLength(1);
 }, 20_000);
 
 test("a partner's ML-DSA-87 signatures left unchecked are stated on both sinks", async () => {

@@ -2576,6 +2576,13 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
+/** Assert that `message` names `localPath` as typed, its separators single. */
+function expectPathAsTyped(message: string, localPath: string): void {
+  expect(message).toContain(localPath);
+  const escaped = pathAsDisplayed(localPath);
+  if (escaped !== localPath) expect(message).not.toContain(escaped);
+}
+
 test("handler --save: a save that cannot reach disk warns on fd 3 and exits 73, not 69", async () => {
   // The exchange completed and its results are written; only the local
   // config/key write failed. That is the persistence-loss class, and a
@@ -2620,8 +2627,8 @@ test("handler --save: a save that cannot reach disk warns on fd 3 and exits 73, 
     const loss = String(lines[1].message);
     // Both artifacts this branch was asked to write are named, and the operator
     // is steered to invite rather than to a re-run.
-    expect(loss).toContain(pathAsDisplayed(f.unwritableConfigFile));
-    expect(loss).toContain(pathAsDisplayed(f.keyFile));
+    expectPathAsTyped(loss, f.unwritableConfigFile);
+    expectPathAsTyped(loss, f.keyFile);
     expect(loss).toContain("do not re-run");
     // The cause stays on the human log: the emitter escapes its message exactly
     // once, so pre-rendered error text would reach a supervisor double-escaped.
@@ -2702,12 +2709,11 @@ test("handler --save: a failed key save whose rollback also fails names the conf
     // The claim made about each file, against what is actually on disk.
     const notice = String(lines[1].message);
     expect(notice).toContain(
-      `the key file at ${pathAsDisplayed(f.unwritableKeyFile)} did not reach ` +
-        "disk",
+      `the key file at ${f.unwritableKeyFile} did not reach disk`,
     );
     expect(notice).toContain(
-      `the configuration at ${pathAsDisplayed(f.configFile)} was written and ` +
-        "could not be removed",
+      `the configuration at ${f.configFile} was written and could not be ` +
+        "removed",
     );
     expect(fs.existsSync(f.configFile)).toBe(true);
     expect(fs.existsSync(f.unwritableKeyFile)).toBe(false);
@@ -2758,9 +2764,9 @@ test("handler --save: a config that appeared after the pre-flight is the same lo
     expect(lines.map((l) => l.type)).toEqual(["warning"]);
     // The partner declined to save, so only the config was due; the notice must
     // not claim a key file that was never going to be written.
-    expect(String(lines[0].message)).toContain(pathAsDisplayed(f.configFile));
-    // Both forms: on Windows a notice naming the raw path would slip past an
-    // assertion made only against the escaped one.
+    expectPathAsTyped(String(lines[0].message), f.configFile);
+    // Both forms: on Windows a notice naming the escaped path would slip past
+    // an assertion made only against the raw one.
     expect(String(lines[0].message)).not.toContain(pathAsDisplayed(f.keyFile));
     expect(String(lines[0].message)).not.toContain(f.keyFile);
     // The conflicting file is named on the human log and left exactly as it was.
@@ -2802,7 +2808,7 @@ test("handler --save: a completed exchange holding no bootstrap result reports t
     expect(f.exitSpy).not.toHaveBeenCalled();
     expect(lines.map((l) => l.type)).toEqual(["warning"]);
     const notice = String(lines[0].message);
-    expect(notice).toContain(pathAsDisplayed(f.configFile));
+    expectPathAsTyped(notice, f.configFile);
     expect(notice).toContain("do not re-run");
     // Operator-facing and well-formed: the absent result reaches the notice as
     // neither an interpolated hole nor the internal wording, both of which stay

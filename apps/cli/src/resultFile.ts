@@ -162,11 +162,15 @@ export function runFilesInSharedFolderWarnings(params: {
   const holding = (filePath: string): string | undefined =>
     sharedFolderHolding(connection, filePath);
   // Each path is cut to the per-value budget, so none crowds out the remedy. An
-  // invitation may have written the shared folder's path, which stays unmarked.
+  // invitation may have written the shared folder's path, which stays unmarked
+  // and is shown as the run opens it: its forward slashes are not escaped.
   const own = (filePath: string): OperatorSuppliedText =>
     operatorSuppliedText(shownPath(filePath));
   const folder = (folderPath: string): string =>
-    redactAndFitUnescaped(folderPath, DEFAULT_MAX_DISPLAY_LENGTH);
+    redactAndFitUnescaped(
+      normalizeFiledropPath(folderPath),
+      DEFAULT_MAX_DISPLAY_LENGTH,
+    );
   const warnings: MessageWithOperatorText[] = [];
   const runFolderShared =
     output !== undefined || writeRecord

@@ -3,10 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { UsageError } from "@alcove/errors/errors";
-import {
-  redactAndRenderWarning,
-  redactAndSanitizeForDisplay,
-} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { redactAndRenderWarning } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { recordFilePathIn } from "../../src/recordFile";
@@ -18,6 +15,7 @@ import {
   runFilesInSharedFolderWarnings,
 } from "../../src/resultFile";
 import { exitCodeForError } from "../../src/util/exit";
+import { sharedFolderAsOpened } from "../platformPaths";
 
 const CREATED_AT = "2026-10-03T02:00:01.234Z";
 const STAMPED_NAME = `${DEFAULT_RESULT_BASENAME}-2026-10-03T02-00-01-234Z.csv`;
@@ -251,7 +249,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       keyFilePath: path.join(dir, ".alcove.key"),
     });
     expect(warnings).toEqual([
-      `the output folder ${output} is inside the shared folder ${redactAndSanitizeForDisplay(shared)}, ` +
+      `the output folder ${output} is inside the shared folder ${sharedFolderAsOpened(shared)}, ` +
         "so anyone who can read that folder, your partner included, can " +
         "read the result, the exchange record, and its keys. Name an output " +
         "folder outside it.",
@@ -273,7 +271,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       keyFilePath,
     });
     expect(warnings).toEqual([
-      `the key file ${keyFilePath} is inside the shared folder ${redactAndSanitizeForDisplay(inbound)}, ` +
+      `the key file ${keyFilePath} is inside the shared folder ${sharedFolderAsOpened(inbound)}, ` +
         "so anyone who can read that folder, your partner included, can " +
         "read the shared secret it holds. Move it outside the folder and " +
         "pass its new path with --key-file.",
@@ -293,7 +291,7 @@ describe("runFilesInSharedFolderWarnings", () => {
     });
     expect(warnings).toEqual([
       `the signing key file ${signingIdentityFilePath} is inside the ` +
-        `shared folder ${redactAndSanitizeForDisplay(shared)}. ` +
+        `shared folder ${sharedFolderAsOpened(shared)}. ` +
         SHARED_KEY_ACCOUNT,
     ]);
   });
@@ -321,7 +319,7 @@ describe("runFilesInSharedFolderWarnings", () => {
         warned
           ? [
               `the signing key file ${key} is inside the shared folder ` +
-                `${redactAndSanitizeForDisplay(shared)}. This run does not ` +
+                `${sharedFolderAsOpened(shared)}. This run does not ` +
                 `sign with it. ${SHARED_KEY_ACCOUNT}`,
             ]
           : [],
@@ -351,7 +349,7 @@ describe("runFilesInSharedFolderWarnings", () => {
         });
       const found =
         `the signing key file ${leftover} is inside the shared folder ` +
-        `${redactAndSanitizeForDisplay(shared)}.`;
+        `${sharedFolderAsOpened(shared)}.`;
       expect(warnings()).toEqual([
         `${found} This run does not sign with it. Your partner can read its ` +
           "private key and sign as you, and may already have a copy. Move " +
@@ -462,7 +460,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       logFilePath,
     });
     expect(warnings).toEqual([
-      `the log file ${logFilePath} is inside the shared folder ${redactAndSanitizeForDisplay(outbound)}, ` +
+      `the log file ${logFilePath} is inside the shared folder ${sharedFolderAsOpened(outbound)}, ` +
         "so anyone who can read that folder, your partner included, can " +
         "read what this run logs. Name a log file outside it with " +
         "--log-file.",
@@ -477,7 +475,7 @@ describe("runFilesInSharedFolderWarnings", () => {
       const link = path.join(dir, "li\\nk");
       fs.symlinkSync(shared, link);
       const connection = { channel: "filedrop", path: `${dir}\\shared\u202e` };
-      const shownFolder = `${dir}\\\\shared\\u202e`;
+      const shownFolder = `${dir}/shared\\u202e`;
       const cwd = process.cwd();
       let warnings: string[];
       try {

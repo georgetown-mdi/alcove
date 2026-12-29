@@ -2192,9 +2192,12 @@ describe("an sftp invitation naming its SFTP relay", () => {
         record: false,
       } as unknown as Arguments);
       expect(exit).not.toHaveBeenCalled();
-      expect(loadKeyFile(keyFile)?.expires).toBeUndefined();
-      expect(loadKeyFile(keyFile)?.invitationVerifier).toBe(
-        await deriveHistoryVerifier(loadKeyFile(keyFile)!.sharedSecret),
+      // On Windows the permission check starts PowerShell on each load, so the
+      // file is read once here and the check is left to loadConfig below.
+      const written = loadKeyFile(keyFile, { warnOnPermissive: false })!;
+      expect(written.expires).toBeUndefined();
+      expect(written.invitationVerifier).toBe(
+        await deriveHistoryVerifier(written.sharedSecret),
       );
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date(Date.parse(expires) + 60_000));

@@ -159,6 +159,10 @@ function expectPathsAsTyped(
   }
 }
 
+/** What a rename onto a folder fails with: Windows reports no EISDIR for it. */
+const RENAME_ONTO_FOLDER_CODE =
+  process.platform === "win32" ? "EPERM" : "EISDIR";
+
 /** Run `act`, returning what it threw. */
 async function raised(act: () => unknown): Promise<unknown> {
   try {
@@ -347,7 +351,7 @@ const LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "record file: a write that failed, with the system's own error",
-    says: ["exchange record could not be written", "EISDIR"],
+    says: ["exchange record could not be written", RENAME_ONTO_FOLDER_CODE],
     drive: async () => {
       const folder = backslashedFolder();
       const filePath = recordFilePathIn(folder, RECORD.createdAt);
@@ -359,7 +363,7 @@ const LINES: readonly SinkCase<LineOutcome>[] = [
   },
   {
     name: "receipt file: a write that failed, with the system's own error",
-    says: ["could not be written", "EISDIR"],
+    says: ["could not be written", RENAME_ONTO_FOLDER_CODE],
     drive: async () => {
       const folder = backslashedFolder();
       const filePath = receiptFilePathIn(folder, "2026-01-01T00:00:00Z");
