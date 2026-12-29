@@ -102,6 +102,7 @@ Everything else reaches the guard as before: a lock, a `joining` sentinel, a bar
 - **After the pick.** A hello that arrives later is refused as a second partner, as in any run. Where the picked hello is withdrawn, the run does not turn to an ignored one.
 - **Every other run applies the age and refuses several.** That includes a saved exchange's runs, either app's inviter, `alcove exchange`, and an `alcove accept` that finds a key stored. A first `alcove accept` where the operator set an age is such a run too.
 - **Limit -- a leftover is met too.** A hello that a killed run left, this side's own earlier attempt in a shared directory included, is taken for the inviter's at any age where it is the youngest. The bounded window then ends the run, naming the file, and ends each retry the same way until the inviter runs again and writes a younger hello, or the file is deleted.
+- **Limit -- a leftover the inviter's run answered.** Where this side's killed attempt left a hello in a shared directory and the inviter's waiting run has answered it, a new accept meets the inviter's hello. The inviter then lists two partner hellos, refuses them and withdraws its own, and the accept waits out its peer timeout. Both sides meet once the leftover is older than the inviter's `ignore_files_older_than_ms`, or is deleted.
 
 **An unanswered hello in a separate outbound directory.** A run that ends without closing, such as a browser run whose tab closes while it waits, leaves its hello in the outbound directory, and a later run under another id finds it there.
 
