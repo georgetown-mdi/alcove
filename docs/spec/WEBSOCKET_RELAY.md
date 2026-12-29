@@ -264,7 +264,8 @@ What each application passes it is listed in [What each application sets](#what-
 | --- | --- | --- |
 | The relay's address in a failure | Never named; a refused address names its origin at most | On a cause link of its own, escaped and shortened |
 | A close that did not confirm delivery | Resolves, and reports how it ended to the run | Rejects with `final-message-unconfirmed` |
-| Both parties closing at once | Ends on reading the partner's sentinel | Answers the sentinel with 1000 and waits up to 10 seconds for the socket to close, so the close leaves before the process exits; the relay's code decides |
+| Both parties closing at once | Ends on reading the partner's sentinel | Answers the sentinel with 1000 and waits, within the close drain budget, for the socket to close; the relay's code decides |
+| Answering the partner's close | Closes with 1000 and does not wait | Closes with 1000 and waits up to 10 seconds for the socket to close, so the close leaves before the process exits |
 | Reading `bufferedAmount` while a send waits | Every 50 milliseconds | Every 10 milliseconds |
 | Inbound queue and PSI set | The browser's byte capacity and set ceiling | The connection's default capacity, and no ceiling stated |
 | Before each dial after the first | No check | Reads its key store ([A partner that does not answer](#a-partner-that-does-not-answer)) |
