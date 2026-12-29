@@ -64,7 +64,11 @@ import {
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { expectCommittedText, openDisclosure } from "./collapsePanels";
+import {
+  expectCommittedText,
+  openDisclosure,
+  readyCollapse,
+} from "./collapsePanels";
 import { expectConsole } from "./expectedConsole";
 import { failureArea } from "./failureArea";
 
@@ -436,7 +440,9 @@ function deduplicateControl() {
 }
 
 /** The mounted screen's text, polled so a line inside the terms preview's
- * collapsed "Other details" panel is asserted only once that panel commits. */
+ * collapsed "Other details" panel is asserted only once that panel commits. Poll
+ * for text only that panel holds: a line also shown outside it, as the
+ * duplicate-matching headline is, appears before the panel updates. */
 function expectPanelText() {
   return expectCommittedText(app.container);
 }
@@ -1245,16 +1251,16 @@ describe("direct exchange confirm and start", () => {
     );
 
     await deduplicateControl().click();
-    // The preview is the terms the run presents, so the terms panel states this
-    // party's own selection rather than the one-to-one match it does not run.
-    await expectPanelText().toContain(
-      "More than one of your records may match a single one of your partner's",
-    );
     // What the grouping discloses and the direction it runs in, both in the
     // roles this seat's reader holds: the partner declares its own side on its
     // own run, so nothing here asserts that side is never grouped.
-    expect(app.container.textContent).toContain(
+    await expectPanelText().toContain(
       DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
+    );
+    // The preview is the terms the run presents, so the terms panel states this
+    // party's own selection rather than the one-to-one match it does not run.
+    expect((await readyCollapse("Other details")).textContent).toContain(
+      "More than one of your records may match a single one of your partner's",
     );
     expect(app.container.textContent).toContain(
       DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
