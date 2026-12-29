@@ -44,7 +44,9 @@ An exchange you gave no label is listed as "(unnamed exchange)" until it has run
 in this browser. After that, the list and the exchange's page show the name your
 partner gave in the last run here, marked as not verified. The name is only
 shown: it does not become the label, and file names, notifications and the
-question before a removal do not use it.
+question before a removal do not use it. To give the exchange a label, choose
+**Name this exchange** in the list, which opens its page at the **Label** field,
+then save the settings.
 
 ### When a column name stops the save
 

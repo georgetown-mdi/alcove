@@ -19,6 +19,7 @@ import {
   settledReceiveValue,
 } from "@psi/ledger";
 import { dateTimeLabel } from "@psi/formatting";
+import { keyMatchedFields } from "@psi/keyFieldsLine";
 
 import {
   TRANSPORT_LEDGER_LABELS,
@@ -319,17 +320,22 @@ export function acceptorLedgerRows(
  * panel shows each name to the summary's own bound. */
 const LEDGER_KEY_NAME_MAX_LENGTH = 64;
 
-/** The per-key "Matched on" row, each key by its name, as the inviter's ledger
- * states it. The partner wrote the names, which the summary has already made
- * safe to display; the number before each is this page's. The fields a key
- * matches on are in the terms panel, under Matching strategies. */
+/** One key of the "Matched on" row: its name, which the summary has already
+ * made safe to display, then, unless the key is a built-in one, the fields it
+ * matches on. The fields are never cut short: the partner wrote the name, and
+ * only the fields say what the key uses. */
+function matchedOnKeyText(key: InvitationSummary["linkageKeys"][number]) {
+  const name = clipToRenderedCost(key.name, LEDGER_KEY_NAME_MAX_LENGTH);
+  return key.builtIn ? name : `${name} (${keyMatchedFields(key)})`;
+}
+
+/** The per-key "Matched on" row. The number before each key is this page's. */
 function acceptorMatchedOnRow(summary: InvitationSummary): AcceptorLedgerRow {
   return summary.linkageKeys.length > 0
     ? {
         label: "Matched on",
         value: summary.linkageKeys.map(
-          (key, index) =>
-            `${index + 1}. ${clipToRenderedCost(key.name, LEDGER_KEY_NAME_MAX_LENGTH)}`,
+          (key, index) => `${index + 1}. ${matchedOnKeyText(key)}`,
         ),
         shareBar: true,
         info: PARTNER_NAMED_KEYS_INFO,

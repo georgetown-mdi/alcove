@@ -42,6 +42,7 @@ import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   builtInAllowedCharacters,
   builtInRuleChoiceOf,
+  linkageKeyIsBuiltIn,
 } from "@alcove/standardization/builtInLinkageTerms";
 import type { PrecisionFloor } from "@alcove/standardization/builtInLinkageTerms";
 import {
@@ -380,6 +381,12 @@ export interface InvitationKeySummary {
   id: string;
   /** The key's name, sanitized for display. */
   name: Displayable;
+  /**
+   * Whether the key is a built-in one (`linkageKeyIsBuiltIn`), decided by its
+   * whole definition. The name of any other key is the partner's own words, so
+   * a surface that lists keys by name shows {@link headerFields} beside it.
+   */
+  builtIn: boolean;
   /** Ordered elements combined to form the key. */
   elements: Array<InvitationKeyElementSummary>;
   /**
@@ -1231,6 +1238,7 @@ function summarizeKey(
   return {
     id: key.name,
     name: redactAndSanitizeForDisplay(key.name),
+    builtIn: linkageKeyIsBuiltIn(key, fields),
     elements,
     headerFields,
     hasSwap,

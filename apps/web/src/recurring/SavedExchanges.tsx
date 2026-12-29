@@ -53,6 +53,7 @@ import styles from "@styles/app.module.css";
 
 import {
   MANAGED_BACKUP_SECTION_ID,
+  MANAGED_LABEL_FIELD_ID,
   MANAGED_SCHEDULE_SECTION_ID,
 } from "./managedSectionIds";
 
@@ -334,6 +335,7 @@ function SavedExchangesList({
                   {PARTNER_NAME_NOTE}
                 </p>
               )}
+              <NameExchangeLink row={row} />
               <p className={`${styles.small} ${styles.sub}`}>
                 {row.sideLabel} - {row.status}
               </p>
@@ -499,6 +501,34 @@ function ScheduleLines({ row }: { row: SavedExchangeRow }) {
         </p>
       )}
     </>
+  );
+}
+
+/** The label of the link to an unnamed exchange's Label field. */
+const NAME_EXCHANGE_LABEL = "Name this exchange";
+
+/** For a row with no label, the link to the field that names the exchange. A
+ * partner's name heading the row is not a label, so the link shows beside it
+ * too. */
+function NameExchangeLink({ row }: { row: SavedExchangeRow }) {
+  if (row.label !== "") return null;
+  return (
+    <p className={styles.small}>
+      <Anchor
+        inherit
+        aria-label={`${NAME_EXCHANGE_LABEL}: ${rowControlName(row)}`}
+        renderRoot={(props) => (
+          <Link
+            {...props}
+            to="/saved/$id"
+            params={{ id: row.id }}
+            hash={MANAGED_LABEL_FIELD_ID}
+          />
+        )}
+      >
+        {NAME_EXCHANGE_LABEL}
+      </Anchor>
+    </p>
   );
 }
 
