@@ -12,8 +12,14 @@ import type { JobEventSubscriber } from "@jobs/sse";
 
 describe("renderSseFrame", () => {
   test("emits an id line, a data line, and a frame terminator", () => {
-    const frame = renderSseFrame(7, { v: 1, type: "result" });
-    expect(frame).toBe('id: 7\ndata: {"v":1,"type":"result"}\n\n');
+    const frame = renderSseFrame({
+      id: 7,
+      at: "2026-12-28T12:00:00.000Z",
+      event: { v: 1, type: "result", relayedAt: "never" },
+    });
+    expect(frame).toBe(
+      'id: 7\ndata: {"v":1,"type":"result","relayedAt":"2026-12-28T12:00:00.000Z"}\n\n',
+    );
   });
 });
 
@@ -39,6 +45,35 @@ describe("resumeOffsetFrom", () => {
   test("treats a malformed value as 0 (replay from start)", () => {
     expect(resumeOffsetFrom(requestWith({ "last-event-id": "-1" }))).toBe(0);
     expect(resumeOffsetFrom(requestWith({ "last-event-id": "abc" }))).toBe(0);
+  });
+});
+
+const AT = "2026-12-27T14:05:09.123Z";
+const STAGE_ENTRY: BufferedEvent = {
+  id: 1,
+  at: AT,
+  event: { v: 1, type: "stage", id: "stage 1 / 2" },
+};
+const RESULT_ENTRY: BufferedEvent = {
+  id: 2,
+  at: "2026-12-27T14:06:00.000Z",
+  event: { v: 1, type: "result", resultWritten: true },
+};
+
+describe("renderSseFrame", () => {
+  test("gives the event with the time the console took it in", () => {
+    expect(renderSseFrame(STAGE_ENTRY)).toBe(
+      `id: 1\ndata: {"v":1,"type":"stage","id":"stage 1 / 2","relayedAt":"${AT}"}\n\n`,
+    );
+  });
+
+  test("the console's time stands in place of one the event holds", () => {
+    const frame = renderSseFrame({
+      ...STAGE_ENTRY,
+      event: { ...STAGE_ENTRY.event, relayedAt: "1999-01-01T00:00:00.000Z" },
+    });
+    expect(frame).toContain(AT);
+    expect(frame).not.toContain("1999");
   });
 });
 
@@ -136,17 +171,14 @@ describe("createJobEventStream keepalive", () => {
       }
     })();
     await new Promise((resolve) => setTimeout(resolve, 30));
-    driven.emit({ id: 1, event: { v: 1, type: "stage", id: "stage 1 / 2" } });
-    driven.emit({
-      id: 2,
-      event: { v: 1, type: "result", resultWritten: true },
-    });
+    driven.emit(STAGE_ENTRY);
+    driven.emit(RESULT_ENTRY);
     await pump;
 
     const events = frames.filter((frame) => frame !== SSE_KEEPALIVE_FRAME);
     expect(events).toEqual([
-      renderSseFrame(1, { v: 1, type: "stage", id: "stage 1 / 2" }),
-      renderSseFrame(2, { v: 1, type: "result", resultWritten: true }),
+      renderSseFrame(STAGE_ENTRY),
+      renderSseFrame(RESULT_ENTRY),
     ]);
     // The terminal released the subscription, so the keepalive timer went with
     // it rather than ticking on against a closed stream.
@@ -169,12 +201,9 @@ describe("createJobEventStream keepalive", () => {
   });
 
   test("an already-terminal replay closes without arming a keepalive", async () => {
-    const driven = streamOverManualSubscriber(
-      [{ id: 1, event: { v: 1, type: "result", resultWritten: true } }],
-      true,
-    );
+    const driven = streamOverManualSubscriber([RESULT_ENTRY], true);
     expect(await readChunks(driven.stream, 5)).toEqual([
-      renderSseFrame(1, { v: 1, type: "result", resultWritten: true }),
+      renderSseFrame(RESULT_ENTRY),
     ]);
     expect(driven.subscribed()).toBe(false);
   });

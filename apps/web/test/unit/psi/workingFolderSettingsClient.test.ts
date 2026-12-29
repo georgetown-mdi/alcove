@@ -60,6 +60,24 @@ describe("fetchWorkingFolderSettings", () => {
     });
   });
 
+  test.each<[string, number, object]>([
+    ["no alcove.yaml", 200, { present: false }],
+    ["its settings", 200, { present: true, settings: SETTINGS }],
+    ["a refusal", 400, { error: "It could not.", detail: "bad key" }],
+  ])(
+    "the exchange files in the folder come with %s, and no other name does",
+    async (_case, status, body) => {
+      const { fetchImpl } = answering(status, {
+        ...body,
+        filesKept: [".alcove.key", "/etc/passwd", "alcove.yaml"],
+      });
+      expect((await fetchWorkingFolderSettings(fetchImpl)).filesKept).toEqual([
+        "alcove.yaml",
+        ".alcove.key",
+      ]);
+    },
+  );
+
   test("a refusal keeps the console's sentence and the reason", async () => {
     const { fetchImpl } = answering(400, {
       error: "The console could not read it.",

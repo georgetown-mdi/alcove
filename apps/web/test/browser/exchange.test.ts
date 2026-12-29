@@ -3501,11 +3501,13 @@ describe("inviter screen", () => {
     // artifacts on screen: the same link stays valid for another attempt. The
     // listening callout leaves, though -- the lifecycle tore down, so nothing
     // is listening while the alert shows.
-    await expect.element(page.getByText("Exchange failed")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange stopped" }))
+      .toBeInTheDocument();
     await vi.waitFor(() => {
       expect(
         (document.activeElement as HTMLElement | null)?.textContent,
-      ).toContain("Exchange failed");
+      ).toContain("The exchange stopped before it finished");
     });
     await expect
       .element(page.getByText("Share this invitation"))
@@ -3515,7 +3517,7 @@ describe("inviter screen", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
     expect(lifecycleCall(1).sharedSecret).toBe(lifecycleCall(0).sharedSecret);
-    expect(page.getByText("Exchange failed").query()).toBeNull();
+    expect(page.getByText("Exchange stopped").query()).toBeNull();
     // The retry listens again, so the callout's claim is true once more.
     await expect
       .element(page.getByText("Keep this tab open."))

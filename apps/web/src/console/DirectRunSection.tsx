@@ -134,7 +134,7 @@ export function DirectRunSection({
       </h1>
       {parts.runNotice}
       {failure !== undefined && (
-        <FailureAlert failure={failure}>
+        <FailureAlert failure={failure} underStoppedHeading>
           {lostRunSteps}
           {failure.termsChange !== undefined && (
             <TermsChangeDelta delta={failure.termsChange.delta} escaped />

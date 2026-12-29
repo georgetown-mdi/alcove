@@ -109,6 +109,52 @@ export function keptWorkingFolderFilesSteps(
   return steps.join(" ");
 }
 
+/** What step 1 says of the exchange files in the working folder. */
+interface LeftoverFilesNotice {
+  title: string;
+  /** Whether Create invitation is refused while the files are there. */
+  refusesInvitation: boolean;
+  /** What the files do to a new invitation, then the ways on. */
+  lines: ReadonlyArray<string>;
+}
+
+/**
+ * The notice the first step of an invitation shows over the exchange files
+ * `files` names, already in the working folder: what they do to an invitation
+ * made here, then the ways on, opening the exchange they set up or moving them
+ * out. Undefined where there are none. A key file there refuses the
+ * invitation, and an `alcove.yaml` alone sets its terms and settings.
+ */
+export function leftoverFilesNotice(
+  files: ReadonlyArray<WorkingFolderExchangeFileName>,
+): LeftoverFilesNotice | undefined {
+  if (files.length === 0) return undefined;
+  const { names, pronoun } = namedFiles(files);
+  const refusesInvitation = files.includes(JOB_FILE_NAMES.key);
+  return {
+    title: `Your working folder already has ${names}`,
+    refusesInvitation,
+    lines: [
+      refusesInvitation
+        ? `A new invitation cannot be created while ${JOB_FILE_NAMES.key} is ` +
+          "there: it holds the secret of an exchange already set up."
+        : "An invitation created here uses that file's terms, connection, " +
+          "and settings, not the ones on these steps.",
+      ...(files.includes(JOB_FILE_NAMES.config)
+        ? [
+            "To run the exchange already set up, choose " +
+              `${OPEN_CONFIGURATION_LABEL} below.`,
+          ]
+        : []),
+      `To set up a new exchange, ${moveOutOfWorkingFolderStep(files)}` +
+        (refusesInvitation
+          ? ` and keep ${pronoun}: the exchange already set up cannot run ` +
+            `without its ${JOB_FILE_NAMES.key}.`
+          : "."),
+    ],
+  };
+}
+
 /**
  * The line a minted invitation shows where `alcove invite` ran over exchange
  * files already in the working folder, `files`, or undefined where there

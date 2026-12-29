@@ -70,7 +70,7 @@ const FAILED: ConsoleInvitationRefusal = { kind: "failed", filesLeft: [] };
 
 /** The exchange file names `value` lists, in their own order and once each;
  * anything else in it is dropped. */
-function filesLeftOf(
+export function exchangeFilesOf(
   value: unknown,
 ): ReadonlyArray<WorkingFolderExchangeFileName> {
   if (!Array.isArray(value)) return [];
@@ -85,7 +85,7 @@ function filesLeftOf(
 export function createdJobFilesKeptOf(
   body: unknown,
 ): ReadonlyArray<WorkingFolderExchangeFileName> {
-  return isRecord(body) ? filesLeftOf(body.filesKept) : [];
+  return isRecord(body) ? exchangeFilesOf(body.filesKept) : [];
 }
 
 /** A refused acceptance's CLI message and the files kept from before it, read
@@ -104,7 +104,7 @@ export function acceptanceRefusalOf(body: unknown):
     return undefined;
   return {
     cliMessage: body.cliMessage,
-    filesKept: filesLeftOf(body.filesKept),
+    filesKept: exchangeFilesOf(body.filesKept),
   };
 }
 
@@ -129,8 +129,8 @@ function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {
     return {
       kind: "cli-refused",
       cliMessage: body.cliMessage,
-      filesLeft: filesLeftOf(body.filesLeft),
-      filesKept: filesLeftOf(body.filesKept),
+      filesLeft: exchangeFilesOf(body.filesLeft),
+      filesKept: exchangeFilesOf(body.filesKept),
     };
   if (
     status === 400 &&
@@ -146,7 +146,7 @@ function refusalOf(status: number, body: unknown): ConsoleInvitationRefusal {
   if (status === 400 && typeof body.error === "string" && body.error !== "")
     return { kind: "settings-refused", detail: body.error };
   if (status === 500)
-    return { kind: "failed", filesLeft: filesLeftOf(body.filesLeft) };
+    return { kind: "failed", filesLeft: exchangeFilesOf(body.filesLeft) };
   return FAILED;
 }
 
@@ -180,7 +180,7 @@ export async function mintConsoleInvitation(
     throw new ConsoleInvitationMintError(FAILED);
   return {
     token: body.token,
-    filesKept: [...filesLeftOf(body.filesKept)],
+    filesKept: [...exchangeFilesOf(body.filesKept)],
     ...(typeof body.locklessRendezvous === "boolean"
       ? { locklessRendezvous: body.locklessRendezvous }
       : {}),

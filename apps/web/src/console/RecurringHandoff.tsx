@@ -519,7 +519,7 @@ function CommandSteps({
 }
 
 /** The all-modes caveats ({@link handoffCaveats}), and the paths the Docker
- * lines mount when they are shown. */
+ * lines mount when they are shown; nothing where there are none. */
 function Caveats({
   handoff,
   dockerLinesShown,
@@ -530,6 +530,7 @@ function Caveats({
   const caveats = handoffCaveats(handoff, alcoveVersion());
   if (dockerLinesShown && handoff.bindPaths.length > 0)
     caveats.push(bindPathsCaveat(handoff.bindPaths));
+  if (caveats.length === 0) return null;
   return (
     <>
       <h3 className={styles.handoffHeading}>Before you schedule it</h3>

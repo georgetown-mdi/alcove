@@ -3150,17 +3150,19 @@ describe("acceptor screen: run and completion", () => {
     });
 
     // The alert takes focus and states the failure.
-    await expect.element(page.getByText("Exchange failed")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange stopped" }))
+      .toBeInTheDocument();
     await vi.waitFor(() => {
       expect(
         (document.activeElement as HTMLElement | null)?.textContent,
-      ).toContain("Exchange failed");
+      ).toContain("The exchange stopped before it finished");
     });
 
     await page.getByRole("button", { name: "Try again" }).click();
     await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));
     expect(lifecycleCall(1).sharedSecret).toBe(lifecycleCall(0).sharedSecret);
-    expect(page.getByText("Exchange failed").query()).toBeNull();
+    expect(page.getByText("Exchange stopped").query()).toBeNull();
   });
 
   test("an exchange failure past expiry swaps Try again for start-over", async () => {

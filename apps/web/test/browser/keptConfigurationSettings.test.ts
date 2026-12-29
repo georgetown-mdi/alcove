@@ -37,6 +37,11 @@ function renderSettings(): void {
             source: "file" as const,
             value: `key ${index}`,
           })),
+          ...Array.from({ length: 12 }, (_, index) => ({
+            key: `connection.options.option_${index}`,
+            source: "file" as const,
+            value: index,
+          })),
         ],
       },
     }),
@@ -51,8 +56,11 @@ describe("the settings of a kept alcove.yaml", () => {
       .toBeInTheDocument();
     const toggle = (name: RegExp) => page.getByRole("button", { name });
     await expect
-      .element(toggle(/^Matching keys/))
+      .element(toggle(/^Timeouts and retries/))
       .toHaveAttribute("aria-expanded", "false");
+    await expect
+      .element(page.getByText(/^Matching keys, in order/))
+      .toMatchTextContent('"key 0", "key 1"');
     await expect
       .element(toggle(/^Matching and sharing/))
       .toHaveAttribute("aria-expanded", "true");

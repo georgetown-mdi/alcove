@@ -1040,7 +1040,7 @@ describe("direct exchange confirm and start", () => {
     const postsBefore = api.captured.filter(
       (r) => r.url === "/api/jobs" && r.method === "POST",
     ).length;
-    await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await page
       .getByRole("button", { name: "Continue to confirm and start" })

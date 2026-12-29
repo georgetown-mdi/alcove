@@ -27,6 +27,7 @@ import {
   profileJobInput,
   useJobInputDir,
 } from "@jobs/workInputs";
+import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
 import { sampleInputValues } from "@psi/columnSamples";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -175,6 +176,19 @@ describe("listJobInputs", () => {
     ])
       fs.writeFileSync(path.join(dir, name), "{}");
     expect(listJobInputs(dir).files.map((file) => file.name)).toEqual([
+      "people.csv",
+    ]);
+  });
+
+  test("leaves out the results, records and receipts runs wrote into the folder", () => {
+    const dir = tempDir("input");
+    writeFixture(dir, "people.csv");
+    writeFixture(dir, "alcove-results-from-last-year.csv");
+    const names = runArtifactNames("2026-12-27T14-05-09-123Z");
+    for (const name of [...Object.values(names), "exchange.log"])
+      writeFixture(dir, name);
+    expect(listJobInputs(dir).files.map((file) => file.name)).toEqual([
+      "alcove-results-from-last-year.csv",
       "people.csv",
     ]);
   });

@@ -22,6 +22,7 @@ import { DISCARD_CONFIRM_BODY } from "@console/RecoveredExchangePanel";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
+import { dateTimeLabel } from "@psi/formatting";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectAnswerFocused } from "./failureArea";
@@ -465,6 +466,7 @@ describe("console strand recovery panel", () => {
       type: "result",
       resultWritten: true,
       resultPath: `/data/job/${CONSOLE_RESULT_NAME}`,
+      relayedAt: "2026-10-05T15:04:00.000Z",
     });
     api.close();
 
@@ -473,6 +475,14 @@ describe("console strand recovery panel", () => {
       .toBeInTheDocument();
     await expect
       .element(page.getByText(CONSOLE_RESULT_NAME))
+      .toBeInTheDocument();
+    // The time the run finished, not the time this page read of it.
+    await expect
+      .element(
+        page.getByText(
+          `Finished ${dateTimeLabel(new Date("2026-10-05T15:04:00.000Z"))}`,
+        ),
+      )
       .toBeInTheDocument();
     expect(
       page

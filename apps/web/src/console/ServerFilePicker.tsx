@@ -72,7 +72,7 @@ const PROFILE_UNAVAILABLE_COPY: Record<
     body: "The console could not parse it. Check that it is a valid CSV, then try another.",
   },
   unknown: {
-    title: "Could not profile this file",
+    title: "Could not read this file",
     body: "The console could not read this file. Refresh the file list and try again.",
   },
 };
@@ -105,10 +105,10 @@ function profileLiveMessage(
   profile: JobInputProfileResult | "loading" | undefined,
 ): string {
   if (profile === undefined) return "";
-  if (profile === "loading") return "Profiling the file on the console.";
+  if (profile === "loading") return "Reading the file on the console.";
   if (profile.kind !== "profile")
     return PROFILE_UNAVAILABLE_COPY[profile.reason].title + ".";
-  return "File profile ready. Confirm the file before using it.";
+  return "The file has been read. Check it before using it.";
 }
 
 /**
@@ -410,7 +410,7 @@ function ListingView({
             {files.map((file) => {
               const isCommitted = committed?.name === file.name;
               const displayName = sanitizeForDisplay(file.name);
-              const action = isCommitted ? "Re-profile" : "Select";
+              const action = isCommitted ? "Read again" : "Select";
               return (
                 <Table.Tr key={file.name}>
                   <Table.Td className={styles.mono}>
@@ -467,7 +467,7 @@ export function FileProfileSummary({
 }) {
   return (
     <>
-      <Table withRowBorders={false} aria-label="File profile">
+      <Table withRowBorders={false} aria-label="About this file">
         <Table.Tbody>
           <Table.Tr>
             <Table.Th scope="row">File</Table.Th>
@@ -539,7 +539,7 @@ function ConfirmPanel({
         <Group gap="xs">
           <Loader size="sm" />
           <Text size="sm" {...STAGE_HEADING}>
-            Profiling{" "}
+            Reading{" "}
             <span className={styles.mono}>{sanitizeForDisplay(name)}</span>...
           </Text>
         </Group>

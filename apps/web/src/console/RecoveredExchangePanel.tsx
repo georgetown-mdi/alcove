@@ -42,6 +42,7 @@ import {
   useDiscardFolder,
 } from "@exchange/discardFolder";
 import {
+  DonePanel,
   FailureBody,
   RunDownloads,
   RunWarningsAlert,
@@ -456,14 +457,16 @@ export function RecoveredExchangePanel({
           setRun((current) =>
             current ? runWithStages(current, stages) : current,
           ),
-        onStage: (stageId) =>
+        onStage: (stageId, at = new Date()) =>
           setRun((current) =>
-            current ? runWithStage(current, stageId, new Date()) : current,
+            current ? runWithStage(current, stageId, at) : current,
           ),
-        onResult: (generated) => {
+        onResult: (generated, completion) => {
           setOutputs(generated);
           setRun((current) =>
-            current ? runWithCompletion(current, new Date()) : current,
+            current
+              ? runWithCompletion(current, completion?.finishedAt ?? new Date())
+              : current,
           );
         },
         onWarning: (message) =>
@@ -661,6 +664,9 @@ export function RecoveredExchangePanel({
             }}
           />
         ))}
+      {outputs !== undefined && (
+        <DonePanel outputs={outputs} finishedAt={run.finishedAt} />
+      )}
       <RunWarningsAlert
         warnings={warnings}
         notices={notices}

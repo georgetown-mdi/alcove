@@ -2936,11 +2936,11 @@ describe("console inviter picker re-profile", () => {
     await expect.element(page.getByText("Selected")).toBeInTheDocument();
 
     // Re-profile the same file with the same columns: the draft is preserved.
-    await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
-        page.getByText("your customizations are unchanged", { exact: false }),
+        page.getByText("Your changes to the terms are kept.", { exact: false }),
       )
       .toBeInTheDocument();
 
@@ -2954,7 +2954,7 @@ describe("console inviter picker re-profile", () => {
         { column: "email", values: ["a@x.gov", "b@x.gov"] },
       ],
     });
-    await page.getByRole("button", { name: "Re-profile clients.csv" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
     await page.getByRole("button", { name: "Use this file" }).click();
     await expect
       .element(
@@ -3962,6 +3962,64 @@ describe("console inviter exchange record on a terminated run", () => {
     await vi.waitFor(() =>
       expect(api.captured.some((r) => r.method === "DELETE")).toBe(true),
     );
+  });
+});
+
+describe("console inviter names the files already in the working folder on step 1", () => {
+  test("with a key file, says no invitation can be created, with the two ways on, and holds nothing back", async () => {
+    stubJobApi({
+      configShow: { present: false, filesKept: ["alcove.yaml", ".alcove.key"] },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    const title = page.getByText(
+      "Your working folder already has alcove.yaml and .alcove.key",
+    );
+    await expect.element(title).toBeInTheDocument();
+    await expect
+      .element(page.getByText(/choose Open configuration in my folder below/))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          /move alcove\.yaml and \.alcove\.key out of your working folder/,
+        ),
+      )
+      .toBeInTheDocument();
+    await reachReviewCreate();
+    expect(title.query()).toBeNull();
+  });
+
+  test("with none there, says nothing of them", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await expect
+      .element(page.getByRole("button", { name: "Select clients.csv" }))
+      .toBeInTheDocument();
+    expect(
+      page.getByText(/^Your working folder already has/).query(),
+    ).toBeNull();
+  });
+});
+
+describe("console inviter with its working folder standing in for a shared folder", () => {
+  test("starts on SFTP and still offers the shared folder", async () => {
+    stubJobApi({
+      rendezvous: {
+        configured: true,
+        locator: "work",
+        folderName: "work",
+        sharesDataRoot: true,
+        hasOwnSharedFolder: false,
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await expect
+      .element(page.getByLabelText("Over SFTP, run here"))
+      .toBeChecked();
+    await expect
+      .element(page.getByLabelText("Over a shared folder, run here"))
+      .toBeEnabled();
   });
 });
 

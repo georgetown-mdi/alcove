@@ -337,10 +337,10 @@ describe("each CLI warning source renders in a console seat escaped once", () =>
 
   test("payloadReceiveTaken: from the child's fd 3 to the rendered string", () => {
     const shown = rendered.filter((warning) =>
-      warning.includes("The columns taken"),
+      warning.startsWith("Your partner sent:"),
     );
     expect(shown).toHaveLength(1);
-    expect(shown[0]).toContain(`The columns taken: "${ESCAPED_ONCE}".`);
+    expect(shown[0]).toContain(`Your partner sent: "${ESCAPED_ONCE}". `);
     expectEscapedOnce(shown[0]);
   });
 
@@ -474,16 +474,17 @@ describe("each warning of a console edit renders on both screens escaped once", 
   ): Promise<Array<Array<string>>> {
     const body = warnings
       .map((warning, index) =>
-        renderSseFrame(
-          index + 1,
-          buildSynthesizedWarningEvent("relaySettingsEdit", warning),
-        ),
+        renderSseFrame({
+          id: index + 1,
+          at: "2026-12-28T12:00:00.000Z",
+          event: buildSynthesizedWarningEvent("relaySettingsEdit", warning),
+        }),
       )
       .concat(
-        renderSseFrame(warnings.length + 1, {
-          v: 1,
-          type: "result",
-          resultWritten: true,
+        renderSseFrame({
+          id: warnings.length + 1,
+          at: "2026-12-28T12:00:00.000Z",
+          event: { v: 1, type: "result", resultWritten: true },
         }),
       )
       .join("");

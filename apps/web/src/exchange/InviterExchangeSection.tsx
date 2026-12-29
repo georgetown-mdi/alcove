@@ -252,7 +252,7 @@ export function InviterExchangeSection({
       )}
       {runNotice}
       {failure !== undefined && (
-        <FailureAlert failure={failure}>
+        <FailureAlert failure={failure} underStoppedHeading>
           {failureLead}
           {retryable && (
             <>

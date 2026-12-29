@@ -139,7 +139,7 @@ test("invite: a failed run takes focus and its retry is reachable from the keybo
 
   await expect
     .poll(() => document.activeElement?.textContent ?? "")
-    .toContain("Exchange failed");
+    .toContain("The exchange stopped before it finished");
   await expectStepAccessible(app.container);
   await activate(control("button", "Try again"));
   await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(2));

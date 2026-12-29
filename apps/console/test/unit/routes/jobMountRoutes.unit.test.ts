@@ -284,6 +284,11 @@ describe("GET /api/jobs/mounts/folder/entries", () => {
     const dataRoot = enable();
     fs.writeFileSync(path.join(dataRoot, "terms-update.txt"), "x");
     fs.writeFileSync(path.join(dataRoot, "records.csv"), "x");
+    fs.writeFileSync(path.join(dataRoot, "exchange.log"), "x");
+    fs.writeFileSync(
+      path.join(dataRoot, "alcove-record-2026-12-27T14-05-09-123Z.json"),
+      "x",
+    );
     fs.writeFileSync(path.join(dataRoot, ".update"), "x");
     fs.writeFileSync(path.join(dataRoot, ".alcove.key"), "secret");
     fs.writeFileSync(path.join(dataRoot, "alcove.yaml"), "x");

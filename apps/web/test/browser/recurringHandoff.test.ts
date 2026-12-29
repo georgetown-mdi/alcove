@@ -417,6 +417,17 @@ describe("RecurringHandoff panel", () => {
     expect(text()).toContain("exchange --log-file=exchange.log input.csv ./");
   });
 
+  test("a WebRTC run with nothing to set first shows no heading for it", async () => {
+    stubHandoff({ ...EXCHANGE_HANDOFF, channel: "webrtc" });
+    app.render(createElement(RecurringHandoff, { jobId: JOB_ID }));
+
+    await expect
+      .element(page.getByRole("heading", { name: HANDOFF_HEADING }))
+      .toBeInTheDocument();
+    expect(app.container.textContent).toContain("exchange input.csv ./");
+    expect(page.getByText("Before you schedule it").query()).toBeNull();
+  });
+
   test("the invitation run's command and schedule lines are the hand-off's own", async () => {
     stubHandoff({
       ...EXCHANGE_HANDOFF,

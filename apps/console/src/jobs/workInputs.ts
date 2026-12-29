@@ -32,7 +32,7 @@ import {
   stepPatternsWithinCap,
 } from "@alcove/console-job-api/intentSchemas";
 
-import { CONSOLE_WRITTEN_NAMES } from "./consoleOwnedFiles";
+import { CONSOLE_WRITTEN_NAMES, isRunOutputName } from "./consoleOwnedFiles";
 
 import { JOB_DATA_ROOT_ENV, JOB_INPUT_DIR_ENV, jobDirectory } from "./jobEnv";
 
@@ -135,11 +135,16 @@ export function jobInputFilePath(resolvedDir: string, name: string): string {
 }
 
 /** Whether `name` is a file the console or an exchange writes into the folder
- * -- a console-written name, or a file in the exchange's protocol filename
- * grammar, which a shared-folder exchange on a one-folder console writes beside
- * the inputs -- rather than an input. */
+ * -- a console-written name, a run's own output ({@link isRunOutputName}), or a
+ * file in the exchange's protocol filename grammar, which a shared-folder
+ * exchange on a one-folder console writes beside the inputs -- rather than an
+ * input. */
 function isConsoleOrExchangeFileName(name: string): boolean {
-  return CONSOLE_WRITTEN_NAMES.has(name) || isProtocolGrammarName(name);
+  return (
+    CONSOLE_WRITTEN_NAMES.has(name) ||
+    isRunOutputName(name) ||
+    isProtocolGrammarName(name)
+  );
 }
 
 /** The realpath of `filePath`, or undefined when it cannot be resolved. The

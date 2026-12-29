@@ -147,7 +147,7 @@ beforeAll(() => commands.requireFreshCliBuild());
  * why that side stopped. */
 async function expectCompletedWith(cliId: number): Promise<void> {
   const heading = page.getByRole("heading", { level: 1 });
-  const ended = page.getByText("Exchange failed");
+  const ended = page.getByText("Exchange stopped");
   await expect
     .poll(
       () =>

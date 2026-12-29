@@ -155,7 +155,9 @@ async function warningsAtSeat(
   events: Array<RelayEvent>,
 ): Promise<Array<string>> {
   const body = events
-    .map((event, index) => renderSseFrame(index + 1, event))
+    .map((event, index) =>
+      renderSseFrame({ id: index + 1, at: "2026-12-28T12:00:00.000Z", event }),
+    )
     .join("");
   const fetchImpl: typeof fetch = (input) =>
     Promise.resolve(

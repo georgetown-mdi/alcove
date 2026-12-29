@@ -131,8 +131,7 @@ async function expectNoticeUntilTheRunFails(): Promise<void> {
   await expectNoticeOnceTrusted();
   expect(
     page.getByRole("heading", { level: 1 }).element().textContent,
-  ).not.toMatch(/Exchange (complete|failed)/);
-  expect(page.getByText("Exchange failed").query()).toBeNull();
+  ).not.toMatch(/Exchange (complete|stopped)/);
 
   wait.fail?.(new Error("the wait ended"));
   await expect.element(page.getByRole("alert")).toBeVisible();

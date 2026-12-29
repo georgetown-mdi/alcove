@@ -116,12 +116,14 @@ export function runStateEvents(
   return {
     signal,
     onStages: (stages) => setRun((current) => runWithStages(current, stages)),
-    onStage: (stageId) =>
-      setRun((current) => runWithStage(current, stageId, new Date())),
+    onStage: (stageId, at = new Date()) =>
+      setRun((current) => runWithStage(current, stageId, at)),
     onResult: (generated, completion) => {
       setOutputs(generated);
       setRotatedSecret?.(completion?.rotatedSecret);
-      setRun((current) => runWithCompletion(current, new Date()));
+      setRun((current) =>
+        runWithCompletion(current, completion?.finishedAt ?? new Date()),
+      );
     },
     onWarning: (message) =>
       setWarnings((current) => appendSanitizedRunWarning(current, message)),

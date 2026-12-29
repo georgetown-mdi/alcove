@@ -295,6 +295,7 @@ export function ConsoleReviewCreateSection({
     rendezvousConfigured,
     false,
     openedChannel,
+    rendezvous?.hasOwnSharedFolder === true,
   );
   const openedRunsInPlace =
     openedChannel !== undefined && runsInPlace(openedChannel);

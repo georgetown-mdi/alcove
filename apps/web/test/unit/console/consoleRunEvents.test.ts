@@ -490,7 +490,7 @@ describe("buildRunEvents", () => {
     expect(events.onNotice).toBeUndefined();
   });
 
-  test("a relayed line the CLI logs at information level reaches the notices, and every other line the warnings", async () => {
+  test("a relayed line of an information source reaches the notices, and every other line the warnings", async () => {
     const { state, events } = seat();
     const lines = WARNING_SOURCES.map((source) => ({
       v: 1,
@@ -515,6 +515,7 @@ describe("buildRunEvents", () => {
       "line from resolvedCardinality",
       "line from pairTableAdvisory",
       "line from undeclaredColumns",
+      "line from payloadReceiveTaken",
       "line from writeWithoutRenaming",
       "line from invitationRelayEnrollment",
       "line from networkProxy",

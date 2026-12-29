@@ -13,6 +13,9 @@ import {
   CREDENTIAL_FILE_FIELDS,
   credentialFileReference,
 } from "@alcove/printed-run-commands/connectionPathFields";
+import { HANDOFF_LOG_FILE_NAME } from "@alcove/printed-run-commands/handoffBindPaths";
+import { parseRunArtifactName } from "@alcove/console-job-api/runArtifactNames";
+
 import {
   JOB_FILE_NAMES,
   PREVIOUS_CONFIGURATION_FILE_NAME,
@@ -45,6 +48,13 @@ const CONSOLE_WRITTEN_FILES: Readonly<Record<string, string>> = {
 export const CONSOLE_WRITTEN_NAMES: ReadonlySet<string> = new Set(
   Object.keys(CONSOLE_WRITTEN_FILES),
 );
+
+/** Whether `name` is one a run writes its own output under: a results,
+ * record, or receipt file as the CLI names it, or the log the scheduled
+ * command adds to. No such file is an input or an invitation. */
+export function isRunOutputName(name: string): boolean {
+  return parseRunArtifactName(name) !== null || name === HANDOFF_LOG_FILE_NAME;
+}
 
 /** Whether `name`, a top-level entry of the working folder, belongs to the
  * console: a name it writes, the exchange's key file, or a job working

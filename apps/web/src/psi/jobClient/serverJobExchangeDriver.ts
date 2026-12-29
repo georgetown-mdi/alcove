@@ -1892,6 +1892,14 @@ export function createServerJobReattachDriver(
   };
 }
 
+/** When the console took `event` in, or undefined where it states no time this
+ * can read, as a console at another version may not. */
+function relayedAtOf(event: Record<string, unknown>): Date | undefined {
+  if (typeof event.relayedAt !== "string") return undefined;
+  const at = new Date(event.relayedAt);
+  return Number.isNaN(at.getTime()) ? undefined : at;
+}
+
 /**
  * Consume a job's SSE event stream and fold each frame onto the typed lifecycle
  * events, shared by the create-then-run and the re-attach drivers. An aborted
@@ -1917,6 +1925,25 @@ async function consumeJobStream(
   // Read the live abort state through a call so the re-checks across each
   // `await` below are not narrowed to a constant by the first guard.
   const aborted = () => signal.aborted;
+  // The warnings whose words depend on how the run ends, shown once it has.
+  const heldToTheEnd: Array<Record<string, unknown>> = [];
+  const showWarning = (event: Record<string, unknown>, message: string) => {
+    const show =
+      isRelayedInformationSource(event.source) && onNotice !== undefined
+        ? onNotice
+        : onWarning;
+    show?.(
+      messageFromReceivedSpans(message, event[WARNING_MESSAGE_SPANS_FIELD]) ??
+        message,
+    );
+  };
+  const showHeld = (words: "message" | "finishedMessage") => {
+    for (const held of heldToTheEnd.splice(0)) {
+      const message = held[words];
+      if (typeof message === "string" && message.length > 0)
+        showWarning(held, message);
+    }
+  };
   try {
     for await (const event of client.openEventStream(jobId, signal)) {
       if (aborted()) return;
@@ -1926,7 +1953,7 @@ async function consumeJobStream(
           break;
         case "stage": {
           const id = event.id;
-          if (typeof id === "string") onStage(id);
+          if (typeof id === "string") onStage(id, relayedAtOf(event));
           break;
         }
         case "warning": {
@@ -1945,18 +1972,10 @@ async function consumeJobStream(
                 : message,
             ),
           );
-          if (typeof message === "string" && message.length > 0) {
-            const show =
-              isRelayedInformationSource(event.source) && onNotice !== undefined
-                ? onNotice
-                : onWarning;
-            show?.(
-              messageFromReceivedSpans(
-                message,
-                event[WARNING_MESSAGE_SPANS_FIELD],
-              ) ?? message,
-            );
-          }
+          if (typeof event.finishedMessage === "string")
+            heldToTheEnd.push(event);
+          else if (typeof message === "string" && message.length > 0)
+            showWarning(event, message);
           break;
         }
         case "partnerReached":
@@ -1985,7 +2004,8 @@ async function consumeJobStream(
               final.record.createdAt,
               final.record.termsAvailable,
             );
-          onResult(outputs);
+          showHeld("finishedMessage");
+          onResult(outputs, { finishedAt: relayedAtOf(event) });
           await raiseTeardownLeftoverFilesNotice(
             client,
             jobId,
@@ -1996,6 +2016,7 @@ async function consumeJobStream(
           return;
         }
         case "error": {
+          showHeld("message");
           onError({
             category: errorCategoryOf(event),
             error: relayedTerminalErrorOf(event),
@@ -2024,13 +2045,16 @@ async function consumeJobStream(
     // the stream, so a terminal-less close is a truncated stream rather than
     // a completed run. Report it so the contract's exactly-one-terminal
     // guarantee holds at the driver boundary instead of leaving the run hung.
-    if (!aborted())
+    if (!aborted()) {
+      showHeld("message");
       onError({
         category: "exchange",
         error: new Error("the exchange event stream ended without a result"),
       });
+    }
   } catch (error) {
     if (aborted()) return;
+    showHeld("message");
     onError({ category: "exchange", error });
   }
 }
