@@ -57,7 +57,13 @@ async function openParty(
   options: FileSyncOptions,
   modifyTimes?: Map<string, number>,
   verbose = -1,
-  runtime: { sweepExchangeFiles?: boolean; forceRetainSweep?: boolean } = {},
+  runtime: {
+    sweepExchangeFiles?: boolean;
+    forceRetainSweep?: boolean;
+    meetYoungestPartnerHello?: boolean;
+    onPartnerHelloTooOld?: () => void;
+    joinerRecoveryMs?: number;
+  } = {},
   folders: { path: string } | { inboundPath: string; outboundPath: string } = {
     path: DIR,
   },
@@ -129,7 +135,7 @@ describe("classifyRetainLeftovers", () => {
     extra: {
       outbound?: ReturnType<typeof at>[];
       windowMs?: number;
-      keepLonePartnerHello?: boolean;
+      meetYoungestPartnerHello?: boolean;
       isOwnId?: (id: string) => boolean;
     } = {},
   ) =>
@@ -140,7 +146,7 @@ describe("classifyRetainLeftovers", () => {
       ownHelloName: hello("me"),
       isOwnId: extra.isOwnId ?? ((id) => id === "me"),
       windowMs: "windowMs" in extra ? extra.windowMs : 60_000,
-      keepLonePartnerHello: extra.keepLonePartnerHello ?? false,
+      meetYoungestPartnerHello: extra.meetYoungestPartnerHello ?? false,
       now: NOW,
     });
   const ignoredNames = (result: ReturnType<typeof classify>) =>
@@ -196,7 +202,7 @@ describe("classifyRetainLeftovers", () => {
     ];
     const outbound = at(hello("run-1"), 0);
     const result = classify([old, ...answered], {
-      keepLonePartnerHello: true,
+      meetYoungestPartnerHello: true,
       outbound: [outbound],
     });
     expect(ignoredNames(result)).toEqual(
@@ -206,20 +212,55 @@ describe("classifyRetainLeftovers", () => {
   });
 
   test.each([
-    ["a younger one", NOW],
-    ["another old one", 0],
+    ["inside the window", NOW - 2_000, NOW - 1_000, 0],
+    ["one past the window", 0, NOW, 1],
+    ["both past the window", 0, 1_000, 1],
   ])(
-    "ignores an old partner hello beside %s, even where asked to keep a lone one",
-    (_, modifyTime) => {
-      const old = at(hello("old"), 0);
-      const result = classify([old, at(hello("other"), modifyTime)], {
-        keepLonePartnerHello: true,
-      });
-      expect(ignoredNames(result)).toContain(old.name);
-      expect(result.unansweredHellos).toContain(old);
-      expect(ignoredNames(result)).toHaveLength(modifyTime === NOW ? 1 : 2);
+    "keeps only the youngest of several where asked to, %s",
+    (_, olderTime, youngerTime, pastWindow) => {
+      const older = at(hello("older"), olderTime);
+      const younger = at(hello("younger"), youngerTime);
+      for (const files of [
+        [older, younger],
+        [younger, older],
+      ]) {
+        const result = classify(files, { meetYoungestPartnerHello: true });
+        expect(ignoredNames(result)).toEqual([older.name]);
+        expect(result.unansweredHellos).toHaveLength(pastWindow);
+        expect(result.youngestOfSeveral).toEqual({ file: younger, count: 2 });
+      }
     },
   );
+
+  test.each([
+    ["inside the window", NOW, 0],
+    ["past the window", 0, 2],
+  ])(
+    "picks none of two hellos listed with one time, %s, and applies the window",
+    (_, modifyTime, ignored) => {
+      const result = classify(
+        [at(hello("one"), modifyTime), at(hello("two"), modifyTime)],
+        { meetYoungestPartnerHello: true },
+      );
+      expect(ignoredNames(result)).toHaveLength(ignored);
+      expect(result.unansweredHellos).toHaveLength(ignored);
+      expect(result.youngestOfSeveral).toBeUndefined();
+    },
+  );
+
+  test("never picks an answered hello or one under an id this party writes", () => {
+    const older = at(hello("older"), NOW - 3_000);
+    const answered = at(hello("answered"), NOW - 1_000);
+    const own = at(hello("me"), NOW);
+    const result = classify(
+      [older, answered, own, at(ackMarkerName("q1", stem(answered.name)), NOW)],
+      { meetYoungestPartnerHello: true },
+    );
+    expect(ignoredNames(result)).not.toContain(older.name);
+    expect(ignoredNames(result)).not.toContain(own.name);
+    expect(ignoredNames(result)).toContain(answered.name);
+    expect(result.youngestOfSeveral).toBeUndefined();
+  });
 
   test("an infinite window keeps every unanswered partner hello", () => {
     const result = classify([at(hello("old"), 0)], { windowMs: undefined });
@@ -472,6 +513,179 @@ describe("a partner hello nobody answered", () => {
     });
     expect(sanitizeErrorForDisplay(err)).not.toContain("ignored");
     expect(failureCauseOf(err)).not.toHaveProperty("ignoredHello");
+  });
+});
+
+describe("a run that meets the youngest of several partner hellos", () => {
+  const MINUTE = 60_000;
+  // Six polls, 40 ms and an eighth of the budget: the first two are shorter,
+  // so an unanswered hello found at start ends the run after 250 ms.
+  const ACCEPT = { peerTimeoutMs: 2_000, ignoreFilesOlderThanMs: 60 * MINUTE };
+  const WINDOW_MS = 250;
+
+  function folderHolding(agesByName: Record<string, number>): {
+    files: Map<string, Buffer>;
+    modifyTimes: Map<string, number>;
+  } {
+    const files = new Map<string, Buffer>();
+    const modifyTimes = new Map<string, number>();
+    const now = Date.now();
+    for (const [name, ageMs] of Object.entries(agesByName)) {
+      files.set(`${DIR}/${name}`, HELLO_BODY);
+      modifyTimes.set(`${DIR}/${name}`, now - ageMs);
+    }
+    return { files, modifyTimes };
+  }
+
+  const accept = (
+    { files, modifyTimes }: ReturnType<typeof folderHolding>,
+    runtime: Parameters<typeof openParty>[4] = {},
+  ): Promise<FileSyncConnection> =>
+    openParty(files, ACCEPT, modifyTimes, -1, {
+      meetYoungestPartnerHello: true,
+      joinerRecoveryMs: 40,
+      ...runtime,
+    });
+
+  // The partner's run, which ignores a hello over 15 minutes old.
+  const partner = ({
+    files,
+    modifyTimes,
+  }: ReturnType<typeof folderHolding>): Promise<FileSyncConnection> =>
+    openParty(
+      files,
+      { peerTimeoutMs: 5_000, ignoreFilesOlderThanMs: 15 * MINUTE },
+      modifyTimes,
+    );
+
+  const hellosIn = (files: Map<string, Buffer>): string[] =>
+    [...files.keys()]
+      .map((path) => path.slice(DIR.length + 1))
+      .filter((name) => /-hello-\d+\.json$/.test(name));
+  const acksOf = (files: Map<string, Buffer>, name: string): string[] =>
+    [...files.keys()].filter((path) =>
+      path.endsWith(`-${stem(name)}-ack.json`),
+    );
+
+  async function waitingPartner(
+    folder: ReturnType<typeof folderHolding>,
+  ): Promise<{ conn: FileSyncConnection; settled: Promise<unknown> }> {
+    const before = hellosIn(folder.files).length;
+    const conn = await partner(folder);
+    const settled = rejectionOf(conn.synchronize());
+    await vi.waitFor(() =>
+      expect(hellosIn(folder.files)).toHaveLength(before + 1),
+    );
+    return { conn, settled };
+  }
+
+  test("exchanges with the partner's new attempt and leaves the old hello", async () => {
+    const old = hello("old");
+    const folder = folderHolding({ [old]: 20 * MINUTE });
+    const { conn: other, settled } = await waitingPartner(folder);
+    const conn = await accept(folder);
+    await conn.synchronize();
+    expect(await settled).toBeUndefined();
+    expect(conn.metYoungestOfSeveral).toEqual({
+      name: hello(conn.peerId!),
+      count: 2,
+    });
+    const got = nextData(other);
+    conn.start();
+    other.start();
+    await conn.send({ from: "accept" });
+    expect(await got).toEqual({ from: "accept" });
+    await Promise.all([conn.close(), other.close()]);
+    expect(folder.files.get(`${DIR}/${old}`)).toEqual(HELLO_BODY);
+    expect(acksOf(folder.files, old)).toEqual([]);
+  });
+
+  test("any other run refuses the two", async () => {
+    const folder = folderHolding({ [hello("old")]: 20 * MINUTE });
+    const { conn: other, settled } = await waitingPartner(folder);
+    const conn = await accept(folder, { meetYoungestPartnerHello: false });
+    expect(await rejectionOf(conn.synchronize())).toBeInstanceOf(
+      OtherRunFilesAtEntryError,
+    );
+    await conn.close();
+    await other.close();
+    await settled;
+  });
+
+  test("two hellos listed with one time are refused at once", async () => {
+    const folder = folderHolding({
+      [hello("one")]: MINUTE,
+      [hello("two")]: MINUTE,
+    });
+    const conn = await accept(folder);
+    const err = await rejectionOf(conn.synchronize());
+    await conn.close();
+    expect(err).toBeInstanceOf(OtherRunFilesAtEntryError);
+    expect(hellosIn(folder.files)).toHaveLength(2);
+  });
+
+  test("a killed attempt's hello, the youngest, ends each retry at the bounded window until the partner runs again", async () => {
+    const own = hello("own-killed-attempt");
+    const old = hello("old");
+    const folder = folderHolding({ [own]: 20 * MINUTE, [old]: 30 * MINUTE });
+    for (let retry = 0; retry < 2; retry += 1) {
+      const started = Date.now();
+      const conn = await accept(folder);
+      const err = await rejectionOf(conn.synchronize());
+      const elapsed = Date.now() - started;
+      await conn.close();
+      expect(err).toBeInstanceOf(UsageError);
+      expect((err as Error).message).toContain("never answered");
+      expect((err as Error).message).toContain(own);
+      expect(elapsed).toBeGreaterThanOrEqual(WINDOW_MS - 10);
+      expect(elapsed).toBeLessThan(ACCEPT.peerTimeoutMs);
+      expect([...folder.files.keys()].sort()).toEqual(
+        [`${DIR}/${old}`, `${DIR}/${own}`].sort(),
+      );
+    }
+
+    const { conn: other, settled } = await waitingPartner(folder);
+    const conn = await accept(folder);
+    await conn.synchronize();
+    expect(await settled).toBeUndefined();
+    expect(conn.metYoungestOfSeveral?.count).toBe(3);
+    await Promise.all([conn.close(), other.close()]);
+  });
+
+  test("a hello that arrives after the pick is refused as a second partner", async () => {
+    const picked = hello("picked");
+    const folder = folderHolding({
+      [picked]: MINUTE,
+      [hello("old")]: 20 * MINUTE,
+    });
+    const conn = await accept(folder);
+    const settled = rejectionOf(conn.synchronize());
+    await vi.waitFor(() =>
+      expect(acksOf(folder.files, picked)).toHaveLength(1),
+    );
+    folder.files.set(`${DIR}/${hello("late")}`, HELLO_BODY);
+    const err = await settled;
+    await conn.close();
+    expect(err).toBeInstanceOf(UsageError);
+    expect((err as Error).message).toContain("more than one peer hello file");
+  });
+
+  test("a picked hello that is withdrawn is not replaced by an older one", async () => {
+    const picked = hello("picked");
+    const old = hello("old");
+    const folder = folderHolding({ [picked]: MINUTE, [old]: 20 * MINUTE });
+    const conn = await accept(folder);
+    const settled = rejectionOf(conn.synchronize());
+    await vi.waitFor(() =>
+      expect(acksOf(folder.files, picked)).toHaveLength(1),
+    );
+    folder.files.delete(`${DIR}/${picked}`);
+    const err = await settled;
+    await conn.close();
+    expect(isPeerWaitTimeout(err)).toBe(true);
+    expect(failureCauseOf(err)).not.toHaveProperty("ignoredHello");
+    expect(acksOf(folder.files, old)).toEqual([]);
+    expect(conn.metYoungestOfSeveral).toBeUndefined();
   });
 });
 

@@ -209,9 +209,10 @@ interface Options {
   // See FileSyncOptions.ignoreFilesOlderThanMs. Unset resolves to the arrival
   // budget at the use site.
   ignoreFilesOlderThanMs?: number | "infinite";
-  // Meet the only unanswered partner hello in the folder at start-up whatever
-  // its age. Constructor-only: a first accept sets it.
-  meetLonePartnerOfAnyAge?: boolean;
+  // Meet the youngest unanswered partner hello in the folder at start-up
+  // whatever its age, ignoring any others. Constructor-only: a first accept
+  // sets it.
+  meetYoungestPartnerHello?: boolean;
   // Called at start-up, before the wait, when the run ignores an unanswered
   // partner hello for its age and has no other to meet.
   onPartnerHelloTooOld?: () => void;
@@ -468,6 +469,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   // each entry. See docs/spec/FILE_SYNC_MODES.md#reusing-a-retain-mode-directory.
   private startupIgnoredFiles = new Set<string>();
   private entryPeerHello: string | undefined;
+  private youngestOfSeveral: { name: string; count: number } | undefined;
   // The most recent `error` emitted with no listener, held for the next
   // receive (see emit).
   private bufferedError: unknown;
@@ -566,6 +568,16 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     return this.entryPeerHello;
   }
 
+  /**
+   * The peer hello this run met, where it picked that one at `synchronize()`
+   * entry as the youngest of `count` nobody had answered; `undefined` otherwise.
+   */
+  get metYoungestOfSeveral(): { name: string; count: number } | undefined {
+    return this.youngestOfSeveral?.name === this.helloNames?.peer
+      ? this.youngestOfSeveral
+      : undefined;
+  }
+
   // Where every self-write goes: the outbound directory in split mode, else
   // `path`. Peer-file reads stay on `path`.
   private get outboundPath(): string | undefined {
@@ -634,6 +646,9 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       },
       setEntryPeerHello: (name) => {
         this.entryPeerHello = name;
+      },
+      setYoungestOfSeveral: (picked) => {
+        this.youngestOfSeveral = picked;
       },
       resetSessionState: () => this.resetSessionState(),
       clearAbortMarker: () => this.abortMarker.clear(),

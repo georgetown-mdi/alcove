@@ -85,11 +85,12 @@ The rule this section measures against: core states causes and facts, and each a
 The lines `runProtocol`'s catch (`apps/cli/src/protocol.ts`) logs beside a failure are built in the CLI's remedy module, `apps/cli/src/failureRemedy.ts`. The catch passes each function the facts it knows, and the function returns the line or `undefined`:
 
 - `bothSweptStep` writes `BOTH_SWEPT_GUIDANCE` for a peer-wait timeout on a run that swept the shared folder in delete mode first.
+- `metYoungestOfSeveralStep` names the partner file a first accept met as the youngest of several, for a run whose partner was then not verified.
 - `missingReceiptWarning` writes the signed-receipt warning for a run that configured a signed receipt and failed before the receipt swap completed, naming the inactivity limit through `raiseInactivityLimit` (`connection/timeoutGuidance.ts`).
 
 The survey names no other run-ending remedy the failure site writes itself. Across the apps:
 
-- Neither line has a second copy: the signal handler states only the key-file state line, and the `error` event states neither, as `protocol.test.ts` checks. The key-file state line stays out of the terminal event as well.
+- None of these lines has a second copy: the signal handler states only the key-file state line, and the `error` event states none of them, as `protocol.test.ts` checks for the first two. The key-file state line stays out of the terminal event as well.
 - The console reads the `error` event, and the CLI's stderr only when no terminal event arrives, so it reaches neither line and holds no copy of either.
 - On a run that cleared leftover files in delete mode and then timed out waiting for the partner, both apps state the both-swept line: the CLI's stderr beneath its no-show remedy, the console in its own words ahead of its no-show remedy (`consoleFailureCause.ts`). Both apps cover both timeouts: the rendezvous wait, which the side that cleared files second meets, and the key-exchange handshake, which the side that entered first meets. The console recognizes the handshake timeout by its `key-exchange-timed-out` cause, which `protocol.test.ts` pins on the event the CLI builds.
 

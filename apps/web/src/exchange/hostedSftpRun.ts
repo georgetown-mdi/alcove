@@ -285,7 +285,7 @@ export async function openHostedSftpRun(
         Math.max(1, waitUntil - Date.now()),
       ),
       signal,
-      meetLonePartnerOfAnyAge: accepting === true,
+      meetYoungestPartnerHello: accepting === true,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
     });
   });

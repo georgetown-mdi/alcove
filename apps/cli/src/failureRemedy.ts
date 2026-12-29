@@ -71,6 +71,7 @@ import {
   operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   shownCommandWord,
   shownOperatorText,
@@ -1870,6 +1871,21 @@ export interface RunKeyFileState {
   /** The store the run keeps its key in, which the line names. */
   readonly keyStoreKind: KeyStoreKind;
 }
+
+/**
+ * The line naming the partner file a run met as the youngest of several, for a
+ * run whose partner then did not hold this side's secret.
+ */
+export const metYoungestOfSeveralStep = ({
+  name,
+  count,
+}: {
+  name: string;
+  count: number;
+}): string =>
+  `The folder held ${count} partner files that nobody had answered, and this ` +
+  `run met the youngest: ${redactAndSanitizeForDisplay(name)}. Ask your ` +
+  "partner whether that file is theirs.";
 
 /** The cause first where the catalog names it, then the step. */
 const authenticationFailedStep = (

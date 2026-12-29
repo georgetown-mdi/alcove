@@ -66,6 +66,15 @@ export function ackHasWriter(name: string): boolean {
   return dash !== -1 && dash < acked.length - 1;
 }
 
+function soleYoungest(files: ReadonlyArray<FileInfo>): FileInfo | undefined {
+  const latest = files.reduce(
+    (time, file) => Math.max(time, file.modifyTime),
+    -Infinity,
+  );
+  const youngest = files.filter((file) => file.modifyTime === latest);
+  return youngest.length === 1 ? youngest[0] : undefined;
+}
+
 /** A file the start-up scan ignores, and the directory it was listed in. */
 export interface IgnoredLeftover {
   file: FileInfo;
@@ -83,6 +92,11 @@ export interface RetainLeftovers {
    */
   unansweredHellos: FileInfo[];
   /**
+   * The youngest of several unanswered partner hellos, where the run meets it
+   * and ignores the rest, and how many there were.
+   */
+  youngestOfSeveral: { file: FileInfo; count: number } | undefined;
+  /**
    * A file showing an earlier exchange answered a hello under this run's own
    * hello name, or undefined. Its acks would answer this run's hello.
    */
@@ -96,10 +110,11 @@ export interface RetainLeftovers {
  * hello some ack answers; a hello nobody answered is ignored, in either
  * directory, only when its age, measured from its modification time, exceeds
  * `windowMs` (undefined never ignores one). A hello under an id this party
- * writes that nobody answered is never ignored. With `keepLonePartnerHello`,
- * an inbound hello past the window is kept where it is the only one nobody
- * answered. `listed` holds every name in both directories, where the acks that
- * answer a hello may be.
+ * writes that nobody answered is never ignored. With `meetYoungestPartnerHello`,
+ * the youngest inbound hello nobody answered is kept whatever its age and the
+ * others are ignored; where two share the latest time neither can be picked,
+ * and the window decides for each. `listed` holds every name in both
+ * directories, where the acks that answer a hello may be.
  *
  * @internal
  */
@@ -110,13 +125,13 @@ export function classifyRetainLeftovers(input: {
   ownHelloName: string;
   isOwnId: (id: string) => boolean;
   windowMs: number | undefined;
-  keepLonePartnerHello: boolean;
+  meetYoungestPartnerHello: boolean;
   now: number;
 }): RetainLeftovers {
   const answered = answeredHelloStems(input.listed);
   let ignored: IgnoredLeftover[] = [];
   let unansweredHellos: FileInfo[] = [];
-  let liveHellos = 0;
+  const partnerHellos: FileInfo[] = [];
   const consider = (file: FileInfo, outbound: boolean): void => {
     const { name } = file;
     if (name.endsWith(ACK_SUFFIX)) {
@@ -139,29 +154,39 @@ export function classifyRetainLeftovers(input: {
       return;
     }
     if (input.isOwnId(control.id)) return;
+    if (!outbound) partnerHellos.push(file);
     if (
       input.windowMs !== undefined &&
       input.now - file.modifyTime > input.windowMs
     ) {
       ignored.push({ file, outbound });
       if (!outbound) unansweredHellos.push(file);
-    } else if (!outbound) liveHellos += 1;
+    }
   };
   for (const file of input.inbound) consider(file, false);
   for (const file of input.outbound) consider(file, true);
-  if (
-    input.keepLonePartnerHello &&
-    liveHellos === 0 &&
-    unansweredHellos.length === 1
-  ) {
-    const [lone] = unansweredHellos;
-    ignored = ignored.filter((entry) => entry.file !== lone);
-    unansweredHellos = [];
+  const youngest = input.meetYoungestPartnerHello
+    ? soleYoungest(partnerHellos)
+    : undefined;
+  if (youngest !== undefined) {
+    ignored = [
+      ...ignored.filter(
+        (entry) => entry.outbound || !partnerHellos.includes(entry.file),
+      ),
+      ...partnerHellos
+        .filter((file) => file !== youngest)
+        .map((file) => ({ file, outbound: false })),
+    ];
+    unansweredHellos = unansweredHellos.filter((file) => file !== youngest);
   }
   const ownAckSuffix = `-${input.ownHelloName.slice(0, -".json".length)}${ACK_SUFFIX}`;
   return {
     ignored,
     unansweredHellos,
+    youngestOfSeveral:
+      youngest !== undefined && partnerHellos.length > 1
+        ? { file: youngest, count: partnerHellos.length }
+        : undefined,
     ownNameAnswered: input.listed.find(
       (name) =>
         name.endsWith(ownAckSuffix) && name.length > ownAckSuffix.length,

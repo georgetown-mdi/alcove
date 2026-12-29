@@ -3118,19 +3118,19 @@ describe("runOnlineBootstrap", () => {
   });
 
   test.each([true, undefined])(
-    "hands the run whether to meet a lone partner of any age: %s",
-    async (meetLonePartnerOfAnyAge) => {
+    "hands the run whether to meet the youngest partner file: %s",
+    async (meetYoungestPartnerHello) => {
       vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
       try {
         await runOnlineBootstrap({
           ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
-          meetLonePartnerOfAnyAge,
+          meetYoungestPartnerHello,
         }).catch(() => undefined);
         expect(
           vi.mocked(runProtocol).mock.lastCall?.[0].fileSyncRuntime
-            ?.meetLonePartnerOfAnyAge,
-        ).toBe(meetLonePartnerOfAnyAge);
+            ?.meetYoungestPartnerHello,
+        ).toBe(meetYoungestPartnerHello);
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }

@@ -26,6 +26,7 @@ import {
   keyFileSavedConfigNotWrittenRemedy,
   keyFileStateStep,
   keyFileWriteFailure,
+  metYoungestOfSeveralStep,
   missingReceiptWarning,
   remedyForCause,
   type RotationStanding,
@@ -317,6 +318,18 @@ describe("the both-swept line", () => {
     expect(
       bothSweptStep({ deleteModeSweep: true, peerWaitTimedOut: false }),
     ).toBeUndefined();
+  });
+});
+
+describe("the line naming the youngest partner file a run met", () => {
+  test("names the file, escaped, and asks the partner whether it is theirs", () => {
+    expect(
+      metYoungestOfSeveralStep({ name: "\x1b[31mp-hello-2.json", count: 3 }),
+    ).toBe(
+      "The folder held 3 partner files that nobody had answered, and this " +
+        "run met the youngest: \\x1b[31mp-hello-2.json. Ask your partner " +
+        "whether that file is theirs.",
+    );
   });
 });
 

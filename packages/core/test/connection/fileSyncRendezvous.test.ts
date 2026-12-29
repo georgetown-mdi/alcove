@@ -862,6 +862,7 @@ function makeParty(
     setEntryPeerHello: (name) => {
       state.entryPeerHello = name;
     },
+    setYoungestOfSeveral: () => {},
     resetSessionState: () => {
       state.resetCount += 1;
     },

@@ -781,7 +781,7 @@ export interface RendezvousOptions {
   forceRetainSweep: boolean;
   joinerRecoveryMs: number;
   ignoreFilesOlderThanMs?: number | typeof IGNORE_FILES_OLDER_THAN_INFINITE;
-  meetLonePartnerOfAnyAge?: boolean;
+  meetYoungestPartnerHello?: boolean;
   onPartnerHelloTooOld?: () => void;
   writeWithoutRenaming?: boolean;
 }
@@ -916,6 +916,11 @@ export interface RendezvousDeps {
   // against a hello nothing has confirmed", which the entry-time directory
   // contents are the only local evidence for.
   setEntryPeerHello: (name: string | undefined) => void;
+  // Records the peer hello picked as the youngest of several at entry, and how
+  // many there were; undefined where the run picked none.
+  setYoungestOfSeveral: (
+    picked: { name: string; count: number } | undefined,
+  ) => void;
   resetSessionState: () => void;
   clearAbortMarker: () => void;
   writeAck: (dir: string, originalName: string) => Promise<string>;
@@ -1342,6 +1347,7 @@ export class FileSyncRendezvous {
     // for a same-instance retry.
     deps.foreignFileSnapshot.clear();
     deps.startupIgnoredFiles.clear();
+    deps.setYoungestOfSeveral(undefined);
 
     let files: Array<FileInfo>;
     try {
@@ -1679,7 +1685,8 @@ export class FileSyncRendezvous {
       ownHelloName: this.ownControlName("hello"),
       isOwnId: deps.isOwnId,
       windowMs,
-      keepLonePartnerHello: deps.options().meetLonePartnerOfAnyAge === true,
+      meetYoungestPartnerHello:
+        deps.options().meetYoungestPartnerHello === true,
       now,
     });
     if (leftovers.ownNameAnswered !== undefined)
@@ -1727,6 +1734,17 @@ export class FileSyncRendezvous {
                 "partner hellos nobody answered within " +
                 `${formatWaitDuration(unansweredHello.windowMs)} ` +
                 `(${IGNORE_FILES_OLDER_THAN_KEY})`),
+        );
+    }
+
+    if (leftovers.youngestOfSeveral !== undefined) {
+      const { file, count } = leftovers.youngestOfSeveral;
+      deps.setYoungestOfSeveral({ name: file.name, count });
+      deps
+        .log()
+        .info(
+          `[${deps.id()}] ${count} partner hellos have no answer; meeting the ` +
+            `youngest, ${redactAndSanitizeForDisplay(file.name)}`,
         );
     }
 

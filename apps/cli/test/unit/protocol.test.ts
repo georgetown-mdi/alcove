@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -3888,7 +3889,7 @@ test("the both-swept advice is absent from a flagged retain-mode run", async () 
 // starts, past this side's peer timeout.
 async function runBesideAPartnerWaitingTwoHours(
   peerTimeoutMs: number,
-  fileSyncRuntime: { meetLonePartnerOfAnyAge?: boolean },
+  fileSyncRuntime: { meetYoungestPartnerHello?: boolean },
 ): Promise<PromiseSettledResult<RunProtocolResult>> {
   // The default mock waits for the folder to empty, which a kept one never does.
   vi.mocked(runExchange).mockImplementation((async () => ({
@@ -3898,7 +3899,7 @@ async function runBesideAPartnerWaitingTwoHours(
   })) as never);
   const party = (
     name: string,
-    runtime: { meetLonePartnerOfAnyAge?: boolean } = {},
+    runtime: { meetYoungestPartnerHello?: boolean } = {},
   ) =>
     runProtocol({
       connection: {
@@ -3940,12 +3941,71 @@ async function runBesideAPartnerWaitingTwoHours(
   return result;
 }
 
-test("a run that meets a lone partner of any age exchanges with one that waited longer than its peer timeout", async () => {
+test("a run that meets the youngest partner file whatever its age exchanges with one that waited longer than its peer timeout", async () => {
   const result = await runBesideAPartnerWaitingTwoHours(
     PEER_WAIT_HANG_BACKSTOP_MS,
-    { meetLonePartnerOfAnyAge: true },
+    { meetYoungestPartnerHello: true },
   );
   expect(result).toMatchObject({ status: "fulfilled" });
+}, 20_000);
+
+test("a youngest partner file whose writer holds another secret ends the run before any data, naming the file", async () => {
+  const old = path.join(dropDir, `${randomUUID()}-hello-2.json`);
+  fs.writeFileSync(old, "{}");
+  const twentyMinutesAgo = new Date(Date.now() - 20 * 60 * 1000);
+  fs.utimesSync(old, twentyMinutesAgo, twentyMinutesAgo);
+  const hellos = (): string[] =>
+    fs.readdirSync(dropDir).filter((name) => /-hello-\d+\.json$/.test(name));
+  const party = (
+    name: string,
+    sharedSecret: string,
+    ignoreFilesOlderThanMs: number,
+    fileSyncRuntime: { meetYoungestPartnerHello?: boolean } = {},
+  ) =>
+    runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: {
+          ...TWO_PARTY_OPTIONS,
+          retainFiles: true,
+          locklessRendezvous: true,
+          timestampInFilename: true,
+          ignoreFilesOlderThanMs,
+        },
+      },
+      auth: {
+        sharedSecret,
+        keyStore: fileKeyStore(path.join(tmpDir, `${name}.key`)),
+      },
+      prepared: minimalPrepared,
+      output: path.join(tmpDir, `out-${name}`),
+      verbosity: -1,
+      loggerName: `test-${name}`,
+      fileSyncRuntime,
+    });
+  vi.mocked(runExchange).mockClear();
+  const other = Promise.allSettled([party("other", TOKEN_B, 15 * 60 * 1000)]);
+  await vi.waitFor(() => expect(hellos()).toHaveLength(2), { timeout: 5_000 });
+  const met = hellos().find((name) => name !== path.basename(old))!;
+  const [result] = await Promise.allSettled([
+    party("accept", TOKEN_A, 60 * 60 * 1000, {
+      meetYoungestPartnerHello: true,
+    }),
+  ]);
+  await other;
+
+  expect(result.status).toBe("rejected");
+  expect(failureCauseOf((result as PromiseRejectedResult).reason)?.kind).toBe(
+    "partner-not-verified",
+  );
+  expect(runExchange).not.toHaveBeenCalled();
+  const naming = mockState.errors.filter((line) =>
+    line.includes("this run met the youngest"),
+  );
+  expect(naming).toHaveLength(1);
+  expect(naming[0]).toContain("The folder held 2 partner files");
+  expect(naming[0]).toContain(met);
 }, 20_000);
 
 test("any other run ignores that partner's file and times out", async () => {
