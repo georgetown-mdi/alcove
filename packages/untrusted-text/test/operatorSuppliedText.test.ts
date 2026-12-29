@@ -5,7 +5,9 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   displaySpansOf,
   keepOperatorSuppliedText,
+  holdsOperatorSuppliedText,
   markOwnValue,
+  markOwnValues,
   messageFromReceivedSpans,
   messageWithOperatorText,
   operatorUsageError,
@@ -19,6 +21,8 @@ import {
   redactAndRenderWarning,
   sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
+  sanitizeKeepingLineBreaks,
+  sanitizeSpansKeepingLineBreaks,
 } from "../src/sanitizeErrorForDisplay.ts";
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
@@ -532,6 +536,79 @@ describe("markOwnValue", () => {
     expect(displaySpansOf(markOwnValue("in C:\\a", "C:\\b"))).toEqual([
       { text: "in C:\\a", operatorSupplied: false },
     ]);
+  });
+});
+
+describe("markOwnValues", () => {
+  it("marks every place a text names a value, the longest where two start together", () => {
+    const message = markOwnValues("C:\\a and C:\\a\\b, C:\\a.", [
+      "",
+      "C:\\a",
+      "C:\\a\\b",
+    ]);
+    expect(message.text).toBe("C:\\a and C:\\a\\b, C:\\a.");
+    expect(displaySpansOf(message)).toEqual([
+      { text: "C:\\a", operatorSupplied: true },
+      { text: " and ", operatorSupplied: false },
+      { text: "C:\\a\\b", operatorSupplied: true },
+      { text: ", ", operatorSupplied: false },
+      { text: "C:\\a", operatorSupplied: true },
+      { text: ".", operatorSupplied: false },
+    ]);
+  });
+
+  it("marks nothing where the text names no value", () => {
+    const message = markOwnValues("in C:\\a", ["C:\\b", ""]);
+    expect(holdsOperatorSuppliedText(message)).toBe(false);
+    expect(message.text).toBe("in C:\\a");
+  });
+});
+
+describe("sanitizeSpansKeepingLineBreaks", () => {
+  const own = "C:\\work";
+  const message = messageWithOperatorText`Open ${operatorSuppliedText(own)}.\nNot a\\b\u202e`;
+
+  it("renders the operator's part as typed and escapes the rest line by line", () => {
+    const { text, spans } = sanitizeSpansKeepingLineBreaks(message, 1000);
+    expect(text).toBe(`Open ${own}.\nNot a\\\\b\\u202e`);
+    expect(spans.map(({ operatorSupplied }) => operatorSupplied)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(spans.map((span) => span.text).join("")).toBe(text);
+  });
+
+  it("leaves an operator's part unchanged on a second pass", () => {
+    const { text, spans } = sanitizeSpansKeepingLineBreaks(message, 1000);
+    const again = sanitizeSpansKeepingLineBreaks(
+      messageFromReceivedSpans(text, spans)!,
+      1000,
+    );
+    expect(again.text).toBe(`Open ${own}.\nNot a\\\\\\\\b\\\\u202e`);
+  });
+
+  it("escapes a plain string as sanitizeKeepingLineBreaks does", () => {
+    for (const max of [1000, 5])
+      expect(sanitizeSpansKeepingLineBreaks(message.text, max).text).toBe(
+        sanitizeKeepingLineBreaks(message.text, max),
+      );
+  });
+
+  it("escapes an operator's part holding a bidi control and drops its mark", () => {
+    const { text, spans } = sanitizeSpansKeepingLineBreaks(
+      messageWithOperatorText`Open ${operatorSuppliedText("C:\\a\u2066b")}`,
+      1000,
+    );
+    expect(text).toBe("Open C:\\\\a\\u2066b");
+    expect(spans.some((span) => span.operatorSupplied)).toBe(false);
+  });
+
+  it("marks the cut where the budget ends inside a part or between two", () => {
+    for (const max of ["Open ".length, `Open ${own}`.length - 2])
+      expect(sanitizeSpansKeepingLineBreaks(message, max).text).toBe(
+        `${`Open ${own}`.slice(0, max)}${DISPLAY_TRUNCATION_MARKER}`,
+      );
   });
 });
 

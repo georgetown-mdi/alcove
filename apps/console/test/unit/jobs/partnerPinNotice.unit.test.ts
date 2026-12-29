@@ -7,11 +7,15 @@ import { parseDocument } from "yaml";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
+  ERROR_MESSAGE_CHAIN_FIELD,
+  ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
+} from "@alcove/console-job-api/relayErrorChain";
+import {
   PARTNER_PIN_UNRECORDABLE_FAILURE,
   partnerCertificatePinnedNotice,
   recordedPartnerFingerprint,
 } from "@jobs/partnerPinNotice";
-import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
 import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
@@ -401,16 +405,17 @@ const ADOPTION_WRITE_FAILURE =
   "signing.partner_fingerprint in that file by hand.";
 
 /** One certificate-mode job whose child emits `message` as its terminal
- * failure, run to that terminal: the data root it ran under, the buffered
+ * failure, with `fields` beside it, run to that terminal: the data root it ran under, the buffered
  * record, and the single failure among its events. */
 async function runWithTerminalFailure(
   label: string,
   message: string,
+  fields: Partial<RelayEvent> = {},
 ): Promise<{ dataRoot: string; record: JobRecord; failure: RelayEvent }> {
   const { dataRoot, record } = await runCertificateJob(label, {
     STUB_EXIT_CODE: "64",
     STUB_FD3_EVENTS: JSON.stringify([
-      { v: 1, type: "error", category: "config", message },
+      { v: 1, type: "error", category: "config", message, ...fields },
     ]),
   });
   return { dataRoot, record, failure: soleFailure(record) };
@@ -469,6 +474,25 @@ describe("the relayed first-contact failure states no container path", () => {
       ),
     );
     expect(failure.message).toBe(PARTNER_PIN_UNRECORDABLE_FAILURE);
+    expectNothingCrossed(record, dataRoot);
+  });
+
+  test("a data root the CLI marks as typed in its next step is still recognized", async () => {
+    const report = "the fingerprint could not be recorded";
+    const parts = [
+      { text: "Make ", operatorSupplied: false },
+      { text: STUB_CONFIG_FILE_AS_TYPED_TOKEN, operatorSupplied: true },
+      { text: " writable.", operatorSupplied: false },
+    ];
+    const nextStep = parts.map(({ text }) => text).join("");
+    const { dataRoot, record, failure } = await runWithTerminalFailure(
+      "pin-step-back\\slash",
+      `${report}\n${nextStep}`,
+      { nextStep, nextStepSpans: parts },
+    );
+    expect(failure.message).toBe(PARTNER_PIN_UNRECORDABLE_FAILURE);
+    expect(failure).not.toHaveProperty(ERROR_NEXT_STEP_FIELD);
+    expect(failure).not.toHaveProperty(ERROR_NEXT_STEP_SPANS_FIELD);
     expectNothingCrossed(record, dataRoot);
   });
 

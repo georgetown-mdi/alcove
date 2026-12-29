@@ -36,19 +36,26 @@ import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import { partnerCertificateCondition } from "@alcove/core/records/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
+  markOwnValues,
+  messageWithOperatorText,
+  operatorSuppliedText,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { FailureClass } from "@alcove/core/failureClass";
 
 import {
   configLeftWithoutKeyOf,
   configLeftWithoutKeyStep,
-  failureRemedy,
   isExchangeCompleted,
   keyFileSavedConfigNotWrittenOf,
   keyFileSavedConfigNotWrittenRemedy,
+  markedFailureRemedy,
   PARTNER_SIGNS_NO_CONFIGURATION_STEP,
   remedyAboveSetupStep,
 } from "../failureRemedy";
@@ -156,11 +163,33 @@ function partnerRefusalNextStep(err: unknown): string | undefined {
  * exit-76 refusal, otherwise `undefined`.
  */
 export function fixedNextStep(err: unknown): string | undefined {
-  return (
-    internalFaultNextStep(err) ??
-    termsRefusalNextStep(err) ??
-    partnerRefusalNextStep(err)
-  );
+  return markedFixedNextStep(err)?.text;
+}
+
+function markedFixedNextStep(
+  err: unknown,
+): MessageWithOperatorText | undefined {
+  const internalFault = internalFaultNextStep(err);
+  if (internalFault !== undefined)
+    return messageWithOperatorText`${internalFault}`;
+  const termsRefusal = termsRefusalNextStep(err);
+  if (termsRefusal !== undefined) return termsRefusal;
+  const partnerRefusal = partnerRefusalNextStep(err);
+  return partnerRefusal === undefined
+    ? undefined
+    : messageWithOperatorText`${partnerRefusal}`;
+}
+
+/** `steps`, each on lines of its own. */
+function onLinesOfTheirOwn(
+  steps: ReadonlyArray<string | MessageWithOperatorText>,
+): MessageWithOperatorText {
+  return steps
+    .slice(1)
+    .reduce<MessageWithOperatorText>(
+      (above, step) => messageWithOperatorText`${above}\n${step}`,
+      messageWithOperatorText`${steps[0] ?? ""}`,
+    );
 }
 
 /**
@@ -213,30 +242,61 @@ export function proxySteps(err: unknown): string[] {
  * failed through the network's proxy adds {@link proxySteps} last.
  */
 export function nextStepBeneathFailure(err: unknown): string | undefined {
-  const leftConfig = configLeftWithoutKeyOf(err);
-  const steps = [
-    commandsToCopyBeneath(err),
-    nextStepForRun(err),
-    leftConfig === undefined ? undefined : configLeftWithoutKeyStep(leftConfig),
-    ...proxySteps(err),
-  ].filter((step) => step !== undefined);
-  return steps.length === 0 ? undefined : steps.join("\n");
+  return markedNextStepBeneathFailure(err)?.text;
 }
 
-function nextStepForRun(err: unknown): string | undefined {
-  const fixed = fixedNextStep(err);
+/**
+ * {@link nextStepBeneathFailure} with this party's own paths, and the command
+ * lines that name one, marked, for the event stream's `nextStepSpans`. Each
+ * part is display-safe as given.
+ */
+export function markedNextStepBeneathFailure(
+  err: unknown,
+): MessageWithOperatorText | undefined {
+  const leftConfig = configLeftWithoutKeyOf(err);
+  const commands = commandsToCopyBeneath(err);
+  const steps = [
+    commands === undefined
+      ? undefined
+      : onLinesOfTheirOwn(
+          commands
+            .split("\n")
+            .map(
+              (line) => messageWithOperatorText`${operatorSuppliedText(line)}`,
+            ),
+        ),
+    nextStepForRun(err),
+    leftConfig === undefined
+      ? undefined
+      : markOwnValues(configLeftWithoutKeyStep(leftConfig), [
+          shownPath(leftConfig),
+        ]),
+    ...proxySteps(err),
+  ].filter((step) => step !== undefined);
+  return steps.length === 0 ? undefined : onLinesOfTheirOwn(steps);
+}
+
+function nextStepForRun(err: unknown): MessageWithOperatorText | undefined {
+  const fixed = markedFixedNextStep(err);
   const setup = keyFileSavedConfigNotWrittenOf(err);
-  if (setup === undefined) return fixed ?? failureRemedy(err);
+  if (setup === undefined) return fixed ?? markedFailureRemedy(err);
+  const markedSetupStep = (step: string): MessageWithOperatorText =>
+    markOwnValues(step, [
+      shownPath(setup.keyPath),
+      shownPath(setup.configPath),
+    ]);
   const kept = setup.state === "configuration-kept";
   // Exit 73 is a result lost after the exchange completed.
   const exchangeComplete =
     isExchangeCompleted(err) ||
     annotatedExitCode(err) === PERSISTENCE_LOSS_EXIT_CODE;
   if (kept && partnerCertificateCondition(err) === "absent")
-    return keyFileSavedConfigNotWrittenRemedy(
-      setup,
-      { kind: "failed", errorStatesItsStep: false, exchangeComplete },
-      { partnerUnsigned: true },
+    return markedSetupStep(
+      keyFileSavedConfigNotWrittenRemedy(
+        setup,
+        { kind: "failed", errorStatesItsStep: false, exchangeComplete },
+        { partnerUnsigned: true },
+      ),
     );
   const cause = failureCauseOf(err);
   const signingChoices =
@@ -245,18 +305,22 @@ function nextStepForRun(err: unknown): string | undefined {
     cause.certificate === "absent";
   // The partner's abort states no step of its own here: the setup step names
   // the new invitation beneath the signing choices.
-  const setupStep = keyFileSavedConfigNotWrittenRemedy(setup, {
-    kind: "failed",
-    errorStatesItsStep:
-      fixed !== undefined || (!signingChoices && statesItsOwnNextStep(err)),
-    exchangeComplete,
-  });
+  const setupStep = markedSetupStep(
+    keyFileSavedConfigNotWrittenRemedy(setup, {
+      kind: "failed",
+      errorStatesItsStep:
+        fixed !== undefined || (!signingChoices && statesItsOwnNextStep(err)),
+      exchangeComplete,
+    }),
+  );
   const before =
     fixed ??
     (signingChoices
       ? PARTNER_SIGNS_NO_CONFIGURATION_STEP
       : remedyAboveSetupStep(err));
-  return before === undefined ? setupStep : `${before}\n${setupStep}`;
+  return before === undefined
+    ? setupStep
+    : onLinesOfTheirOwn([before, setupStep]);
 }
 
 /**

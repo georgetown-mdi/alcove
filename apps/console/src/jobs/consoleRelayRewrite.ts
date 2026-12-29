@@ -18,6 +18,7 @@ import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedTex
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
   ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
@@ -222,6 +223,7 @@ function withConsoleErrorMessage(
 ): RelayEvent {
   const {
     [ERROR_NEXT_STEP_FIELD]: _nextStep,
+    [ERROR_NEXT_STEP_SPANS_FIELD]: _nextStepSpans,
     [ERROR_PROXY_STEPS_FIELD]: _proxySteps,
     ...rest
   } = event;
@@ -331,18 +333,24 @@ function rewrittenPartnerPinFailure(
  * message marks the path as the operator's and escaped where it does not, and
  * the relay escapes the result again (`validateAndSanitizeEvent` in
  * `./cliDriver.ts`). So a data root spelled `root-\xfc` after one escape reads
- * that way from a marked path and `root-\\xfc` from an unmarked one. A path of
- * printable ASCII with no backslash is unchanged by either pass.
+ * that way from a marked path and `root-\\xfc` from an unmarked one. A path the
+ * CLI marked in its next step stays as typed through both. A path of printable
+ * ASCII with no backslash is unchanged by either pass.
  *
  * `Infinity` on every pass: what is wanted here is the form and not the cap,
  * whose truncation is the callers' own and would cut the needle short.
  */
 function configPathsAsRelayed(configPath: string): Array<string> {
   const maxLength = Infinity;
+  const asTyped = renderOperatorSuppliedText(operatorSuppliedText(configPath), {
+    maxLength,
+  });
   return [
-    sanitizeForDisplay(configPath, { maxLength }),
-    renderOperatorSuppliedText(operatorSuppliedText(configPath), { maxLength }),
-  ].map((written) => sanitizeForDisplay(written, { maxLength }));
+    asTyped,
+    ...[sanitizeForDisplay(configPath, { maxLength }), asTyped].map((written) =>
+      sanitizeForDisplay(written, { maxLength }),
+    ),
+  ];
 }
 
 /** Every string a relayed `error` event puts in front of the operator: the flat

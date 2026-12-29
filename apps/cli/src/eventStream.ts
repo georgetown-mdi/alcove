@@ -14,7 +14,10 @@ import {
 } from "@alcove/core/failureClass";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { onProxyNotice } from "@alcove/connection-settings/environmentProxy";
-import { displaySpansOf } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  displaySpansOf,
+  holdsOperatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   redactAndRenderWarning,
   redactAndSanitizeForDisplay,
@@ -74,7 +77,7 @@ import type {
 import {
   exitCodeForError,
   installTerminalFailureReporter,
-  nextStepBeneathFailure,
+  markedNextStepBeneathFailure,
   proxySteps,
   renderFailureForOperator,
 } from "./util/exit";
@@ -424,7 +427,7 @@ export function buildErrorEvent(
   phase: ErrorPhase,
   exitCode: number = exitCodeForError(error),
 ): ErrorEvent {
-  const nextStep = nextStepBeneathFailure(error);
+  const nextStep = markedNextStepBeneathFailure(error);
   const proxyLines = proxySteps(error);
   return {
     v: EVENT_STREAM_VERSION,
@@ -434,7 +437,10 @@ export function buildErrorEvent(
     // cause chain, so route it through the display-boundary sanitizer that
     // stderr uses; the category and version fields are this party's own vocabulary.
     message: renderFailureForOperator(error),
-    ...(nextStep !== undefined ? { nextStep } : {}),
+    ...(nextStep !== undefined ? { nextStep: nextStep.text } : {}),
+    ...(nextStep !== undefined && holdsOperatorSuppliedText(nextStep)
+      ? { nextStepSpans: nextStep.spans }
+      : {}),
     ...(proxyLines.length > 0 ? { proxySteps: proxyLines } : {}),
     ...(errorStatesItsOwnNextStep(error) || nextStep !== undefined
       ? { recoveryHint: true as const }

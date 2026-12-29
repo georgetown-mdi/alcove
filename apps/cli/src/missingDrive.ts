@@ -72,6 +72,12 @@ function stepBeforeExample(
   );
 }
 
+/** The example path {@link noDriveStep} ends with, whose backslashes a second
+ * display escape would double. */
+export function networkPathExample(named: keyof typeof NETWORK_PATHS): string {
+  return NETWORK_PATHS[named][1];
+}
+
 /** {@link noDriveFact} and {@link noDriveStep} as sentences inside an error's
  * message, which is escaped where it is shown: the example path is marked so
  * each of its backslashes shows once. */

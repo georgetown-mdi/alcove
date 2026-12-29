@@ -19,7 +19,13 @@ import {
   termsRefusalUnsentColumns,
 } from "@alcove/core/protocolSetup";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
+import {
+  markOwnValues,
+  messageWithOperatorText,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { shownPath } from "@alcove/party-files/commandLine";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PreparedExchange } from "@alcove/core/exchange";
@@ -219,10 +225,11 @@ export interface UnsentColumnsContext {
   standing: TermsStanding | undefined;
 }
 
-/** `columns` are the lines naming them, and `settlesAll` whether the step
+/** `text` holds no text the partner chose, and marks the configuration's path;
+ * `columns` are the lines naming the columns, and `settlesAll` whether the step
  * settles everything the partner refused. */
 interface UnsentColumnsStep {
-  text: string;
+  text: MessageWithOperatorText;
   columns: string;
   settlesAll: boolean;
 }
@@ -262,21 +269,22 @@ export function markUnsentColumnsAskedFor<E>(
   const notInFile =
     firstRow !== undefined &&
     names.some((name) => !Object.hasOwn(firstRow, name));
+  const text = [
+    `Your partner asked for ${one ? "a column" : "columns"} that your ` +
+      "configuration does not send.",
+    `If you agreed to send ${pronoun}, ` +
+      `${sendColumnsEdit(names, metadata, configuration)}.` +
+      (notInFile ? ` Your input file must have ${pronoun} too.` : "") +
+      ` If you decided not to send ${pronoun}, ask your partner to go on ` +
+      `without ${pronoun}. Either way, ask your partner to start their ` +
+      "side again, then run the exchange again." +
+      (standing === "first-run"
+        ? " An invitation made in the web app for a single exchange " +
+          "cannot run again: ask for a new one and accept it."
+        : ""),
+  ].join("\n");
   annotate(err, UNSENT_COLUMNS_STEP, {
-    text: [
-      `Your partner asked for ${one ? "a column" : "columns"} that your ` +
-        "configuration does not send.",
-      `If you agreed to send ${pronoun}, ` +
-        `${sendColumnsEdit(names, metadata, configuration)}.` +
-        (notInFile ? ` Your input file must have ${pronoun} too.` : "") +
-        ` If you decided not to send ${pronoun}, ask your partner to go on ` +
-        `without ${pronoun}. Either way, ask your partner to start their ` +
-        "side again, then run the exchange again." +
-        (standing === "first-run"
-          ? " An invitation made in the web app for a single exchange " +
-            "cannot run again: ask for a new one and accept it."
-          : ""),
-    ].join("\n"),
+    text: markOwnValues(text, [shownPath(configuration.path)]),
     columns: [
       `The ${one ? "column" : "columns"}:`,
       ...columnListLines(names).map((line) => `  ${line}`),
@@ -296,22 +304,25 @@ export function markUnsentColumnsAskedFor<E>(
  * line {@link markQuickExchangeContactColumns} recorded, where it did. The
  * step {@link markUnsentColumnsAskedFor} recorded comes first, and alone where
  * it settles everything the partner refused. The names it lists come last: the
- * console cuts a long step at its end, and the partner chose their length.
+ * console cuts a long step at its end, and the partner chose their length. They
+ * are not marked as this party's own.
  */
-export function termsRefusalNextStep(err: unknown): string | undefined {
+export function termsRefusalNextStep(
+  err: unknown,
+): MessageWithOperatorText | undefined {
   if (termsDifferenceRefusedBy(err) === undefined) return undefined;
   const run = annotationOf(err, TERMS_REFUSAL_RUN) ?? "configured";
   const step = TERMS_REFUSAL_NEXT_STEPS[run];
   const unsent = annotationOf(err, UNSENT_COLUMNS_STEP);
   if (unsent !== undefined)
-    return [
-      unsent.text,
-      ...(unsent.settlesAll ? [] : [step]),
-      unsent.columns,
-    ].join("\n");
+    return messageWithOperatorText`${unsent.text}\n${
+      unsent.settlesAll ? "" : `${step}\n`
+    }${unsent.columns}`;
   const columns =
     run === "quick-exchange"
       ? annotationOf(err, QUICK_EXCHANGE_CONTACT_COLUMNS)
       : undefined;
-  return columns === undefined ? step : `${step}\n${columns}`;
+  return messageWithOperatorText`${
+    columns === undefined ? step : `${step}\n${columns}`
+  }`;
 }

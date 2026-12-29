@@ -26,7 +26,7 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorChainLinks,
   sanitizeErrorForDisplay,
-  sanitizeKeepingLineBreaks,
+  sanitizeSpansKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   termsDifferenceRefusedBy,
@@ -197,6 +197,7 @@ import type {
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { ExchangeSeat } from "./exchangeRun";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 
 import type {
@@ -368,10 +369,17 @@ export function sanitizedFailureMessage(error: unknown): string {
   const report = relayedReport(error);
   return error.nextStep === undefined
     ? report
-    : `${report}\n${sanitizeKeepingLineBreaks(
-        error.nextStep,
-        WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-      )}`;
+    : `${report}\n${shownNextStep(error.nextStep)}`;
+}
+
+/** A relayed failure's next step, escaped save the parts marked as this party's
+ * own, which show as typed. */
+function shownNextStep(nextStep: string | MessageWithOperatorText): string {
+  const { text } = sanitizeSpansKeepingLineBreaks(
+    nextStep,
+    WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  );
+  return text;
 }
 
 /**
@@ -1019,10 +1027,7 @@ function unusablePartnerDataContent(
     : {
         category,
         title,
-        message: sanitizeKeepingLineBreaks(
-          error.nextStep,
-          WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-        ),
+        message: shownNextStep(error.nextStep),
         ...reportedCauseFields(relayedReport(error)),
       };
 }

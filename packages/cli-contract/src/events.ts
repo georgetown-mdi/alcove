@@ -296,6 +296,12 @@ export interface ErrorEvent extends EventBase {
    */
   nextStep?: string;
   /**
+   * {@link nextStep} in parts, each saying whether this party chose its bytes,
+   * for a consumer that escapes the step again and shows its own paths as
+   * typed. Present only where one part is.
+   */
+  nextStepSpans?: ReadonlyArray<DisplaySpan>;
+  /**
    * What to check about the network's proxy: the last lines of
    * {@link nextStep}, one entry each, for a supervisor that shows its own
    * copy in place of that step. Never emitted empty.

@@ -196,6 +196,46 @@ export function markOwnValue(
 }
 
 /**
+ * {@link markOwnValue} at every place `text` names one of `ownValues`, the
+ * longest where two start together, under the same limit on what `text` holds.
+ */
+export function markOwnValues(
+  text: string,
+  ownValues: ReadonlyArray<string>,
+): MessageWithOperatorText {
+  const longestFirst = ownValues
+    .filter((value) => value !== "")
+    .sort((a, b) => b.length - a.length);
+  const spans: DisplaySpan[] = [];
+  let rest = text;
+  for (;;) {
+    let at = -1;
+    let named = "";
+    for (const value of longestFirst) {
+      const found = rest.indexOf(value);
+      if (found !== -1 && (at === -1 || found < at)) {
+        at = found;
+        named = value;
+      }
+    }
+    if (at === -1) break;
+    if (at > 0)
+      spans.push({ text: rest.slice(0, at), operatorSupplied: false });
+    spans.push({ text: named, operatorSupplied: true });
+    rest = rest.slice(at + named.length);
+  }
+  if (rest !== "") spans.push({ text: rest, operatorSupplied: false });
+  return markedMessage(spans);
+}
+
+/** Whether a part of `message` is marked as the operator's. */
+export function holdsOperatorSuppliedText(
+  message: MessageWithOperatorText,
+): boolean {
+  return message.spans.some((span) => span.operatorSupplied);
+}
+
+/**
  * The string inside an {@link OperatorSuppliedText}, or `undefined` for a
  * value with no mark. The key is module-private, so a mark another copy of
  * this module made is treated as no mark and stringifies to `[object Object]`.
@@ -216,7 +256,7 @@ export function keepOperatorSuppliedText<E extends Error>(
   error: E,
   message: MessageWithOperatorText,
 ): E {
-  if (!message.spans.some((span) => span.operatorSupplied)) return error;
+  if (!holdsOperatorSuppliedText(message)) return error;
   Object.defineProperty(error, OPERATOR_SUPPLIED_SPANS, {
     value: message.spans,
     enumerable: false,
