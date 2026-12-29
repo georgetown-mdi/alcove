@@ -90,8 +90,8 @@ The lines `runProtocol`'s catch (`apps/cli/src/protocol.ts`) logs beside a failu
 
 The survey names no other run-ending remedy the failure site writes itself. Across the apps:
 
-- None of these lines has a second copy: the signal handler states only the key-file state line, and the `error` event states none of them, as `protocol.test.ts` checks for the both-swept line and the missing-receipt warning. The key-file state line stays out of the terminal event as well.
-- The console reads the `error` event, and the CLI's stderr only when no terminal event arrives, so it reaches none of these lines and holds no copy of any of them.
+- None of these lines has a second copy: the signal handler states only the key-file state line, and of the three the `error` event states only the step for a met partner file, as above, and not the both-swept line or the missing-receipt warning, as `protocol.test.ts` checks. The key-file state line stays out of the terminal event as well.
+- The console reads the `error` event, and the CLI's stderr only when no terminal event arrives, so it reaches neither the both-swept line nor the missing-receipt warning, and holds no copy of either. No console run picks a partner file, so the step for one never reaches it.
 - On a run that cleared leftover files in delete mode and then timed out waiting for the partner, both apps state the both-swept line: the CLI's stderr beneath its no-show remedy, the console in its own words ahead of its no-show remedy (`consoleFailureCause.ts`). Both apps cover both timeouts: the rendezvous wait, which the side that cleared files second meets, and the key-exchange handshake, which the side that entered first meets. The console recognizes the handshake timeout by its `key-exchange-timed-out` cause, which `protocol.test.ts` pins on the event the CLI builds.
 
 ### What the survey decides
