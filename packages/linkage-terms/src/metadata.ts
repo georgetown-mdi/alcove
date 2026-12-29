@@ -376,7 +376,9 @@ export function columnNameLookupKey(name: string): string {
 /**
  * Lookup keys of identifier names that do not end in `_id` but infer as a
  * name that does. `personalid` is the client column of the HMIS CSV export,
- * and `mrn` a medical record number.
+ * and `mrn` a medical record number. The list has the id form of each
+ * {@link RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS} name but `idno`, since
+ * `idid` names nothing.
  *
  * @internal
  */
@@ -388,6 +390,31 @@ export const NAMED_IDENTIFIER_LOOKUP_KEYS: ReadonlySet<string> = new Set([
   "recordid",
   "memberid",
   "mrn",
+  "caseid",
+  "membershipid",
+  "accountid",
+  "acctid",
+  "participantid",
+  "subjectid",
+  "customerid",
+  "studentid",
+  "employeeid",
+  "householdid",
+  "claimid",
+  "policyid",
+  "fileid",
+  "refid",
+  "referenceid",
+  "chartid",
+  "mrid",
+  "encounterid",
+  "admissionid",
+  "enrollmentid",
+  "registrationid",
+  "orderid",
+  "invoiceid",
+  "ticketid",
+  "serialid",
 ]);
 
 /**

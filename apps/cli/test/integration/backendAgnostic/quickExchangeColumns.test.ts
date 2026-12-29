@@ -26,15 +26,15 @@ import { captureStdio } from "../../loggingTestSupport";
 const PEER_TIMEOUT_SECONDS = 30;
 
 const SENDER_CSV =
-  "ssn,last_name,first_name,date_of_birth,dob,program_code,case_id,household_id\n" +
-  "223456789,SMITH,JOHN,19900115,19900115,A1,c-1,h-1\n" +
-  "234567890,JONES,MARY,19850623,19850623,B2,c-2,h-2\n" +
-  "345678901,BROWN,ROBERT,19920815,19920815,C3,c-3,h-3\n";
+  "ssn,last_name,first_name,date_of_birth,dob,program_code,case_id,household_id,CaseID\n" +
+  "223456789,SMITH,JOHN,19900115,19900115,A1,c-1,h-1,C-1\n" +
+  "234567890,JONES,MARY,19850623,19850623,B2,c-2,h-2,C-2\n" +
+  "345678901,BROWN,ROBERT,19920815,19920815,C3,c-3,h-3,C-3\n";
 const RECEIVER_CSV =
-  "ssn,last_name,first_name,date_of_birth\n" +
-  "223456789,SMITH,JOHN,19900115\n" +
-  "234567890,JONES,MARY,19850623\n" +
-  "456789012,WHITE,JAMES,19880520\n";
+  "ssn,last_name,first_name,date_of_birth,CaseID\n" +
+  "223456789,SMITH,JOHN,19900115,R-1\n" +
+  "234567890,JONES,MARY,19850623,R-2\n" +
+  "456789012,WHITE,JAMES,19880520,R-3\n";
 
 const LINKAGE_KEY_COLUMNS = ["ssn", "last_name", "first_name", "date_of_birth"];
 
@@ -144,18 +144,22 @@ test("a quick exchange sends every column that is neither a linkage key nor an i
   }
 
   // dob is a second date-of-birth column, so it is not sent, and the keys read
-  // the first; the id columns are not sent either. The sender's display names
-  // them, and the receiver has none.
+  // the first; the id columns are not sent either. Each party's display names
+  // its own.
   const shown = stdio.stderrWrites.join("");
   expect(shown).toContain(
-    "\n  held back (enforced): dob, case_id, household_id\n",
+    "\n  held back (enforced): dob, case_id, household_id, CaseID\n",
   );
-  expect(shown.match(/held back/g)).toHaveLength(1);
+  expect(shown).toContain("\n  held back (enforced): CaseID\n");
+  expect(shown.match(/held back/g)).toHaveLength(2);
 
   const sent = ["program_code"];
   expect(recordPayloadNames(senderOut, "payloadSent")).toEqual(sent);
   expect(recordPayloadNames(receiverOut, "payloadReceived")).toEqual(sent);
+  expect(recordPayloadNames(receiverOut, "payloadSent")).toEqual([]);
+  expect(recordPayloadNames(senderOut, "payloadReceived")).toEqual([]);
   const header = resultHeader(receiverOut);
+  expect(header[0]).toBe("CaseID");
   for (const column of sent) expect(header).toContain(column);
   for (const column of [...LINKAGE_KEY_COLUMNS, "household_id"])
     expect(header).not.toContain(column);

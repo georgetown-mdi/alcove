@@ -6,6 +6,7 @@ import { parse as parseYaml } from "yaml";
 
 import {
   ALIAS_TYPE_META_MAP,
+  NAMED_IDENTIFIER_LOOKUP_KEYS,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
   SHORT_ALIAS_LOOKUP_KEYS,
 } from "@alcove/linkage-terms/metadata";
@@ -479,10 +480,14 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
     ).toEqual([]);
   });
 
-  test("lists the run-together record-number keys the code holds", () => {
-    const start = docLines.findIndex((line) =>
-      line.startsWith("The run-together record-number list holds"),
-    );
+  test.each([
+    ["The id-name list holds", NAMED_IDENTIFIER_LOOKUP_KEYS],
+    [
+      "The run-together record-number list holds",
+      RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
+    ],
+  ])("%s the lookup keys the code holds", (opening, keys) => {
+    const start = docLines.findIndex((line) => line.startsWith(opening));
     expect(start).toBeGreaterThanOrEqual(0);
     const paragraph = docLines
       .slice(start, docLines.indexOf("", start))
@@ -490,10 +495,8 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
     const documented = [...paragraph.matchAll(/`([^`]+)`/g)].map(
       (match) => match[1],
     );
-    expect(documented).toHaveLength(
-      RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS.size,
-    );
-    expect(new Set(documented)).toEqual(RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS);
+    expect(documented).toHaveLength(keys.size);
+    expect(new Set(documented)).toEqual(keys);
   });
 });
 

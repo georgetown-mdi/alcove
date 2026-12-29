@@ -388,9 +388,14 @@ describe("the _id rule on the lookup key", () => {
     ]);
   });
 
-  test("CaseID, with no separator, is not an identifier", () => {
+  test("CaseID, with no separator, is an identifier and is not sent", () => {
     expect(inferMetadata(["CaseID"], [], { mode: "direct" })).toEqual([
-      { name: "CaseID", type: "other", role: "payload", isPayload: true },
+      {
+        name: "CaseID",
+        type: "identifier",
+        role: "identifier",
+        isPayload: false,
+      },
     ]);
   });
 });
