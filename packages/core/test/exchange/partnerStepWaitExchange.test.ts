@@ -9,7 +9,7 @@ import {
   MAX_SINGLE_PASS_SET_ELEMENTS,
 } from "@alcove/connection/frameSize";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { partnerStepWaitMs } from "../../src/internal/connection/partnerStepWait.ts";
+import { partnerStepWaitMs } from "@alcove/file-sync/partnerStepWait";
 import { runExchange } from "../../src/exchange.ts";
 import { prepared } from "../utils/preparedExchange.ts";
 

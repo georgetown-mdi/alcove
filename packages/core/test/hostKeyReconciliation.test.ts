@@ -11,10 +11,10 @@ import {
   renderedDisplayCost,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { keyTypeFromBlob } from "../src/utils/sshHostKey.ts";
+import { keyTypeFromBlob } from "@alcove/file-sync/sshHostKey";
 import { runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import type { PresentedHostKey } from "../src/utils/sshHostKey.ts";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import { prepared } from "./utils/preparedExchange.ts";
 
 // Cross-party reconciliation of the SFTP host-key fingerprint. Each party

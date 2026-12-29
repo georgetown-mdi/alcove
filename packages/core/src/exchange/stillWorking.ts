@@ -21,7 +21,7 @@ import {
 } from "@alcove/connection/partnerAbortFrame";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiProgressReporter } from "../psi/participant.ts";
+import type { PsiProgressReporter } from "@alcove/psi/participant";
 
 /**
  * How long a party in its PSI phase lets pass since it last sent a frame

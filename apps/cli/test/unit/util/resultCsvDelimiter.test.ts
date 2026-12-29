@@ -5,10 +5,10 @@ import path from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { loadCSVFile } from "@alcove/csv/file";
 import { buildOutputTable } from "@alcove/core/payloadExchange";
-import { toRetainedResult } from "@alcove/core/records/recordVerification";
+import { toRetainedResult } from "@alcove/records/recordVerification";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import { writeOutput } from "../../../src/util/dataIo";
 

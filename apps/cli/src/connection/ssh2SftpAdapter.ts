@@ -15,9 +15,9 @@ import {
   GetOptions,
   PutOptions,
   PutSource,
-} from "@alcove/core/connection/fileSyncConnection";
-import { isProtocolTempName } from "@alcove/core/connection/fileSyncNames";
-import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";
+} from "@alcove/file-sync/fileSyncConnection";
+import { isProtocolTempName } from "@alcove/file-sync/fileSyncNames";
+import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
 import {
   DirectoryListingBoundsError,
   FrameSizeExceededError,
@@ -452,7 +452,7 @@ type SessionTransition<T> =
 // ssh2 do not read it.
 type AdapterConnectOptions = SftpConnectConfig & { retries?: number };
 
-// Core's PutOptions admits `encoding: null` (raw bytes, every frame write) and
+// @alcove/file-sync's PutOptions admits `encoding: null` (raw bytes, every frame write) and
 // a string `mode`, which ssh2's WriteStreamOptions typing omits; the options
 // reach ssh2's write stream unchanged.
 function writeStreamOptionsOf(

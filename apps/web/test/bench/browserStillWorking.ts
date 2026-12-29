@@ -9,7 +9,7 @@ import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
 } from "@alcove/connection/frameSize";
-import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { STILL_WORKING_INTERVAL_MS } from "@alcove/core/exchange/stillWorking";
 import { chromium } from "playwright";
@@ -39,7 +39,7 @@ import type { StillWorkingPartnerProbe } from "./browserStillWorking.partner.pag
 // party that computes, its page hidden, to time the still-working frames a
 // hidden tab's timer sends. Both parties run core's participant over the web
 // app's PeerJS connection (openPeerMessageConnection, with the web app's own
-// timeouts) wrapped in core's EncryptedMessageConnection, each through the
+// timeouts) wrapped in @alcove/session's EncryptedMessageConnection, each through the
 // layer a WebRTC exchange's PSI phase runs through. The measured page's engine
 // is the web app's worker-backed WebAssembly engine; the partner is core's
 // participant in a second Chromium driving a Node engine on the native addon

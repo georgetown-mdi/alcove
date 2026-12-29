@@ -5,13 +5,13 @@
 // set of words.
 
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
-import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { binaryByteLength } from "@alcove/connection/binaryValue";
-import { toFrameBytes } from "@alcove/core/connection/peerjsWire";
+import { toFrameBytes } from "@alcove/webrtc/peerjsWire";
 
 import type { DataConnection } from "peerjs";
-import type { InboundOutcome } from "@alcove/core/connection/webrtcInboundBounds";
+import type { InboundOutcome } from "@alcove/webrtc/webrtcInboundBounds";
 
 /** A message handed to PeerJS's `_handleDataMessage`: `data` is what the data
  * channel delivered, binary for a PeerJS sender, but a data channel types each

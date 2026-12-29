@@ -6,7 +6,7 @@ import {
   TermsChangeRefusedError,
   exchangeTerms,
 } from "@alcove/core/protocolSetup";
-import { runKex, supportedVersions } from "@alcove/core/kex";
+import { runKex, supportedVersions } from "@alcove/session/kex";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";

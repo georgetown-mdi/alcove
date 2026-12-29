@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import {
   InternalConsistencyError,
   markStatesItsOwnNextStep,
@@ -30,7 +30,7 @@ import type {
   GetOptions,
   PutOptions,
   PutSource,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 import { pathForSystem } from "@alcove/party-files/realPath";
 

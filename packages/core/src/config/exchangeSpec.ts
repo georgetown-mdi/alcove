@@ -47,7 +47,7 @@ import {
   matchingKeyUnavailableReason,
 } from "@alcove/linkage-terms/matchingKeyAvailability";
 import { KeyStoreConfigSchema } from "./keyStore.ts";
-import { SigningConfigSchema } from "./signing.ts";
+import { SigningConfigSchema } from "@alcove/signing/signing";
 
 // --- Exchange spec -----------------------------------------------------------
 

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import {
   getDiagnosticSink,
   getLogger,

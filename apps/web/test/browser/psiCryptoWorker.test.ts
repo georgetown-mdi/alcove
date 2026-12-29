@@ -6,7 +6,7 @@ import {
   classifyFailure,
   isPartnerProtocolRefusal,
 } from "@alcove/core/failureClass";
-import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import { ProtocolRefusalError } from "@alcove/errors/errors";
@@ -26,7 +26,7 @@ import type {
   PsiCryptoWorker,
   SpawnPsiCryptoWorker,
 } from "@psi/workers/psiCryptoController";
-import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import type { PsiEngine, PsiEngineMode } from "@alcove/psi/psiEngine";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 

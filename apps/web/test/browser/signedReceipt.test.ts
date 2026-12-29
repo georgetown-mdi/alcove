@@ -9,7 +9,7 @@ import {
   parseDualSignedRecord,
   signReceiptContent,
   verifyReceiptSignature,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -17,8 +17,8 @@ import {
   parseSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyCertificateSelfSignature,
-} from "@alcove/core/records/signingIdentity";
-import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
+} from "@alcove/signing/signingIdentity";
+import { verifyDualSignedRecord } from "@alcove/records/signedReceiptVerification";
 
 import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-vectors.json?raw";
 import receiptVectorsRaw from "../../../../packages/testkit/vectors/signed-receipt-vectors.json?raw";
@@ -26,11 +26,11 @@ import receiptVectorsRaw from "../../../../packages/testkit/vectors/signed-recei
 import type {
   SigningCertificate,
   SigningIdentity,
-} from "@alcove/core/records/signingIdentity";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
-import type { P256PrivateJwk } from "@alcove/core/records/signingKeys";
+} from "@alcove/signing/signingIdentity";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
+import type { P256PrivateJwk } from "@alcove/signing/signingKeys";
 
-// The companion to packages/core/test/records/signedReceipt.test.ts and
+// The companion to packages/records/test/signedReceipt.test.ts and
 // signingIdentity.test.ts: it runs the same checked-in vectors through the
 // browser build of @alcove/core in real Chromium. ECDSA signing is
 // randomized, so cross-build verification (not signature reproduction) is

@@ -9,12 +9,12 @@ import {
   isAbortMarkerName,
   isProtocolGrammarName,
   isProtocolTempName,
-} from "@alcove/core/connection/fileSyncNames";
+} from "@alcove/file-sync/fileSyncNames";
 import {
   ownPeerIdPredicate,
   parsePeerIdTemplate,
 } from "@alcove/connection-settings/peerIdTemplate";
-import { isPeerHelloName } from "@alcove/core/connection/fileSyncRendezvous";
+import { isPeerHelloName } from "@alcove/file-sync/fileSyncRendezvous";
 import { lastPathSegment } from "@alcove/core/config/folderName";
 import { pathsResolveToSameDir } from "@alcove/connection-settings/pathCompare";
 

@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 import ssh2 from "ssh2";
 import { afterEach, expect, test } from "vitest";
-import { computeHostKeyFingerprint } from "@alcove/core/utils/sshHostKey";
+import { computeHostKeyFingerprint } from "@alcove/file-sync/sshHostKey";
 
 import {
   type NativeSshdHandle,

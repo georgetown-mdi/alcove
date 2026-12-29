@@ -1,4 +1,4 @@
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { UsageError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
@@ -13,7 +13,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import { shownPath } from "@alcove/party-files/commandLine";
 
 import { SSH2SFTPClientAdapter } from "./connection/ssh2SftpAdapter";

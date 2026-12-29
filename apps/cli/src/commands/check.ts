@@ -28,7 +28,7 @@ import { UsageError } from "@alcove/errors/errors";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { classifyFailure } from "@alcove/core/failureClass";
 import {
   changeSettingStep,
@@ -49,7 +49,7 @@ import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy"
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { CertificateBody } from "@alcove/core/records/signingIdentity";
+import type { CertificateBody } from "@alcove/signing/signingIdentity";
 import {
   readConfigAsWritten,
   type ConfigAsWritten,

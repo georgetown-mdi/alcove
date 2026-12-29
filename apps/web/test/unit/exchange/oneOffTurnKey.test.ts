@@ -10,7 +10,7 @@ import {
   turnTokenSave,
   turnTokenToSave,
 } from "@exchange/oneOffTurnKey";
-import { PROVIDER_TURN_CREDENTIAL_TTL_SECONDS } from "@alcove/core/turnProvider";
+import { PROVIDER_TURN_CREDENTIAL_TTL_SECONDS } from "@alcove/relay/turnProvider";
 import { exchangeConnectionRead } from "@recurring/managedConnectionSettingsModel";
 import { failureFor } from "@exchange/runFailure";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";

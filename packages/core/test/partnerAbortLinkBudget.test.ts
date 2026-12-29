@@ -34,7 +34,7 @@ import {
 // partner did NOT plant in arrive whole, no reason renders past the per-value
 // budget, and what the ceiling does not show is counted rather than dropped.
 // This is the terms-exchange analogue of
-// test/connection/transportRefusalBudget.test.ts, which holds the same
+// packages/file-sync/test/transportRefusalBudget.test.ts, which holds the same
 // partition for the bounded-transport refusals.
 
 const sharedFields: LinkageTerms["linkageFields"] = [

@@ -10,7 +10,7 @@ import {
   resolvePartnerCertificateOrAbort,
 } from "../../src/exchange/signingChecks.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 import {
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,
@@ -25,10 +25,10 @@ import {
   generateSigningIdentity,
   partnerCertificateCondition,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { SigningCertificate } from "../../src/records/signingIdentity.ts";
+import type { SigningCertificate } from "@alcove/signing/signingIdentity";
 import { prepared } from "../utils/preparedExchange.ts";
 
 // A partner presenting a certificate other than the pin on file is held to the

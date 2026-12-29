@@ -522,7 +522,7 @@ export class FrameSizeExceededError extends UsageError {
 /**
  * A directory listing over its entry-count or filename-length bound, refused while
  * the adapter enumerates it, before the listing is held in memory. Its figures are
- * in `connection/transportOperationBounds.ts`, enforced by the CLI adapters and the
+ * in `@alcove/file-sync/transportOperationBounds`, enforced by the CLI adapters and the
  * browser SFTP transport. Classified, marked and composed as
  * {@link FrameSizeExceededError} is; call sites pass the
  * directory path and the offending entry name as `details` fragments.
@@ -582,7 +582,7 @@ export class InternalConsistencyError extends Error {
 
 /**
  * The failure of a PSI operation whose worker reported no progress for its
- * timeout (`shardStalledError`, `psi/shardedPsiEngine.ts`). Classified
+ * timeout (`shardStalledError`, `@alcove/psi/shardedPsiEngine`). Classified
  * as any unrecognized error is, so a run stopped on it is retried; its class
  * is what lets a front end name the cause ({@link isShardStalled}).
  */
@@ -835,7 +835,7 @@ const PSI_LIBRARY_FAILURE = annotationKey<true>("PSI library failure");
 /**
  * Tags a failure the PSI library raised while it handled a frame, the one
  * failure the PSI frame boundary reports as the partner's frame failing to
- * decode (`decodePsiBinaryFrame`, `internal/psi/psiBinaryFrame.ts`). Every other
+ * decode (`decodePsiBinaryFrame`, `@alcove/psi/psiBinaryFrame`). Every other
  * failure crosses that boundary unchanged, so a fault on this party's machine,
  * a step stopped on connection loss, or a refusal the engine names keeps its
  * own message.
@@ -847,7 +847,7 @@ const PSI_LIBRARY_FAILURE = annotationKey<true>("PSI library failure");
  *
  * The PSI worker boundary carries an error as its message alone, so the tag
  * rides its reply as a field of its own and is re-applied to the rebuilt
- * error on the host side (`psi/psiWorkerEngine.ts`).
+ * error on the host side (`@alcove/psi/psiWorkerEngine`).
  */
 export function markPsiLibraryFailure(error: unknown): object {
   const failure =

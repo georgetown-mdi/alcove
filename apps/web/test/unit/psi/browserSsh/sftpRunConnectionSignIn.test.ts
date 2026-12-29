@@ -17,7 +17,7 @@ import {
 } from "@psi/transport/browserSsh/browserSshErrors";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 
 // A sign-in refusal raised by the transport's connect leaves the run
 // connection unchanged and marked as stating its own next step, so an alert

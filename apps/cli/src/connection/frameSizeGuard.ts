@@ -3,7 +3,7 @@ import { Writable } from "node:stream";
 import {
   fittedCauseLink,
   SFTP_STALL_DEADLINE_MS,
-} from "@alcove/core/connection/transportOperationBounds";
+} from "@alcove/file-sync/transportOperationBounds";
 import { FrameSizeExceededError } from "@alcove/errors/errors";
 
 import { transportOperationStalledError } from "./sftpLivenessGuard";

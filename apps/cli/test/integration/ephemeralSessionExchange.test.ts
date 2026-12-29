@@ -8,7 +8,7 @@ import { DEFAULT_MAX_RECONNECT_ATTEMPTS } from "@alcove/connection-settings/conn
 import {
   FileSyncConnection,
   TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 import { PeerAbortError, UsageError } from "@alcove/errors/errors";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 

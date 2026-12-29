@@ -68,12 +68,12 @@ import {
   afterFirstFrameNotAbort,
   sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
-import type { PsiProgressReporter } from "./psi/participant.ts";
+import type { PsiProgressReporter } from "@alcove/psi/participant";
 import type {
   PackedEngine,
   PsiEngine,
   PsiEngineMode,
-} from "./psi/psiEngine.ts";
+} from "@alcove/psi/psiEngine";
 import {
   exchangeTerms,
   exchangeBootstrapSecret,
@@ -85,16 +85,16 @@ import {
   refuseSinglePassOverCeiling,
   singlePassMessageInParts,
   singlePassOwnSetMaximum,
-} from "./psi/singlePassLink.ts";
+} from "@alcove/psi/singlePassLink";
 import {
   psiSetPartPayloadBytes,
   type JoinedSetCheck,
-} from "./psi/psiSetParts.ts";
+} from "@alcove/psi/psiSetParts";
 import type {
   LinkageCardinality,
   ResolvedMatching,
 } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { EntityClusterSummary } from "./psi/entityClosure.ts";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { ResolvedRunShape } from "./pairTableProjection.ts";
 import {
   MAX_DERIVED_FRAME_BYTES,
@@ -107,7 +107,7 @@ import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
   singlePassValueSlotCeiling,
-} from "./internal/psi/singlePassSizing.ts";
+} from "@alcove/psi/singlePassSizing";
 import {
   singlePassDatasetExceedsCap,
   valueSlots,
@@ -132,12 +132,12 @@ import {
   payloadReceiveFill,
   termsResolvingChangedPayloadReceive,
 } from "@alcove/linkage-terms/recurringTerms";
-import { computeTermsHash } from "./records/exchangeRecord.ts";
+import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import {
   buildReceiptContent,
   deriveReceiptBinder,
   exchangeSignedReceipt,
-} from "./records/signedReceipt.ts";
+} from "@alcove/records/signedReceipt";
 import {
   InternalConsistencyError,
   MatchingColumnBlankError,
@@ -156,18 +156,18 @@ import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema"
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { StandardizedDataset } from "@alcove/standardization/standardization";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { AssociationTable } from "./psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { PsiRole } from "./internal/exchange/psiRole.ts";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
-import { partnerStepWaitMs } from "./internal/connection/partnerStepWait.ts";
-import type { ExchangedSetSizes } from "./internal/connection/partnerStepWait.ts";
+import { partnerStepWaitMs } from "@alcove/file-sync/partnerStepWait";
+import type { ExchangedSetSizes } from "@alcove/file-sync/partnerStepWait";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PresentedHostKey } from "./utils/sshHostKey.ts";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { ExchangeSpec } from "./config/exchangeSpec.ts";
 import type { PartnerPayload } from "./payloadExchange.ts";
-import type { BuiltExchangeRecord } from "./records/exchangeRecord.ts";
-import type { SigningKeyHandle } from "./records/signingIdentity.ts";
-import type { SigningConfig } from "./config/signing.ts";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type { PartnerCertificatePinRecorder } from "./exchange/signingChecks.ts";
 import {
   assertCertificateModeNamesLocalParty,
@@ -193,7 +193,7 @@ import {
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "./records/signedReceipt.ts";
+} from "@alcove/records/signedReceipt";
 
 export {
   assertPresentedDeduplicateMatchesInvitation,
@@ -1000,7 +1000,7 @@ export interface ExchangeStageDefinition {
  * the encrypt/match stages it emits pass through the caller's onStage unlabeled.
  * Their ids -- which of them a party emits depends on the role the handshake
  * resolves, so no list can enumerate them here -- are `SINGLE_PASS_STAGE_IDS`
- * in psi/singlePassLink.ts, for a caller that labels them. A count-only (`psi-c`) run
+ * in @alcove/psi/singlePassLink, for a caller that labels them. A count-only (`psi-c`) run
  * declaring single-pass runs the cascade's rounds, so it has the cascade's
  * stages.
  */

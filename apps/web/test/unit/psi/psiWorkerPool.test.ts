@@ -5,12 +5,12 @@ import {
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import PSI from "@openmined/psi.js";
-import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { psiSetElementCount } from "@alcove/connection/psiElementScan";
-import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
+import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
 
 import {
   createBrowserPsiEngineFactory,
@@ -23,12 +23,12 @@ import {
 import { BROWSER_PSI_STARTER_POOL_MAX_ELEMENTS } from "../../../src/psi/workers/psiShardPolicy.js";
 import { runPsiCryptoWorker } from "../../../src/psi/workers/psiCryptoWorkerProgram.js";
 
-import type * as ShardedPsiEngineModule from "@alcove/core/psi/shardedPsiEngine";
-import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import type * as ShardedPsiEngineModule from "@alcove/psi/shardedPsiEngine";
+import type { PsiEngine, PsiEngineMode } from "@alcove/psi/psiEngine";
 import type {
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "@alcove/core/psi/psiWorkerEngine";
+} from "@alcove/psi/psiWorkerEngine";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import type {
@@ -57,7 +57,7 @@ const SMALL_SHARD = 16;
 const shardFloor = vi.hoisted(() => ({
   elements: undefined as number | undefined,
 }));
-vi.mock("@alcove/core/psi/shardedPsiEngine", async (importOriginal) => {
+vi.mock("@alcove/psi/shardedPsiEngine", async (importOriginal) => {
   const actual = await importOriginal<typeof ShardedPsiEngineModule>();
   class FloorShardedPsiEngine extends actual.ShardedPsiEngine {
     constructor(

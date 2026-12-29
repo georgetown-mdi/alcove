@@ -8,7 +8,7 @@ import type {
   ExchangeOutputs,
 } from "../../../src/psi/exchangeLifecycle.js";
 import type { ExchangeDriverEvents } from "../../../src/psi/exchangeDriver.js";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 // The driver is a pass-through onto the lifecycle, so the lifecycle is what a
 // test of it must not run: mocking it leaves exactly the wiring behind.

@@ -273,7 +273,7 @@ export const MAX_SFTP_AUTHOR_BODY_BYTES = 64 * 1024;
 export const MAX_SFTP_PROBE_BODY_BYTES = 4 * 1024;
 
 /**
- * The byte cap on a `PUT /api/jobs/webrtc` body: one address of at most core's
+ * The byte cap on a `PUT /api/jobs/webrtc` body: one address of at most @alcove/webrtc's
  * `MAX_SIGNALING_SERVER_URL_LENGTH` (2048) characters, so an oversized body is
  * a `413` before any parse.
  */

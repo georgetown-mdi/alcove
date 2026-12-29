@@ -28,9 +28,9 @@ import type * as BuiltInLinkageTermsModule from "@alcove/standardization/builtIn
 import type * as ExchangeModule from "@alcove/core/exchange";
 import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords";
 import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
-import type * as PsiBackendModule from "@alcove/core/psi/psiBackend";
+import type * as PsiBackendModule from "@alcove/psi/psiBackend";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiBackendSelection } from "@alcove/core/psi/psiBackend";
+import type { PsiBackendSelection } from "@alcove/psi/psiBackend";
 
 import type { ManagedInputSource } from "../../../src/psi/managed/managedInputHandle.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
@@ -174,7 +174,7 @@ vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/psi/psiBackend", async (importOriginal) => {
+vi.mock("@alcove/psi/psiBackend", async (importOriginal) => {
   const actual = await importOriginal<typeof PsiBackendModule>();
   return {
     ...actual,

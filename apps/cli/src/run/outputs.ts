@@ -1,5 +1,5 @@
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
-import { describeEntityClusters } from "@alcove/core/entityClusterReport";
+import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
 import {
   runExchange,
   countIsPartnerReported,

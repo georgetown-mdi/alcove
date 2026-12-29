@@ -1,4 +1,4 @@
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {

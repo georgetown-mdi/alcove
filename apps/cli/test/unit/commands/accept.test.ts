@@ -27,7 +27,7 @@ import {
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_RAW_INVITATION_LENGTH,
 } from "@alcove/core/config/invitation";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 import {
   disclosedColumnNames,
   inferMetadata,
@@ -37,8 +37,8 @@ import {
   LinkageTermsUnsatisfiableError,
   UsageError,
 } from "@alcove/errors/errors";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   getDiagnosticSink,
   getLogger,

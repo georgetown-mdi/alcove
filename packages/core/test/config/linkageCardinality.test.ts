@@ -12,7 +12,6 @@ import {
   matchedPairCount,
 } from "../../src/exchange.ts";
 import {
-  assertBothSidedDeduplicateImplemented,
   assertDeduplicateImplemented,
   countOnlyShapeViolation,
   DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
@@ -23,7 +22,7 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { validateCompatibility } from "../../src/linkageTermsNegotiation.ts";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { entityClusters } from "../../src/psi/entityClosure.ts";
+import { entityClusters } from "@alcove/psi/entityClosure";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { mintExchangeFile } from "../../src/config/exchangeFile.ts";
 import { parseExchangeSpec } from "../../src/config/exchangeSpec.ts";
@@ -192,41 +191,6 @@ test("single-pass resolves every label the cascade does", () => {
   expect(resolveFor(true, true, "single-pass")).toBe("many-to-many");
 });
 
-test("the both-sided strategy guard reads the pair, not one party's document", () => {
-  // The property that makes this a boundary of its own rather than a widening of
-  // `assertDeduplicateImplemented`: it fires on the agreed PAIR, so a party
-  // declaring `deduplicate: true` against a partner that does not is left alone
-  // even under a strategy pairing no both-sided cardinality -- the run it asks
-  // for is the one-sided one every strategy matches.
-  withManyToManyVerdict("single-pass", false, () => {
-    for (const [local, partner] of [
-      [false, false],
-      [true, false],
-      [false, true],
-    ] as const)
-      expect(() =>
-        assertBothSidedDeduplicateImplemented(
-          cardinalityTerms(local, "single-pass"),
-          cardinalityTerms(partner, "single-pass"),
-        ),
-      ).not.toThrow();
-    expect(() =>
-      assertBothSidedDeduplicateImplemented(
-        cardinalityTerms(true, "single-pass"),
-        cardinalityTerms(true, "single-pass"),
-      ),
-    ).toThrow(UsageError);
-  });
-  // Both shipped entries pair it, so the same pair passes under either.
-  for (const strategy of ["cascade", "single-pass"] as const)
-    expect(() =>
-      assertBothSidedDeduplicateImplemented(
-        cardinalityTerms(true, strategy),
-        cardinalityTerms(true, strategy),
-      ),
-    ).not.toThrow();
-});
-
 test("the run boundary reads the strategy table rather than naming a strategy", () => {
   expect(MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY).toStrictEqual({
     cascade: true,
@@ -353,20 +317,6 @@ test("an accept-derived pair resolves the one-sided cardinality (hostile flip cl
   );
 });
 
-test("assertDeduplicateImplemented passes every strategy this build ships", () => {
-  for (const strategy of Object.keys(
-    DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
-  ) as LinkageStrategy[]) {
-    expect(DEDUPLICATE_IMPLEMENTED_BY_STRATEGY[strategy]).toBe(true);
-    expect(() =>
-      assertDeduplicateImplemented(cardinalityTerms(false, strategy)),
-    ).not.toThrow();
-    expect(() =>
-      assertDeduplicateImplemented(cardinalityTerms(true, strategy)),
-    ).not.toThrow();
-  }
-});
-
 // The guard is what a strategy declaring it cannot match a group is stopped at,
 // and no shipped strategy declares that -- so the verdict is driven to `false`
 // here rather than left as a branch nothing reaches. Synchronous throughout, so
@@ -414,24 +364,6 @@ test("a strategy declaring no deduplicating match is refused at every boundary",
   expect(messages[0]).not.toMatch(/psi for cardinality/);
   // Restored, so the pair the shipped table admits still resolves.
   expect(resolveFor(true, false, "single-pass")).toBe("many-to-one");
-});
-
-test("acceptance derives every strategy-and-deduplicate pair this build runs", () => {
-  // The derived acceptor value is false whatever the invitation declares, and
-  // every combination the shipped strategies match derives rather than refuses --
-  // the four the two axes give.
-  for (const strategy of Object.keys(
-    DEDUPLICATE_IMPLEMENTED_BY_STRATEGY,
-  ) as LinkageStrategy[]) {
-    for (const deduplicate of [false, true]) {
-      expect(
-        deriveAcceptedLinkageTerms(
-          cardinalityTerms(deduplicate, strategy),
-          "Acceptor",
-        ).deduplicate,
-      ).toBe(false);
-    }
-  }
 });
 
 // --- the matched-pair table: what it admits and refuses ----------------------

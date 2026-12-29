@@ -5,44 +5,41 @@
 import { Buffer } from "node:buffer";
 
 import { FAN_OUT_CANDIDATES_PER_ELEMENT } from "@alcove/linkage-terms/fanOutFunctions";
-import { receiveCountReport } from "../../src/internal/psi/countReport.ts";
+import { receiveCountReport } from "@alcove/psi/countReport";
 import {
   assertIndexTableNamesEachPseudonym,
   assertResponseElementsDistinct,
   decodeIndexTable,
-} from "../../src/testing/psi/countOnlyIndexTable.ts";
+} from "@alcove/psi/testing/countOnlyIndexTable";
 import {
   decodeFixedWidthIndexTable,
   decodeRaggedIndexTable,
-} from "../../src/psi/singlePassIndexTable.ts";
+} from "@alcove/psi/singlePassIndexTable";
 import {
   decodeSinglePassReply,
   decodeSinglePassReplyTail,
-} from "../../src/psi/singlePassReplyCodec.ts";
-import { mappedElementEntryBytes } from "../../src/psi/cascadeLink.ts";
-import { receiveResolvedTable } from "../../src/psi/singlePassLink.ts";
-import {
-  receivePsiSet,
-  receivePsiSetInPieces,
-} from "../../src/psi/psiSetParts.ts";
-import { readPartnerRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";
+} from "@alcove/psi/singlePassReplyCodec";
+import { mappedElementEntryBytes } from "@alcove/psi/cascadeLink";
+import { receiveResolvedTable } from "@alcove/psi/singlePassLink";
+import { receivePsiSet, receivePsiSetInPieces } from "@alcove/psi/psiSetParts";
+import { readPartnerRoundGrouping } from "@alcove/psi/roundGrouping";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
-} from "../../src/internal/psi/roundTableParts.ts";
+} from "@alcove/psi/roundTableParts";
 import {
   MAPPED_ELEMENT_LAYOUT,
   receiveWordList,
   RETURNED_ELEMENT_LAYOUT,
   wordListEntryBytes,
-} from "../../src/internal/psi/uint32ListParts.ts";
+} from "@alcove/psi/uint32ListParts";
 import {
   assertPartnerIndices,
   assertPartnerIndexTable,
   assertPartnerPairTable,
   partnerProtocolError,
   resolveRunGroupedReturn,
-} from "../../src/internal/utils/partnerIndices.ts";
+} from "@alcove/psi/partnerIndices";
 import {
   EDGE_WORDS,
   listFrames,
@@ -62,7 +59,7 @@ import {
   settle,
 } from "./harness.ts";
 
-import type { RoundGroupingField } from "../../src/internal/psi/roundGrouping.ts";
+import type { RoundGroupingField } from "@alcove/psi/roundGrouping";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { Ending, FuzzTarget, Random } from "./harness.ts";
 import type { ListRules, ReferenceList, WordEntry } from "./partFrames.ts";
@@ -80,8 +77,8 @@ const strictlyAscending = (values: ReadonlyArray<number>): boolean =>
 const psiSetInParts: FuzzTarget = {
   name: "psi-set-in-parts",
   sources: [
-    "packages/core/src/psi/psiSetParts.ts",
-    "packages/core/src/internal/psi/psiBinaryFrame.ts",
+    "packages/psi/src/psiSetParts.ts",
+    "packages/psi/src/psiBinaryFrame.ts",
   ],
   pullRequestCases: 40_000,
   async run(random) {
@@ -318,12 +315,12 @@ const drawnWord = (random: Random): number =>
 const matchedListInParts: FuzzTarget = {
   name: "matched-list-in-parts",
   sources: [
-    "packages/core/src/internal/psi/matchedListParts.ts",
-    "packages/core/src/internal/psi/uint32ListParts.ts",
-    "packages/core/src/internal/psi/roundTableParts.ts",
-    "packages/core/src/internal/psi/psiBinaryFrame.ts",
-    "packages/core/src/psi/cascadeLink.ts",
-    "packages/core/src/psi/singlePassLink.ts",
+    "packages/psi/src/matchedListParts.ts",
+    "packages/psi/src/uint32ListParts.ts",
+    "packages/psi/src/roundTableParts.ts",
+    "packages/psi/src/psiBinaryFrame.ts",
+    "packages/psi/src/cascadeLink.ts",
+    "packages/psi/src/singlePassLink.ts",
   ],
   pullRequestCases: 60_000,
   async run(random) {
@@ -452,7 +449,7 @@ function mutatedWords(random: Random, words: ArrayLike<number>): Uint32Array {
 
 const roundGrouping: FuzzTarget = {
   name: "round-grouping",
-  sources: ["packages/core/src/internal/psi/roundGrouping.ts"],
+  sources: ["packages/psi/src/roundGrouping.ts"],
   pullRequestCases: 100_000,
   async run(random) {
     const positionCount = random.below(9);
@@ -555,7 +552,7 @@ const nonDecreasing = (values: ReadonlyArray<number>): boolean =>
 
 const partnerIndexTables: FuzzTarget = {
   name: "partner-index-tables",
-  sources: ["packages/core/src/internal/utils/partnerIndices.ts"],
+  sources: ["packages/psi/src/partnerIndices.ts"],
   pullRequestCases: 150_000,
   async run(random) {
     const length = random.below(8);
@@ -679,7 +676,7 @@ const partnerIndexTables: FuzzTarget = {
 
 const returnedRuns: FuzzTarget = {
   name: "returned-runs",
-  sources: ["packages/core/src/internal/utils/partnerIndices.ts"],
+  sources: ["packages/psi/src/partnerIndices.ts"],
   pullRequestCases: 80_000,
   async run(random) {
     // This party's records, in entry order, each with a round and the ranks it
@@ -784,7 +781,7 @@ const returnedRuns: FuzzTarget = {
 
 const countOnlyIndexTable: FuzzTarget = {
   name: "count-only-index-table",
-  sources: ["packages/core/src/internal/psi/countOnlyPermutation.ts"],
+  sources: ["packages/psi/src/internal/countOnlyPermutation.ts"],
   pullRequestCases: 80_000,
   async run(random) {
     const records = random.below(7);
@@ -831,7 +828,7 @@ const ELEMENT_BYTES = 49;
 
 const repeatedResponseElements: FuzzTarget = {
   name: "repeated-response-elements",
-  sources: ["packages/core/src/internal/psi/countOnlyPermutation.ts"],
+  sources: ["packages/psi/src/internal/countOnlyPermutation.ts"],
   pullRequestCases: 40_000,
   async run(random) {
     // Few distinct bytes at few places, so elements agree in long prefixes.
@@ -900,8 +897,8 @@ function referenceCells(
 const singlePassReply: FuzzTarget = {
   name: "single-pass-reply",
   sources: [
-    "packages/core/src/psi/singlePassIndexTable.ts",
-    "packages/core/src/psi/singlePassReplyCodec.ts",
+    "packages/psi/src/singlePassIndexTable.ts",
+    "packages/psi/src/singlePassReplyCodec.ts",
   ],
   pullRequestCases: 60_000,
   async run(random) {
@@ -1041,7 +1038,7 @@ const LARGEST_RECORD_COUNT = 1_000_000_000_000;
 
 const countReport: FuzzTarget = {
   name: "count-report",
-  sources: ["packages/core/src/internal/psi/countReport.ts"],
+  sources: ["packages/psi/src/countReport.ts"],
   pullRequestCases: 40_000,
   async run(random) {
     const maxCount = random.pick([0, 1, 5, 2 ** 31, 2 ** 40]);

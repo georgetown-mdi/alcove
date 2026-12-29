@@ -1,6 +1,6 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
-import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
+import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
 import {
   ConnectionError,
   DeliveryUnconfirmedError,
@@ -16,7 +16,7 @@ import { openWebRtcPeerSession } from "./weriftPeer";
 
 import type { WebRtcPeerOptions, WebRtcPeerSession } from "./weriftPeer";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import type { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { RTCDataChannel } from "werift";
 
@@ -34,7 +34,7 @@ import type { RTCDataChannel } from "werift";
  *
  * - Framing. Outbound values are BinaryPack-packed and chunked into the
  *   envelopes a browser peer reassembles; inbound datagrams go through the
- *   bounded reassembler (core's `BoundedInboundFrames`) before anything is delivered.
+ *   bounded reassembler (@alcove/webrtc's `BoundedInboundFrames`) before anything is delivered.
  * - Draining. Both transports wait for the peer before a clean close resolves,
  *   on the strongest signal each stack exposes: PeerJS's flushing close is just
  *   the in-band sentinel, so the web waits for the PEER to close the channel on

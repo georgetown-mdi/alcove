@@ -23,18 +23,18 @@ import {
   ReceiptVerificationError,
   SIGNED_RECEIPT_VERSION,
   verifyReceiptSignature,
-} from "../../src/records/signedReceipt.ts";
+} from "@alcove/records/signedReceipt";
 import {
   signedRecordExpectations,
   verifyDualSignedRecord,
-} from "../../src/records/signedReceiptVerification.ts";
-import { computeTermsHash } from "../../src/records/exchangeRecord.ts";
+} from "@alcove/records/signedReceiptVerification";
+import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import {
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 import { COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { canonicalBytesPastStringCap } from "@alcove/document-schema/canonicalHmac";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -44,13 +44,16 @@ import type {
   LinkageTerms,
   Output,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { DualSignedRecord } from "../../src/records/signedReceipt.ts";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { ExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { ExchangeResult } from "../../src/exchange.ts";
 import type { RunExchangeOptions } from "../../src/exchange.ts";
-import type { DualSignedRecordVerificationInputs } from "../../src/records/signedReceiptVerification.ts";
-import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames.ts";
+import type { DualSignedRecordVerificationInputs } from "@alcove/records/signedReceiptVerification";
+import {
+  partFrame,
+  payloadPartBody,
+} from "@alcove/psi/testing/matchedListPartFrames";
 import {
   firstNameTerms,
   prepared,
@@ -834,7 +837,7 @@ test.each([
 ])(
   "a certificate bound to a label holding %s names the re-key exit and no part of the label",
   (_class, boundLabel) => {
-    // The identity file admits any non-empty label (records/signingIdentity.ts),
+    // The identity file admits any non-empty label (@alcove/signing/signingIdentity),
     // so a certificate can hold one the terms refuse -- and its holder meets this
     // refusal with no linkage_terms.identity edit that reconciles the pair.
     const agreedIdentity = "Initiator Co";

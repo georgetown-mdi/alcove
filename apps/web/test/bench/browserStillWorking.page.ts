@@ -10,7 +10,7 @@ import { partyValues } from "./partyValues";
 import type { PartyLog, PartyResult } from "./stillWorkingParty";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiCryptoWorker } from "../../src/psi/workers/psiCryptoController";
-import type { PsiEngine } from "@alcove/core/psi/psiEngine";
+import type { PsiEngine } from "@alcove/psi/psiEngine";
 import type { RoundSide } from "./wrappedRoundParty";
 
 // The measured page of browserStillWorking.ts, bundled by it: the web app's own

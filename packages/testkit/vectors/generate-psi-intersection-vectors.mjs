@@ -32,22 +32,22 @@ import { fileURLToPath } from "node:url";
 import PSI from "@openmined/psi.js";
 
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { linkViaPSI } from "@alcove/core/psi/cascadeLink";
-import { PSIParticipant } from "@alcove/core/psi/participant";
+import { linkViaPSI } from "@alcove/psi/cascadeLink";
+import { PSIParticipant } from "@alcove/psi/participant";
 import {
   buildStandardizedDataset,
   StandardizedKeyIterable,
 } from "@alcove/standardization/standardization";
 
 // PSI element-count bounds that never reject; mirrors
-// test/utils/psiElementBounds.ts. These tests exercise PSI correctness, not the
+// @alcove/psi/testing/psiElementBounds. These tests exercise PSI correctness, not the
 // decode-boundary amplification guard, so an inert bound keeps them focused.
 const UNBOUNDED_PSI_ELEMENTS = {
   setup: Number.POSITIVE_INFINITY,
   request: Number.POSITIVE_INFINITY,
 };
 
-// Mirrors sortAssociationTable in src/testing/associationTableOrder.ts. Normal sort orders the pairs by the
+// Mirrors sortAssociationTable in @alcove/psi/testing/associationTableOrder. Normal sort orders the pairs by the
 // local index (value[0]); reverse sort orders them by the partner index
 // (value[1]) and keeps the local index alongside, so a joiner sorted in reverse
 // lines up index-for-index with a starter sorted normally.

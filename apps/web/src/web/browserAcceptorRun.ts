@@ -1,8 +1,8 @@
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 
 import {
   HELD_ID_RUN_NOTICE,

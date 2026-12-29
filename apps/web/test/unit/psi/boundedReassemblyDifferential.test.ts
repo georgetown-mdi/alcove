@@ -11,8 +11,8 @@ import {
 import {
   normalizeBinary,
   packWithLibrary,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 
 import { boundChunkReassembly } from "../../../src/psi/transport/boundedReassembly.js";
 

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "vitest";
 
 import { migrationChainEnd } from "@alcove/document-schema/formatMigration";
-import { KEY_FILE_MIGRATIONS } from "../../src/config/keyFile.ts";
+import { KEY_FILE_MIGRATIONS } from "@alcove/session/keyFile";
 import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_RECORD_MIGRATIONS,
-} from "../../src/records/exchangeRecord.ts";
-import { SIGNED_RECEIPT_MIGRATIONS } from "../../src/records/signedReceipt.ts";
+} from "@alcove/records/exchangeRecord";
+import { SIGNED_RECEIPT_MIGRATIONS } from "@alcove/records/signedReceipt";
 
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 

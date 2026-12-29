@@ -14,7 +14,7 @@ import type { PartnerCommandStep } from "@alcove/failure-causes/partnerCommands"
 import type {
   RelayTransport,
   WebSocketRelayCheckOutcome,
-} from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
 
 import { MOVED_COMMANDS } from "../movedCommands";
 import { partnerCommandRows } from "../partnerCommandLines";

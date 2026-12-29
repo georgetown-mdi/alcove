@@ -46,7 +46,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {

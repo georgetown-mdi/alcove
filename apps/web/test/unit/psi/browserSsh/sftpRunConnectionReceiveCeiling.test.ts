@@ -9,10 +9,10 @@ import {
 } from "@alcove/errors/errors";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { prepareForExchange, runExchange } from "@alcove/core/exchange";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import PSI from "@openmined/psi.js";
 import { PSI_SET_TOO_LARGE_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
-import { deriveAbortToken } from "@alcove/core/auth";
+import { deriveAbortToken } from "@alcove/session/auth";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { toBase64Url } from "@alcove/crypto-primitives/crypto";

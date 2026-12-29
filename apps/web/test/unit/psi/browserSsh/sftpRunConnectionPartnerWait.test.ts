@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 
 // How long a browser SFTP run waits on a partner in a PSI step: the wait the
 // exchange sets, unless the exchange document holds a timeout of its own.

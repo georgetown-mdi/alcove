@@ -54,8 +54,8 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { keyFileFieldNameForDisplay } from "@alcove/core/config/keyFile";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
+import { keyFileFieldNameForDisplay } from "@alcove/session/keyFile";
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
 import { newerFormatMemberMessage } from "@alcove/document-schema/formatVersion";
 import { parseStoredExchangeSpec } from "@alcove/core/config/exchangeSpec";

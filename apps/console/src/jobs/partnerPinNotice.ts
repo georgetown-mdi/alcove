@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 /**

@@ -9,8 +9,8 @@ import {
   normalizeAllowedRelay,
 } from "@alcove/connection-settings/connection";
 import { CSV_LINE_BYTE_CEILING } from "@alcove/csv/file";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
-import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
+import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isCsvDelimiterChoice } from "@alcove/csv/csvDelimiter";

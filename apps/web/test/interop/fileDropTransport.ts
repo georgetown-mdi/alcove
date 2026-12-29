@@ -8,7 +8,7 @@ import type {
   GetOptions,
   PutOptions,
   PutSource,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 
 const OPEN_FLAGS = {
   r: fs.constants.O_RDONLY,

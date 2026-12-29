@@ -1,6 +1,6 @@
 import yargs from "yargs";
 import { describe, expect, test } from "vitest";
-import { authenticateConnection } from "@alcove/core/auth";
+import { authenticateConnection } from "@alcove/session/auth";
 import {
   ConnectionError,
   markStatesItsOwnNextStep,

@@ -17,8 +17,8 @@ import { Link } from "@tanstack/react-router";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { DEFAULT_WEBRTC_PEER_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { describeEntityClusters } from "@alcove/core/entityClusterReport";
-import { describeKexSuite } from "@alcove/core/kex";
+import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
+import { describeKexSuite } from "@alcove/session/kex";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 

@@ -1,6 +1,6 @@
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { withTimeout } from "@alcove/connection-settings/promise";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { checkFiledropDirectory } from "./localFSClient";

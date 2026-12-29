@@ -81,7 +81,7 @@ The token is a JSON object with these members:
 | `expires` | string | no | An ISO 8601 date-time in UTC with seconds, a `Z` suffix and any number of fractional-second digits (`z.iso.datetime()`); an offset, a time without seconds, a date alone, a lowercase `z`, or `null` is refused. |
 | `connectionEndpoint` | object | no | A credential-free locator; see [Connection endpoint](#connection-endpoint). |
 | `inviterRetainsFiles` | boolean | no | The inviting party's retain-mode declaration; see [Cross-field rules](#cross-field-rules). |
-| `inviterSigningFingerprint` | string | no | The fingerprint of the inviting party's signing certificate, `FINGERPRINT_REGEX` (`packages/core/src/config/signing.ts`): 43 base64url characters, the last one in `[AEIMQUYcgkosw048]`, so the string decodes to exactly 32 bytes; see [The inviter's signing fingerprint](#the-inviters-signing-fingerprint). |
+| `inviterSigningFingerprint` | string | no | The fingerprint of the inviting party's signing certificate, `FINGERPRINT_REGEX` (`packages/signing/src/signing.ts`): 43 base64url characters, the last one in `[AEIMQUYcgkosw048]`, so the string decodes to exactly 32 bytes; see [The inviter's signing fingerprint](#the-inviters-signing-fingerprint). |
 
 The top-level object is strict: a member outside this table is refused as made by a newer Alcove, naming the member.
 The encoder serializes only the members of this table, so a member outside it never reaches the wire from an Alcove mint.

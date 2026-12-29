@@ -79,7 +79,7 @@ import type {
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { DisclosureChoice } from "@psi/metadataEditing";
 import type { OwnColumnsChoice } from "@psi/ownColumnsModel";
-import type { SigningMode } from "@alcove/core/config/signing";
+import type { SigningMode } from "@alcove/signing/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 import type {

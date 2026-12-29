@@ -15,8 +15,8 @@ import logLibrary from "loglevel";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 

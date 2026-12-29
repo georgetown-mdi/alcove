@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { MESSAGE_HEADER_BYTES } from "@alcove/connection/fileSyncFraming";
 import {
@@ -16,11 +16,11 @@ import {
 import {
   CHUNKED_ENVELOPE_VERSION,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "../../src/connection/encryptedMessageConnection.ts";
+} from "@alcove/session/encryptedMessageConnection";
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
-import { makeMockClient } from "../utils/memoryFileTransport.ts";
+import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
 
-import type { InboundFrameMemoryCheck } from "../../src/connection/fileSyncMessageLoop.ts";
+import type { InboundFrameMemoryCheck } from "@alcove/file-sync/fileSyncMessageLoop";
 
 const ID_A = "00000000-0000-4000-8000-000000000001";
 const ID_B = "ffffffff-ffff-4fff-bfff-ffffffffffff";

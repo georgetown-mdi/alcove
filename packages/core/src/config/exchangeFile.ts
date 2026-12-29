@@ -19,7 +19,7 @@ import type {
   Metadata,
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
-import type { SigningConfig } from "./signing.ts";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { PLACEHOLDER_SSH_USERNAME } from "./endpointProducer.ts";
@@ -139,7 +139,7 @@ interface ExchangeSpecAssembly {
   expectedPartnerDeduplicate?: boolean;
   /**
    * This party's receipt-signing block. It names the identity file and contains
-   * no secret (`config/signing.ts`). Its paths must exist on the machine that
+   * no secret (`@alcove/signing/signing`). Its paths must exist on the machine that
    * runs the config.
    */
   signing?: SigningConfig;

@@ -30,7 +30,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";

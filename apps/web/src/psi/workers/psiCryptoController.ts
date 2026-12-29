@@ -1,20 +1,20 @@
-import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
-import { WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
+import { WorkerPsiEngine } from "@alcove/psi/psiWorkerEngine";
 
 import { attachWorkerFailure, errorFromWorkerEvent } from "./workerEventError";
 
-import type { PsiEngine, PsiEngineMode } from "@alcove/core/psi/psiEngine";
+import type { PsiEngine, PsiEngineMode } from "@alcove/psi/psiEngine";
 import type {
   PsiWorkerHandle,
   PsiWorkerInit,
   PsiWorkerRequest,
   PsiWorkerResponse,
-} from "@alcove/core/psi/psiWorkerEngine";
+} from "@alcove/psi/psiWorkerEngine";
 import type { WorkerFailureEvents } from "./workerEventError";
 
 /**
  * The browser spawn adapter for core's PSI worker boundary: it wires a Web
- * Worker into core's {@link WorkerPsiEngine}, so a PSI round's masking runs off
+ * Worker into @alcove/psi's {@link WorkerPsiEngine}, so a PSI round's masking runs off
  * the main thread and the tab stays responsive, as the CLI's `worker_threads`
  * offload does. {@link psiCrypto.worker} is the worker entry. Only bytes, value
  * lists and index lists cross the boundary; the secret key is generated inside

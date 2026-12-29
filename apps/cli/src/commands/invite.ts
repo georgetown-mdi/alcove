@@ -33,13 +33,13 @@ import {
 } from "@alcove/core/config/unusableInvitation";
 import { assertTermsRunnable } from "@alcove/core/exchange";
 import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
-import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
+import { computeCertificateFingerprint } from "@alcove/signing/signingIdentity";
 import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
-import { isBareSignalingHost } from "@alcove/core/config/signalingServerAddress";
+import { isBareSignalingHost } from "@alcove/connection-settings/signalingServerAddress";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { isWebAppAddress } from "@alcove/core/webAppSignaling";
+import { isWebAppAddress } from "@alcove/webrtc/webAppSignaling";
 import type {
   ConnectionConfig,
   FileDropConnectionConfig,
@@ -52,7 +52,7 @@ import type {
   InvitationToken,
 } from "@alcove/core/config/invitation";
 import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type {
   LinkageStrategy,
   LinkageTerms,

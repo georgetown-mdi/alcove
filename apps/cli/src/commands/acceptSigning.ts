@@ -7,7 +7,7 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   certificateAuthorizesIdentity,
   computeCertificateFingerprint,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   existingSigningKeyAdvice,
   PARTNER_SIGNS,
@@ -22,11 +22,11 @@ import {
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type {
   CertificateBody,
   SigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {

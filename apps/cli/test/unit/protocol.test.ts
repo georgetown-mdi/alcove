@@ -25,8 +25,8 @@ import type {
   BuiltExchangeRecord,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/exchangeRecord";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 
 import {
   denyDirectoryWrites,
@@ -327,7 +327,7 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
 
 vi.mock("@alcove/core/exchange", async (importActual) => {
   const actual = await importActual<typeof import("@alcove/core/exchange")>();
-  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
+  const { deriveNextSecret } = await import("@alcove/session/nextSecret");
   // The real runExchange stores the next secret inside its terms exchange
   // through `options.rotation`; every implementation this mock takes makes that
   // store first, as a proceeding terms exchange does -- the responder reports
@@ -389,8 +389,8 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/auth", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/auth")>();
+vi.mock("@alcove/session/auth", async (importActual) => {
+  const actual = await importActual<typeof import("@alcove/session/auth")>();
   return {
     ...actual,
     authenticateConnection: vi.fn(actual.authenticateConnection),
@@ -490,15 +490,15 @@ vi.mock("../../src/connection/ssh2SftpAdapter", () => {
 import {
   NEW_INVITATION_REMEDY,
   authenticateConnection,
-} from "@alcove/core/auth";
+} from "@alcove/session/auth";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import {
   createMessagePipe,
   fromEventConnection,
 } from "@alcove/connection/messageConnection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { describeEntityClusters } from "@alcove/core/entityClusterReport";
+import { describeEntityClusters } from "@alcove/psi/entityClusterReport";
 import {
   AuthenticationError,
   PeerAbortError,
@@ -537,8 +537,8 @@ import {
 import {
   KEX_HANDSHAKE_TIMEOUT_MESSAGE,
   supportedVersions,
-} from "@alcove/core/kex";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+} from "@alcove/session/kex";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
@@ -561,17 +561,17 @@ import { buildOutputTableRows } from "@alcove/core/payloadExchange";
 import {
   parseAgreedTerms,
   AGREED_TERMS_VERSION,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   parseExchangeRecord,
   parseVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/exchangeRecord";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
   withPartnerCertificateCondition,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
@@ -580,7 +580,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
@@ -595,7 +595,7 @@ import { shellWord } from "@alcove/party-files/commandLine";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import {
   isNoHealSaveFailure,
   markNoHealSaveFailure,
@@ -646,7 +646,7 @@ import {
 } from "../../src/util/exit";
 import { loadKeyFile, saveKeyFile } from "../../src/keyFile";
 import type { KeyStore } from "../../src/keyStore";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { vaultKeyStore } from "../../src/vaultKeyStore";
 import { fakeVault, type FakeVault } from "../fakeVault";
@@ -809,8 +809,8 @@ afterEach(async () => {
   vi.mocked(authenticateConnection).mockReset();
   vi.mocked(authenticateConnection).mockImplementation(
     (
-      await vi.importActual<typeof import("@alcove/core/auth")>(
-        "@alcove/core/auth",
+      await vi.importActual<typeof import("@alcove/session/auth")>(
+        "@alcove/session/auth",
       )
     ).authenticateConnection,
   );
@@ -2617,8 +2617,8 @@ test("a single-pass run's stages event names every stage id it emits", async () 
     "@alcove/core/exchange",
   );
   const { SINGLE_PASS_END_MARKER, SINGLE_PASS_STAGE_IDS } =
-    await vi.importActual<typeof import("@alcove/core/psi/singlePassLink")>(
-      "@alcove/core/psi/singlePassLink",
+    await vi.importActual<typeof import("@alcove/psi/singlePassLink")>(
+      "@alcove/psi/singlePassLink",
     );
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
@@ -2683,8 +2683,8 @@ test("a count-only run declaring single-pass lists the cascade's stages and no s
       "@alcove/core/exchange",
     );
   const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
-    typeof import("@alcove/core/psi/singlePassLink")
-  >("@alcove/core/psi/singlePassLink");
+    typeof import("@alcove/psi/singlePassLink")
+  >("@alcove/psi/singlePassLink");
   vi.mocked(describeExchangeStages).mockImplementation(
     actualDescribeExchangeStages,
   );
@@ -4280,13 +4280,12 @@ test.each([
   "%s",
   async (_name, suite, line) => {
     const { authenticateConnection: actualAuthenticateConnection } =
-      await vi.importActual<typeof import("@alcove/core/auth")>(
-        "@alcove/core/auth",
+      await vi.importActual<typeof import("@alcove/session/auth")>(
+        "@alcove/session/auth",
       );
-    const { supportedVersions } =
-      await vi.importActual<typeof import("@alcove/core/kex")>(
-        "@alcove/core/kex",
-      );
+    const { supportedVersions } = await vi.importActual<
+      typeof import("@alcove/session/kex")
+    >("@alcove/session/kex");
     // This process passes the ML-KEM-1024 detection, so both parties offer
     // suite 4 unless one is held to the suite-3 offer.
     if (suite === 3)
@@ -6660,10 +6659,9 @@ test.each([
   { timeout: 30_000 },
   async ({ parties, narrowed, raised }) => {
     if (narrowed) {
-      const { authenticateConnection: actual } =
-        await vi.importActual<typeof import("@alcove/core/auth")>(
-          "@alcove/core/auth",
-        );
+      const { authenticateConnection: actual } = await vi.importActual<
+        typeof import("@alcove/session/auth")
+      >("@alcove/session/auth");
       vi.mocked(authenticateConnection).mockImplementationOnce(
         (conn, auth, role, encrypt, state) =>
           actual(conn, auth, role, encrypt, state, {

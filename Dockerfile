@@ -294,7 +294,7 @@ WORKDIR /work
 
 # --expose-gc lets @alcove/core release the single-pass linkage's transient
 # allocation peak at the phase boundaries (relieveTransientMemory in
-# packages/core/src/psi/singlePassLink.ts), lowering the receiver's peak RSS; a
+# packages/psi/src/singlePassLink.ts), lowering the receiver's peak RSS; a
 # no-op for every other command. Node consumes the flag, so it does not reach
 # the CLI's argv. The entrypoint script applies the PSI engine's heap ceiling
 # (docs/spec/FILE_SYNC_MEMORY.md, "Memory a PSI round needs") to both roles and

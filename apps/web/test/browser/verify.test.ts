@@ -17,24 +17,24 @@ import { createElement } from "react";
 import {
   AGREED_TERMS_VERSION,
   serializeAgreedTerms,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   serializeDualSignedRecord,
   signReceiptBlock,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   buildExchangeRecord,
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 
 import {
   AFTER_FILE_DIALOG_MS,
@@ -64,14 +64,14 @@ import type {
   CommittedPayload,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import type { PageTrace } from "./pageTrace";
 

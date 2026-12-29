@@ -45,7 +45,7 @@ describe("the real tree", () => {
       const { files, violations: found } = scanRepo(repoRoot);
       expect(found).toEqual([]);
       expect(files).toContain(
-        "packages/core/src/connection/encryptedMessageConnection.ts",
+        "packages/session/src/encryptedMessageConnection.ts",
       );
       expect(files).toContain("apps/cli/src/resultFile.ts");
       expect(files).toContain("apps/console/src/jobs/workdir.ts");

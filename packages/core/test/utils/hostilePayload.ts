@@ -1,5 +1,8 @@
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import { partFrame, payloadPartBody } from "./matchedListPartFrames.ts";
+import {
+  partFrame,
+  payloadPartBody,
+} from "@alcove/psi/testing/matchedListPartFrames";
 
 /**
  * `conn` with this party's outbound payload frame swapped for `hostilePayload`

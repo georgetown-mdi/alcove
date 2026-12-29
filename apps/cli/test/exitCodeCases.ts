@@ -6,7 +6,7 @@ import {
   UsageError,
   ProtocolRefusalError,
 } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 

@@ -13,7 +13,10 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "../../src/exchange.ts";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames.ts";
+import {
+  partFrame,
+  payloadPartBody,
+} from "@alcove/psi/testing/matchedListPartFrames";
 import { plainPayload } from "../utils/plainPayload.ts";
 import { prepared } from "../utils/preparedExchange.ts";
 

@@ -2,8 +2,8 @@ import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import { prepareForExchange } from "@alcove/core/exchange";
 
 import {
@@ -44,7 +44,7 @@ import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { HostedSftpRun } from "@exchange/hostedSftpRun";
 import type { OneOffTurnToken } from "@exchange/oneOffTurnKey";
 import type { RunOutputs } from "@psi/runOutputs";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 import type { Transport } from "@psi/transportChooser";
 
 const log = getLogger("browserInviterRun");

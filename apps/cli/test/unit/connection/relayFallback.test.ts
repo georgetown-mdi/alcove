@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 
-import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
+import { raceWebRtcAgainstRelays } from "@alcove/relay/relayFallback";
 import {
   AuthenticationError,
   ConnectionError,
@@ -25,12 +25,12 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   ParkedRelay,
   WebRtcPathFailure,
-} from "@alcove/core/connection/relayFallback";
+} from "@alcove/relay/relayFallback";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 // The CLI's side of core's fallback race: what it resolves with, which
 // failure stays fatal, what it closes and how it logs. The race itself is
-// held in packages/core/test/connection/relayFallback.test.ts.
+// held in packages/relay/test/relayFallback.test.ts.
 
 const webRtcDials = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 

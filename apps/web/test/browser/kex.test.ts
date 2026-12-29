@@ -14,18 +14,18 @@ import {
   responderConfirmTag,
   responderMessage2,
   runKex,
-} from "@alcove/core/kex";
+} from "@alcove/session/kex";
 import {
   behindNotice,
   historyProof,
   historyVerifierBytes,
-} from "@alcove/core/rotationHistory";
+} from "@alcove/session/rotationHistory";
 import {
   deriveNextSecret,
   importRotationValue,
   unwrapRotationValue,
   wrapRotationValue,
-} from "@alcove/core/nextSecret";
+} from "@alcove/session/nextSecret";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import vectorsRaw from "../../../../packages/testkit/vectors/kex-vectors.json?raw";
@@ -558,7 +558,7 @@ describe("key exchange in the browser", () => {
 
 // Suite 4 (docs/spec/KEY_EXCHANGE.md, "Suite 4: P-256 ECDH with ML-KEM-1024")
 // on Chromium's own ML-KEM-1024, the counterpart of
-// packages/core/test/kexSuite4.test.ts.
+// packages/session/test/kexSuite4.test.ts.
 
 const ML_KEM_1024 = { name: "ML-KEM-1024" } as const;
 

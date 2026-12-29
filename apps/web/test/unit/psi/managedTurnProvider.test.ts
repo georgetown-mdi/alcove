@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   PROVIDER_TURN_CREDENTIAL_TTL_SECONDS,
   turnProviderMintRequest,
-} from "@alcove/core/turnProvider";
+} from "@alcove/relay/turnProvider";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";

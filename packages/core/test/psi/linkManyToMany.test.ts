@@ -12,9 +12,9 @@ const closureCheck = vi.hoisted(() => ({
   returned: undefined as unknown,
 }));
 
-vi.mock("../../src/psi/entityClosure.ts", async (importOriginal) => {
+vi.mock("@alcove/psi/entityClosure", async (importOriginal) => {
   const original =
-    await importOriginal<typeof import("../../src/psi/entityClosure.ts")>();
+    await importOriginal<typeof import("@alcove/psi/entityClosure")>();
   const counted: typeof original.assertRoundDiagonalClosure = (
     id,
     table,
@@ -44,15 +44,15 @@ async function withRelabeledRounds<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
-import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
-import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+import { linkViaPSI } from "@alcove/psi/cascadeLink";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
+import { fanOutFreeBounds } from "@alcove/psi/testing/singlePassBounds";
 import {
   createMessagePipe,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
-import { entityClusters } from "../../src/psi/entityClosure.ts";
-import type { EntityClusterSummary } from "../../src/psi/entityClosure.ts";
+import { entityClusters } from "@alcove/psi/entityClosure";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import {
   InternalConsistencyError,
   ConnectionError,
@@ -61,16 +61,16 @@ import { matchedPairCount } from "../../src/exchange.ts";
 import { buildOutputTable, preparePayload } from "../../src/payloadExchange.ts";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { CSVRow } from "@alcove/csv/file";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts.ts";
-import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
+import { receivePsiSet, sendPsiSet } from "@alcove/psi/psiSetParts";
+import { setupOrderUncheckedJoiner } from "@alcove/psi/testing/setupOrderUncheckedJoiner";
 import {
   partFrame,
   readPartFrame,
   receiveHandPlayedRoundTable,
   sendHandPlayedOriginalIndexList,
-} from "../utils/matchedListPartFrames.ts";
-import { RETURNED_ELEMENT_LAYOUT } from "../../src/internal/psi/uint32ListParts.ts";
+} from "@alcove/psi/testing/matchedListPartFrames";
+import { RETURNED_ELEMENT_LAYOUT } from "@alcove/psi/uint32ListParts";
 import {
   MAX_FRAME_SIZE_BYTES,
   MAX_RECORD_COUNT,
@@ -82,7 +82,7 @@ import {
   type CascadeRun,
   type CascadeRunOptions,
   type Deviation,
-} from "../utils/psiRuns.ts";
+} from "@alcove/psi/testing/psiRuns";
 
 // Both-sided deduplicating matching at the cascade boundary: each party keeps a
 // value several of its own records hold, contributes it once, and attributes a

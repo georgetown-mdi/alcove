@@ -10,7 +10,7 @@ import {
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/core/config/invitation";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 

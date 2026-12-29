@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import {
   boundIdentityOf,
   certificateOnlyLoadCases,
-} from "@alcove/core/testing/records/signingIdentityDocuments";
+} from "@alcove/signing/testing/signingIdentityDocuments";
 import { loadSigningCertificate } from "@alcove/party-files/signingIdentityFile";
 
 // The certificate-only load over the set of documents the core module imported

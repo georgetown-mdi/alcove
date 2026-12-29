@@ -316,7 +316,7 @@ export interface RelayUrls {
  * `allowedRelays` leaves out, and its STUN urls likewise, none left out;
  * any STUN url listed replaces the default STUN server
  * (`buildIceServers`). With neither it is none. The command line lists the
- * urls the same way (`selectRunRelay` in core).
+ * urls the same way (`selectRunRelay` in @alcove/relay).
  */
 export function relayForRun(
   invitationRelay: RelayUrls | undefined,

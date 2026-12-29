@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 
 import {
   BROWSER_SIGNING_OFF,
@@ -22,8 +22,8 @@ import {
 import { signedRunReceipt } from "../../../src/psi/signedRunReceipt.js";
 
 import type { BrowserSigningIdentity } from "../../../src/psi/signingIdentityStore.js";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 const HANDLE = { certificate: {} } as unknown as SigningKeyHandle;
 

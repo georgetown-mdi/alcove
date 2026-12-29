@@ -36,7 +36,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 // Headers chosen from inferMetadata's exact-match alias table, as the acceptor
 // columns model's own fixture is: three linkage types and one unrecognized

@@ -1,17 +1,17 @@
 import {
   EXCHANGE_RECORD_VERSION,
   buildExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 
 import type {
   CommittedPayload,
   ExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 /**
  * Real exchange records for the accounting-of-disclosures suites, built through
- * core's own {@link buildExchangeRecord} rather than hand-written object literals.
+ * @alcove/records's own {@link buildExchangeRecord} rather than hand-written object literals.
  * The accounting's contract is that every fact it shows is a field of the record
  * the run produced, so a fixture that invented the record could not test it: a
  * field core stops deriving would keep passing against a literal.

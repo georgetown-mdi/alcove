@@ -1,7 +1,7 @@
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_worker";
 
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 
 import { runPsiCryptoWorker } from "@psi/workers/psiCryptoWorkerProgram";
 

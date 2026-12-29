@@ -18,10 +18,10 @@ import {
 import {
   isHelloOrJoiningNameOf,
   isProtocolTempName,
-} from "@alcove/core/connection/fileSyncNames";
+} from "@alcove/file-sync/fileSyncNames";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { deriveAbortToken } from "@alcove/core/auth";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import { deriveAbortToken } from "@alcove/session/auth";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -39,9 +39,9 @@ import { isBrowserHostKeyMismatch } from "./browserSsh/browserHostKeyMismatch";
 import type { BrowserHostKeyTrustDeps } from "./browserSsh/browserHostKeyTrust";
 import type { BrowserSftpTransportOptions } from "./browserSsh/browserSftpTransport";
 import type { BrowserSshCredential } from "./browserSsh/browserSshClient";
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { RunConnection } from "./runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 

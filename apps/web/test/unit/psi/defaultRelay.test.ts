@@ -8,11 +8,11 @@ import {
   REMOVED_EXCHANGE_ID_TEXT,
   REMOVED_RELAY_KEY_TEXT,
   enrollRelayKeyWithinWait,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
@@ -25,7 +25,7 @@ import {
   defaultRelayPreviousNotEnrolledNotice,
 } from "../../../src/psi/transport/defaultRelayRefusal.js";
 
-import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
+import type { RelayEnrollmentWithinWait } from "@alcove/relay/relayRegistrarClient";
 
 const REFUSED_NOTICE = defaultRelayNotEnrolledNotice({ cause: "other" });
 const UNANSWERED_NOTICE = defaultRelayNotEnrolledNotice({

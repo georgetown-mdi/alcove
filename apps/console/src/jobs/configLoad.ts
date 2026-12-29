@@ -67,8 +67,8 @@ import {
 } from "@alcove/party-files/configAsWritten";
 import { UsageError } from "@alcove/errors/errors";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
-import { normalizeFiledropPath } from "@alcove/core/connection/fileSyncConnection";
-import { selectRunRelay } from "@alcove/core/relayCredential";
+import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
 import { turnEntryHasAccount } from "@alcove/party-files/turnEntriesEdit";
 
 import {

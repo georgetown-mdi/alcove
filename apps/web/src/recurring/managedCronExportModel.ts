@@ -21,8 +21,8 @@
 import {
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
-} from "@alcove/core/relayCredential";
-import { providerTurnEntryToMint } from "@alcove/core/turnProvider";
+} from "@alcove/relay/relayCredential";
+import { providerTurnEntryToMint } from "@alcove/relay/turnProvider";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { turnUrlStunUrl } from "@alcove/connection-settings/connection";

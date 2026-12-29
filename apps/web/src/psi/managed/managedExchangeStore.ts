@@ -11,7 +11,7 @@
 
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { canonicalString } from "@alcove/document-schema/canonical";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 
 import {
   clearUnfiledExchangeFlag,

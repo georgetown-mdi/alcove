@@ -22,6 +22,8 @@
     "@alcove/document-schema": "file:../../packages/document-schema",
     "@alcove/errors": "file:../../packages/errors",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/session": "file:../../packages/session",
+    "@alcove/signing": "file:../../packages/signing",
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "yaml": "^2.9.1"
   },

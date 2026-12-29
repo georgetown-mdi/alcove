@@ -440,7 +440,7 @@ set a non-approved service indicator". WebCrypto exposes no internal-IV mode --
 `AesGcmParams.iv` is a required member -- so every `crypto.subtle` AES-GCM call
 supplies an IV by construction, on any platform. Alcove's is a deterministic
 12-byte value holding the sender's sequence number, built in application code
-in `packages/core/src/connection/encryptedMessageConnection.ts` and included in
+in `packages/session/src/encryptedMessageConnection.ts` and included in
 the envelope so the receiver reconstructs the same bytes
 ([CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#application-layer-aead)).
 There is no shape of the call under which the IV originates anywhere else.

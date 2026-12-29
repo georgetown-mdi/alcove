@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "vitest";
 
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 
 import { openWebSocketRelayMessageConnection } from "../../src/connection/webrtc/websocketRelayConnection";
 import { startWebSocketRelayProcess } from "../signaling/websocketRelayProcess";

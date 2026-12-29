@@ -10,10 +10,10 @@ import { createECDH } from "node:crypto";
 import loadWasm from "@openmined/psi.js";
 import loadNative from "@openmined/psi.js/psi_native_node.js";
 
-import { decodePsiBinaryFrame } from "../../src/internal/psi/psiBinaryFrame.ts";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
-import { PSIParticipant } from "../../src/psi/participant.ts";
-import { ShardedPsiEngine } from "../../src/psi/shardedPsiEngine.ts";
+import { decodePsiBinaryFrame } from "@alcove/psi/psiBinaryFrame";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
+import { PSIParticipant } from "@alcove/psi/participant";
+import { ShardedPsiEngine } from "@alcove/psi/shardedPsiEngine";
 import {
   curveRightHandSide,
   FIELD_PRIME,
@@ -21,7 +21,10 @@ import {
   P384_CURVE,
   toBigInt,
 } from "@alcove/testkit/p384MaskingReference";
-import { fixedKeyPsiLibrary, psiTestKey } from "../utils/fixedKeyPsiLibrary.ts";
+import {
+  fixedKeyPsiLibrary,
+  psiTestKey,
+} from "@alcove/psi/testing/fixedKeyPsiLibrary";
 import {
   countAllocation,
   expectBuildsAlike,
@@ -263,9 +266,9 @@ async function onEachBackend(
 const engineRequest: FuzzTarget = {
   name: "engine-request",
   sources: [
-    "packages/core/src/psi/psiEngine.ts",
-    "packages/core/src/psi/shardedPsiEngine.ts",
-    "packages/core/src/internal/psi/psiBinaryFrame.ts",
+    "packages/psi/src/psiEngine.ts",
+    "packages/psi/src/shardedPsiEngine.ts",
+    "packages/psi/src/psiBinaryFrame.ts",
     "packages/connection/src/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
@@ -347,8 +350,8 @@ const isAscendingSetup = (set: Uint8Array): boolean =>
 const engineMatch: FuzzTarget = {
   name: "engine-match",
   sources: [
-    "packages/core/src/psi/psiEngine.ts",
-    "packages/core/src/internal/psi/psiBinaryFrame.ts",
+    "packages/psi/src/psiEngine.ts",
+    "packages/psi/src/psiBinaryFrame.ts",
     "packages/connection/src/psiElementScan.ts",
   ],
   pullRequestCases: 1_500,
@@ -622,10 +625,10 @@ function blocksOf(
 const countOnlyRounds: FuzzTarget = {
   name: "count-only-rounds",
   sources: [
-    "packages/core/src/psi/participant.ts",
-    "packages/core/src/psi/psiEngine.ts",
-    "packages/core/src/internal/psi/countOnlyPermutation.ts",
-    "packages/core/src/psi/psiSetParts.ts",
+    "packages/psi/src/participant.ts",
+    "packages/psi/src/psiEngine.ts",
+    "packages/psi/src/internal/countOnlyPermutation.ts",
+    "packages/psi/src/psiSetParts.ts",
   ],
   pullRequestCases: 1_500,
   prepare: prepareKnownPoints,

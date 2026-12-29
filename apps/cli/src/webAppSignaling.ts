@@ -1,5 +1,5 @@
-import { resolveWebAppSignalingServer as resolveInCore } from "@alcove/core/webAppSignaling";
-import type { ResolveWebAppSignalingServerOptions } from "@alcove/core/webAppSignaling";
+import { resolveWebAppSignalingServer as resolveInCore } from "@alcove/webrtc/webAppSignaling";
+import type { ResolveWebAppSignalingServerOptions } from "@alcove/webrtc/webAppSignaling";
 
 /** What a refusal tells the operator to give instead of the web app's address. */
 const INSTEAD =

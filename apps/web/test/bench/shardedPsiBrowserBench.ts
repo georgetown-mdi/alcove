@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import type { AddressInfo } from "node:net";
 
 // Browser half of the worker-sharding evaluation: the same split measured on the
-// node path (packages/core/test/bench/shardedPsiWasmBench.ts), run in real
+// node path (packages/psi/test/shardedPsiWasmBench.ts), run in real
 // Chromium over Web Workers. Each worker loads the vendored WASM worker build
 // and builds its own client from the SAME key, so the concatenated masked
 // elements are the bytes one worker would have produced -- checked here on every

@@ -5,7 +5,7 @@ import { expect, inject, test } from "vitest";
 import Peer from "peerjs";
 
 import { ConnectionError } from "@alcove/errors/errors";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 

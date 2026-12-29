@@ -10,10 +10,10 @@ import {
   PeerJsFrameEncoder,
   chunkPacked,
   packCloseSentinel,
-} from "@alcove/core/connection/peerjsWire";
+} from "@alcove/webrtc/peerjsWire";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_STRING_BYTES } from "@alcove/connection/binaryPackBounds";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { classifyFailure } from "@alcove/core/failureClass";
 
 import {

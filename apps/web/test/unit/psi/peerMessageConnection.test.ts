@@ -6,8 +6,8 @@ import { BROWSER_QUEUE_BYTE_CAPACITY } from "@alcove/connection/messageConnectio
 import { ConnectionError } from "@alcove/errors/errors";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { PeerJsFrameEncoder } from "@alcove/webrtc/peerjsWire";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { openPeerMessageConnection } from "../../../src/psi/transport/peerMessageConnection.js";

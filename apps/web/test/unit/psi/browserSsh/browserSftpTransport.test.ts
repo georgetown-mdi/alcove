@@ -15,13 +15,13 @@ import {
   SFTP_HEARTBEAT_INTERVAL_MS,
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
-} from "@alcove/core/connection/transportOperationBounds";
+} from "@alcove/file-sync/transportOperationBounds";
 import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
+import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 
 import {
   BrowserSftpConnectTimeoutError,

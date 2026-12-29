@@ -42,7 +42,7 @@ import type {
   BrowserHostKeyTrustDeps,
 } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { HostedSftpConnectionValues } from "@exchange/hostedSftpConnection";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
 
 // The parts of a hosted SFTP inviter, each on its own: the connection form

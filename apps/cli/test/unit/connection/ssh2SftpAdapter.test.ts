@@ -14,7 +14,7 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
-import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/core/connection/transportOperationBounds";
+import { SFTP_HEARTBEAT_INTERVAL_MS } from "@alcove/file-sync/transportOperationBounds";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
@@ -2572,7 +2572,7 @@ describe("fatal wrapper-error guard", () => {
 // idle timer). The heartbeat must fire on the interval when the session is idle,
 // and must stop on every terminal path -- end() and a fatal wrapper error -- so
 // nothing keeps beating on a torn-down or dead session. The interval/idle/
-// in-flight-suppression logic itself is unit-tested against core's
+// in-flight-suppression logic itself is unit-tested against @alcove/file-sync's
 // SftpHeartbeat; these pin the adapter's wiring of it.
 
 describe("session heartbeat and TCP keepalive", () => {

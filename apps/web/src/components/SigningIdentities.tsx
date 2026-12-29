@@ -9,7 +9,7 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 
-import { isDualCertificate } from "@alcove/core/records/signingIdentity";
+import { isDualCertificate } from "@alcove/signing/signingIdentity";
 
 import { alertRoleFor } from "@theme";
 

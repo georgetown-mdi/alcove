@@ -1,0 +1,810 @@
+import { Readable } from "node:stream";
+
+import { describe, expect, test } from "vitest";
+
+import { buildExchangeRecord } from "../src/exchangeRecord.ts";
+
+import { loadCSVFile } from "@alcove/csv/file";
+import {
+  deriveOurIdColumn,
+  recordAlterationIsTheOnlyExplanation,
+  reproductionMismatchCauses,
+  resuppliedFilesAreFromAnotherRun,
+  toRetainedResult,
+  verifyExchangeRecord,
+} from "../src/recordVerification.ts";
+
+import type {
+  CommitmentName,
+  CommittedPayload,
+  ExchangeRecordInputs,
+} from "../src/exchangeRecord.ts";
+import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+
+import type {
+  CommitmentStatus,
+  RecordVerificationReport,
+} from "../src/recordVerification.ts";
+import type { CanonicalValue } from "@alcove/document-schema/canonical";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
+
+// --- Fixtures ----------------------------------------------------------------
+
+const termsA: LinkageTerms = {
+  version: "1.0.0",
+  identity: "Party A",
+  date: "2025-01-01",
+  algorithm: "psi",
+  linkageStrategy: "cascade",
+  output: { expectsOutput: true, shareWithPartner: true },
+  deduplicate: false,
+  linkageFields: [{ name: "ssn", type: "ssn" }],
+  linkageKeys: [{ name: "SSN", elements: [{ field: "ssn" }] }],
+};
+const termsB: LinkageTerms = { ...termsA, identity: "Party B" };
+
+// The received payload holds a genuine null cell, so the null-vs-empty
+// re-supply guard below has something to distinguish.
+const localPayloadSent: CommittedPayload = {
+  columns: ["dose"],
+  rows: [["10mg"], ["20mg"]],
+};
+const partnerPayloadReceived: CommittedPayload = {
+  columns: ["status"],
+  rows: [["active"], [null]],
+};
+const associationTable: AssociationTable = [
+  [0, 2],
+  [1, 0],
+];
+
+const baseInputs: ExchangeRecordInputs = {
+  localTerms: termsA,
+  partnerTerms: termsB,
+  contributedLinkageFields: ["ssn"],
+  outcome: "completed",
+  certificateMismatchObserved: false,
+  recordsExposed: 5,
+  resultSize: 2,
+  associationTable,
+  localPayloadSent,
+  partnerPayloadReceived,
+  createdAt: "2026-01-02T03:04:05.000Z",
+};
+
+// The exact data sets to re-supply, keyed by commitment name.
+const fullData: Record<string, CanonicalValue> = {
+  localPayloadSent,
+  partnerPayloadReceived,
+  associationTable: associationTable as unknown as CanonicalValue,
+};
+
+// --- Tests -------------------------------------------------------------------
+
+describe("verifyExchangeRecord", () => {
+  test("verifies when the exact data and both parties' terms are re-supplied", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: fullData,
+      localTerms: termsA,
+      partnerTerms: termsB,
+    });
+    expect(report.outcome).toBe("verified");
+    expect(report.termsHash).toBe("verified");
+    expect(report.commitments).toEqual({
+      localPayloadSent: "verified",
+      partnerPayloadReceived: "verified",
+      associationTable: "verified",
+    });
+  });
+
+  test("auditor mode (no data, no terms) is incomplete, never failed", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys);
+    expect(report.outcome).toBe("incomplete");
+    expect(report.termsHash).toBe("not-checked");
+    expect(report.commitments).toEqual({
+      localPayloadSent: "not-supplied",
+      partnerPayloadReceived: "not-supplied",
+      associationTable: "not-supplied",
+    });
+  });
+
+  test("a wrong commitment opening fails distinctly and localizes the failure", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: {
+        ...fullData,
+        // Same columns, different value in the second row.
+        partnerPayloadReceived: {
+          columns: ["status"],
+          rows: [["active"], ["inactive"]],
+        },
+      },
+      localTerms: termsA,
+      partnerTerms: termsB,
+    });
+    expect(report.outcome).toBe("failed");
+    expect(report.commitments.partnerPayloadReceived).toBe("mismatch");
+    // Only the tampered set fails; the others still verify.
+    expect(report.commitments.localPayloadSent).toBe("verified");
+    expect(report.commitments.associationTable).toBe("verified");
+  });
+
+  test("re-supplied data in a different row order does not open (byte-identical guard)", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: {
+        ...fullData,
+        // The same pairs, reordered: RFC 8785 array order is significant, so the
+        // canonical bytes -- and the commitment -- differ.
+        associationTable: [
+          [2, 0],
+          [0, 1],
+        ] as unknown as CanonicalValue,
+      },
+    });
+    expect(report.commitments.associationTable).toBe("mismatch");
+    expect(report.outcome).toBe("failed");
+  });
+
+  test("re-supplied data that maps a null cell to an empty string does not open", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: {
+        ...fullData,
+        // The committed row is [null]; re-supplying "" instead is a different
+        // canonical encoding, so it must not open.
+        partnerPayloadReceived: {
+          columns: ["status"],
+          rows: [["active"], [""]],
+        },
+      },
+    });
+    expect(report.commitments.partnerPayloadReceived).toBe("mismatch");
+    expect(report.outcome).toBe("failed");
+  });
+
+  test("a mismatched terms hash fails distinctly", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: fullData,
+      localTerms: termsA,
+      partnerTerms: { ...termsB, identity: "Someone Else" },
+    });
+    expect(report.termsHash).toBe("mismatch");
+    expect(report.outcome).toBe("failed");
+  });
+
+  test("terms not re-supplied leaves the terms hash unchecked (incomplete)", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, { data: fullData });
+    expect(report.termsHash).toBe("not-checked");
+    // Every commitment opened, but the terms hash was not checked.
+    expect(report.commitments).toEqual({
+      localPayloadSent: "verified",
+      partnerPayloadReceived: "verified",
+      associationTable: "verified",
+    });
+    expect(report.outcome).toBe("incomplete");
+  });
+
+  test("a commitment whose salt is missing is unopenable, not failed", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    // Drop the (optional) association-table salt: the commitment is still in the
+    // record, so it is unopenable rather than absent.
+    const { associationTable: _omit, ...saltsWithoutTable } = keys.salts;
+    const report = await verifyExchangeRecord(
+      record,
+      { ...keys, salts: saltsWithoutTable },
+      { data: fullData, localTerms: termsA, partnerTerms: termsB },
+    );
+    expect(report.commitments.associationTable).toBe("unopenable");
+    expect(report.outcome).toBe("incomplete");
+  });
+
+  test("a held-no-table record does not report the absent association table", async () => {
+    // A party that received no output holds no association table, so neither
+    // the record nor the keys contains it -- a legitimate absence, not
+    // reported. The same party is not entitled to the result size either
+    // (the gate is both parties receiving output), so the record states none.
+    const {
+      associationTable: _omitTable,
+      resultSize: _omitSize,
+      ...withoutTable
+    } = baseInputs;
+    const { record, keys } = await buildExchangeRecord(withoutTable);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: { localPayloadSent, partnerPayloadReceived },
+      localTerms: termsA,
+      partnerTerms: termsB,
+    });
+    expect("associationTable" in report.commitments).toBe(false);
+    expect(report.commitments.localPayloadSent).toBe("verified");
+    expect(report.outcome).toBe("verified");
+  });
+
+  test("a mandatory commitment absent from the record is a failure, not incomplete", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    // Strip a mandatory commitment from the record but leave its (now orphaned)
+    // salt in the keys. A parsed record can never reach this -- the schema
+    // requires the mandatory pair -- but a hand-built one could; the verifier
+    // must treat it as a definite failure, matching verifyRecordCommitments,
+    // rather than downgrading it to incomplete because a salt happens to remain.
+    const commitments = { ...record.commitments };
+    delete (commitments as { localPayloadSent?: string }).localPayloadSent;
+    const report = await verifyExchangeRecord(
+      { ...record, commitments },
+      keys,
+      { data: fullData, localTerms: termsA, partnerTerms: termsB },
+    );
+    expect(report.commitments.localPayloadSent).toBe("unopenable");
+    expect(report.outcome).toBe("failed");
+  });
+
+  test("a malformed commitment value yields a verdict, not a crash (fail-safe)", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    // A base64url-invalid commitment cannot be decoded; verification must report a
+    // mismatch rather than throw.
+    const tampered = {
+      ...record,
+      commitments: {
+        ...record.commitments,
+        localPayloadSent: "not-valid-base64!!",
+      },
+    };
+    const report = await verifyExchangeRecord(tampered, keys, {
+      data: fullData,
+    });
+    expect(report.commitments.localPayloadSent).toBe("mismatch");
+    expect(report.outcome).toBe("failed");
+  });
+});
+
+// --- The recorded result size ------------------------------------------------
+
+// No commitment covers the result size, so verification recounts it from the
+// association table the record does commit to. `baseInputs` records 2 against a
+// two-pair table, so a tampered figure is the same record with a different
+// integer in that one cleartext field -- the alteration an auditor holding the
+// record and the holder's files could not otherwise see.
+describe("verifyExchangeRecord checks the recorded result size", () => {
+  test("the untampered figure verifies against the re-supplied pairing", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: fullData,
+      localTerms: termsA,
+      partnerTerms: termsB,
+    });
+    expect(report.resultSize).toBe("verified");
+    expect(report.outcome).toBe("verified");
+  });
+
+  test("a tampered figure fails and is named apart from the commitments", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(
+      { ...record, resultSize: 7 },
+      keys,
+      { data: fullData, localTerms: termsA, partnerTerms: termsB },
+    );
+    expect(report.resultSize).toBe("mismatch");
+    expect(report.outcome).toBe("failed");
+    // The field at fault is the result size alone: every commitment opened and
+    // the terms hash re-derived, so nothing else in the report is implicated.
+    expect(report.commitments).toEqual({
+      localPayloadSent: "verified",
+      partnerPayloadReceived: "verified",
+      associationTable: "verified",
+    });
+    expect(report.termsHash).toBe("verified");
+  });
+
+  test("a figure one off the pair count still fails", async () => {
+    // The plausible tamper is a small edit, not a wild one: the check is an
+    // equality against the count, not a range or a plausibility test.
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(
+      { ...record, resultSize: 1 },
+      keys,
+      { data: fullData },
+    );
+    expect(report.resultSize).toBe("mismatch");
+    expect(report.outcome).toBe("failed");
+  });
+
+  test("a record stating no result size reports none, and that is not a fault", async () => {
+    const { resultSize: _omit, ...withoutSize } = baseInputs;
+    const { record, keys } = await buildExchangeRecord(withoutSize);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: fullData,
+      localTerms: termsA,
+      partnerTerms: termsB,
+    });
+    expect("resultSize" in report).toBe(false);
+    expect(report.outcome).toBe("verified");
+  });
+
+  test("a result that was not re-supplied leaves the figure unchecked", async () => {
+    // The auditor case for this field: no pairing was re-supplied, so nothing
+    // was recounted -- reported as unchecked, never as verified.
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: { localPayloadSent, partnerPayloadReceived },
+      localTerms: termsA,
+      partnerTerms: termsB,
+    });
+    expect(report.resultSize).toBe("not-supplied");
+    expect(report.outcome).toBe("incomplete");
+  });
+
+  test("a tampered figure with no result re-supplied is unchecked, not verified", async () => {
+    // The fail-safe half of the contract stated against a record that IS
+    // altered: with nothing to recount from, the verdict withholds rather than
+    // passing the altered figure.
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(
+      { ...record, resultSize: 7 },
+      keys,
+      { data: { localPayloadSent, partnerPayloadReceived } },
+    );
+    expect(report.resultSize).toBe("not-supplied");
+    expect(report.outcome).toBe("incomplete");
+  });
+
+  test("a keys file with no association-table salt leaves the figure unchecked", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const { associationTable: _omit, ...saltsWithoutTable } = keys.salts;
+    const report = await verifyExchangeRecord(
+      record,
+      { ...keys, salts: saltsWithoutTable },
+      { data: fullData, localTerms: termsA, partnerTerms: termsB },
+    );
+    expect(report.commitments.associationTable).toBe("unopenable");
+    expect(report.resultSize).toBe("unopenable");
+    expect(report.outcome).toBe("incomplete");
+  });
+
+  test("a pairing that did not open leaves the figure unchecked, never at fault", async () => {
+    // A re-supplied table that does not reproduce its commitment says nothing
+    // about the recorded figure: the fault is reported on the commitment, and
+    // the result size withholds rather than joining the accusation.
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: {
+        ...fullData,
+        associationTable: [
+          [0, 1, 2],
+          [2, 0, 1],
+        ] as unknown as CanonicalValue,
+      },
+    });
+    expect(report.commitments.associationTable).toBe("mismatch");
+    expect(report.resultSize).toBe("unopenable");
+    expect(report.outcome).toBe("failed");
+  });
+
+  test("a record with a size but no pairing at all leaves it unchecked", async () => {
+    // The count-only shape: the run produced no pairing, so the record commits
+    // to none while still recording the count. Nothing reproduces the figure,
+    // so it reports unchecked -- the verdict cannot reach "verified".
+    const { associationTable: _omit, ...withoutTable } = baseInputs;
+    const { record, keys } = await buildExchangeRecord(withoutTable);
+    const report = await verifyExchangeRecord(
+      { ...record, resultSize: 2 },
+      keys,
+      {
+        data: { localPayloadSent, partnerPayloadReceived },
+        localTerms: termsA,
+        partnerTerms: termsB,
+      },
+    );
+    expect("associationTable" in report.commitments).toBe(false);
+    expect(report.resultSize).toBe("unopenable");
+    expect(report.outcome).toBe("incomplete");
+  });
+
+  test("a re-supplied pairing with no readable pair count is unchecked", async () => {
+    // Halves of different lengths hold no pair count -- each entry is one
+    // pair read across both -- so the figure is withheld rather than
+    // compared against a guessed one. The record commits to the shape, so
+    // reaching this needs a hand-built pair; the fail-safe contract still
+    // owes a verdict, not a throw.
+    const lopsided = [[0, 1], [0]] as unknown as CanonicalValue;
+    const { record, keys } = await buildExchangeRecord({
+      ...baseInputs,
+      associationTable: lopsided as unknown as AssociationTable,
+    });
+    const report = await verifyExchangeRecord(record, keys, {
+      data: { ...fullData, associationTable: lopsided },
+    });
+    expect(report.commitments.associationTable).toBe("verified");
+    expect(report.resultSize).toBe("unopenable");
+    expect(report.outcome).toBe("incomplete");
+  });
+
+  // A pair count is read only off a value shaped as the pairing the record
+  // commits to. Each shape below is committed AND re-supplied, so its commitment
+  // opens and the recount is the only thing left to withhold the figure: a
+  // counted figure here would put "verified" on a record whose committed value
+  // is not a pairing at all. Reaching any of them takes a hand-built record --
+  // the exchange commits an AssociationTable -- and the fail-safe contract still
+  // owes a verdict rather than a throw.
+  const unreadableShapes: Array<{ label: string; table: CanonicalValue }> = [
+    { label: "not an array at all", table: "two pairs" },
+    {
+      label: "an object rather than two halves",
+      table: { our: [0, 1], partner: [1, 0] },
+    },
+    {
+      label: "three halves",
+      table: [
+        [0, 1],
+        [1, 0],
+        [9, 9],
+      ],
+    },
+    { label: "a single half", table: [[0, 1]] },
+    {
+      label: "two halves of objects",
+      table: [
+        [{ row: 0 }, { row: 1 }],
+        [{ row: 1 }, { row: 0 }],
+      ],
+    },
+    {
+      label: "two halves of nested arrays",
+      table: [
+        [[0], [1]],
+        [[1], [0]],
+      ],
+    },
+    {
+      label: "two halves of strings",
+      table: [
+        ["0", "1"],
+        ["1", "0"],
+      ],
+    },
+    {
+      label: "with a negative row index",
+      table: [
+        [0, -1],
+        [1, 0],
+      ],
+    },
+    {
+      label: "with a fractional row index",
+      table: [
+        [0, 1.5],
+        [1, 0],
+      ],
+    },
+  ];
+
+  test.each(unreadableShapes)(
+    "a committed value $label is not recounted, and never verifies",
+    async ({ table }) => {
+      const { record, keys } = await buildExchangeRecord({
+        ...baseInputs,
+        associationTable: table as unknown as AssociationTable,
+      });
+      const report = await verifyExchangeRecord(record, keys, {
+        data: { ...fullData, associationTable: table },
+      });
+      expect(report.commitments.associationTable).toBe("verified");
+      expect(report.resultSize).toBe("unopenable");
+      expect(report.outcome).toBe("incomplete");
+    },
+  );
+});
+
+// --- The record-alteration verdict guard -------------------------------------
+
+// The guard both verification consumers ask before dropping the
+// altered-or-wrong-file hedge and stating flatly that the record was
+// altered. The shapes below are hand-built rather than verified out of a
+// record, since the guard is exported and takes a plain report: an empty
+// commitment map, a map with no association table, a figure at fault under
+// a verdict that did not fail are all shapes no core-built report reaches,
+// and an accusation may not rest on a sweep that passes because there was
+// nothing to sweep.
+describe("resuppliedFilesAreFromAnotherRun", () => {
+  // Another run of the same exchange: the same parties and terms, a
+  // different match.
+  const anotherRunData: Record<string, CanonicalValue> = {
+    localPayloadSent: { columns: ["dose"], rows: [["10mg"]] },
+    partnerPayloadReceived: { columns: ["status"], rows: [["active"]] },
+    associationTable: [[0], [1]] as unknown as CanonicalValue,
+  };
+
+  test("another run's files against this record's terms are that case", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: anotherRunData,
+      localTerms: termsA,
+      partnerTerms: termsB,
+    });
+    expect(report.outcome).toBe("failed");
+    expect(resuppliedFilesAreFromAnotherRun(report)).toBe(true);
+  });
+
+  test("the same files with the terms unchecked are not", async () => {
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys, {
+      data: anotherRunData,
+    });
+    expect(resuppliedFilesAreFromAnotherRun(report)).toBe(false);
+  });
+
+  const notThatCase: Array<[string, RecordVerificationReport]> = [
+    [
+      "a verdict that verified",
+      {
+        outcome: "verified",
+        termsHash: "verified",
+        commitments: { partnerPayloadReceived: "verified" },
+      },
+    ],
+    [
+      "terms that do not re-derive the hash",
+      {
+        outcome: "failed",
+        termsHash: "mismatch",
+        commitments: { partnerPayloadReceived: "mismatch" },
+      },
+    ],
+    [
+      "a recorded size the opened pairing contradicts",
+      {
+        outcome: "failed",
+        termsHash: "verified",
+        commitments: {
+          partnerPayloadReceived: "mismatch",
+          associationTable: "verified",
+        },
+        resultSize: "mismatch",
+      },
+    ],
+    [
+      "a commitment with no salt to open it",
+      {
+        outcome: "failed",
+        termsHash: "verified",
+        commitments: {
+          localPayloadSent: "unopenable",
+          associationTable: "mismatch",
+        },
+      },
+    ],
+    [
+      "only the sent payload failing",
+      {
+        outcome: "failed",
+        termsHash: "verified",
+        commitments: {
+          localPayloadSent: "mismatch",
+          partnerPayloadReceived: "verified",
+          associationTable: "verified",
+        },
+      },
+    ],
+  ];
+  test.each(notThatCase)("%s is not that case", (_label, report) => {
+    expect(resuppliedFilesAreFromAnotherRun(report)).toBe(false);
+  });
+});
+
+describe("recordAlterationIsTheOnlyExplanation", () => {
+  const onlyTheFigureAtFault: RecordVerificationReport = {
+    outcome: "failed",
+    termsHash: "verified",
+    commitments: {
+      localPayloadSent: "verified",
+      partnerPayloadReceived: "verified",
+      associationTable: "verified",
+    },
+    resultSize: "mismatch",
+  };
+
+  function withCommitment(
+    name: CommitmentName,
+    status: CommitmentStatus,
+  ): RecordVerificationReport {
+    const commitments: Partial<Record<CommitmentName, CommitmentStatus>> = {
+      ...onlyTheFigureAtFault.commitments,
+    };
+    commitments[name] = status;
+    return { ...onlyTheFigureAtFault, commitments };
+  }
+
+  test("the recorded figure alone at fault is the record's own alteration", () => {
+    expect(recordAlterationIsTheOnlyExplanation(onlyTheFigureAtFault)).toBe(
+      true,
+    );
+  });
+
+  test("the report a real tampered figure produces reaches the guard", async () => {
+    // The hand-built shape above, held against the verdict verification
+    // actually emits: the matrix cannot drift onto a report core never writes.
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(
+      { ...record, resultSize: 7 },
+      keys,
+      { data: fullData, localTerms: termsA, partnerTerms: termsB },
+    );
+    expect(recordAlterationIsTheOnlyExplanation(report)).toBe(true);
+  });
+
+  const unverifiedElement: Array<{
+    label: string;
+    report: RecordVerificationReport;
+  }> = [
+    {
+      label: "a figure at fault under a verdict that verified",
+      report: { ...onlyTheFigureAtFault, outcome: "verified" },
+    },
+    {
+      label: "a figure at fault under a verdict that is merely incomplete",
+      report: { ...onlyTheFigureAtFault, outcome: "incomplete" },
+    },
+    {
+      label: "a result size that recounted",
+      report: {
+        ...onlyTheFigureAtFault,
+        outcome: "verified",
+        resultSize: "verified",
+      },
+    },
+    {
+      label: "a result size with no re-supplied pairing to recount",
+      report: {
+        ...onlyTheFigureAtFault,
+        outcome: "incomplete",
+        resultSize: "not-supplied",
+      },
+    },
+    {
+      label: "a result size with no opened pairing behind it",
+      report: {
+        ...onlyTheFigureAtFault,
+        outcome: "incomplete",
+        resultSize: "unopenable",
+      },
+    },
+    {
+      label: "a record stating no result size at all",
+      report: {
+        outcome: "verified",
+        termsHash: "verified",
+        commitments: onlyTheFigureAtFault.commitments,
+      },
+    },
+    {
+      label: "an unchecked agreed-terms hash",
+      report: { ...onlyTheFigureAtFault, termsHash: "not-checked" },
+    },
+    {
+      label: "an agreed-terms hash that did not re-derive",
+      report: { ...onlyTheFigureAtFault, termsHash: "mismatch" },
+    },
+    ...(
+      [
+        "localPayloadSent",
+        "partnerPayloadReceived",
+        "associationTable",
+      ] as const
+    ).flatMap((name) =>
+      (["mismatch", "not-supplied", "unopenable"] as const).map((status) => ({
+        label: `commitment ${name} reported ${status}`,
+        report: withCommitment(name, status),
+      })),
+    ),
+    {
+      label: "an empty commitment map",
+      report: { ...onlyTheFigureAtFault, commitments: {} },
+    },
+    {
+      label: "a commitment map with no association table",
+      report: {
+        ...onlyTheFigureAtFault,
+        commitments: {
+          localPayloadSent: "verified",
+          partnerPayloadReceived: "verified",
+        },
+      },
+    },
+  ];
+
+  test.each(unverifiedElement)(
+    "$label leaves the alteration unclaimed",
+    ({ report }) => {
+      expect(recordAlterationIsTheOnlyExplanation(report)).toBe(false);
+    },
+  );
+});
+
+function csvStream(text: string): Readable {
+  const stream = new Readable({ read() {} });
+  stream.push(Buffer.from(text, "utf8"));
+  stream.push(null);
+  return stream;
+}
+
+describe("reproductionMismatchCauses", () => {
+  test("a quoted empty string and an empty cell read back identically", async () => {
+    // Quoting the result's fields does not resolve the edge: both spellings of an
+    // empty cell come back from the shared reader as the same empty string, so no
+    // reader-side distinction is available to reconstruct a null from.
+    const csv = 'pid,partner_row,status\nP0,1,""\nP2,0,\n';
+    const result = toRetainedResult(await loadCSVFile(csvStream(csv)));
+    expect(result.rows.map((row) => row[2])).toEqual(["", ""]);
+  });
+
+  test("a mismatch with no empty cell earns no note", async () => {
+    // A received payload that mismatches on a non-empty value: the null
+    // explanation is impossible there, so naming it would point the operator away
+    // from a real discrepancy.
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const data = {
+      ...fullData,
+      partnerPayloadReceived: {
+        columns: ["status"],
+        rows: [["active"], ["inactive"]],
+      },
+    };
+    const report = await verifyExchangeRecord(record, keys, { data });
+    expect(report.commitments.partnerPayloadReceived).toBe("mismatch");
+    expect(reproductionMismatchCauses(report, data)).toEqual([]);
+  });
+
+  test("a report opened against nothing earns no note", async () => {
+    // The auditor case: no data was re-supplied, so no commitment mismatched and
+    // there is nothing to explain.
+    const { record, keys } = await buildExchangeRecord(baseInputs);
+    const report = await verifyExchangeRecord(record, keys);
+    expect(reproductionMismatchCauses(report)).toEqual([]);
+  });
+});
+
+describe("deriveOurIdColumn", () => {
+  test("returns the first header when the input has that column (identifier)", () => {
+    expect(
+      deriveOurIdColumn(
+        ["pid", "partner_row", "note"],
+        new Set(["pid", "dose"]),
+      ),
+    ).toBe("pid");
+  });
+
+  test("returns undefined when the first header is not an input column (row index)", () => {
+    expect(
+      deriveOurIdColumn(["your_row", "partner_row"], new Set(["dose"])),
+    ).toBeUndefined();
+  });
+
+  test("reads a result an earlier version headed with row_id the same way", () => {
+    expect(
+      deriveOurIdColumn(["pid", "row_id", "note"], new Set(["pid", "dose"])),
+    ).toBe("pid");
+    expect(
+      deriveOurIdColumn(["row_id", "their_row_id"], new Set(["dose"])),
+    ).toBeUndefined();
+  });
+});
+
+describe("toRetainedResult", () => {
+  test("converts header-keyed rows into positional headers and rows", () => {
+    const result = toRetainedResult({
+      meta: { fields: ["pid", "partner_row", "note"] },
+      data: [
+        { pid: "P0", partner_row: "2", note: "x" },
+        { pid: "P2", partner_row: "0", note: "" },
+      ],
+    });
+    expect(result.headers).toEqual(["pid", "partner_row", "note"]);
+    expect(result.rows).toEqual([
+      ["P0", "2", "x"],
+      ["P2", "0", ""],
+    ]);
+  });
+});

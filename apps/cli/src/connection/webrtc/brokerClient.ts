@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
+import { fittedCauseLink } from "@alcove/file-sync/transportOperationBounds";
 import {
   AuthenticationError,
   chainDetailCauses,
@@ -12,7 +12,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { bareSignalingAuthority } from "@alcove/core/config/signalingServerAddress";
+import { bareSignalingAuthority } from "@alcove/connection-settings/signalingServerAddress";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 
@@ -381,7 +381,7 @@ export const BROKER_AUTHORITY_REFUSED =
  * so a host holding one is refused rather than dialed. The port comes from
  * `port` alone.
  *
- * The rule is core's {@link bareSignalingAuthority}, the one the web app and
+ * The rule is @alcove/connection-settings's {@link bareSignalingAuthority}, the one the web app and
  * the console apply to an invitation's host.
  *
  * The refusal is a {@link UsageError} rather than a transport failure, and so

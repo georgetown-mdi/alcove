@@ -2,7 +2,7 @@ import { prepareForExchange, runExchange } from "@alcove/core/exchange";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import Peer from "peerjs";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 import { loadCSVFile } from "@alcove/csv/file";
 
 import {

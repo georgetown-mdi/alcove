@@ -16,7 +16,7 @@ import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { ReceiptsIntentFields } from "@psi/receiptsModel";
 import type { RunDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 /** Whether a failed acceptor run on an invitation with this `expires` may be
  * retried on the same invitation: only while it is still usable. A token with no

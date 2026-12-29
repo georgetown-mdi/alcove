@@ -3,9 +3,9 @@ import type { Arguments } from "yargs";
 import { UsageError } from "@alcove/errors/errors";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { keyTypeFromBlob } from "@alcove/core/utils/sshHostKey";
+import { keyTypeFromBlob } from "@alcove/file-sync/sshHostKey";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 
 import {
   buildProbeConfig,

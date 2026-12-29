@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { toFrameBytes, chunkPacked } from "@alcove/core/connection/peerjsWire";
+import { toFrameBytes, chunkPacked } from "@alcove/webrtc/peerjsWire";
 import {
   BoundedInboundFrames,
   boundedInboundFramesWithBounds,
-} from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/webrtcInboundBounds";
 import { ConnectionError } from "@alcove/errors/errors";
 import {
   WEBRTC_CHUNK_ENVELOPE_FIXTURES,
@@ -14,13 +14,13 @@ import {
   comparableVerdict,
   frameScanRefusal,
   preScanVerdict,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
 
 import type {
   CappedRule,
   FrameVerdict,
   WebrtcFrameFixture,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
 
 // The WebRTC inbound bound applies the structural pre-scan
 // (packages/connection/src/binaryPackBounds.ts), which decides what a frame

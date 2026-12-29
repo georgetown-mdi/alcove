@@ -18,12 +18,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import type { Worker } from "node:worker_threads";
 
-import { type PsiBackendSelection } from "@alcove/core/psi/psiBackend";
-import {
-  InProcessPsiEngine,
-  type PsiEngineMode,
-} from "@alcove/core/psi/psiEngine";
-import { type WorkerPsiEngine } from "@alcove/core/psi/psiWorkerEngine";
+import { type PsiBackendSelection } from "@alcove/psi/psiBackend";
+import { InProcessPsiEngine, type PsiEngineMode } from "@alcove/psi/psiEngine";
+import { type WorkerPsiEngine } from "@alcove/psi/psiWorkerEngine";
 import {
   ResidentSetMeter,
   collectGarbage,

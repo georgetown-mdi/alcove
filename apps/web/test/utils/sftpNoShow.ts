@@ -2,7 +2,7 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 

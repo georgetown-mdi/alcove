@@ -43,7 +43,7 @@ import type {
   JobSigningIdentityLocation,
 } from "@alcove/console-job-api/intentSchemas";
 import type { OneOffCommand } from "./oneOffCommand";
-import type { SigningMode } from "@alcove/core/config/signing";
+import type { SigningMode } from "@alcove/signing/signing";
 import type { WorkingFolderCommandLines } from "@alcove/printed-run-commands/dockerRunCommand";
 
 /**

@@ -13,7 +13,7 @@ import { buildOutputTable } from "../src/payloadExchange.ts";
 import { safeParseExchangeSpec } from "../src/config/exchangeSpec.ts";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { AssociationTable } from "../src/psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 /** A readable emitting `content` then EOF, standing in for a CSV file. */
 function streamOf(content: string): Readable {

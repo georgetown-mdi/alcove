@@ -29,7 +29,7 @@ import { disclosureRecord } from "../../utils/disclosureFixtures.js";
 
 import type { DisclosureAccounting } from "../../../src/psi/disclosureAccounting.js";
 import type { DisclosureFact } from "../../../src/recurring/disclosureAccountingModel.js";
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 
 /**
  * The accounting of disclosures as a reader meets it: the per-run facts on screen

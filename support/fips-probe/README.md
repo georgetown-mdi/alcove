@@ -139,7 +139,7 @@ computes its own verdict rather than leaving the reading to a human:
   configurations that cannot load and recording which ones make it fail.
 - **S1** runs the round trip with no configuration: a 256-bit key and a 12-byte
   IV, the parameter shape read from
-  `packages/core/src/connection/encryptedMessageConnection.ts`. This is the same
+  `packages/session/src/encryptedMessageConnection.ts`. This is the same
   WebCrypto call shape the product uses, not the product's own module -- a proxy
   for the AEAD path, not an end-to-end run of it.
 - **S2** repeats it with fips and base activated, default not activated, and

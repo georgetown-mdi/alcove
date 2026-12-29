@@ -29,7 +29,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { inferDateInputFormatFromSource } from "@alcove/standardization/inferDateInputFormat";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   getDiagnosticSink,
   getLogger,

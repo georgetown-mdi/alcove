@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { commandsToCopyBeneath } from "@alcove/errors/commandsToCopy";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";

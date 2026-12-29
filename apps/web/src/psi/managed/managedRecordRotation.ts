@@ -5,8 +5,8 @@
  */
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { offerablePrevious } from "@alcove/core/auth";
-import { pruneRotationHistory } from "@alcove/core/rotationHistory";
+import { offerablePrevious } from "@alcove/session/auth";
+import { pruneRotationHistory } from "@alcove/session/rotationHistory";
 
 import {
   parseManagedExchangeRecord,
@@ -22,7 +22,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { PendingRelayRegistration } from "./managedRecordRelayRegistration";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 
 /** The secret a rotation write retires: its history verifier, which the
  * caller derives before the write's transaction opens, and the instant the
@@ -305,7 +305,7 @@ export function applyManagedExchangeRotationInFlightCleared(
 
 /**
  * The previous secret a run of `record` would offer at `now`: the record's,
- * where core's `offerablePrevious` offers it. Over WebRTC only the acceptor
+ * where @alcove/session's `offerablePrevious` offers it. Over WebRTC only the acceptor
  * can be ahead, so an inviter's record offers none; over SFTP the shared
  * directory assigns the roles, so either side's does. `undefined` on a record
  * holding none or no current secret, and once it has expired.

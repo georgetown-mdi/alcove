@@ -20,7 +20,7 @@ import {
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
   verifyCertificateSelfSignature,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { UsageError } from "@alcove/errors/errors";
@@ -31,11 +31,11 @@ import {
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
 
-import type { MlDsa87Support } from "../../src/records/mlDsa87.ts";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type {
   DualSigningCertificate,
   SigningIdentityV2,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 
 const IDENTITY = "Agency A, County Registrar";
 

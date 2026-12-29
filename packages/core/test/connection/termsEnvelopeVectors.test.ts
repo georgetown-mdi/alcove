@@ -9,12 +9,12 @@ import {
 } from "../../src/protocolSetup.ts";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { recordingConnection } from "../utils/recordingConnection.ts";
+import { recordingConnection } from "@alcove/connection/testing/recordingConnection";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PresentedHostKey } from "../../src/utils/sshHostKey.ts";
-import type { SigningCertificate } from "../../src/records/signingIdentity.ts";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
+import type { SigningCertificate } from "@alcove/signing/signingIdentity";
 import type {
   TermsExchangeResult,
   TermsRotation,

@@ -11,8 +11,8 @@ import type {
   ConnectionConfig,
   TurnProviderEntry,
 } from "@alcove/connection-settings/connection";
-import type { RelayCheckWebSocketRelay } from "@alcove/core/relayCheck";
-import type { RunTurnServer } from "@alcove/core/relayCredential";
+import type { RelayCheckWebSocketRelay } from "@alcove/relay/relayCheck";
+import type { RunTurnServer } from "@alcove/relay/relayCredential";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import {

@@ -9,15 +9,12 @@ import logLibrary from "loglevel";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import {
-  packCloseSentinel,
-  packValue,
-} from "@alcove/core/connection/peerjsWire";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { packCloseSentinel, packValue } from "@alcove/webrtc/peerjsWire";
 import { PEERJS_CHUNK_MTU } from "@alcove/connection/webrtcOutboundBound";
 import { ConnectionError } from "@alcove/errors/errors";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 
 import {
   FINAL_FRAME_UNCONFIRMED_WAIT_EXPIRED_MESSAGE,

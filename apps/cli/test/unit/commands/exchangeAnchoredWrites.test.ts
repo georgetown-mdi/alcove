@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/exchange";

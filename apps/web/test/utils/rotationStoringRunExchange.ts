@@ -1,6 +1,6 @@
 import type { Mock } from "vitest";
 
-import type { NextSecretInputs } from "@alcove/core/nextSecret";
+import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import type { TermsRotation } from "@alcove/core/protocolSetup";
 
 /** The next secret a mocked runExchange stores. */

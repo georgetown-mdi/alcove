@@ -9,7 +9,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { isDiagnosticMode, whenDiagnostic } from "@utils/diagnostics";
@@ -43,7 +43,7 @@ import { turnIceServer } from "./turnIceServer";
 
 import type { DataConnection, PeerOptions } from "peerjs";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { MintedTurnServer } from "@alcove/core/turnProvider";
+import type { MintedTurnServer } from "@alcove/relay/turnProvider";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 import type { WebRtcPathFailure } from "./relayFallback";
 

@@ -1,5 +1,5 @@
-import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
-import { NO_RELAY_CANDIDATE_GATHERED } from "@alcove/core/relayCheck";
+import { fittedCauseLink } from "@alcove/file-sync/transportOperationBounds";
+import { NO_RELAY_CANDIDATE_GATHERED } from "@alcove/relay/relayCheck";
 
 import {
   ALLOWED_RELAYS_REMEDY,

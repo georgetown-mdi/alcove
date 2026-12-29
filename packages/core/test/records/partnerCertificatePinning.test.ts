@@ -14,7 +14,7 @@ import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {
   ReceiptVerificationError,
   SIGNED_RECEIPT_V2_VERSION,
-} from "../../src/records/signedReceipt.ts";
+} from "@alcove/records/signedReceipt";
 import {
   PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -34,7 +34,7 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
   partnerCertificateCondition,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
@@ -187,8 +187,8 @@ function abortReasons(sent: Array<unknown>): unknown {
 
 /** Every frame outside the three a refusing party legitimately sends: its terms
  * envelope, the bare proceed decision, and the abort. Classified by exclusion
- * because a linkage-round frame is a raw `Uint8Array` (psi/participant.ts,
- * psi/cascadeLink.ts, psi/singlePassLink.ts), which a list of disclosing object shapes matches none of --
+ * because a linkage-round frame is a raw `Uint8Array` (@alcove/psi/participant,
+ * @alcove/psi/cascadeLink, @alcove/psi/singlePassLink), which a list of disclosing object shapes matches none of --
  * and that leak is what these assertions exist to catch. */
 function disclosingFrames(sent: Array<unknown>): Array<unknown> {
   return sent.filter(

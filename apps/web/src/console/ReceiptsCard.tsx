@@ -79,7 +79,7 @@ import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 import type { JobSharedFolders } from "@alcove/console-job-api/intentSchemas";
 import type { OneOffCommand } from "@psi/oneOffCommand";
 import type { SigningFingerprintOutcome } from "@psi/jobClient/signingIdentityClient";
-import type { SigningMode } from "@alcove/core/config/signing";
+import type { SigningMode } from "@alcove/signing/signing";
 
 /** The modes the configuration format has, in the order the reference lists
  * them. */

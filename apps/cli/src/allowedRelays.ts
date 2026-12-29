@@ -1,15 +1,15 @@
 // The words a CLI run, the acceptance review and `alcove relay check` use for
 // the TURN and WebSocket relay urls `connection.allowed_relays` keeps and
-// leaves out (`selectRunRelay` in core). Operator page:
+// leaves out (`selectRunRelay` in @alcove/relay). Operator page:
 // docs/EXCHANGE_REFERENCE.md, connection.allowed_relays.
 
-import { LEFT_OUT_BY_CONNECTION_ALLOWED_RELAYS } from "@alcove/core/relayCheck";
+import { LEFT_OUT_BY_CONNECTION_ALLOWED_RELAYS } from "@alcove/relay/relayCheck";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   RunRelaySelection,
   RunTurnServer,
   RunWebSocketRelay,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 
 /** The mark of a TURN url the setting keeps. */
 export const KEPT_BY_ALLOWED_RELAYS = "kept by connection.allowed_relays";

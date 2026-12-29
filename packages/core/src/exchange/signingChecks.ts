@@ -8,7 +8,7 @@ import {
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
-import { partnerPinIsPresent } from "../config/signing.ts";
+import { partnerPinIsPresent } from "@alcove/signing/signing";
 import {
   partnerCommandsInline,
   partnerFingerprintCommands,
@@ -25,7 +25,7 @@ import {
   sendAbort,
   type AbortReasonAfterTerms,
 } from "@alcove/connection/partnerAbortFrame";
-import { ReceiptVerificationError } from "../records/signedReceipt.ts";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 import {
   boundedWireCertificateSchema,
   certificateAuthorizesIdentity,
@@ -33,18 +33,18 @@ import {
   computeCertificateFingerprint,
   matchesPinnedFingerprint,
   withPartnerCertificateCondition,
-} from "../records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { SigningConfig } from "../config/signing.ts";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { MlDsa87Support } from "../records/mlDsa87.ts";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type {
   CertificateBody,
   PartnerCertificateCondition,
   SignatureCheck,
   SigningCertificate,
-} from "../records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 
 // The receipt-signing checks an exchange applies: the config gates run before
 // it starts, the receipt bindings held at the terms exchange and again at the
@@ -319,7 +319,7 @@ export const PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS = {
  * adds the step for its path ({@link refusePartnerCertificate}).
  *
  * Keyed on the vocabulary the swap's own refusals use
- * (PARTNER_CERTIFICATE_MISMATCH_OBSERVED, records/signingIdentity.ts), so one
+ * (PARTNER_CERTIFICATE_MISMATCH_OBSERVED, @alcove/signing/signingIdentity), so one
  * name means one condition wherever it is raised and a key here that no
  * condition matches does not compile. Partial: nothing is pinned yet at the
  * terms exchange, so `unpinned` has no refusal here.

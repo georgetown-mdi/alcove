@@ -37,7 +37,7 @@ import { fileURLToPath } from "node:url";
 const SELF = fileURLToPath(import.meta.url);
 const CHILD_JSON_PREFIX = "CHILD_JSON:";
 
-// The parameter shape packages/core/src/connection/encryptedMessageConnection.ts
+// The parameter shape packages/session/src/encryptedMessageConnection.ts
 // puts on the wire, read from that module in this tree: a raw-imported 256-bit
 // AES-GCM key and a 12-byte IV carrying the frame sequence number.
 const AES_KEY_BYTES = 32;
@@ -670,7 +670,7 @@ function runDriver() {
     `${AES_KEY_BYTES * 8}-bit AES-GCM key and a ${AES_IV_BYTES}-byte IV, the parameters read from`,
   );
   say(
-    "packages/core/src/connection/encryptedMessageConnection.ts in this tree -- but it",
+    "packages/session/src/encryptedMessageConnection.ts in this tree -- but it",
   );
   say(
     "does not import that module. It is a proxy for the AEAD path, not an end-to-end",

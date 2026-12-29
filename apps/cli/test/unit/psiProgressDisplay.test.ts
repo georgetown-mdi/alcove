@@ -6,7 +6,7 @@ import {
   shownStepProgressText,
 } from "@alcove/core/exchange/stepTimeLeft";
 import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
-import type { PsiProgress } from "@alcove/core/psi/participant";
+import type { PsiProgress } from "@alcove/psi/participant";
 
 import {
   createPsiProgressDisplay,

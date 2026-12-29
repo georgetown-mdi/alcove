@@ -5,7 +5,7 @@ import PSI from "@openmined/psi.js";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { termsDeclareCandidateSet } from "@alcove/linkage-terms/fanOutFunctions";
-import { entityClusters } from "../src/psi/entityClosure.ts";
+import { entityClusters } from "@alcove/psi/entityClosure";
 import { runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 

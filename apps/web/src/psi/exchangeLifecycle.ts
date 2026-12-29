@@ -36,18 +36,18 @@ import type { RunConnection } from "./transport/runConnection";
 import type { WebRtcPathHooks } from "./transport/relayFallback";
 
 import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
-import type { ProcessState, PsiProgress } from "@alcove/core/psi/participant";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
-import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
+import type { ProcessState, PsiProgress } from "@alcove/psi/participant";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { ExchangeErrorCategory } from "@alcove/cli-contract";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SignedRunReceipt } from "./signedRunReceipt";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 const log = getLogger("exchangeLifecycle");
 

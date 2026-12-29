@@ -11,7 +11,7 @@ party answering the request kept on one worker on 2026-10-20
 pooled up to 8,388,608 values a side on the P-384 engine
 ([Measurement](#the-answer-on-the-p-384-engine-2026-12-26)). The
 shipped arm is built: the engine that splits a round's request and response
-across engines holding one key (`packages/core/src/psi/shardedPsiEngine.ts`),
+across engines holding one key (`packages/psi/src/shardedPsiEngine.ts`),
 the browser shard count (`apps/web/src/psi/workers/psiShardPolicy.ts`), and the
 worker pool the web exchange runs for both parties
 (`apps/web/src/psi/workers/psiWorkerPool.ts`), specified in [SINGLE_PASS_CEILING.md](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver-memory-and-masking-compute),
@@ -77,7 +77,7 @@ where a value repeats, which input index a sorted position takes is an artifact
 of that sort and no merge reproduces it. The element bytes are identical either
 way, and the starter masks distinct values (`singlePassLink.ts` passes `distinctValues` to
 `createServerSetup`), which is the condition under which the merged permutation
-is the engine's own. `packages/core/test/bench/shardedPsiWasmBench.test.ts` pins
+is the engine's own. `packages/psi/test/shardedPsiWasmBench.test.ts` pins
 both halves: full identity on distinct values at 1, 2, 3 and 5 shards, and, for a
 repeated value, identical bytes with a permutation that still names an input
 holding that position's value. The measurement driver re-checks identity on every
@@ -89,9 +89,9 @@ and the rest of the `packages/core` unit suite (151 files, 5,367 tests).
 
 ## The prototype
 
-- `packages/core/test/bench/shardedPsiWasmBench.ts` -- merge rules, the
+- `packages/psi/test/shardedPsiWasmBench.ts` -- merge rules, the
   `worker_threads` shard driver, and the node measurement.
-  `node packages/core/test/bench/shardedPsiWasmBench.ts --rows 12000 --workers 1,2,4,8 --repeats 3`
+  `node packages/psi/test/shardedPsiWasmBench.ts --rows 12000 --workers 1,2,4,8 --repeats 3`
 - `apps/web/test/bench/shardedPsiBrowserBench.ts` -- the same split in real
   Chromium over Web Workers, served without a bundler.
   `node apps/web/test/bench/shardedPsiBrowserBench.ts --rows 8000 --workers 1,2,4,8 --repeats 3`

@@ -13,7 +13,7 @@ import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { createDateFormatInferrer } from "@alcove/standardization/date";
 import { createFieldCoverageAccumulator } from "@alcove/standardization/fieldCoverage";
-import { isProtocolGrammarName } from "@alcove/core/connection/fileSyncNames";
+import { isProtocolGrammarName } from "@alcove/file-sync/fileSyncNames";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import {

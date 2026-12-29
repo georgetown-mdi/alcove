@@ -7,16 +7,16 @@ import Peer from "peerjs";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
-import { AEAD_ENVELOPE_VERSION } from "@alcove/core/connection/encryptedMessageConnection";
-import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
+import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
-import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { prepareForExchange } from "@alcove/core/exchange";
 

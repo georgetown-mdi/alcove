@@ -9,10 +9,10 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import YAML from "yaml";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import * as fileUtils from "@alcove/party-files/fileUtils";
 import {
   loadSigningIdentity,

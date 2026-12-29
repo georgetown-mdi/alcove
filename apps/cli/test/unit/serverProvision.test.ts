@@ -11,7 +11,7 @@ import {
   PROVISION_ASK_PAUSE_MS,
   PROVISION_WAIT_LIMIT_MS,
 } from "@alcove/core/config/serverProvision";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   ConnectionConfig,

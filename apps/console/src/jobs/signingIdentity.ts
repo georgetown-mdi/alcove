@@ -8,9 +8,9 @@ import {
   settledPath,
 } from "@alcove/cli-contract/config-paths";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
-import { MAX_SIGNING_IDENTITY_DOCUMENT_BYTES } from "@alcove/core/records/signingIdentity";
+import { MAX_SIGNING_IDENTITY_DOCUMENT_BYTES } from "@alcove/signing/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { locateSigningIdentity } from "@alcove/cli-contract/signing-identity-location";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";

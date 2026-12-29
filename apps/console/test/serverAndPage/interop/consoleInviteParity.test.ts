@@ -8,7 +8,7 @@ import {
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
 import { decodeInvitation } from "@alcove/core/config/invitation";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import { waitFor } from "@alcove/testkit/waitFor";
 

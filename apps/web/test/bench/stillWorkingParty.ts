@@ -2,7 +2,7 @@ import {
   isStillWorkingFrame,
   stillWorkingLayer,
 } from "@alcove/core/exchange/stillWorking";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection";
@@ -13,11 +13,11 @@ import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
 import type { DataConnection } from "peerjs";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PsiEngine } from "@alcove/core/psi/psiEngine";
+import type { PsiEngine } from "@alcove/psi/psiEngine";
 
 // The page side both parties of browserStillWorking.ts share, bundled into each
 // of its pages: the web app's data-channel connection with its own timeouts,
-// wrapped in core's EncryptedMessageConnection, and one PSI round of core's
+// wrapped in @alcove/session's EncryptedMessageConnection, and one PSI round of core's
 // participant through core's still-working layer over it, with the time of
 // every frame this party sends and reads under the layer and of every engine
 // operation.

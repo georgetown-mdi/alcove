@@ -2,7 +2,7 @@ import type { Argv, Arguments } from "yargs";
 
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import { parseSftpServerAddress } from "@alcove/connection-settings/sftpUrl";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseOf,
@@ -12,7 +12,7 @@ import {
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { PeerIdentificationDiagnosis } from "../connection/sftpPeerIdentification";
 
 import { channelFromURL } from "../connectionFromUrl";

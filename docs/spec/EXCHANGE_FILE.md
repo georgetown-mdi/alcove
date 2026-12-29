@@ -1085,7 +1085,7 @@ file, and each party provisions its own `.alcove.key` from the code:
 
 ### The key file schema
 
-`KeyFileSchema` and `serializeKeyFile` (`packages/core/src/config/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, then the known fields, as pretty-printed JSON with a trailing newline. It writes the lowest version the content needs: `"version": 2` (`KEY_FILE_FORMAT_VERSION`) for a file that holds `invitationVerifier`, and `"version": 1` for any other. Version 1 includes every field this section describes except `invitationVerifier`, which version 2 adds ([The invitation verifier](#the-invitation-verifier)). A reader takes a file without `version` as version 1.
+`KeyFileSchema` and `serializeKeyFile` (`packages/session/src/keyFile.ts`) define the `.alcove.key` fields for every reader and writer: the CLI, the console's check of a mounted key file, and the web application's import and command-line export. The serializer writes the format version first, then the known fields, as pretty-printed JSON with a trailing newline. It writes the lowest version the content needs: `"version": 2` (`KEY_FILE_FORMAT_VERSION`) for a file that holds `invitationVerifier`, and `"version": 1` for any other. Version 1 includes every field this section describes except `invitationVerifier`, which version 2 adds ([The invitation verifier](#the-invitation-verifier)). A reader takes a file without `version` as version 1.
 
 A reader migrates a key file of an earlier version into memory through the steps of `KEY_FILE_MIGRATIONS`, and the file is written at the version its content needs only at its next write: a rotation, or a run's own marker writes. Loading never rewrites it. A failed migration is refused and the file is unchanged. The refusal of an `--invitation` over a key file already there and the web application's import name the version and its cause, never a value; the CLI's read states that the file is not a key file this version reads (`malformed`) and names neither. The step from version 1 to version 2 changes nothing, since the field version 2 adds is optional. A reader also takes `invitationVerifier` in a file stating version 1.
 
@@ -1280,7 +1280,7 @@ are the ordering authority for that path, and it is fail-closed at each step:
 2. **Compare with a stored key.** Where the key store holds a key, nothing is
    ever written over it. A key whose `invitationVerifier` is the verifier of
    the decoded secret, compared in constant time over the 32 derived bytes
-   (`isHistoryVerifierOf` in `packages/core/src/rotationHistory.ts`), is the
+   (`isHistoryVerifierOf` in `packages/session/src/rotationHistory.ts`), is the
    key this invitation provided: the run states that it uses the key already
    saved, then runs from the stored key and configuration as a run without
    `--invitation` does, and takes nothing else from the invitation, its

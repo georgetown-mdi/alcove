@@ -10,12 +10,12 @@ import {
   binaryPackByteStringLength,
   webrtcFrameReceiveCharge,
 } from "@alcove/connection/webrtcOutboundBound";
-import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
-import { PSIParticipant } from "@alcove/core/psi/participant";
-import { PSI_SET_PART_HEADER_BYTES } from "@alcove/core/psi/psiSetParts";
+import { PSIParticipant } from "@alcove/psi/participant";
+import { PSI_SET_PART_HEADER_BYTES } from "@alcove/psi/psiSetParts";
 import { RoundSetLimitError } from "@alcove/errors/errors";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { setOverLimitError } from "@alcove/failure-causes/failureCause";
 
 import { failureFor } from "@exchange/runFailure";

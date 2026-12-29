@@ -2,16 +2,13 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import type { PSIParticipant } from "../../src/psi/participant.ts";
-import {
-  attributableRoundMatches,
-  linkViaPSI,
-} from "../../src/psi/cascadeLink.ts";
+import type { PSIParticipant } from "@alcove/psi/participant";
+import { attributableRoundMatches, linkViaPSI } from "@alcove/psi/cascadeLink";
 import {
   groupDuplicatesAndRemoveUndefineds,
   removeDuplicatesAndUndefineds,
-} from "../../src/psi/roundSet.ts";
-import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
+} from "@alcove/psi/roundSet";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
 import {
   type LinkageCardinality,
   MANY_TO_MANY_IMPLEMENTED_BY_STRATEGY,
@@ -20,7 +17,7 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import {
   InternalConsistencyError,
   isPsiLibraryFailure,
@@ -28,20 +25,20 @@ import {
   ProtocolRefusalError,
 } from "@alcove/errors/errors";
 import { classifyFailure } from "../../src/failureClass.ts";
-import { candidatePositionCount } from "../../src/internal/psi/roundGrouping.ts";
-import { singlePassReplyByteCap } from "../../src/internal/psi/singlePassSizing.ts";
-import { receivePsiSet, sendPsiSet } from "../../src/psi/psiSetParts.ts";
-import { setupOrderUncheckedJoiner } from "../utils/setupOrderUncheckedJoiner.ts";
-import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
-import { recordingConnection } from "../utils/recordingConnection.ts";
+import { candidatePositionCount } from "@alcove/psi/roundGrouping";
+import { singlePassReplyByteCap } from "@alcove/psi/singlePassSizing";
+import { receivePsiSet, sendPsiSet } from "@alcove/psi/psiSetParts";
+import { setupOrderUncheckedJoiner } from "@alcove/psi/testing/setupOrderUncheckedJoiner";
+import { fanOutFreeBounds } from "@alcove/psi/testing/singlePassBounds";
+import { recordingConnection } from "@alcove/connection/testing/recordingConnection";
 import {
   partFrame,
   readPartFrame,
   receiveHandPlayedRoundTable,
   sendHandPlayedOriginalIndexList,
-} from "../utils/matchedListPartFrames.ts";
-import { RETURNED_ELEMENT_LAYOUT } from "../../src/internal/psi/uint32ListParts.ts";
-import { mirrorCardinality } from "../utils/candidateSetBounds.ts";
+} from "@alcove/psi/testing/matchedListPartFrames";
+import { RETURNED_ELEMENT_LAYOUT } from "@alcove/psi/uint32ListParts";
+import { mirrorCardinality } from "@alcove/psi/testing/candidateSetBounds";
 import {
   makeParticipant,
   runCascade,
@@ -50,7 +47,7 @@ import {
   type CascadeRunOptions,
   type Deviation,
   type Party,
-} from "../utils/psiRuns.ts";
+} from "@alcove/psi/testing/psiRuns";
 
 // Deduplicating matching: a "many" party keeps a value several of its records
 // hold, contributes it once to the round, and attributes a match on it to every

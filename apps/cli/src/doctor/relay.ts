@@ -12,7 +12,7 @@ import {
   turnUrlTransport,
   WEBSOCKET_RELAY_LINE_BELOW,
   webSocketRelayCheckId,
-} from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
 import {
   INVITATION_RELAY_REFUSES_UNTIL_ENROLLED,
   OWN_RELAY_REFUSES_UNTIL_ENROLLED,
@@ -26,12 +26,12 @@ import {
   WEBSOCKET_RELAY_NOT_REACHED_MEANING,
   webSocketRelayRefusalWords,
   webSocketRelayUnexpectedMessageWords,
-} from "@alcove/core/relayCheckWords";
-import { selectRunRelay } from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCheckWords";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
 import {
   CLOUDFLARE_TURN_HOST,
   providerTurnEntryToMint,
-} from "@alcove/core/turnProvider";
+} from "@alcove/relay/turnProvider";
 import type {
   ConnectionConfig,
   TurnProviderEntry,
@@ -42,13 +42,13 @@ import type {
   RelayCheckHeadlineOptions,
   RelayCheckPlan as RelayCheckHostPlan,
   RelayCheckWebSocketRelay,
-} from "@alcove/core/relayCheck";
-import type { RelayCheckWords } from "@alcove/core/relayCheckWords";
+} from "@alcove/relay/relayCheck";
+import type { RelayCheckWords } from "@alcove/relay/relayCheckWords";
 import type {
   RelayCredential,
   RunRelayConnection,
   RunTurnServer,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import type { RTCIceServer } from "werift";
 
 import type { ProviderTurnRun } from "../connection/webrtc/providerTurn";

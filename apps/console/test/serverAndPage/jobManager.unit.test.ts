@@ -37,13 +37,13 @@ import {
 import { generateJobId, writeJobFile } from "@jobs/workdir";
 import { JobInputNotFoundError } from "@jobs/workInputs";
 import { JobManager } from "@jobs/jobManager";
-import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
 import { SFTP_URL_DIRECTORY_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { ZeroSetupRemoteDirectoryError } from "@jobs/intentArgv";
 import { createServerJobExchangeDriver } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/runFailure";
 import { runArtifactNames } from "@alcove/console-job-api/runArtifactNames";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
+import { serializeKeyFile } from "@alcove/session/keyFile";
 
 import { tempDataRoot, trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
@@ -80,7 +80,7 @@ import type {
 } from "@alcove/console-job-api/intentSchemas";
 import type { ExchangeErrorCategory } from "@psi/exchangeLifecycle";
 import type { JobApiClient } from "@psi/jobClient/serverJobExchangeDriver";
-import type { KeyFile } from "@alcove/core/config/keyFile";
+import type { KeyFile } from "@alcove/session/keyFile";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 
 vi.mock("@jobs/workdir", { spy: true });

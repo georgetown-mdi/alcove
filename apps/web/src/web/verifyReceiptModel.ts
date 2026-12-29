@@ -1,7 +1,7 @@
 import {
   AGREED_TERMS_VERSION,
   parseAgreedTerms,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   EXCHANGE_KEYS_MIGRATIONS,
   EXCHANGE_KEYS_VERSION,
@@ -9,27 +9,27 @@ import {
   EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
   parseVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_VERSION,
   readDualSignedRecord,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   anchorsPhrase,
   decideSignedReceiptVerdict,
   signedRecordExpectations,
   verifyDualSignedRecord,
-} from "@alcove/core/records/signedReceiptVerification";
+} from "@alcove/records/signedReceiptVerification";
 import {
   recordAlterationIsTheOnlyExplanation,
   recordedVersionMatches,
   recordedVersionReadable,
-} from "@alcove/core/records/recordVerification";
-import { FINGERPRINT_REGEX } from "@alcove/core/config/signing";
+} from "@alcove/records/recordVerification";
+import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/core/receiptVerdictText";
+import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -37,7 +37,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type {
   AgreedTermsFileDifference,
   VerificationTerms,
-} from "@alcove/core/records/verificationTerms";
+} from "@alcove/records/verificationTerms";
 import type {
   AnchoredCertificateStatus,
   AssertedIdentityStatus,
@@ -54,21 +54,21 @@ import type {
   SignedReceiptVerdictRunBinding,
   SignedRecordExpectationSources,
   UnanchoredCertificateClause,
-} from "@alcove/core/records/signedReceiptVerification";
+} from "@alcove/records/signedReceiptVerification";
 import type {
   CommitmentName,
   ExchangeRecord,
   VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type {
   CommitmentStatus,
   RecordVerificationReport,
   ResultSizeStatus,
   TermsHashStatus,
-} from "@alcove/core/records/recordVerification";
-import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/recordVerification";
+import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /**
@@ -962,7 +962,7 @@ const ASSERTED_IDENTITY_COPY: Record<AssertedIdentityStatus, RowCopy> = {
   // Two states reach this row, and the copy has to hold for both: nothing was
   // loaded to state who the exchange was between, or something was and it names
   // fewer than two parties -- `linkage_terms.identity` is optional, so a loaded
-  // record or terms document legitimately holds none (see core's
+  // record or terms document legitimately holds none (see @alcove/records's
   // `signedRecordExpectations`). Naming only the first would send an operator
   // who already loaded their files back after them.
   "not-checked": {
@@ -987,7 +987,7 @@ const SIGNED_TERMS_COPY: Record<TermsHashStatus, RowCopy> = {
 };
 
 /**
- * Which terms a verification run held, as core's `verificationTerms` resolved
+ * Which terms a verification run held, as @alcove/records's `verificationTerms` resolved
  * them. This party's own come only from the agreed-terms file, which states
  * both halves, so a run short of terms holds the partner's half or neither.
  */

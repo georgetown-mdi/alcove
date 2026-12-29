@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
-import { ProcessState } from "@alcove/core/psi/participant";
+import { ProcessState } from "@alcove/psi/participant";
 import { WARNING_SOURCES } from "@alcove/cli-contract";
 
 import {
@@ -23,7 +23,7 @@ import type {
   JobRunStatus,
   JobStatusProbe,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { RunFailure } from "@exchange/runFailure";
 import type { RunOutputs } from "@psi/runOutputs";

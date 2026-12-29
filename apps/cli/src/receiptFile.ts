@@ -1,6 +1,6 @@
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
-import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
+import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   messageWithOperatorText,
@@ -8,7 +8,7 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import { shownPath } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
 import { withOwnPathMarked } from "@alcove/party-files/ownPathError";

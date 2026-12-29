@@ -12,7 +12,7 @@ import {
 } from "@alcove/connection-settings/connection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
-import { sortAssociationTable } from "@alcove/core/testing/associationTableOrder";
+import { sortAssociationTable } from "@alcove/psi/testing/associationTableOrder";
 
 import {
   openOneShotPeerConnection,

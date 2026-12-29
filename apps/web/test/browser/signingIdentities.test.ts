@@ -13,13 +13,13 @@ import {
   signReceiptBlock,
   signReceiptContent,
   verifyReceiptSignature,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   isDualCertificate,
   parseSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 
 import {
   MAX_SIGNING_IDENTITY_FILE_BYTES,
@@ -47,8 +47,8 @@ import { captureDownloads } from "./captureDownloads";
 import { listenForStatus } from "./spokenStatus";
 
 import type * as SigningIdentityStore from "@psi/signingIdentityStore";
-import type { ReceiptContent } from "@alcove/core/records/signedReceipt";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type { ReceiptContent } from "@alcove/records/signedReceipt";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 
 /**
  * The signing-identity store in Chromium's IndexedDB, where the private key

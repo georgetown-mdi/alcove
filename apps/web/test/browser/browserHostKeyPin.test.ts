@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 
 import { AuthenticationError } from "@alcove/errors/errors";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 
 import {
   connectBrowserSsh,
@@ -20,7 +20,7 @@ import type {
   SshTarget,
   SshTargetOptions,
 } from "../devServer/sshTargetCommands";
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /**

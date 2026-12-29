@@ -30,7 +30,7 @@ import type {
   LinkageTerms,
   Output,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PresentedHostKey } from "../src/utils/sshHostKey.ts";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { PsiRole } from "../src/internal/exchange/psiRole.ts";
 
 import {
@@ -40,7 +40,7 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { randomBytes } from "@alcove/crypto-primitives/crypto";
-import { recordingConnection } from "./utils/recordingConnection.ts";
+import { recordingConnection } from "@alcove/connection/testing/recordingConnection";
 
 // --- Test fixtures -----------------------------------------------------------
 

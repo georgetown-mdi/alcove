@@ -37,7 +37,7 @@ import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { AcceptorAcquiredCsv } from "@exchange/acceptorColumnsModel";
 import type { AlertContent } from "@components/csvIntake";
 import type { BrowserSigningChoice } from "@psi/browserSigning";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 /** What the web app's launch adds: the Connection settings the review step
  * committed, which the run lists and the managed-exchange deposit records. */

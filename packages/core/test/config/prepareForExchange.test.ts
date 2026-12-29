@@ -13,8 +13,8 @@ import {
 import {
   assertPartnerCertificateTrusted,
   generateSigningIdentity,
-} from "../../src/records/signingIdentity.ts";
-import { ReceiptVerificationError } from "../../src/records/signedReceipt.ts";
+} from "@alcove/signing/signingIdentity";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 import {
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
@@ -44,7 +44,7 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { SigningConfig } from "../../src/config/signing.ts";
+import type { SigningConfig } from "@alcove/signing/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { CSVRow } from "@alcove/csv/file";
 

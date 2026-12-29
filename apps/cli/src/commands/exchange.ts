@@ -134,7 +134,7 @@ import {
 } from "../protocol";
 import { refuseMissingFolders } from "../connection/missingFolders";
 import { preflightRun } from "../run/prepare";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import { expandTilde } from "@alcove/party-files/fileUtils";
 import {
   locateOwnSigningIdentity,

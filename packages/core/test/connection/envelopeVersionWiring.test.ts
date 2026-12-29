@@ -1,21 +1,21 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
-import type { FileSyncMessageLoop } from "../../src/connection/fileSyncMessageLoop.ts";
-import { isMessageName } from "../../src/connection/fileSyncNames.ts";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import type { FileSyncMessageLoop } from "@alcove/file-sync/fileSyncMessageLoop";
+import { isMessageName } from "@alcove/file-sync/fileSyncNames";
 import {
   createMessagePipe,
   fromEventConnection,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
-import { runKex, supportedVersions } from "../../src/kex.ts";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { runKex, supportedVersions } from "@alcove/session/kex";
 import {
   driveUntilError,
   makeRendezvousPair,
   runPoller,
-} from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/memoryFileTransport.ts";
+} from "@alcove/file-sync/testing/fileSyncConnectionFixture";
+import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
 
 // The envelope-version wiring from the key exchange to the file-sync frames,
 // driven at this build's envelope version 2. Each party's first frame and every

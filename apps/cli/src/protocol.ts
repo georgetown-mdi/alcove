@@ -4,9 +4,9 @@ import {
   authenticateConnection,
   deriveAbortToken,
   isExpired,
-} from "@alcove/core/auth";
+} from "@alcove/session/auth";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import {
   InternalConsistencyError,
   OperatorConfigError,
@@ -34,8 +34,8 @@ import {
   isPartnerNextSecretStoreFailure,
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
-import { describeKexSuite, detectSupportedVersions } from "@alcove/core/kex";
-import { partnerAbortedKeyExchange } from "@alcove/core/keyExchangeAbort";
+import { describeKexSuite, detectSupportedVersions } from "@alcove/session/kex";
+import { partnerAbortedKeyExchange } from "@alcove/connection/keyExchangeAbort";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   describeResolvedMatching,
@@ -50,15 +50,15 @@ import {
 import {
   SINGLE_PASS_END_MARKER,
   SINGLE_PASS_STAGE_IDS,
-} from "@alcove/core/psi/singlePassLink";
+} from "@alcove/psi/singlePassLink";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
-import { signingKeyHandleFromIdentity } from "@alcove/core/records/signingIdentity";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+import { signingKeyHandleFromIdentity } from "@alcove/signing/signingIdentity";
 import {
   allowedRelaysLeaveOutInvitationRelay,
   runEnrollsAtInvitationRegistrar,
   selectRunRelay,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   messageWithOperatorText,
@@ -73,7 +73,7 @@ import {
   sanitizeForDisplay,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { HandshakeSecretKind } from "@alcove/core/auth";
+import type { HandshakeSecretKind } from "@alcove/session/auth";
 import type {
   Authentication,
   ConnectionConfig,
@@ -87,7 +87,7 @@ import type {
   ExchangeStageDefinition,
 } from "@alcove/core/exchange";
 import type { PartnerCertificatePinRecorder } from "@alcove/core/exchange/signingChecks";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   ReleasableTermsRotation,
   TermsChange,
@@ -95,8 +95,8 @@ import type {
 import type {
   SigningIdentity,
   SigningKeyHandle,
-} from "@alcove/core/records/signingIdentity";
-import type { RotationHistoryEntry } from "@alcove/core/rotationHistory";
+} from "@alcove/signing/signingIdentity";
+import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 
 import {
   AUTHENTICATION_FAILED_EXIT_CODE,

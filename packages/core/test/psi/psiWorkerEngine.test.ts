@@ -3,39 +3,35 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { PSIParticipant } from "../../src/psi/participant.ts";
-import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
-import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
-import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { PSIParticipant } from "@alcove/psi/participant";
+
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import type {
   InProcessPsiEngineOptions,
   PsiEngine,
   PsiEngineMode,
-} from "../../src/psi/psiEngine.ts";
+} from "@alcove/psi/psiEngine";
 import {
   isPsiLibraryFailure,
   ConnectionError,
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
-  ShardStalledError,
 } from "@alcove/errors/errors";
-import { shardStalledError } from "../../src/psi/shardedPsiEngine.ts";
+
 import {
   WorkerPsiEngine,
-  servePsiEngine,
   servePsiWorker,
   type PsiWorkerHandle,
   type PsiWorkerResponse,
-} from "../../src/psi/psiWorkerEngine.ts";
-import type { Config } from "../../src/internal/psi/psiConfig.ts";
-import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
+} from "@alcove/psi/psiWorkerEngine";
+import type { Config } from "@alcove/psi/psiConfig";
+
 import { classifyFailure } from "../../src/failureClass.ts";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
-import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
+import { UNBOUNDED_PSI_ELEMENTS } from "@alcove/psi/testing/psiElementBounds";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
+
 import { repeatedSetupElement } from "../utils/psiChunkIdentity.ts";
 
 const psiLibrary = await PSI();
@@ -71,88 +67,6 @@ function inProcessWorkerEngine(
   return new WorkerPsiEngine(handle);
 }
 
-function repliesWith(
-  failure: Omit<Extract<PsiWorkerResponse, { ok: false }>, "id" | "ok">,
-): WorkerPsiEngine {
-  let deliver: (response: PsiWorkerResponse) => void = () => {};
-  return new WorkerPsiEngine({
-    postMessage: (request) =>
-      deliver({ id: request.id, ok: false, ...failure }),
-    setHandlers: ({ onMessage }) => {
-      deliver = onMessage;
-    },
-    terminate: () => {},
-  });
-}
-
-describe("the refusal discriminant of a failed worker reply", () => {
-  test("a plain refusal is rebuilt as a protocol refusal that is not the partner's", async () => {
-    const engine = repliesWith({
-      error: "refused",
-      refusal: { kind: "protocol" },
-    });
-    const refused = await rejection(engine.createServerSetup(["a"]));
-    expect(refused).toBeInstanceOf(ProtocolRefusalError);
-    expect(refused).not.toBeInstanceOf(PartnerProtocolRefusalError);
-  });
-
-  test.for([undefined, "partner", "this-party", "unknown"] as const)(
-    "a partner refusal keeps its older version (%s)",
-    async (olderVersion) => {
-      const engine = repliesWith({
-        error: "refused",
-        refusal: { kind: "partner-protocol", olderVersion },
-      });
-      const refused = await rejection(engine.createServerSetup(["a"]));
-      expect(refused).toBeInstanceOf(PartnerProtocolRefusalError);
-      expect((refused as PartnerProtocolRefusalError).olderVersion).toBe(
-        olderVersion,
-      );
-    },
-  );
-
-  test("a reply with no refusal is a plain error", async () => {
-    const engine = repliesWith({ error: "boom" });
-    const refused = await rejection(engine.createServerSetup(["a"]));
-    expect(refused).not.toBeInstanceOf(ProtocolRefusalError);
-    expect(refused).not.toBeInstanceOf(ShardStalledError);
-  });
-});
-
-test("a stalled split raised in the worker reaches the host as one, with its message", async () => {
-  const stalled = shardStalledError(60_000);
-  let deliver: (response: PsiWorkerResponse) => void = () => {};
-  const dispatch = servePsiEngine(
-    {
-      createServerSetup: () => Promise.reject(stalled),
-    } as unknown as PsiEngine,
-    (response) => deliver(structuredClone(response)),
-  );
-  const engine = new WorkerPsiEngine({
-    postMessage: (request) => dispatch(structuredClone(request)),
-    setHandlers: ({ onMessage }) => {
-      deliver = onMessage;
-    },
-    terminate: () => {},
-  });
-  const refused = await rejection(engine.createServerSetup(["a"]));
-  expect(refused).toBeInstanceOf(ShardStalledError);
-  expect(refused?.message).toBe(stalled.message);
-});
-
-function workerParticipant(
-  id: string,
-  role: "starter" | "joiner",
-): PSIParticipant {
-  return new PSIParticipant(
-    id,
-    psiLibrary,
-    { role, verbose: -1 },
-    UNBOUNDED_PSI_ELEMENTS,
-    inProcessWorkerEngine(role, id),
-  );
-}
-
 // A joiner participant over `engine`, for driving a fault raised inside the
 // engine through the PSI frame boundary the participant's methods wrap.
 function joinerOver(engine: PsiEngine): PSIParticipant {
@@ -183,93 +97,6 @@ async function rejection(call: Promise<unknown>): Promise<Error | undefined> {
   );
 }
 
-// The same inputs and known-correct result as the in-process cascade in
-// link.test.ts; a worker-backed exchange must reproduce them exactly.
-const serverData = [
-  ["Alice", "Bob", "Carol", "David", "Elizabeth", "Frank", "Greta"],
-  ["1", "2", "1", "1", "1", "1", "1"],
-];
-const clientData = [
-  ["Carol", "Elizabeth", "Henry"],
-  ["3", "3", "2"],
-];
-
-test("a worker-backed cascade exchange yields the correct result", async () => {
-  const [serverConn, clientConn] = createMessagePipe();
-  const server = workerParticipant("server", "starter");
-  const client = workerParticipant("client", "joiner");
-
-  const [serverResultRaw, clientResultRaw] = await Promise.all([
-    linkViaPSI(
-      { cardinality: "one-to-one" },
-      server,
-      serverConn,
-      serverData,
-      fanOutFreeBounds(serverData.length, clientData[0].length),
-      -1,
-    ),
-    linkViaPSI(
-      { cardinality: "one-to-one" },
-      client,
-      clientConn,
-      clientData,
-      fanOutFreeBounds(clientData.length, serverData[0].length),
-      -1,
-    ),
-  ]);
-  const serverResult = sortAssociationTable(serverResultRaw);
-  const clientResult = sortAssociationTable(clientResultRaw, true);
-
-  expect(serverResult[0]).toStrictEqual([1, 2, 4]);
-  expect(serverResult[1]).toStrictEqual([2, 0, 1]);
-  // Both parties agree.
-  expect(serverResult[0]).toStrictEqual(clientResult[1]);
-  expect(serverResult[1]).toStrictEqual(clientResult[0]);
-});
-
-test("a worker-backed single-pass exchange yields the correct result", async () => {
-  const [serverConn, clientConn] = createMessagePipe();
-  const server = workerParticipant("server", "starter");
-  const client = workerParticipant("client", "joiner");
-
-  const [serverResultRaw, clientResultRaw] = await Promise.all([
-    linkViaSinglePassPSI(
-      { cardinality: "one-to-one" },
-      server,
-      serverConn,
-      serverData,
-      fanOutFreeBounds(serverData.length, clientData[0].length),
-      false,
-      -1,
-    ),
-    linkViaSinglePassPSI(
-      { cardinality: "one-to-one" },
-      client,
-      clientConn,
-      clientData,
-      fanOutFreeBounds(clientData.length, serverData[0].length),
-      false,
-      -1,
-    ),
-  ]);
-  const serverResult = sortAssociationTable(serverResultRaw);
-  const clientResult = sortAssociationTable(clientResultRaw, true);
-
-  expect(serverResult[0]).toStrictEqual([1, 2, 4]);
-  expect(serverResult[1]).toStrictEqual([2, 0, 1]);
-  expect(serverResult[0]).toStrictEqual(clientResult[1]);
-  expect(serverResult[1]).toStrictEqual(clientResult[0]);
-});
-
-test("an engine error propagates across the worker boundary", async () => {
-  const engine = inProcessWorkerEngine("joiner", "receiver");
-  // A setup ending inside an element: the engine must reject it at its end,
-  // and the rejection must survive the round trip.
-  await expect(engine.receiveServerSetup(partialPointSetup())).rejects.toThrow(
-    /server setup is not a whole number of elements/,
-  );
-});
-
 test("an engine refusal keeps its own message after the worker round trip", async () => {
   const participant = joinerOver(inProcessWorkerEngine("joiner", "receiver"));
   const [, response] = joinerMatchFrames();
@@ -289,106 +116,9 @@ test("an engine refusal keeps its own message after the worker round trip", asyn
   expect(refused?.message).not.toMatch(/failed to decode/);
 });
 
-test("a library failure stays recognizable after the worker round trip", async () => {
-  // Only the message crosses the boundary, so without the reply's own flag a
-  // worker-backed run would raise the library's message with no frame named.
-  const participant = joinerOver(inProcessWorkerEngine("joiner", "receiver"));
-  const [setup] = joinerMatchFrames();
-  await participant.createClientRequest(["a"]);
-
-  const failure = await rejection(
-    participant.computeValueMatches(
-      setup,
-      new Uint8Array(PSI_ELEMENT_BYTES).fill(9),
-    ),
-  );
-
-  expect(failure).toBeInstanceOf(ConnectionError);
-  expect(failure?.message).toBe(
-    "receiver protocol error: inbound PSI response failed to decode",
-  );
-  expect(isPsiLibraryFailure(failure?.cause)).toBe(true);
-  expect((failure?.cause as Error).message).toBe(
-    "response element 0 is not a canonical compressed P-384 point",
-  );
-});
-
 describe("an engine failure keeps the engine's own status message", () => {
-  // A request element that is no curve point passes every check this side runs
-  // and fails inside the engine, so what is raised is the engine's status.
-  const enginePointDecodeFailure =
-    /^re-mask input element 0 is not a canonical compressed P-384 point$/;
   const undecodableRequest = (): Uint8Array =>
     new Uint8Array(PSI_ELEMENT_BYTES).fill(9);
-  const backends: Array<[string, PackedEngine | undefined]> = [
-    ["WebAssembly build", psiLibrary],
-    ["native addon", nativeLibrary],
-  ];
-
-  describe.each([
-    {
-      name: "in-process",
-      create: (library: PackedEngine): PsiEngine =>
-        new InProcessPsiEngine(
-          library,
-          "starter",
-          "sender",
-          "identifier-revealing",
-        ),
-    },
-    {
-      name: "worker-backed",
-      create: (library: PackedEngine): PsiEngine =>
-        inProcessWorkerEngine("starter", "sender", {}, library),
-    },
-  ])("$name", ({ create }) => {
-    test.for(backends)("on the %s", async ([, library], ctx) => {
-      if (!library) {
-        ctx.skip();
-        return;
-      }
-      const engine = create(library);
-      try {
-        const failure = await rejection(
-          Promise.resolve().then(() =>
-            engine.processClientRequest(undecodableRequest()),
-          ),
-        );
-        expect(failure?.message).toMatch(enginePointDecodeFailure);
-        expect(isPsiLibraryFailure(failure)).toBe(true);
-      } finally {
-        engine.dispose();
-      }
-    });
-  });
-
-  test("the WebAssembly build's message is the native addon's", async (ctx) => {
-    if (!nativeLibrary) {
-      ctx.skip();
-      return;
-    }
-    const messageOn = async (library: PackedEngine): Promise<string> => {
-      const engine = new InProcessPsiEngine(
-        library,
-        "starter",
-        "sender",
-        "identifier-revealing",
-      );
-      try {
-        const failure = await rejection(
-          Promise.resolve().then(() =>
-            engine.processClientRequest(undecodableRequest()),
-          ),
-        );
-        return failure?.message ?? "";
-      } finally {
-        engine.dispose();
-      }
-    };
-    const wasmMessage = await messageOn(psiLibrary);
-    expect(wasmMessage).toMatch(enginePointDecodeFailure);
-    expect(wasmMessage).toBe(await messageOn(nativeLibrary));
-  });
 
   test("the operator's rendering of the refused frame names the engine's status", async () => {
     const participant = new PSIParticipant(
@@ -412,30 +142,6 @@ describe("an engine failure keeps the engine's own status message", () => {
       "re-mask input element 0 is not a canonical compressed P-384 point",
     );
   });
-});
-
-test("a response refused as the partner's stays a protocol refusal after the worker round trip", async () => {
-  const starter = new InProcessPsiEngine(
-    psiLibrary,
-    "starter",
-    "sender",
-    "identifier-revealing",
-  );
-  const { setup } = await starter.createServerSetup(["a", "b", "c"]);
-  starter.dispose();
-  const engine = inProcessWorkerEngine("joiner", "receiver");
-  try {
-    await engine.receiveServerSetup(setup);
-    const refused = await rejection(
-      engine.computeAssociationTable(new Uint8Array([0x0b])),
-    );
-    expect(refused).toBeInstanceOf(PartnerProtocolRefusalError);
-    expect(refused?.message).toBe(
-      "receiver protocol error: malformed inbound PSI response frame",
-    );
-  } finally {
-    engine.dispose();
-  }
 });
 
 describe.each([
@@ -539,215 +245,4 @@ describe.each([
       engine.dispose();
     }
   });
-});
-
-test("a discarded setup is freed inside the worker, so a new setup can be received", async () => {
-  const starter = new InProcessPsiEngine(
-    psiLibrary,
-    "starter",
-    "sender",
-    "identifier-revealing",
-  );
-  const { setup } = await starter.createServerSetup(["a", "b", "c"]);
-  starter.dispose();
-  const engine = inProcessWorkerEngine("joiner", "receiver");
-  try {
-    await engine.receiveServerSetup(setup);
-    await expect(engine.receiveServerSetup(setup)).rejects.toThrow(
-      /arrived while a completed setup awaits its match/,
-    );
-    await engine.discardServerSetup();
-    await engine.receiveServerSetup(setup);
-  } finally {
-    engine.dispose();
-  }
-});
-
-test("a disposed engine is reported as the local fault it is", async () => {
-  // The decode callback wraps the whole worker round trip, so a fault of this
-  // party's own -- nothing the partner sent -- reaches the frame boundary on
-  // the same path a library decode failure does.
-  const engine = new WorkerPsiEngine({
-    postMessage: () => {},
-    setHandlers: () => {},
-    terminate: () => {},
-  });
-  const participant = joinerOver(engine);
-  const [setup, response] = joinerMatchFrames();
-  engine.dispose();
-
-  const failure = await rejection(
-    participant.computeValueMatches(setup, response),
-  );
-
-  expect(failure?.message).toBe("PSI worker engine is disposed");
-  expect(failure?.message).not.toMatch(/failed to decode/);
-  expect(failure).not.toBeInstanceOf(ConnectionError);
-});
-
-test("a worker crash mid-call is reported as the local fault it is", async () => {
-  // An out-of-memory kill or an early exit reaches the engine as a worker
-  // death while a call is in flight. The exchange must send the operator to
-  // their own machine, not to their partner's frame.
-  let fireError: (error: Error) => void = () => {};
-  const engine = new WorkerPsiEngine({
-    postMessage: () => fireError(new Error("PSI worker exited with code 1")),
-    setHandlers: ({ onError }) => {
-      fireError = onError;
-    },
-    terminate: () => {},
-  });
-  const participant = joinerOver(engine);
-  const [setup, response] = joinerMatchFrames();
-
-  const failure = await rejection(
-    participant.computeValueMatches(setup, response),
-  );
-
-  expect(failure?.message).toBe("PSI worker exited with code 1");
-  expect(failure?.message).not.toMatch(/failed to decode/);
-  expect(failure).not.toBeInstanceOf(ConnectionError);
-});
-
-test("dispose rejects pending calls and terminates the worker", async () => {
-  let terminated = false;
-  // A handle that never replies, so the call stays pending until dispose settles it.
-  const handle: PsiWorkerHandle = {
-    postMessage: () => {},
-    setHandlers: () => {},
-    terminate: () => {
-      terminated = true;
-    },
-  };
-  const engine = new WorkerPsiEngine(handle);
-
-  const pending = engine.createClientRequest(["x"]);
-  engine.dispose();
-
-  await expect(pending).rejects.toThrow(/disposed/);
-  expect(terminated).toBe(true);
-  // A call after dispose fails fast rather than posting to a terminated worker.
-  await expect(engine.createClientRequest(["y"])).rejects.toThrow(/disposed/);
-});
-
-test("a worker error fails every outstanding call", async () => {
-  let fireError: (error: Error) => void = () => {};
-  const handle: PsiWorkerHandle = {
-    postMessage: () => {},
-    setHandlers: ({ onError }) => {
-      fireError = onError;
-    },
-    terminate: () => {},
-  };
-  const engine = new WorkerPsiEngine(handle);
-
-  const pending = engine.createServerSetup(["a", "b"]);
-  fireError(new Error("worker exited unexpectedly"));
-
-  await expect(pending).rejects.toThrow(/worker exited unexpectedly/);
-});
-
-test("a fault that is not an Error keeps the original value as its cause", async () => {
-  // onError is typed for an Error, so only a JavaScript caller reaches the
-  // coercion. What it produces must still hold the value it was given: String()
-  // alone renders most objects "[object Object]" and loses the fault entirely.
-  let fireError: (error: Error) => void = () => {};
-  const handle: PsiWorkerHandle = {
-    postMessage: () => {},
-    setHandlers: ({ onError }) => {
-      fireError = onError;
-    },
-    terminate: () => {},
-  };
-  const engine = new WorkerPsiEngine(handle);
-
-  const pending = engine.createServerSetup(["a"]);
-  const raw = { code: "ERR_WORKER_OUT_OF_MEMORY" };
-  (fireError as (error: unknown) => void)(raw);
-
-  const failure = await rejection(pending);
-  expect(failure?.message).toBe("[object Object]");
-  expect(failure?.cause).toBe(raw);
-  expect(isPsiLibraryFailure(failure)).toBe(false);
-});
-
-test("a call after a worker error fails fast with the crash cause", async () => {
-  let fireError: (error: Error) => void = () => {};
-  const handle: PsiWorkerHandle = {
-    postMessage: () => {},
-    setHandlers: ({ onError }) => {
-      fireError = onError;
-    },
-    terminate: () => {},
-  };
-  const engine = new WorkerPsiEngine(handle);
-
-  fireError(new Error("worker exited unexpectedly"));
-
-  // A fresh call must reject immediately with the crash cause, not hang waiting
-  // for a reply from the dead worker.
-  await expect(engine.createServerSetup(["a"])).rejects.toThrow(
-    /worker exited unexpectedly/,
-  );
-});
-
-test("a second concurrent call is rejected as a lockstep violation", async () => {
-  const handle: PsiWorkerHandle = {
-    // Never replies, so the first request stays in flight.
-    postMessage: () => {},
-    setHandlers: () => {},
-    terminate: () => {},
-  };
-  const engine = new WorkerPsiEngine(handle);
-
-  void engine.createServerSetup(["a"]);
-  const failure = await rejection(engine.createClientRequest(["b"]));
-
-  expect(failure?.message).toMatch(/lockstep/);
-  // A caller bug on this side, so the frame boundary above states it rather
-  // than re-labeling it a decode failure.
-  expect(isPsiLibraryFailure(failure)).toBe(false);
-});
-
-test("a worker serves its engine options: a match fed in pieces equals the in-process one", async () => {
-  const values = Array.from({ length: 200 }, (_, index) => `v-${index}`);
-  const joinerValues = values.map((value, index) =>
-    index % 2 === 0 ? value : `joiner-only-${index}`,
-  );
-  const starter = new InProcessPsiEngine(
-    psiLibrary,
-    "starter",
-    "starter",
-    "identifier-revealing",
-  );
-  const pieced = inProcessWorkerEngine("joiner", "pieced", {
-    chunkElements: 40,
-  });
-  const whole = new InProcessPsiEngine(
-    psiLibrary,
-    "joiner",
-    "whole",
-    "identifier-revealing",
-  );
-  const ticks: Array<number> = [];
-  pieced.observeProcessedElements((processed) => ticks.push(processed));
-  try {
-    const { setup } = await starter.createServerSetup(values);
-    const match = async (joiner: PsiEngine) => {
-      const response = await starter.processClientRequest(
-        await joiner.createClientRequest(joinerValues),
-      );
-      await joiner.receiveServerSetup(setup);
-      ticks.length = 0;
-      return joiner.computeAssociationTable(response);
-    };
-    const expected = await match(whole);
-    expect(expected[0]).toHaveLength(100);
-    expect(await match(pieced)).toStrictEqual(expected);
-    expect(ticks).toStrictEqual([40, 80, 120, 160]);
-  } finally {
-    starter.dispose();
-    pieced.dispose();
-    whole.dispose();
-  }
 });

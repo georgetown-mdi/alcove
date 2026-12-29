@@ -8,8 +8,8 @@ import type {
   CheckRemedy,
   CheckRemedyKind,
 } from "@alcove/cli-contract";
-import { isWebSocketRelayRefusal } from "@alcove/core/relayCheck";
-import { webSocketRelayRefusalWords } from "@alcove/core/relayCheckWords";
+import { isWebSocketRelayRefusal } from "@alcove/relay/relayCheck";
+import { webSocketRelayRefusalWords } from "@alcove/relay/relayCheckWords";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import {

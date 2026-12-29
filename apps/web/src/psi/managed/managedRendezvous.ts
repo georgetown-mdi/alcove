@@ -59,7 +59,7 @@ import type { WebRtcPathFailure } from "../transport/relayFallback";
 import type { DataConnection } from "peerjs";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type Peer from "peerjs";
-import type { TurnProviderTransport } from "@alcove/core/turnProvider";
+import type { TurnProviderTransport } from "@alcove/relay/turnProvider";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";

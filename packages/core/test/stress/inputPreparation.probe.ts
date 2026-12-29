@@ -21,7 +21,7 @@ import { prepareForExchange } from "../../src/exchange.ts";
 import type { PreparedExchange } from "../../src/exchange.ts";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
 import { loadCSVFile } from "@alcove/csv/file";
-import { RoundSetCounter } from "../../src/psi/roundSet.ts";
+import { RoundSetCounter } from "@alcove/psi/roundSet";
 import { StandardizedKeyIterable } from "@alcove/standardization/standardization";
 import { summarizeDatasetConstraintViolations } from "@alcove/standardization/valueConstraints";
 

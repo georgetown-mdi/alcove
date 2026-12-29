@@ -1359,9 +1359,9 @@ changes), never an absolute whole-repo percentage -- and even that stays opt-in.
 ## Mutation testing
 
 A nightly leg mutates four security-bearing files --
-`packages/core/src/auth.ts`,
-`packages/core/src/internal/connection/abortMarker.ts`,
-`packages/core/src/connection/encryptedMessageConnection.ts`, and
+`packages/session/src/auth.ts`,
+`packages/file-sync/src/abortMarker.ts`,
+`packages/session/src/encryptedMessageConnection.ts`, and
 `packages/connection/src/chunkedAead.ts` -- and runs against every mutant
 the tests of `packages/core`'s unit tier that reach it. It measures something
 the coverage report above cannot: a line can be executed by a test that passes

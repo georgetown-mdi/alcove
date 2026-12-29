@@ -48,7 +48,7 @@ import {
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
-import { loadPsiBackend } from "@alcove/core/psi/psiBackend";
+import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { runExchange } from "@alcove/core/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -120,20 +120,20 @@ import { acquireValidatedManagedInput } from "./managedInputHandle";
 import type {
   BuiltExchangeRecord,
   ExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type { DataConnection } from "peerjs";
 import type { ExchangeResult } from "@alcove/core/exchange";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { NextSecretInputs } from "@alcove/core/nextSecret";
+import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 import type { TermsChange } from "@alcove/core/protocolSetup";
 
 import type { ObjectUrls, RunOutputs } from "../runOutputs";

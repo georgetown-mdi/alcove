@@ -5,11 +5,11 @@ import {
 import {
   authorityMovingSignalingField,
   isBareSignalingHost,
-} from "@alcove/core/config/signalingServerAddress";
+} from "@alcove/connection-settings/signalingServerAddress";
 
 import { signalingServerSetting } from "@utils/clientConfig";
 
-import type { SignalingLocationField } from "@alcove/core/config/signalingServerAddress";
+import type { SignalingLocationField } from "@alcove/connection-settings/signalingServerAddress";
 import type { SignalingServerSetting } from "@utils/clientConfig";
 import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
 
@@ -33,9 +33,9 @@ export const OWN_SIGNALING_PATH = "/api/";
 
 /**
  * The field of a webrtc endpoint whose shape could move the address a dial
- * reaches, or `undefined` when neither does: the host when core's
+ * reaches, or `undefined` when neither does: the host when @alcove/connection-settings's
  * {@link isBareSignalingHost} refuses it, the rule `alcove accept` applies,
- * else core's {@link authorityMovingSignalingField} over the path a dial uses,
+ * else @alcove/connection-settings's {@link authorityMovingSignalingField} over the path a dial uses,
  * {@link OWN_SIGNALING_PATH} where the endpoint states none. A fresh accept, a
  * console accept and a saved exchange's later run all refuse by this one rule.
  */

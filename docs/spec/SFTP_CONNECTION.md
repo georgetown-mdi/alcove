@@ -181,7 +181,7 @@ And on the deliberate first-use probe, a *capture* verifier records the presente
 The enforcing verifier accepts a presented key matching *any* listed fingerprint, which gives zero-downtime host-key rotation: an operator stages the incoming key alongside the current one for the rekey window so either is accepted with no failed exchange in between, then drops the old entry after the cutover.
 The single-fingerprint form is the one-element case and behaves identically.
 The verifier records the *matched* pin as the observed host key (`FileSyncConnection.observedHostKey`) -- the one fingerprint the server actually presented, not the whole set -- so the cross-party reconciliation below still compares one observed key per party even when each party pins several.
-The set membership lives in one tested primitive (`matchHostKeyFingerprint`, `packages/core/src/utils/sshHostKey.ts`), so there is a single decode-and-compare implementation.
+The set membership lives in one tested primitive (`matchHostKeyFingerprint`, `packages/file-sync/src/sshHostKey.ts`), so there is a single decode-and-compare implementation.
 On a mismatch the error's own message names the presented fingerprint and how many pins were compared against; the set itself rides a labelled cause link of its own, so a many-pin config spends its own link's budget rather than the refusal's (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
 
 The control is fail-closed on every path.
@@ -231,7 +231,7 @@ A file-drop makes no SSH connection, so it runs no ssh2 `hostVerifier`.
 An attacker cannot induce the unpinned state to inject their own key, because the pin is configured out-of-band (or established on first use, below) and the invitation endpoint schema rejects a `host_key_fingerprint` field outright (see [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#transport-layer-authentication)).
 
 **A stated limit: the host-key types offered include `ssh-rsa`.**
-The host-key types a connection offers are not configurable: `provider_options.algorithms` admits no `serverHostKey` (`SFTP_ALGORITHMS_ALLOWED_SUBKEYS`, `packages/core/src/config/sftpProviderOptions.ts`), and the offer includes `ssh-rsa`, whose signature uses SHA-1.
+The host-key types a connection offers are not configurable: `provider_options.algorithms` admits no `serverHostKey` (`SFTP_ALGORITHMS_ALLOWED_SUBKEYS`, `packages/connection-settings/src/sftpProviderOptions.ts`), and the offer includes `ssh-rsa`, whose signature uses SHA-1.
 A server that offers only `ssh-rsa` is negotiated with, and a pin binds the server's key, not the signature algorithm ([FIPS_SFTP_PROFILE.md](../FIPS_SFTP_PROFILE.md#host-key-types-cannot-be-constrained)).
 
 **No-pin default: fail-closed.**

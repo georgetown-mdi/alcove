@@ -25,14 +25,11 @@ import {
   workerData,
 } from "node:worker_threads";
 
-import {
-  InProcessPsiEngine,
-  PSI_ENGINE_SUITE,
-} from "../../src/psi/psiEngine.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { InProcessPsiEngine, PSI_ENGINE_SUITE } from "@alcove/psi/psiEngine";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { PsiEngineMode } from "@alcove/psi/psiEngine";
 import type { WallsOperationName } from "./psiRoundWalls.operations.ts";
 
 type Backend = "wasm" | "native";

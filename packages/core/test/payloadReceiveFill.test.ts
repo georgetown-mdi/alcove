@@ -8,12 +8,12 @@ import {
   runExchange,
 } from "../src/exchange.ts";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
-import { computeTermsHash } from "../src/records/exchangeRecord.ts";
+import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 import {
   createMessagePipe,
   type MessageConnection,

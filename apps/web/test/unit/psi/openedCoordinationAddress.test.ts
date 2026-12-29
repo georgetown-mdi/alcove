@@ -5,7 +5,7 @@ import {
   UnusableInvitationError,
   refuseUnusableInvitation,
 } from "@alcove/core/config/unusableInvitation";
-import { bareSignalingAuthority } from "@alcove/core/config/signalingServerAddress";
+import { bareSignalingAuthority } from "@alcove/connection-settings/signalingServerAddress";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 /**

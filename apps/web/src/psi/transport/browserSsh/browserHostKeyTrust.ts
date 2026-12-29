@@ -14,7 +14,7 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { PresentedHostKey } from "@alcove/core/utils/sshHostKey";
+import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 const HOST_KEY_NOT_TRUSTED: FailureCause = {
@@ -51,7 +51,7 @@ export interface BrowserHostKeyTrustContext {
 /** The steps that reach the server or the operator, injected by the page. */
 export interface BrowserHostKeyTrustDeps {
   /**
-   * Read the server's host key without authenticating: core's
+   * Read the server's host key without authenticating: @alcove/file-sync's
    * `FileSyncConnection.probeHostKeyFingerprint` over the browser transport.
    */
   probe: (connection: SFTPConnectionConfig) => Promise<PresentedHostKey>;

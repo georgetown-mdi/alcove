@@ -67,7 +67,7 @@ import {
   validZeroSetupSftpIntent,
 } from "../../utils/jobFixtures";
 
-import type { ExchangeRecordOutcome } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecordOutcome } from "@alcove/records/exchangeRecord";
 import type { JobInputFileReference } from "@alcove/console-job-api/intentSchemas";
 import type { JobManager as JobManagerType } from "@jobs/jobManager";
 

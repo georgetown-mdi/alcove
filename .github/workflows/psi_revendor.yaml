@@ -42,7 +42,7 @@ name: PSI Re-vendor
 #
 # What CI runs on the pull request, which changes lib/**, package-lock.json and
 # the workspace manifests: the native parity and wire-vector suites
-# (packages/core/test/psi/psiParticipantNativeParity.test.ts and
+# (packages/psi/test/psiParticipantNativeParity.test.ts and
 # psiEngineWireVectors.test.ts) on the `core` leg of web_build_and_test.yaml,
 # whose path scope names lib/**; the CLI suites of cli_build_and_test.yaml,
 # scoped the same way; the musl known-answer check of native_alpine.yaml,

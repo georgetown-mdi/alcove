@@ -20,7 +20,7 @@ import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import { transportHolding } from "../../utils/inMemorySftpTransport";
 
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
-import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
+import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 

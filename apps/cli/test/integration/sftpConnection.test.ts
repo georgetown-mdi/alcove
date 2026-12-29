@@ -4,7 +4,7 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import {
   FrameSizeExceededError,
   TransportOperationStalledError,

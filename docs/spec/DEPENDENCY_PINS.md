@@ -166,7 +166,7 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   calls only its public `pack` and `unpack`, and the bound's marker scan
   (`packages/connection/src/binaryPackBounds.ts`) reads the wire format
   itself. `packages/core` declares it too, with the same range, because core's
-  PeerJS framing (`packages/core/src/connection/peerjsWire.ts`) unpacks the wire
+  PeerJS framing (`packages/webrtc/src/peerjsWire.ts`) unpacks the wire
   with it. `packages/connection` declares it for its tests, because the marker
   scan's differential test drives the real encoder as its oracle -- so the
   guard over the shared bound holds whether or not an app keeps the dependency.
@@ -175,7 +175,7 @@ request is held back with a range cap (`>=1.17.0 <1.18.0`) or a Dependabot
   unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
   The shared WebRTC inbound frame fixtures both transports are held to are
   built with the real packer in core as well
-  (`packages/core/src/testing/connection/webrtcInboundFrameFixtures.ts`). The three declarations must move together -- a browser peer and a CLI
+  (`packages/webrtc/src/testing/webrtcInboundFrameFixtures.ts`). The three declarations must move together -- a browser peer and a CLI
   peer that pack differently cannot exchange a frame, and a scan or a
   shared fixture set differentiated against a different version than either app
   ships is not testing the shipped assumption.

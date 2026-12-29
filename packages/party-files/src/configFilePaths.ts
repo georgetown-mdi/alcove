@@ -14,7 +14,7 @@ import {
 } from "@alcove/cli-contract/config-paths";
 import { compareFileContent } from "@alcove/cli-contract/signing-identity-location";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
-import { MAX_KEY_FILE_BYTES } from "@alcove/core/config/keyFile";
+import { MAX_KEY_FILE_BYTES } from "@alcove/session/keyFile";
 import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";

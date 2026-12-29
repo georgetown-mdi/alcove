@@ -2,17 +2,17 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { authenticateConnection } from "@alcove/core/auth";
+import { authenticateConnection } from "@alcove/session/auth";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { PeerJsFrameEncoder } from "@alcove/webrtc/peerjsWire";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   deriveRelayExchangeId,
   deriveRelayKey,
-} from "@alcove/core/relayCredential";
-import { handshakeRoleForRendezvousRole } from "@alcove/core/rendezvous";
+} from "@alcove/relay/relayCredential";
+import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 
 import { SEND_WINDOW_BYTES } from "../../../src/connection/webrtc/webrtcMessageConnection";
 import {

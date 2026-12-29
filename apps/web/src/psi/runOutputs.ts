@@ -5,16 +5,16 @@ import {
 import {
   serializeExchangeRecord,
   serializeVerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import { buildOutputTableRows } from "@alcove/core/payloadExchange";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
-import { serializeAgreedTerms } from "@alcove/core/records/agreedTerms";
-import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
+import { serializeAgreedTerms } from "@alcove/records/agreedTerms";
+import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
 
 import type { ExchangeOutputs, RecordDownloads } from "./exchangeLifecycle";
 import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
-import type { BuiltExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { JobExchangeRecordOffer } from "./jobClient/jobExchangeRecord";
 import type { OutputTableRows } from "@alcove/core/payloadExchange";
 import type { SignedRunReceipt } from "./signedRunReceipt";

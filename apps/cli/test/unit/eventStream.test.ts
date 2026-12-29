@@ -15,9 +15,9 @@ import {
   ProtocolRefusalError,
   StandardizationTermsError,
 } from "@alcove/errors/errors";
-import { isImplementedKexSuite } from "@alcove/core/kex";
-import { ReceiptVerificationError } from "@alcove/core/records/signedReceipt";
-import { SIGNING_CERTIFICATE_VERSION } from "@alcove/core/records/signingIdentity";
+import { isImplementedKexSuite } from "@alcove/session/kex";
+import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+import { SIGNING_CERTIFICATE_VERSION } from "@alcove/signing/signingIdentity";
 import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,

@@ -12,15 +12,15 @@ import {
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
-import { ProcessState } from "@alcove/core/psi/participant";
+import { ProcessState } from "@alcove/psi/participant";
 import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isImplementedKexSuite } from "@alcove/core/kex";
+import { isImplementedKexSuite } from "@alcove/session/kex";
 import { joinErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { markStatesItsOwnNextStep } from "@alcove/errors/errors";
 import { messageFromReceivedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 
 import {
   MAX_CLI_MESSAGE_RESPONSE_BYTES,
@@ -67,7 +67,7 @@ import {
 import type {
   EntityClusterShape,
   EntityClusterSummary,
-} from "@alcove/core/psi/entityClosure";
+} from "@alcove/psi/entityClosure";
 import type { ExchangeDriver, ExchangeDriverEvents } from "../exchangeDriver";
 import type {
   ExchangeErrorCategory,

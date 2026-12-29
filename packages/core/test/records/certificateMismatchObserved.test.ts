@@ -5,27 +5,27 @@ import {
   buildReceiptContent,
   deriveReceiptBinder,
   exchangeSignedReceipt,
-} from "../../src/records/signedReceipt.ts";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   observedPartnerCertificateMismatch,
   signingKeyHandleFromIdentity,
   withPartnerCertificateCondition,
-} from "../../src/records/signingIdentity.ts";
-import { buildExchangeRecord } from "../../src/records/exchangeRecord.ts";
+} from "@alcove/signing/signingIdentity";
+import { buildExchangeRecord } from "@alcove/records/exchangeRecord";
 import { assertNoPayloadReceived } from "../../src/payloadExchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
-import type { SignedReceiptExchangeInputs } from "../../src/records/signedReceipt.ts";
+import type { SignedReceiptExchangeInputs } from "@alcove/records/signedReceipt";
 import type {
   PartnerCertificateCondition,
   SigningIdentity,
-} from "../../src/records/signingIdentity.ts";
+} from "@alcove/signing/signingIdentity";
 import type {
   CommittedPayload,
   ExchangeRecordInputs,
-} from "../../src/records/exchangeRecord.ts";
+} from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The record's certificate-mismatch marker, arm by arm. Every arm drives the

@@ -25,7 +25,7 @@ import { MAX_RELAY_LOCATOR_URLS } from "@alcove/connection-settings/connection";
 import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { runEnrollsAtInvitationRegistrar } from "@alcove/core/relayCredential";
+import { runEnrollsAtInvitationRegistrar } from "@alcove/relay/relayCredential";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 
 import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";

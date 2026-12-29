@@ -11,9 +11,9 @@ import {
   serializeSigningIdentity,
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
-} from "@alcove/core/records/signingIdentity";
-import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 
 import { handler } from "../../../src/commands/fingerprint";

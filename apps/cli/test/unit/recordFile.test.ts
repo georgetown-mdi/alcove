@@ -38,13 +38,13 @@ import {
   parseAgreedTerms,
   type AgreedTerms,
   AGREED_TERMS_VERSION,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   parseExchangeRecord,
   parseVerificationKeys,
   type ExchangeRecord,
   type VerificationKeys,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 
 import {
   agreedTermsPathFor,

@@ -35,7 +35,7 @@ import {
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
-import { partnerDidNotAnswerAtRelay } from "@alcove/core/connection/relayFallback";
+import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 
 import {
   BrowserSftpFileHandlingMismatchError,

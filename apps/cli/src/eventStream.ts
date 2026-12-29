@@ -27,17 +27,17 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { HandshakeSecretKind } from "@alcove/core/auth";
+import type { HandshakeSecretKind } from "@alcove/session/auth";
 import type { ExchangeStageDefinition } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
 import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
-import type { ImplementedKexSuite } from "@alcove/core/kex";
+import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   PayloadColumnsChange,
   TermsDelta,
 } from "@alcove/core/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { EntityClusterSummary } from "@alcove/core/psi/entityClosure";
+import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 

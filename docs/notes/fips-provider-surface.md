@@ -65,7 +65,7 @@ Two traps around this answer, both of which produce a confident wrong result:
 The acceptance criterion here was to distinguish "the call succeeded" from "the call ran inside the provider". A call that returns proves nothing on its own: with no provider loaded at all, the same AES-256-GCM round trip succeeds through the default provider and looks identical. So the verdict is computed from four legs, and ENGAGED requires all of them:
 
 1. **The module is in the process.** `fips.so` appears in `/proc/self/maps`, checked after the crypto call because provider loading can be lazy.
-2. **The call succeeds while FIPS properties are required.** AES-256-GCM encrypt and decrypt at the product's call shape -- a raw-imported 256-bit key and a 12-byte IV, matching the envelope in `packages/core/src/connection/encryptedMessageConnection.ts` -- under a configuration that activates fips and base and, by design, does not activate default.
+2. **The call succeeds while FIPS properties are required.** AES-256-GCM encrypt and decrypt at the product's call shape -- a raw-imported 256-bit key and a 12-byte IV, matching the envelope in `packages/session/src/encryptedMessageConnection.ts` -- under a configuration that activates fips and base and, by design, does not activate default.
 3. **An operation no FIPS provider serves fails in that same process.** An MD5 digest fails. Had it survived, the default provider would still be reachable and leg 2 would be unattributable. An RSA keygen below the FIPS minimum modulus through `crypto.subtle` fails too, but in Node's own argument check under FIPS mode, before any provider is asked, so it is not a control.
 4. **Breaking the provider stops the call.** With the `module-mac` in `fipsmodule.cnf` corrupted, and again with `fips.so` truncated, the AES call no longer runs.
 
@@ -89,13 +89,13 @@ Engagement is necessary but not sufficient: a provider only covers operations th
 
 | Operation | Implementation today | Inside an OpenSSL provider boundary? |
 |---|---|---|
-| AEAD AES-256-GCM, 12-byte IV (`connection/encryptedMessageConnection.ts`) | WebCrypto `crypto.subtle` | Yes -- measured engaged |
+| AEAD AES-256-GCM, 12-byte IV (`packages/session/src/encryptedMessageConnection.ts`) | WebCrypto `crypto.subtle` | Yes -- measured engaged |
 | HKDF-SHA-256, HMAC-SHA-256, SHA-256 (`packages/crypto-primitives/src/crypto.ts`, `auth.ts`, `kex.ts`, `signedReceipt.ts`) | WebCrypto `crypto.subtle` | Yes -- measured available under a fips-only configuration |
 | `getRandomValues` (`packages/crypto-primitives/src/crypto.ts`) | WebCrypto | Yes |
 | P-256 ECDH key agreement (`kex.ts`) | WebCrypto `crypto.subtle` | Yes -- `ECDH` is listed under a fips-only configuration on every measured build, and the P-256 `deriveBits` call is a gating leg of the variant image's engagement probe |
 | ECDSA P-256 with SHA-256 keygen/sign/verify (`signingKeys.ts`, `signingIdentity.ts`, `signedReceipt.ts`) | WebCrypto `crypto.subtle` | Yes -- `ECDSA` is listed under a fips-only configuration on every measured build; no leg of the variant image's engagement probe covers it, so nothing here is a measured dispatch |
 | ML-KEM-1024 encapsulation, the key-exchange suite 4 half (`kex.ts`) | WebCrypto `crypto.subtle`, offered only where the runtime passes the detection | **Outside the 5438 module** -- its module refuses ML-KEM, so the `-fips` image offers suite 3 alone ([key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#suite-4-and-the-fips-variant)) |
-| ML-DSA-87 keygen/sign/verify, the second signature of a dual identity (`records/mlDsa87.ts`, `signingIdentity.ts`) | WebCrypto `crypto.subtle`, used only where the runtime passes the signing probe | **Outside the 5438 module** -- the module is not known to perform it, so the `-fips` image signs with ECDSA alone ([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)) |
+| ML-DSA-87 keygen/sign/verify, the second signature of a dual identity (`packages/signing/src/mlDsa87.ts`, `signingIdentity.ts`) | WebCrypto `crypto.subtle`, used only where the runtime passes the signing probe | **Outside the 5438 module** -- the module is not known to perform it, so the `-fips` image signs with ECDSA alone ([SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#where-a-runtime-offers-ml-dsa-87)) |
 | PSI masking, P-384 (`psiEngine.ts`) | BoringSSL inside the vendored `@openmined/psi.js` (WASM, or the native addon) | **No, and not reachable in principle** -- an OpenSSL provider cannot cover a different crypto library |
 | SFTP transport crypto (`ssh2` via `connection/ssh2SftpAdapter.ts`) | `node:crypto`, not WebCrypto | Yes -- measured dispatched (see below) |
 

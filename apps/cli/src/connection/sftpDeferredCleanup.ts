@@ -1,4 +1,4 @@
-import { isProtocolTempName } from "@alcove/core/connection/fileSyncNames";
+import { isProtocolTempName } from "@alcove/file-sync/fileSyncNames";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {

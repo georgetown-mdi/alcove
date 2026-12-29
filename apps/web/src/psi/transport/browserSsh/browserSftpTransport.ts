@@ -11,7 +11,7 @@ import {
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
   fittedCauseLink,
-} from "@alcove/core/connection/transportOperationBounds";
+} from "@alcove/file-sync/transportOperationBounds";
 import { TimeoutError, withTimeout } from "@alcove/connection-settings/promise";
 import {
   failureCauseSentence,
@@ -19,8 +19,8 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { DISPLAY_TRUNCATION_MARKER } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
-import { SftpHeartbeat } from "@alcove/core/connection/sftpHeartbeat";
+import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
+import { SftpHeartbeat } from "@alcove/file-sync/sftpHeartbeat";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import { SFTP_MAX_READ_BYTES, SftpClient } from "./sftp/sftpClient";
@@ -51,7 +51,7 @@ import type {
   GetOptions,
   PutOptions,
   PutSource,
-} from "@alcove/core/connection/fileSyncConnection";
+} from "@alcove/file-sync/fileSyncConnection";
 import type { SftpChannel } from "./sftp/sftpClient";
 
 /**

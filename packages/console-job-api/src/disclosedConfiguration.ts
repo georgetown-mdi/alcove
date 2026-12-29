@@ -8,7 +8,7 @@ import type {
   TurnProviderEntry,
 } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 
 import type { JobSigningIdentityLocation } from "./intentSchemas.ts";
 

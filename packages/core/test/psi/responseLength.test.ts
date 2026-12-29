@@ -20,16 +20,16 @@ import {
   encodeSinglePassReply,
   encodeSinglePassReplyTail,
   singlePassReplyParts,
-} from "../../src/psi/singlePassReplyCodec.ts";
-import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
-import { PSIParticipant } from "../../src/psi/participant.ts";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
-import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";
-import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
-import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
-import { asOnePsiSetPart } from "../utils/psiSetPart.ts";
-import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
-import { makeParticipant } from "../utils/psiRuns.ts";
+} from "@alcove/psi/singlePassReplyCodec";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
+import { PSIParticipant } from "@alcove/psi/participant";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
+import { PSI_SET_PART_HEADER_BYTES } from "@alcove/psi/psiSetParts";
+import { sortAssociationTable } from "@alcove/psi/testing/associationTableOrder";
+import { UNBOUNDED_PSI_ELEMENTS } from "@alcove/psi/testing/psiElementBounds";
+import { asOnePsiSetPart } from "@alcove/psi/testing/psiSetPart";
+import { fanOutFreeBounds } from "@alcove/psi/testing/singlePassBounds";
+import { makeParticipant } from "@alcove/psi/testing/psiRuns";
 
 const psiLibrary = await PSI();
 

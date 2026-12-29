@@ -7,8 +7,8 @@ import {
   KeyFileSchema,
   keyFileSchemaFor,
   serializeKeyFile,
-} from "@alcove/core/config/keyFile";
-import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/core/rotationHistory";
+} from "@alcove/session/keyFile";
+import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";

@@ -7,7 +7,7 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { settingKinds } from "@alcove/core/config/settingKinds";
 import YAML from "yaml";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";

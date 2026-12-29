@@ -6,7 +6,7 @@ import {
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
   signReceiptBlock,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   SIGNING_CERTIFICATE_V2_VERSION,
   SIGNING_CERTIFICATE_VERSION,
@@ -16,13 +16,13 @@ import {
   parseSigningIdentity,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
 } from "@alcove/core/config/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
+import { verifyDualSignedRecord } from "@alcove/records/signedReceiptVerification";
 
 import {
   MANAGED_EXCHANGE_DB_NAME,
@@ -55,9 +55,9 @@ import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 let fake: FakeIndexedDb;
 

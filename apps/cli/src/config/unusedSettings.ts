@@ -15,7 +15,7 @@ import {
   SFTP_ALGORITHMS_ALLOWED_SUBKEYS,
   SFTP_PROVIDER_OPTIONS_ALLOWLIST,
   unusedSftpProviderOptions,
-} from "@alcove/core/config/sftpProviderOptions";
+} from "@alcove/connection-settings/sftpProviderOptions";
 import {
   nodeAtPath,
   settingAsWritten,

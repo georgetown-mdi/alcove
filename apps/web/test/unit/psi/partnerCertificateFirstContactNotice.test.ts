@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
@@ -13,9 +13,9 @@ import {
   partnerCertificatePinnedRunNotice,
 } from "@psi/runWarnings";
 
-import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
-import type { SigningCertificate } from "@alcove/core/records/signingIdentity";
+import type { SigningCertificate } from "@alcove/signing/signingIdentity";
 
 // The notice a web run raises where its terms exchange adopts the partner's
 // certificate at first contact, fed what core's resolution reports for a

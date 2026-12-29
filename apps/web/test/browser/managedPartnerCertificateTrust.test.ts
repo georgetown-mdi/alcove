@@ -71,7 +71,7 @@ vi.mock("@alcove/core/exchange/signingChecks", async (importOriginal) => {
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const { ReceiptVerificationError } =
-    await import("@alcove/core/records/signedReceipt");
+    await import("@alcove/records/signedReceipt");
   const {
     divergentPartnerCertificateMessage: coreDivergentPartnerCertificateMessage,
   } = await import("@alcove/core/exchange/signingChecks");

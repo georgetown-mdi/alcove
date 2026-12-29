@@ -1,7 +1,7 @@
 // The enrollment a run makes, before it dials, at the registrar its
 // invitation's relay names (docs/spec/RELAY_CREDENTIALS.md, "Enrolling at a default
 // relay"): one attempt without a token, its wait bounded, and a failure
-// reported while the run goes on. The attempt is core's
+// reported while the run goes on. The attempt is @alcove/relay's
 // `enrollRelayKeyWithinWait`; the browser's counterpart is
 // apps/web/src/psi/transport/defaultRelay.ts.
 
@@ -9,13 +9,13 @@ import {
   INVITATION_RELAY_ENROLLMENT_WAIT_MS,
   invitationRelayEnrolledNotice,
   invitationRelayNotEnrolledStatement,
-} from "@alcove/core/relayCheck";
-import { enrollRelayKeyWithinWait } from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayCheck";
+import { enrollRelayKeyWithinWait } from "@alcove/relay/relayRegistrarClient";
 import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { HandshakeSecretKind } from "@alcove/core/auth";
-import type { RelayEnrollmentWithinWait } from "@alcove/core/relayRegistrarClient";
+import type { HandshakeSecretKind } from "@alcove/session/auth";
+import type { RelayEnrollmentWithinWait } from "@alcove/relay/relayRegistrarClient";
 
 import type { EventStreamEmitter } from "./eventStream";
 

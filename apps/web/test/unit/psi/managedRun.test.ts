@@ -1090,7 +1090,7 @@ describe("rerunFailureLastRun: the runner's failure bookkeeping", () => {
   });
 
   test("a security-kind failure after the data exchange began records transport, not auth", () => {
-    // Core's EncryptedMessageConnection can raise a security-kind error on a tampered
+    // @alcove/session's EncryptedMessageConnection can raise a security-kind error on a tampered
     // frame mid-data-exchange; past the phase boundary that is not the pre-disclosure
     // handshake failure, so it records "transport" (the neither-way disclosure bucket)
     // rather than the nothing-disclosed "auth".

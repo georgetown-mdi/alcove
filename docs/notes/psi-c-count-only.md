@@ -62,7 +62,7 @@ The ruling names two mechanics as following from the design rather than being ch
 
 Two more are this note's own reading, proposed with the spec rather than taken from the design text:
 
-- **Round values are prefixed with the round's position.** One exchange uses one PSI key a party for all its rounds (`packages/core/src/psi/psiEngine.ts`). Without separation a value appearing under two keys -- a record whose two keys realize to the same string, or one record's key 1 equal to another's key 2 -- encrypts to the same element in both rounds, and the receiver, which knows where its own values coincide, could link those slots to records. A fresh key per round would also close it; the prefix is simpler and keeps one engine per exchange.
+- **Round values are prefixed with the round's position.** One exchange uses one PSI key a party for all its rounds (`packages/psi/src/psiEngine.ts`). Without separation a value appearing under two keys -- a record whose two keys realize to the same string, or one record's key 1 equal to another's key 2 -- encrypts to the same element in both rounds, and the receiver, which knows where its own values coincide, could link those slots to records. A fresh key per round would also close it; the prefix is simpler and keeps one engine per exchange.
 - **Each run draws its own permutations.** A recurring exchange reusing one would let the receiver line up slots across runs, which turns the differencing attack into a per-slot one.
 
 ## The alternative weighed: one round of key blocks

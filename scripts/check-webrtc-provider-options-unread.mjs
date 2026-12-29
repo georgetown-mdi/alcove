@@ -55,9 +55,9 @@ export const CLI_FILES = [
 
 /** The framing, bounded reassembly and relay fallback race in core that the CLI's transport uses, repository-relative; each must exist. */
 export const CORE_FILES = [
-  "packages/core/src/connection/peerjsWire.ts",
-  "packages/core/src/connection/relayFallback.ts",
-  "packages/core/src/connection/webrtcInboundBounds.ts",
+  "packages/webrtc/src/peerjsWire.ts",
+  "packages/relay/src/relayFallback.ts",
+  "packages/webrtc/src/webrtcInboundBounds.ts",
 ];
 
 /** The web app's tsconfig, whose `paths` aliases `webFilesDrift` resolves against. */

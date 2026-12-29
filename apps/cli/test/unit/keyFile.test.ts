@@ -2,14 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { NEW_INVITATION_REMEDY } from "@alcove/core/auth";
+import { NEW_INVITATION_REMEDY } from "@alcove/session/auth";
 import { encodeInvitation } from "@alcove/core/config/invitation";
-import { KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE } from "@alcove/core/config/keyFile";
+import { KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE } from "@alcove/session/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import type { InvitationToken } from "@alcove/core/config/invitation";
-import { rotationHistoryPruneFixtures } from "@alcove/core/testing/rotationHistoryPruneFixtures";
+import { rotationHistoryPruneFixtures } from "@alcove/session/testing/rotationHistoryPruneFixtures";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "../../src/docLinks";
 import {

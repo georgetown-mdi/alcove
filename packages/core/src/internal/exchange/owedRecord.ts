@@ -1,5 +1,5 @@
-import { observedPartnerCertificateMismatch } from "../../records/signingIdentity.ts";
-import { buildExchangeRecord } from "../../records/exchangeRecord.ts";
+import { observedPartnerCertificateMismatch } from "@alcove/signing/signingIdentity";
+import { buildExchangeRecord } from "@alcove/records/exchangeRecord";
 import { toCommittedPayload } from "../../payloadExchange.ts";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -10,8 +10,8 @@ import type {
   PartnerPayload,
   PayloadWireMessage,
 } from "../../payloadExchange.ts";
-import type { BuiltExchangeRecord } from "../../records/exchangeRecord.ts";
-import type { AssociationTable } from "../../psi/associationTable.ts";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 /**
  * Build the record once the run's outcome is decided, so it can state it. It

@@ -7,22 +7,22 @@ import { CHUNKED_ENVELOPE_VERSION } from "@alcove/connection/chunkedAead";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   aeadEnvelopeOverheadBytes,
-} from "../../src/connection/encryptedMessageConnection.ts";
+} from "@alcove/session/encryptedMessageConnection";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,
 } from "@alcove/connection/frameSize";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { matchedListPartByteBound } from "../../src/internal/psi/matchedListParts.ts";
+import { matchedListPartByteBound } from "@alcove/psi/matchedListParts";
 import {
   psiSetByteBound,
   psiSetPartPayloadBytes,
-} from "../../src/psi/psiSetParts.ts";
-import { roundGroupingBound } from "../../src/internal/psi/roundTableParts.ts";
+} from "@alcove/psi/psiSetParts";
+import { roundGroupingBound } from "@alcove/psi/roundTableParts";
 import {
   INDEX_LIST_LAYOUT,
   wordListEntryBytes,
-} from "../../src/internal/psi/uint32ListParts.ts";
+} from "@alcove/psi/uint32ListParts";
 import {
   BROWSER_PSI_SET_WEBRTC_FRAMES,
   BROWSER_QUEUE_BYTE_CAPACITY,
@@ -41,8 +41,8 @@ import type {
   TransportControls,
 } from "@alcove/connection/messageConnection";
 
-import { expectRejectionKind } from "../utils/expectRejection.ts";
-import { PassthroughConnection } from "../utils/passthroughConnection.ts";
+import { expectRejectionKind } from "@alcove/testkit/expectRejection";
+import { PassthroughConnection } from "@alcove/connection/testing/passthroughConnection";
 
 test("a terminal error rejects a parked receive and is sticky", async () => {
   const [a, b] = createMessagePipe();

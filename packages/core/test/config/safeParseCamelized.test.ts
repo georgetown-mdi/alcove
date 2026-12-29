@@ -16,7 +16,7 @@ import {
   safeParseConnectionConfig,
   safeParseFileSyncOptions,
 } from "@alcove/connection-settings/connection";
-import { safeParseSigningConfig } from "../../src/config/signing.ts";
+import { safeParseSigningConfig } from "@alcove/signing/signing";
 import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
 import { minimalSsnTerms } from "../utils/preparedExchange.ts";
 

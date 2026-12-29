@@ -12,7 +12,7 @@ import "@mantine/core/styles.css";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 

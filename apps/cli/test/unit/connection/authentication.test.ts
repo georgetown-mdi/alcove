@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { authenticateConnection } from "@alcove/core/auth";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { authenticateConnection } from "@alcove/session/auth";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import {
   fromEventConnection,
   createMessagePipe,

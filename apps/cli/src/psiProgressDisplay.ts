@@ -32,12 +32,12 @@ import {
   type ShownStepProgress,
   type StepReports,
 } from "@alcove/core/exchange/stepTimeLeft";
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 import {
   type PsiOperation,
   type PsiProgress,
   type PsiProgressReporter,
-} from "@alcove/core/psi/participant";
+} from "@alcove/psi/participant";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 
 import { isProgressPercent } from "@alcove/cli-contract";

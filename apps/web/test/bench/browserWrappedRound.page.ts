@@ -1,4 +1,4 @@
-import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
 
 import {
   createPooledBrowserPsiEngineFactory,
@@ -16,7 +16,7 @@ import type {
 import type {
   PsiEngine,
   PsiProcessedElementsReporter,
-} from "@alcove/core/psi/psiEngine";
+} from "@alcove/psi/psiEngine";
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 
@@ -24,7 +24,7 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 // PSI engine, on as many workers as it runs in this browser and role, or as
 // many as the bench names (the shipped psiWorkerPool.ts and psiCrypto.worker.ts
 // entry), in one PSI round of core's participant, over a PeerJS data channel
-// wrapped in core's EncryptedMessageConnection. Around each engine operation
+// wrapped in @alcove/session's EncryptedMessageConnection. Around each engine operation
 // the page calls the bench, which forces a collection in the primary worker and
 // reads its memory, and between calls it samples its own heap.
 

@@ -64,7 +64,7 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   const { ConnectionError } = await vi.importActual<
     typeof import("@alcove/errors/errors")
   >("@alcove/errors/errors");
-  const { deriveNextSecret } = await import("@alcove/core/nextSecret");
+  const { deriveNextSecret } = await import("@alcove/session/nextSecret");
   const runExchange = async (
     _conn: unknown,
     role: HandshakeRole,
@@ -136,9 +136,9 @@ import {
   LocalCopyBehindError,
   PartnerCopyBehindError,
 } from "@alcove/errors/errors";
-import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
-import { serializeKeyFile } from "@alcove/core/config/keyFile";
-import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/core/connection/fileSyncConnection";
+import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
+import { serializeKeyFile } from "@alcove/session/keyFile";
+import { TERMINAL_FRAME_DRAIN_TIMEOUT_MS } from "@alcove/file-sync/fileSyncConnection";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
 import {

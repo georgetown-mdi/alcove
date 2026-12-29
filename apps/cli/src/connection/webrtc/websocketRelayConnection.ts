@@ -1,8 +1,8 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
-import { RELAY_REDIAL_INTERVAL_MS } from "@alcove/core/connection/relayFallback";
-import { packCloseSentinel } from "@alcove/core/connection/peerjsWire";
-import { fittedCauseLink } from "@alcove/core/connection/transportOperationBounds";
+import { RELAY_REDIAL_INTERVAL_MS } from "@alcove/relay/relayFallback";
+import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
+import { fittedCauseLink } from "@alcove/file-sync/transportOperationBounds";
 import {
   ConnectionError,
   asConnectionError,
@@ -40,8 +40,8 @@ import {
 } from "./weriftPeer";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { ParkedRelay } from "@alcove/core/connection/relayFallback";
-import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import type { ParkedRelay } from "@alcove/relay/relayFallback";
+import type { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import type {
   FailureCause,
   FailureCauseOfKind,

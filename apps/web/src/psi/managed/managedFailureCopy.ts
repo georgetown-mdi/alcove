@@ -28,10 +28,10 @@ import {
 } from "@alcove/core/failureClass";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
-import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
 import { isConsoleBuild } from "@utils/clientConfig";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
+import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
 
 import { NO_KNOWN_MISS_CAUSES } from "./managedExchangeRecord";
 import { meetingPointFromSecret } from "./managedMeetingPoint";

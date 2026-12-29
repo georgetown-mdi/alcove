@@ -16,7 +16,7 @@
  */
 
 import { DEFAULT_CSV_DELIMITER } from "@alcove/csv/csvDelimiter";
-import { selectRunRelay } from "@alcove/core/relayCredential";
+import { selectRunRelay } from "@alcove/relay/relayCredential";
 
 import {
   CSV_DELIMITER_OPTIONS,
@@ -153,7 +153,7 @@ export function allowedRelaysShown(
  * Whether a command-line run of a document lists a TURN or WebSocket relay
  * url for its allowed relays to keep or leave out: its connection's own
  * `turn` and `websocket_relay`, and its `invitation_relay`'s
- * (`selectRunRelay` in core).
+ * (`selectRunRelay` in @alcove/relay).
  */
 export function commandLineRunListsRelay(exchangeFile: ExchangeSpec): boolean {
   const connection = exchangeFile.connection;

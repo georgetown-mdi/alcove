@@ -3,18 +3,18 @@ import fs from "node:fs";
 
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { FingerprintOutput } from "@alcove/cli-contract";
-import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
+import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/signing/mlDsa87";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import {
   computeCertificateFingerprint,
   isDualCertificate,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 import type {
   SigningCertificate,
   SigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
   pathsNameOneFile,

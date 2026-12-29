@@ -5,15 +5,15 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { PSI_SHARD_MIN_ELEMENTS } from "../../src/psi/shardedPsiEngine.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { PSI_SHARD_MIN_ELEMENTS } from "@alcove/psi/shardedPsiEngine";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import {
   fixEveryPermutation,
   keyedEngine,
   shardedEngine,
-} from "../utils/shardedPsiEngines.ts";
+} from "@alcove/psi/testing/shardedPsiEngines";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { PsiEngineMode } from "@alcove/psi/psiEngine";
 
 const wasm = await PSI();
 const native = await loadNativeAddonOrSkip();

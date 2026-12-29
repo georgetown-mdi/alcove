@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
-import { deriveRelayKey } from "@alcove/core/relayCredential";
+import { deriveRelayKey } from "@alcove/relay/relayCredential";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import { ConnectionError } from "@alcove/errors/errors";
 import type { PreparedExchange } from "@alcove/core/exchange";

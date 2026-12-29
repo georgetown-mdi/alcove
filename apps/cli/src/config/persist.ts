@@ -9,10 +9,10 @@ import type {
   LinkageTerms,
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { SigningConfig } from "@alcove/core/config/signing";
+import type { SigningConfig } from "@alcove/signing/signing";
 import { removeUnsetPayloadReceiveNote } from "@alcove/core/config/exchangeDocument";
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
-import { partnerPinIsPresent } from "@alcove/core/config/signing";
+import { partnerPinIsPresent } from "@alcove/signing/signing";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
 import {
   failureCauseSentence,

@@ -188,7 +188,7 @@ const DISPLAYABLE_VALUE = [
 // `...Error`), and the two composers that fold labelled fragments into a cause
 // chain -- chainDetailCauses (packages/errors/src/errors.ts), which builds one
 // Error per fragment, and fittedCauseLink
-// (packages/core/src/connection/transportOperationBounds.ts), whose result is
+// (packages/file-sync/src/transportOperationBounds.ts), whose result is
 // one such fragment.
 const ERROR_TEXT_COMPOSITION = [
   "NewExpression[callee.name=/Error$/]",
@@ -677,7 +677,7 @@ export default tseslint.config(
     // replaces a rule's options. A dynamic import() is not matched.
     // Coverage: scripts/eslint-binarypack-library-import-ban.test.mjs.
     files: [
-      "packages/core/src/connection/binaryPackEncode.ts",
+      "packages/webrtc/src/binaryPackEncode.ts",
       "packages/connection/src/binaryPackBounds.ts",
     ],
     rules: {

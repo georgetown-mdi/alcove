@@ -33,15 +33,18 @@ import type {
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PartnerPayload } from "../src/payloadExchange.ts";
-import type { AssociationTable } from "../src/psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import { partFrame, payloadBody } from "./utils/matchedListPartFrames.ts";
+import {
+  partFrame,
+  payloadBody,
+} from "@alcove/psi/testing/matchedListPartFrames";
 import { plainPayload } from "./utils/plainPayload.ts";
-import { readPayloadPartBody } from "../src/internal/psi/payloadRowParts.ts";
+import { readPayloadPartBody } from "@alcove/psi/payloadRowParts";
 import { MESSAGE_HEADER_BYTES } from "@alcove/connection/fileSyncFraming";
-import { MATCHED_LIST_PART_HEADER_BYTES } from "../src/internal/psi/matchedListParts.ts";
+import { MATCHED_LIST_PART_HEADER_BYTES } from "@alcove/psi/matchedListParts";
 
 // The most payload rows a test admits from its partner.
 const PAYLOAD_ROWS_ADMITTED = 1_000;

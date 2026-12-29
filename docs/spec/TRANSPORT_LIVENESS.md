@@ -138,7 +138,7 @@ It introduces no new required configuration.
 
 ## Browser SFTP transport liveness
 
-The web app's SFTP file transport ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)) holds the per-operation bounds above at the same figures, read from core (`packages/core/src/connection/transportOperationBounds.ts`).
+The web app's SFTP file transport ([TRANSPORT_BOUNDS.md, Browser SFTP transport bounds](TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds)) holds the per-operation bounds above at the same figures, read from core (`packages/file-sync/src/transportOperationBounds.ts`).
 Each fails with a terminal `TransportOperationStalledError`.
 
 - **`list()`**: **16,384 READDIR round-trips** and **60 seconds** over the whole listing.
@@ -175,7 +175,7 @@ A single-pass PSI round spends long stretches with no file traffic on the side t
 On weak hardware (old agency laptops) that masking can run for minutes even on the native backend (see [SINGLE_PASS_CEILING.md](SINGLE_PASS_CEILING.md)).
 The masking runs in a worker thread rather than on the event-loop-owning thread, so the loop stays free across such a round and this heartbeat can fire during it; run on the event-loop-owning thread, a multi-minute round would block every timer outright and no heartbeat could fill the gap.
 
-The heartbeat is core's `SftpHeartbeat`, a self-rescheduling timer the CLI's SFTP adapter and the browser SFTP transport both run, that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
+The heartbeat is `@alcove/file-sync`'s `SftpHeartbeat`, a self-rescheduling timer the CLI's SFTP adapter and the browser SFTP transport both run, that issues a real no-op SFTP command - `realPath(".")`, the cheapest single REALPATH round-trip (a path the server always resolves) - once the session has been idle for the interval.
 It must be a real **SFTP** command, not an SSH-transport or TCP keepalive: a server keys idleness on the last SFTP protocol **request**, so transport-level traffic does not reset its timer.
 The interval is **60,000 ms (60 s)**, half of the tightest idle timeout it must survive (Azure's fixed two minutes), so a beat always lands with a full interval of margin even if one is delayed.
 The idle window is measured from the last observed activity, so a beat never fires more than one interval after the session actually went quiet.

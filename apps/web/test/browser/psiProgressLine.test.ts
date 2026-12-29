@@ -7,8 +7,8 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { ProcessState } from "@alcove/core/psi/participant";
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
+import { ProcessState } from "@alcove/psi/participant";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 
 import {
   initialRun,

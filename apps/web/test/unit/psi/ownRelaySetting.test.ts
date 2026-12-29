@@ -4,7 +4,7 @@ import {
   generateSharedSecret,
   relayUrlListSchema,
 } from "@alcove/connection-settings/connection";
-import { deriveRelayExchangeId } from "@alcove/core/relayCredential";
+import { deriveRelayExchangeId } from "@alcove/relay/relayCredential";
 
 import {
   MAX_RELAY_URLS,

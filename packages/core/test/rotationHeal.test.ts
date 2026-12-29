@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { authenticateConnection } from "../src/auth.ts";
-import type { HandshakeSecretKind } from "../src/auth.ts";
+import { authenticateConnection } from "@alcove/session/auth";
+import type { HandshakeSecretKind } from "@alcove/session/auth";
 import { exchangeTerms } from "../src/protocolSetup.ts";
 import type { TermsRotation } from "../src/protocolSetup.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";

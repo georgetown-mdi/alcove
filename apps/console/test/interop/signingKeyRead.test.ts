@@ -7,8 +7,8 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   serializeSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { certificateOnlyLoadCases } from "@alcove/core/testing/records/signingIdentityDocuments";
+} from "@alcove/signing/signingIdentity";
+import { certificateOnlyLoadCases } from "@alcove/signing/testing/signingIdentityDocuments";
 import { cliEntry } from "@alcove/testkit/cliParty";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 

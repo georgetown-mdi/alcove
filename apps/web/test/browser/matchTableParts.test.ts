@@ -2,13 +2,13 @@
 
 import { expect, inject, test } from "vitest";
 
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
-import { PSIParticipant } from "@alcove/core/psi/participant";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+import { PSIParticipant } from "@alcove/psi/participant";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { linkViaPSI } from "@alcove/core/psi/cascadeLink";
+import { linkViaPSI } from "@alcove/psi/cascadeLink";
 
 import { openPeerMessageConnection } from "../../src/psi/transport/peerMessageConnection.js";
 

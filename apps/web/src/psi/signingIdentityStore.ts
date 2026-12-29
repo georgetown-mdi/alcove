@@ -25,8 +25,8 @@ import {
   parseSigningIdentity,
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
-import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
+} from "@alcove/signing/signingIdentity";
+import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/signing/mlDsa87";
 import { parseSensitiveJson } from "@alcove/document-schema/sensitiveFile";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 
@@ -41,8 +41,8 @@ import type {
   SigningCertificate,
   SigningIdentity,
   SigningKeyHandle,
-} from "@alcove/core/records/signingIdentity";
-import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
+} from "@alcove/signing/signingIdentity";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
 
 /** A signing identity held in this browser, its key checked against its
  * certificate. */

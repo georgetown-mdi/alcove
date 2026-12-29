@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
-import { ProcessState } from "@alcove/core/psi/participant";
-import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
+import { ProcessState } from "@alcove/psi/participant";
+import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
@@ -32,7 +32,7 @@ import {
 } from "@exchange/exchangeRun";
 import { WAITING_STAGE_ID } from "@psi/waitingStage";
 
-import type { PsiOperation, PsiProgress } from "@alcove/core/psi/participant";
+import type { PsiOperation, PsiProgress } from "@alcove/psi/participant";
 import type { ExchangeRun } from "@exchange/exchangeRun";
 import type { PreparedExchange } from "@alcove/core/exchange";
 

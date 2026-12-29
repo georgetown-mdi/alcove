@@ -8,14 +8,14 @@
 import { Buffer } from "node:buffer";
 
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
-import { linkViaSinglePassPSI } from "../../src/psi/singlePassLink.ts";
-import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
+import { linkViaPSI } from "@alcove/psi/cascadeLink";
+import { linkViaSinglePassPSI } from "@alcove/psi/singlePassLink";
+import { psiElementBounds } from "@alcove/psi/singlePassSizing";
 import {
   declaredKeyWidths,
   mirrorCardinality,
-} from "../utils/candidateSetBounds.ts";
-import { makeParticipant } from "../utils/psiRuns.ts";
+} from "@alcove/psi/testing/candidateSetBounds";
+import { makeParticipant } from "@alcove/psi/testing/psiRuns";
 import { engineBackends, fixedKeyLibrary } from "./engineTargets.ts";
 import {
   caseSeed,
@@ -33,8 +33,8 @@ import { mutatedFrames, referenceList } from "./partFrames.ts";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import type { Column } from "../utils/candidateSetBounds.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
+import type { Column } from "@alcove/psi/testing/candidateSetBounds";
 import type { Ending, FuzzTarget } from "./harness.ts";
 import type { ReferenceList } from "./partFrames.ts";
 
@@ -301,15 +301,15 @@ function exchangeTarget(
   return {
     name,
     sources: [
-      "packages/core/src/psi/cascadeLink.ts",
-      "packages/core/src/psi/linkageCardinality.ts",
-      "packages/core/src/psi/roundSet.ts",
-      "packages/core/src/psi/singlePassIndexTable.ts",
-      "packages/core/src/psi/singlePassLink.ts",
-      "packages/core/src/psi/singlePassReplay.ts",
-      "packages/core/src/psi/singlePassReplyCodec.ts",
-      "packages/core/src/psi/participant.ts",
-      "packages/core/src/internal/psi/roundTableParts.ts",
+      "packages/psi/src/cascadeLink.ts",
+      "packages/psi/src/internal/linkageCardinality.ts",
+      "packages/psi/src/roundSet.ts",
+      "packages/psi/src/singlePassIndexTable.ts",
+      "packages/psi/src/singlePassLink.ts",
+      "packages/psi/src/singlePassReplay.ts",
+      "packages/psi/src/singlePassReplyCodec.ts",
+      "packages/psi/src/participant.ts",
+      "packages/psi/src/roundTableParts.ts",
     ],
     pullRequestCases,
     async prepare(seed) {

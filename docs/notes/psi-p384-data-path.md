@@ -218,7 +218,7 @@ Elements travel as one packed buffer of fixed-width points, 49 bytes each, never
 Removed from the fork:
 
 - The Golomb-coded and Bloom-filter setups and their false-positive parameters, the unstreamed intersection calls, and the size-only mode that sorts a response.
-  Alcove asks for the matched identifiers in both of its modes (`packages/core/src/psi/psiEngine.ts`).
+  Alcove asks for the matched identifiers in both of its modes (`packages/psi/src/psiEngine.ts`).
 - The protobuf messages, the C++ protobuf runtime and the JavaScript `google-protobuf` dependency.
 - The vendored Private Join and Compute cipher files with the try-and-increment map.
 - The C, Go, Python and Rust bindings, their toolchains and CI jobs, and with them most of the fork's Bazel module file.

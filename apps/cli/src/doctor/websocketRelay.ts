@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 
 import { connectedThroughProxy } from "@alcove/connection-settings/environmentProxy";
 import { NAME_NOT_RESOLVED_CODES } from "@alcove/failure-causes/failureCause";
-import { isWebSocketRelayRefusal } from "@alcove/core/relayCheck";
+import { isWebSocketRelayRefusal } from "@alcove/relay/relayCheck";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 
 import {

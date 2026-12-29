@@ -10,11 +10,11 @@ import type {
 } from "./exchangeLifecycle";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { PsiProgress } from "@alcove/core/psi/participant";
+import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 /** What a driver hands over beside a run's outputs: the in-browser driver the
  * whole {@link RunCompletion}, the server-job driver when the run finished,

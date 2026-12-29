@@ -8,16 +8,16 @@ import {
   comparableVerdict,
   packWithLibrary,
   preScanVerdict,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 
 import { boundChunkReassembly } from "../../../src/psi/transport/boundedReassembly.js";
 
 import type {
   FrameVerdict,
   WebrtcFrameFixture,
-} from "@alcove/core/testing/connection/webrtcInboundFrameFixtures";
-import type { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+} from "@alcove/webrtc/testing/webrtcInboundFrameFixtures";
+import type { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import type { ConnectionError } from "@alcove/errors/errors";
 import type { DataConnection } from "peerjs";
 

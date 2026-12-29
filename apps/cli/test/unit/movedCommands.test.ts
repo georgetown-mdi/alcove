@@ -9,7 +9,7 @@ import {
   partnerTermsApplyCommands,
   partnerTermsUpdateCommands,
 } from "@alcove/failure-causes/partnerCommands";
-import { partnerEnrollRelayKeyWords } from "@alcove/core/relayCheckWords";
+import { partnerEnrollRelayKeyWords } from "@alcove/relay/relayCheckWords";
 
 import { buildCli } from "../../src/cliParser";
 import { OPTIONAL_SECTIONS } from "../../src/configTemplate";

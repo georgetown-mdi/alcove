@@ -3,14 +3,14 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, test } from "vitest";
 
-import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks.ts";
+import { WASM_PSI_MEMORY_MAX_BYTES } from "@alcove/psi/psiChunks";
 
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 
 import { WALLS_OPERATIONS } from "./psiRoundWalls.operations.ts";
 import { stressMemory } from "./stressMemory.ts";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { PsiEngineMode } from "@alcove/psi/psiEngine";
 import type { WallsOperationName } from "./psiRoundWalls.operations.ts";
 import type { WallsProbeResult } from "./psiRoundWalls.probe.ts";
 

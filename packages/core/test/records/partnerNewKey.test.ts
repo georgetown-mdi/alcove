@@ -15,8 +15,8 @@ import {
   generateSigningIdentity,
   parseSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "../../src/records/signingIdentity.ts";
-import { PSI_SET_PART_HEADER_BYTES } from "../../src/psi/psiSetParts.ts";
+} from "@alcove/signing/signingIdentity";
+import { PSI_SET_PART_HEADER_BYTES } from "@alcove/psi/psiSetParts";
 import { prepared } from "../utils/preparedExchange.ts";
 
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";

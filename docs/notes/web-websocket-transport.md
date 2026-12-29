@@ -43,17 +43,17 @@ The pieces a WebSocket path would build on, with where each is stated:
   The browser runs PeerJS (`apps/web/src/psi/transport/peerMessageConnection.ts`); the CLI drives werift and hand-writes the broker client and the framing (`apps/cli/src/connection/webrtc/`).
   Both present the exchange with `@alcove/connection`'s `MessageConnection` (`packages/connection/src/messageConnection.ts`): `send`, `receive`, `close`, and a terminal state.
 - **The framing and its bounds are transport-independent, in core.**
-  `packages/core/src/connection/peerjsWire.ts` (the BinaryPack frame, the chunk envelope, the close sentinel) and `webrtcInboundBounds.ts` (the bounded reassembler) import only core and `peerjs-js-binarypack`, with no Node module, so they run in a browser bundle.
+  `packages/webrtc/src/peerjsWire.ts` (the BinaryPack frame, the chunk envelope, the close sentinel) and `webrtcInboundBounds.ts` (the bounded reassembler) import only core and `peerjs-js-binarypack`, with no Node module, so they run in a browser bundle.
   Both applications' WebRTC transports import them from `@alcove/core`, the browser's reading its data channel through the reassembler in place of PeerJS's own unpack (`apps/web/src/psi/transport/boundedReassembly.ts`).
   The constants they apply -- `MAX_WEBRTC_FRAME_BYTES` of 268,435,456 bytes, the chunk-count and concurrent-reassembly caps -- live in `@alcove/connection` (`packages/connection/src/binaryPackBounds.ts`; [TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md#webrtc-data-channel-inbound-bound)).
 - **The wrap is a decorator over any `MessageConnection`.**
-  `EncryptedMessageConnection` (`packages/core/src/connection/encryptedMessageConnection.ts`) runs on WebCrypto, and the request bit is the fourth argument of `authenticateConnection` (`packages/core/src/auth.ts`).
+  `EncryptedMessageConnection` (`packages/session/src/encryptedMessageConnection.ts`) runs on WebCrypto, and the request bit is the fourth argument of `authenticateConnection` (`packages/session/src/auth.ts`).
   The web application requests and applies the wrap on every WebRTC exchange (`apps/web/src/psi/authenticateExchange.ts`; [WEBRTC_TRANSPORT.md](../spec/WEBRTC_TRANSPORT.md#application-layer-encryption)).
   The earlier note stated as a limit that no browser exchange had run the wrap ([browser-sftp-proxy.md](browser-sftp-proxy.md#channel-security)); the web application now applies it on every WebRTC exchange, so this note does not inherit that limit.
 - **Every web WebRTC exchange has a shared secret.**
   No secret-less rendezvous is offered on the web ([SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security)), so a session key exists for the wrap on every browser exchange this note concerns.
 - **A per-exchange relay key exists.**
-  `relay_key = HKDF(secret, "alcove-relay-key-v2")`, registered at the relay's table per exchange, from which each party mints a time-limited TURN credential without contacting the relay ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation); `packages/core/src/relayCredential.ts`).
+  `relay_key = HKDF(secret, "alcove-relay-key-v2")`, registered at the relay's table per exchange, from which each party mints a time-limited TURN credential without contacting the relay ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#relay-credential-derivation); `packages/relay/src/relayCredential.ts`).
   The registrar's proof shows the pattern for a second use of the key under its own label ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-registrar-request-proof)).
   Enrolling an exchange at a party's own relay needs the relay-owner token: the CLI's `alcove relay enroll`, or a saved exchange's page in the browser ([MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#when-your-relay-runs-a-registrar)).
   A browser run that lists the project's relay, one-shot or saved, enrolls its relay key there without a token ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#enrolling-at-a-default-relay); [PRIVACY.md](../../PRIVACY.md#what-supporting-services-can-observe), the registrar row).
@@ -152,7 +152,7 @@ Each is a working value reviewed against the largest exchange, as the relay's ar
 **How the parties choose it.**
 Two steps, the second designed with the first so the first does not foreclose it:
 
-1. **Explicit.** The inviter's relay locator in the invitation gains the relay's `wss` url beside its TURN and STUN urls ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)); the browser's Relay settings page and the CLI's connection block each gain the same entry for a party's own relay, listed beside the invitation's as `selectRunRelay` lists TURN and STUN (`packages/core/src/relayCredential.ts`).
+1. **Explicit.** The inviter's relay locator in the invitation gains the relay's `wss` url beside its TURN and STUN urls ([RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)); the browser's Relay settings page and the CLI's connection block each gain the same entry for a party's own relay, listed beside the invitation's as `selectRunRelay` lists TURN and STUN (`packages/relay/src/relayCredential.ts`).
    No setting names the relay as the only path: by the maintainer's ruling of 2026-10-17, no relay-only mode is assumed, and a party reaches the relay only through the fallback of step 2, where work that shortens the wait before it falls back is in scope.
    The entry names where the relay is; the CLI's is `connection.websocket_relay` ([EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#connectionwebsocket_relay)).
 2. **Automatic fallback.** Each party opens its relay socket as it starts the WebRTC rendezvous and sends its hello; the relay pairs the two sockets and forwards nothing until both have sent a start frame.

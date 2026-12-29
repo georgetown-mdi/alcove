@@ -36,9 +36,9 @@ describe("WebRTC provider_options unread check", () => {
 
   it("CORE_FILES names the framing, reassembly and relay fallback files in core, all on disk", () => {
     expect(CORE_FILES).toEqual([
-      "packages/core/src/connection/peerjsWire.ts",
-      "packages/core/src/connection/relayFallback.ts",
-      "packages/core/src/connection/webrtcInboundBounds.ts",
+      "packages/webrtc/src/peerjsWire.ts",
+      "packages/relay/src/relayFallback.ts",
+      "packages/webrtc/src/webrtcInboundBounds.ts",
     ]);
     for (const file of CORE_FILES) expect(() => readSource(file)).not.toThrow();
   });

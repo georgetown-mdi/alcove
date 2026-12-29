@@ -2,7 +2,7 @@ import type {
   RelayCheckFields,
   RelayHostStatement,
   RelayHostStatementEntry,
-} from "@alcove/core/relayCheck";
+} from "@alcove/relay/relayCheck";
 
 /**
  * The relay check's response types and closed sets, which the console server

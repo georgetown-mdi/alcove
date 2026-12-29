@@ -3,16 +3,16 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
-import { PeerJsFrameEncoder } from "@alcove/core/connection/peerjsWire";
+import { PeerJsFrameEncoder } from "@alcove/webrtc/peerjsWire";
 import {
   PEERJS_CHUNK_MTU,
   binaryPackByteStringLength,
   webrtcFrameReceiveCharge,
 } from "@alcove/connection/webrtcOutboundBound";
-import { InProcessPsiEngine } from "@alcove/core/psi/psiEngine";
-import { boundedInboundFramesWithBounds } from "@alcove/core/connection/webrtcInboundBounds";
-import { PSIParticipant } from "@alcove/core/psi/participant";
-import { PSI_SET_PART_HEADER_BYTES } from "@alcove/core/psi/psiSetParts";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
+import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
+import { PSIParticipant } from "@alcove/psi/participant";
+import { PSI_SET_PART_HEADER_BYTES } from "@alcove/psi/psiSetParts";
 
 import { webRtcMessageConnection } from "../../../src/connection/webrtc/webrtcMessageConnection";
 

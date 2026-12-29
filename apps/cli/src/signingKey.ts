@@ -13,12 +13,12 @@ import {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
-import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/core/records/mlDsa87";
+import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/signing/mlDsa87";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,
@@ -26,8 +26,8 @@ import {
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { IdentityRule } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { MlDsa87Support } from "@alcove/core/records/mlDsa87";
-import type { SigningIdentity } from "@alcove/core/records/signingIdentity";
+import type { MlDsa87Support } from "@alcove/signing/mlDsa87";
+import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import { configFileArgument, shownPath } from "@alcove/party-files/commandLine";
 import { resolveConfigFilePath } from "@alcove/party-files/configFilePaths";
 import {

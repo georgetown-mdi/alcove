@@ -16,7 +16,10 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import { partFrame, readPartFrame } from "./utils/matchedListPartFrames.ts";
+import {
+  partFrame,
+  readPartFrame,
+} from "@alcove/psi/testing/matchedListPartFrames";
 
 // Both parties run the full exchange over an in-process pipe; one party's
 // outbound payload frame is rewritten before the other reads it, so the

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { bilateralMismatch } from "../src/connection/fileSyncRendezvous.ts";
+import { bilateralMismatch } from "@alcove/file-sync/fileSyncRendezvous";
 import {
   BilateralModeMismatchError,
   ConnectionError,
@@ -15,7 +15,7 @@ import {
 import {
   TURN_PROVIDER_REQUEST_TIMEOUT_MS,
   turnProviderMintFailureCause,
-} from "../src/turnProvider.ts";
+} from "@alcove/relay/turnProvider";
 
 describe("the failure-cause catalog", () => {
   test.each([

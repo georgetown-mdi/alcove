@@ -26,7 +26,7 @@ import { z } from "zod";
 import {
   EXCHANGE_RECORD_VERSION,
   parseExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import {
   FormatMigrationError,
   declaresLaterFormatVersion,
@@ -34,7 +34,7 @@ import {
   migrateOnRead,
 } from "@alcove/document-schema/formatMigration";
 
-import type { ExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { ZodType } from "zod";
 

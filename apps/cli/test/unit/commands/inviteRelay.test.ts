@@ -19,7 +19,7 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   deriveRelayKey,
   mintRunRelayCredential,
-} from "@alcove/core/relayCredential";
+} from "@alcove/relay/relayCredential";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";

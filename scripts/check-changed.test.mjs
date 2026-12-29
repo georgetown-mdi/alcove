@@ -979,7 +979,7 @@ describe("the facts read from this repository", () => {
     const importer = "apps/cli/test/unit/keyFile.test.ts";
     expect(real.read(importer)).toContain("@alcove/core/");
     for (const path of [
-      "packages/core/src/config/keyFile.ts",
+      "packages/session/src/keyFile.ts",
       "packages/core/src/testing/minimalExchange.ts",
     ]) {
       const { run } = planChecks({ paths: [path] }, real).tests;
@@ -1283,7 +1283,7 @@ describe("the inputs the skippable checks derive", () => {
     ["check:web-config-native-load", "apps/web/vite.config.ts"],
     [
       "check:webrtc-provider-options-unread",
-      "packages/core/src/connection/peerjsWire.ts",
+      "packages/webrtc/src/peerjsWire.ts",
     ],
   ])("run %s for a change to %s", (script, path) => {
     expect(real.files, `${path} is gone: name another input`).toContain(path);

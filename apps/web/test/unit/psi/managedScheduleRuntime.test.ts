@@ -5,18 +5,18 @@ import {
   parseDualSignedRecord,
   serializeDualSignedRecord,
   signReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { verifyDualSignedRecord } from "@alcove/core/records/signedReceiptVerification";
+import { verifyDualSignedRecord } from "@alcove/records/signedReceiptVerification";
 
 import {
   buildManagedExchangeRecord,
@@ -55,7 +55,7 @@ import { MAX_PARKED_RESULT_BYTES } from "../../../src/psi/resultSizeProjection.j
 import type {
   DualSignedRecord,
   ReceiptContent,
-} from "@alcove/core/records/signedReceipt";
+} from "@alcove/records/signedReceipt";
 
 import type {
   ManagedExchangeRecord,

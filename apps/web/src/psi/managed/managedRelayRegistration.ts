@@ -26,7 +26,7 @@ import {
   relayRegistrarLabel,
   relayRegistrationNotice,
   relayRegistrationOutcomeDetail,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import {
   failureCauseSentence,
   markFailureCause,
@@ -49,7 +49,7 @@ import type {
 import type {
   RelayRegistrationEnvironment,
   RelayRegistrationOutcome,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 import type {

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
 import { MIN_CHUNK_RESIDENT_BYTES } from "@alcove/connection/binaryPackBounds";
-import { encodeBinaryPackValue } from "../../src/connection/binaryPackEncode.ts";
+import { encodeBinaryPackValue } from "@alcove/webrtc/binaryPackEncode";
 import {
   PEERJS_CHUNK_MTU,
   PSI_ENCODED_ELEMENT_BYTES,
@@ -12,7 +12,7 @@ import {
   binaryPackByteStringLength,
   webrtcFrameReceiveCharge,
 } from "@alcove/connection/webrtcOutboundBound";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 
 const psiLibrary = await PSI();
 

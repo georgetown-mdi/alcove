@@ -656,7 +656,7 @@ measured ML-DSA-87.
   FIPS image (Node v26.15.0, OpenSSL 3.5.10, `getFips` 1, provider active).
 - **Browser parties.** A probe ran core's key exchange in each browser as
   initiator and as responder against a Node party on the host (Node v26.13.0,
-  detection passed, offering 3 and 4). It ran core's `runKex`, not the web
+  detection passed, offering 3 and 4). It ran `@alcove/session`'s `runKex`, not the web
   app's screens.
 
 CLI pairs:

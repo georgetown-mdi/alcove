@@ -7,12 +7,12 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
-import { WASM_PSI_MEMORY_MAX_BYTES } from "../../src/psi/psiChunks.ts";
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { WASM_PSI_MEMORY_MAX_BYTES } from "@alcove/psi/psiChunks";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 
 import { stressMemory } from "./stressMemory.ts";
 
-import type { PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { PsiEngineMode } from "@alcove/psi/psiEngine";
 import type {
   GenerateProbeResult,
   MatchBackend,

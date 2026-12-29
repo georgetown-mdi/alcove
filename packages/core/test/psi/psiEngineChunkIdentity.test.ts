@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
-import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
+import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import {
   chunkIdentityValues,
   expectChunkedRoundMatchesSingleCall,
@@ -14,7 +14,7 @@ import {
 // size is set here rather than taken from the shipped policy, so the chunked
 // path runs over a set a unit run can afford; the policy's own sizes are driven
 // at scale by test/stress/psiChunkPolicy.stress.test.ts, and the sizes
-// themselves by test/psi/psiChunks.test.ts.
+// themselves by packages/psi/test/psiChunks.test.ts.
 
 const TOTAL = 200;
 const CHUNK_ELEMENTS = 40;

@@ -5,7 +5,7 @@
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import { MAX_PSI_DECODE_ELEMENTS } from "@alcove/connection/frameSize";
-import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
+import { psiElementBounds } from "@alcove/psi/singlePassSizing";
 import {
   createMessagePipe,
   type MessageConnection,
@@ -21,12 +21,12 @@ import {
   InProcessPsiEngine,
   type PsiEngine,
   type PsiEngineMode,
-} from "../../src/psi/psiEngine.ts";
+} from "@alcove/psi/psiEngine";
 import { roundKeyIterable } from "@alcove/standardization/standardization";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PreparedExchange } from "../../src/exchange.ts";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 /** The set a party's engine was handed to encrypt, and which one it was. */
 export interface EngineSet {

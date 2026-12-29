@@ -28,8 +28,8 @@
  * caller.
  */
 
-import { MS_PER_DAY } from "@alcove/core/utils/msPerDay";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { MS_PER_DAY } from "@alcove/session/msPerDay";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { z } from "zod";
 
 import { parseStoredInstant } from "./managed/managedExchangeRecord";

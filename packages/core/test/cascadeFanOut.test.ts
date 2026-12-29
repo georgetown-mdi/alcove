@@ -22,7 +22,7 @@ import {
   StandardizedKeyIterable,
 } from "@alcove/standardization/standardization";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { entityClusters } from "../src/psi/entityClosure.ts";
+import { entityClusters } from "@alcove/psi/entityClosure";
 import type {
   GenerateFuzzyComparisons,
   LinkageKey,
@@ -36,7 +36,7 @@ const psiLibrary = await PSI();
 // authors: linkage terms declaring one of the three producers, prepared over raw
 // rows by prepareForExchange, exchanged by runExchange over a message pipe, and
 // resolved into the table each party is handed. The unit-level rules the round
-// applies are in psi/cascadeCandidateSets.test.ts; what these add is that an
+// applies are in packages/psi/test/cascadeCandidateSets.test.ts; what these add is that an
 // authored configuration reaches them.
 
 const NAME_COLUMNS = ["last_name", "first_name"];

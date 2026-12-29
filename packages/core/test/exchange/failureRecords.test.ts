@@ -9,9 +9,9 @@ import {
 import { buildOwedExchangeRecord } from "../../src/internal/exchange/owedRecord.ts";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
-import type { BuiltExchangeRecord } from "../../src/records/exchangeRecord.ts";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 
-vi.mock("../../src/records/exchangeRecord.ts", () => ({
+vi.mock("@alcove/records/exchangeRecord", () => ({
   buildExchangeRecord: () =>
     Promise.reject(new Error("the record could not be encoded")),
 }));

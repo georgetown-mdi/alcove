@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { EXCHANGE_RECORD_VERSION } from "@alcove/core/records/exchangeRecord";
+import { EXCHANGE_RECORD_VERSION } from "@alcove/records/exchangeRecord";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 
 import {

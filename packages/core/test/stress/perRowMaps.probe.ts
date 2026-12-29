@@ -9,17 +9,17 @@ import { performance } from "node:perf_hooks";
 import {
   assertRoundDiagonalClosure,
   entityClusters,
-} from "../../src/psi/entityClosure.ts";
-import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
-import { describeLocalRoundGrouping } from "../../src/internal/psi/roundGrouping.ts";
+} from "@alcove/psi/entityClosure";
+import { linkViaPSI } from "@alcove/psi/cascadeLink";
+import { describeLocalRoundGrouping } from "@alcove/psi/roundGrouping";
 
-import type { ClosureBlock } from "../../src/psi/entityClosure.ts";
+import type { ClosureBlock } from "@alcove/psi/entityClosure";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   PSIParticipant,
   RoundGroupingExchange,
-} from "../../src/psi/participant.ts";
-import type { AssociationTable } from "../../src/psi/associationTable.ts";
+} from "@alcove/psi/participant";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import type { LinkageCardinality } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 export const PROBE_CASES = [

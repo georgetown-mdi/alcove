@@ -29,7 +29,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
 import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
-import { recordFileStamp } from "@alcove/core/records/recordFileStamp";
+import { recordFileStamp } from "@alcove/records/recordFileStamp";
 
 import { dateTimeLabel } from "@psi/formatting";
 
@@ -40,7 +40,7 @@ import type {
 import type {
   ExchangeRecord,
   ExchangeRecordOutcome,
-} from "@alcove/core/records/exchangeRecord";
+} from "@alcove/records/exchangeRecord";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { UnfiledDisclosure } from "@psi/unfiledDisclosure";

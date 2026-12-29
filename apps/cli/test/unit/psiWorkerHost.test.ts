@@ -3,16 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { type InboundFrameMemoryCheck } from "@alcove/core/connection/fileSyncMessageLoop";
+import { type InboundFrameMemoryCheck } from "@alcove/file-sync/fileSyncMessageLoop";
 import { INBOUND_FRAME_MEMORY_MULTIPLES } from "@alcove/connection/inboundFrameMemory";
-import { type PsiEngineMode } from "@alcove/core/psi/psiEngine";
-import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/core/psi/psiProgressTimeout";
+import { type PsiEngineMode } from "@alcove/psi/psiEngine";
+import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
 import {
   WorkerPsiEngine,
   type PsiWorkerRequest,
   type PsiWorkerResponse,
-} from "@alcove/core/psi/psiWorkerEngine";
-import { shardStalledError } from "@alcove/core/psi/shardedPsiEngine";
+} from "@alcove/psi/psiWorkerEngine";
+import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
 
 import {
   PSI_WORKER_EXIT_WAIT_NOTICE,

@@ -19,11 +19,11 @@ export {
   enrollRelayKey,
   relayRegistrarLabel,
   relayRegistrationNotice,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 export type {
   RelayRegistrarTransport,
   RelayRegistrationOutcome,
-} from "@alcove/core/relayRegistrarClient";
+} from "@alcove/relay/relayRegistrarClient";
 
 /**
  * The registrar a run registers its rotated relay key at: the connection's

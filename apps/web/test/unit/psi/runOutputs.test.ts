@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   AGREED_TERMS_VERSION,
   parseAgreedTerms,
-} from "@alcove/core/records/agreedTerms";
+} from "@alcove/records/agreedTerms";
 import {
   buildRunOutputs,
   failedRunRecordOffer,
@@ -14,11 +14,11 @@ import {
   minimalPreparedExchange,
 } from "@alcove/core/testing/minimalExchange";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { serializeDualSignedRecord } from "@alcove/core/records/signedReceipt";
+import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
 
 import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
-import type { AgreedTerms } from "@alcove/core/records/agreedTerms";
-import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
+import type { AgreedTerms } from "@alcove/records/agreedTerms";
+import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { ObjectUrls } from "@psi/runOutputs";
 
 // A recording ObjectUrls fake: each create hands out a distinct url (or throws

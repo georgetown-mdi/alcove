@@ -5,12 +5,12 @@ import {
   ABORT_TOKEN_ROLES,
   deriveAeadKey,
   AEAD_CONTEXTS,
-} from "../src/auth.ts";
-import { isAbortMarkerName } from "../src/connection/fileSyncNames.ts";
+} from "@alcove/session/auth";
+import { isAbortMarkerName } from "@alcove/file-sync/fileSyncNames";
 import {
   abortMarkerName,
   isExpectedAbortName,
-} from "../src/internal/connection/abortMarker.ts";
+} from "@alcove/file-sync/abortMarker";
 import {
   toBase64Url,
   fromBase64Url,

@@ -9,9 +9,9 @@ import {
 import {
   singlePassReplyByteCap,
   singlePassRequestByteCap,
-} from "../src/internal/psi/singlePassSizing.ts";
+} from "@alcove/psi/singlePassSizing";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { psiSetPartPayloadBytes } from "../src/psi/psiSetParts.ts";
+import { psiSetPartPayloadBytes } from "@alcove/psi/psiSetParts";
 import {
   PeerAbortError,
   RoundSetLimitError,

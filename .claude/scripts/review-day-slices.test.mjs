@@ -819,7 +819,7 @@ describe("slices sized by the lines they match", () => {
 describe("the boundary table", () => {
   it("routes the file-sync files to SFTP and the rest of connection to WebRTC", () => {
     expect(
-      boundaryOf("packages/core/src/internal/connection/fileSyncWrite.ts")?.id,
+      boundaryOf("packages/file-sync/src/internal/fileSyncWrite.ts")?.id,
     ).toBe("L2-sftp");
     expect(boundaryOf("packages/connection/src/fileSyncFraming.ts")?.id).toBe(
       "L2-sftp",

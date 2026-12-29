@@ -4,7 +4,7 @@ import {
   minimalExchangeResult,
   minimalPreparedExchange,
 } from "@alcove/core/testing/minimalExchange";
-import { ProcessState } from "@alcove/core/psi/participant";
+import { ProcessState } from "@alcove/psi/participant";
 
 import {
   JobAcceptanceChoicesRefusedError,

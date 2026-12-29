@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   MAX_SIGNING_IDENTITY_DOCUMENT_BYTES,
   generateSigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {

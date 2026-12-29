@@ -1,4 +1,4 @@
-import { raceWebRtcAgainstRelays } from "@alcove/core/connection/relayFallback";
+import { raceWebRtcAgainstRelays } from "@alcove/relay/relayFallback";
 import {
   AuthenticationError,
   ConnectionError,
@@ -30,12 +30,12 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type {
   ParkedRelay,
   RelayFallbackAdapter,
-} from "@alcove/core/connection/relayFallback";
+} from "@alcove/relay/relayFallback";
 
 /**
  * The fallback from WebRTC to the WebSocket relay
  * (docs/spec/WEBRTC_TRANSPORT.md, Falling back to the WebSocket relay), run by
- * core's {@link raceWebRtcAgainstRelays} over this application's transports.
+ * @alcove/relay's {@link raceWebRtcAgainstRelays} over this application's transports.
  */
 
 /**

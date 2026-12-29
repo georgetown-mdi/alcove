@@ -18,7 +18,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { buildExchangeRecord } from "@alcove/core/records/exchangeRecord";
+import { buildExchangeRecord } from "@alcove/records/exchangeRecord";
 
 // Node's Buffer decodes unpadded base64url directly, so the regenerator does not
 // depend on any core base64 export.

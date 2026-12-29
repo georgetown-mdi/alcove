@@ -14,7 +14,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { serverLostError } from "@alcove/core/connection/fileSyncMessageLoop";
+import { serverLostError } from "@alcove/file-sync/fileSyncMessageLoop";
 import {
   keepOperatorSuppliedText,
   messageWithOperatorText,

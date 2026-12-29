@@ -10,9 +10,9 @@ import {
 } from "@alcove/connection/partnerAbortFrame";
 import { PeerAbortError, UsageError } from "@alcove/errors/errors";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
-import { EncryptedMessageConnection } from "../../src/connection/encryptedMessageConnection.ts";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { runExchange } from "../../src/exchange.ts";
-import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
+import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import {
   distinctFirstName,
   firstNameTerms,
@@ -20,7 +20,7 @@ import {
 } from "../utils/preparedExchange.ts";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PsiEngine, PsiEngineMode } from "../../src/psi/psiEngine.ts";
+import type { PsiEngine, PsiEngineMode } from "@alcove/psi/psiEngine";
 import type { RunExchangeOptions } from "../../src/exchange.ts";
 
 // A party refusing its partner's message for its own memory, after the terms

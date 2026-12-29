@@ -12,7 +12,7 @@ import { getSigningIdentity } from "../signingIdentityStore";
 
 import { managedSigningFingerprint } from "./managedExchangeRecord";
 
-import type { SigningKeyHandle } from "@alcove/core/records/signingIdentity";
+import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 

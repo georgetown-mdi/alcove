@@ -13,7 +13,7 @@ import {
 
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import { provisionModeOf } from "../../src/config/serverProvision.ts";
-import { peerIdLengthRefusal } from "../../src/connection/fileSyncRendezvous.ts";
+import { peerIdLengthRefusal } from "@alcove/file-sync/fileSyncRendezvous";
 import { encodeRawInvitation } from "../utils/rawInvitation.ts";
 
 // The safe parse's config, or its error thrown.

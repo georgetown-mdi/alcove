@@ -35,14 +35,14 @@ import {
 import {
   parseExchangeRecord,
   buildExchangeRecord,
-} from "@alcove/core/records/exchangeRecord";
-import { toRetainedResult } from "@alcove/core/records/recordVerification";
+} from "@alcove/records/exchangeRecord";
+import { toRetainedResult } from "@alcove/records/recordVerification";
 import { matchedPairCount } from "@alcove/core/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { CSVRow } from "@alcove/csv/file";
 import type { PartnerPayload } from "@alcove/core/payloadExchange";
-import type { AssociationTable } from "@alcove/core/psi/associationTable";
+import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import { recordFilePathIn, writeExchangeRecord } from "../../../src/recordFile";
 import { writeOutput } from "../../../src/util/dataIo";

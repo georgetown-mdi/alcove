@@ -1023,7 +1023,7 @@ configuration-only one alike, without a re-invite.
   or WebSocket relay url for the list to keep or leave out: a browser-run
   record's as `runListsRelay` reads them, in
   `apps/web/src/psi/transport/runRelayPlan.ts`, and a configuration-only
-  record's as core's `selectRunRelay` lists them; hidden, a save leaves the
+  record's as `@alcove/relay`'s `selectRunRelay` lists them; hidden, a save leaves the
   connection as it is.
 - **What reads them.** The next run takes the edited document: it reads its input
   and writes its result by `csvDelimiter`, composes its result under

@@ -1,5 +1,5 @@
 import { OperatorConfigError } from "@alcove/errors/errors";
-import { certificateAuthorizesIdentity } from "@alcove/core/records/signingIdentity";
+import { certificateAuthorizesIdentity } from "@alcove/signing/signingIdentity";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   messageWithOperatorText,
@@ -9,7 +9,7 @@ import {
 import type {
   CertificateBody,
   SigningIdentity,
-} from "@alcove/core/records/signingIdentity";
+} from "@alcove/signing/signingIdentity";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import { loadSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import {

@@ -15,7 +15,7 @@ import {
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { CSVRow } from "@alcove/csv/file";
-import type { PsiProgress } from "../../src/psi/participant.ts";
+import type { PsiProgress } from "@alcove/psi/participant";
 import {
   distinctFirstName,
   preparedFirstNames,

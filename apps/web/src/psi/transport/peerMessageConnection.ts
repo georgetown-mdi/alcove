@@ -4,7 +4,7 @@ import {
 } from "@alcove/connection/messageConnection";
 import { ConnectionError, asConnectionError } from "@alcove/errors/errors";
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
-import { BoundedInboundFrames } from "@alcove/core/connection/webrtcInboundBounds";
+import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {

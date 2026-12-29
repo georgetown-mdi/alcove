@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-import { generateSigningIdentity } from "@alcove/core/records/signingIdentity";
+import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";

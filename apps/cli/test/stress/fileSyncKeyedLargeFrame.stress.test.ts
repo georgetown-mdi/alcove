@@ -5,8 +5,8 @@ import { performance } from "node:perf_hooks";
 
 import { expect, test } from "vitest";
 
-import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
-import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
