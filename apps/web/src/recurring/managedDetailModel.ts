@@ -124,10 +124,8 @@ export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
     exchangeFile.metadata !== undefined
       ? disclosedColumnNames(exchangeFile.metadata)
       : [];
-  const summaries = summarizeInvitation({ linkageTerms: terms }).linkageKeys;
-  const keys = terms.linkageKeys.map(
-    (key, index) =>
-      displayText`${sanitizeForDisplay(key.name)}${matchedOnKeyFields(summaries[index])}`,
+  const keys = summarizeInvitation({ linkageTerms: terms }).linkageKeys.map(
+    (key) => displayText`${key.name}${matchedOnKeyFields(key)}`,
   );
   return [
     terms.identity === undefined
