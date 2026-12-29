@@ -336,9 +336,9 @@ function tierStatus(
         return `This app was not running during the window that closed ${at}`;
       return `Your partner did not arrive (${at})`;
     case "none":
-      // A "none" tier is never-run or a succeeded last run, and lastRunStatus --
-      // the only caller -- phrases both before reaching here, so this string reaches
-      // no row (savedExchangesModel.test.ts drives both readings).
+      // lastRunStatus, the only caller, phrases every "none" reading before
+      // reaching here, so this string reaches no row (savedExchangesModel.test.ts
+      // drives each reading).
       return "";
   }
 }
@@ -470,9 +470,10 @@ function lastRunStatus(
     const { lastRun } = record;
     if (lastRun === undefined) return noLastRunText(record);
     const when = dateTimeLabel(new Date(lastRun.at));
-    // The two "none" readings with a recorded entry: a succeeded run, and a
+    // The three "none" readings with a recorded entry: a succeeded run, a
     // window an earlier build's schedule skipped, whose standing condition has
-    // since been cleared.
+    // since been cleared, and a failed SFTP sign-in that an import followed.
+    if (lastRun.outcome === "failed") return "No run since you imported it";
     if (lastRun.outcome === "skipped")
       return `A scheduled run was skipped ${when}`;
     if (lastRun.healedCutRotation === true)

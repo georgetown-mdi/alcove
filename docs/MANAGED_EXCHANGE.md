@@ -193,11 +193,12 @@ not saved.
   server's administrator to check that the key's line is on the account. Repeated
   failed sign-ins can lock the account, so a scheduled run signs in once in its
   window where the server refused it or closed the connection, and at most twice
-  where the connection ended some other way.
+  in a row where the connection ended some other way.
 - **A sign-in key this browser cannot use.** The run stops without trying to sign
   in. To make a new key, choose **Download a backup** on the exchange's page,
   [remove the exchange](#removing-a-managed-exchange), then import the backup,
-  and send the new line to the server's administrator.
+  and send the new line to the server's administrator. The imported exchange
+  lists the failure in its run history only.
 - **The server's key.** The exchange keeps the server key the completed run
   checked, and every run checks the server against it. If it holds none, a run
   you start on the exchange's page asks you to check the key, as the exchange

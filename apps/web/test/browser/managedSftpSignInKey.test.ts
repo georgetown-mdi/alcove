@@ -12,15 +12,17 @@ import {
   COMMAND_LINE_CREDENTIAL_NOTE,
   ManagedSftpSignInKey,
 } from "@recurring/ManagedSftpSignInKey";
+import { BrowserSshSignInKeyUnusableError } from "@psi/transport/browserSsh/browserSshErrors";
+import { REPLACE_SFTP_SIGN_IN_KEY_STEP } from "@psi/managed/managedFailureCopy";
 import { managedSftpAuthorizedKeysLine } from "@psi/managed/managedSftpClientKey";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 /**
  * The sign-in key panel on an SFTP exchange's page, for each answer the key
- * store gives: a held key, no SFTP exchange, and a read that failed, which
- * must not send the operator to remove an exchange whose key may still be
- * held.
+ * store gives: a held key, no SFTP exchange, a stored key no run can use, and a
+ * read that failed, which must not send the operator to remove an exchange
+ * whose key may still be held.
  */
 
 vi.mock("@psi/managed/managedSftpClientKey", () => ({
@@ -30,7 +32,7 @@ vi.mock("@psi/managed/managedSftpClientKey", () => ({
 const mockedAuthorizedKeysLine = vi.mocked(managedSftpAuthorizedKeysLine);
 
 const LINE = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY= alcove";
-const REMOVE_ADVICE = "Remove the exchange";
+const REMOVE_ADVICE = "remove this exchange";
 const READ_FAILED =
   "The sign-in key could not be read; reload the page to try again.";
 
@@ -79,6 +81,22 @@ describe("the SFTP sign-in key panel", () => {
     expect(mockedAuthorizedKeysLine).toHaveBeenCalledWith("exchange-1");
     expect(page.getByText("SFTP sign-in key").query()).toBeNull();
     expect(page.getByText(READ_FAILED).query()).toBeNull();
+  });
+
+  test("a stored key no run can use gives the alert's step, without advising a reload", async () => {
+    mockedAuthorizedKeysLine.mockRejectedValueOnce(
+      new BrowserSshSignInKeyUnusableError({
+        cause: new Error("not a key pair"),
+      }),
+    );
+
+    app.render(createElement(ManagedSftpSignInKey, { id: "exchange-1" }));
+
+    await expect
+      .element(page.getByText(REPLACE_SFTP_SIGN_IN_KEY_STEP, { exact: false }))
+      .toBeInTheDocument();
+    expect(page.getByText("reload", { exact: false }).query()).toBeNull();
+    expect(page.getByText(LINE).query()).toBeNull();
   });
 
   test("a failed read says the key could not be read, without advising removal", async () => {

@@ -146,10 +146,10 @@ export const ATTEMPT_RATE_GAP_MS = 60_000;
 export const MAX_WINDOW_ATTEMPTS = 64;
 
 /**
- * The most failed SFTP sign-ins one window makes: a server counts each toward
- * locking the account, so a sign-in the server is not known to have ended is
- * tried once more and no further (docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "A
- * sign-in that failed").
+ * The most failed SFTP sign-ins one window makes in a row: a server counts each
+ * toward locking the account, so a sign-in the server is not known to have
+ * ended is tried once more and no further until one works
+ * (docs/spec/MANAGED_EXCHANGE_SCHEDULE.md, "A sign-in that failed").
  */
 export const MAX_WINDOW_FAILED_SIGN_INS = 2;
 
@@ -607,7 +607,7 @@ interface InputSearch {
  * A failed SFTP sign-in is tried once more at most ({@link
  * MAX_WINDOW_FAILED_SIGN_INS}), counted from the record's runs in this window
  * as well as from this occupancy, so a runtime started again inside the window
- * goes on with the count.
+ * goes on with the count. A run known to have signed in starts it again.
  *
  * The first standing condition an attempt raises is carried out with the
  * disposition, for the window's own write to persist. Each attempt's run already
@@ -633,7 +633,7 @@ async function occupyWindow(
   attemptSinks: Pick<ManagedScheduleAttempt, "onDefaultRelayEnrollment">,
 ): Promise<WindowOccupancy> {
   let attempts = 0;
-  let failedSignIns = 0;
+  let signIns = NO_SIGN_INS;
   let partnerWasAbsent = false;
   let contactWasProven = false;
   let disposition: ManagedScheduleWindowDisposition | undefined;
@@ -686,11 +686,12 @@ async function occupyWindow(
     const readiness = managedWindowReadiness(stored);
     if (readiness.blocker !== undefined)
       return { attempts, ended: readiness.blocker };
-    failedSignIns = Math.max(
-      failedSignIns,
-      recordedFailedSignIns(stored, window, startedAtMs),
+    signIns = laterSignIns(
+      signIns,
+      recordedSignIns(stored, window, startedAtMs),
     );
-    if (failedSignIns >= MAX_WINDOW_FAILED_SIGN_INS) return folded("failed");
+    if (signIns.failedAtMs.length >= MAX_WINDOW_FAILED_SIGN_INS)
+      return folded("failed");
     // No disposition yet is this occupancy's first read of the record.
     if (disposition === undefined) {
       if (searchUnderWay(stored, window, startedAtMs)) {
@@ -765,11 +766,20 @@ async function occupyWindow(
             since: new Date(seams.now()).toISOString(),
             kind: verdict.standing,
           };
-        if (verdict.failedSignIn) failedSignIns += 1;
-        if (!verdict.retryable || failedSignIns >= MAX_WINDOW_FAILED_SIGN_INS)
+        const endedAtMs = seams.now();
+        if (verdict.disposition === "missed")
+          signIns = { workedAtMs: endedAtMs, failedAtMs: [] };
+        else if (verdict.failedSignIn)
+          signIns = {
+            ...signIns,
+            failedAtMs: [...signIns.failedAtMs, endedAtMs],
+          };
+        if (
+          !verdict.retryable ||
+          signIns.failedAtMs.length >= MAX_WINDOW_FAILED_SIGN_INS
+        )
           return folded(verdict.disposition);
         disposition = verdict.disposition;
-        const endedAtMs = seams.now();
         search = isManagedInputMissing(error) ? {} : undefined;
         if (search !== undefined && !inputMissingTold) {
           inputMissingTold = true;
@@ -849,22 +859,60 @@ async function paceFrom(
   );
 }
 
-/** How many runs `record` lists, by a person or a schedule, whose SFTP sign-in
- * failed inside `window` and not after `nowMs`. */
-function recordedFailedSignIns(
+/** The SFTP sign-ins of one window's runs. */
+interface WindowSignIns {
+  /** When the latest run known to have signed in ended, or -Infinity. */
+  workedAtMs: number;
+  /** When each run whose sign-in failed since then ended. */
+  failedAtMs: ReadonlyArray<number>;
+}
+
+const NO_SIGN_INS: WindowSignIns = {
+  workedAtMs: Number.NEGATIVE_INFINITY,
+  failedAtMs: [],
+};
+
+/** Whether `run`'s entry proves that the run signed in: it waited for the
+ * partner, or completed. No other failure counts as proof. */
+function provesSignIn(run: ManagedExchangeLastRun): boolean {
+  return (
+    run.outcome === "succeeded" ||
+    (run.outcome === "missed" && run.appNotRunning !== true)
+  );
+}
+
+/** The {@link WindowSignIns} of the runs `record` lists, by a person or a
+ * schedule, inside `window` and not after `nowMs`. */
+function recordedSignIns(
   record: ManagedExchangeRecord,
   window: ManagedScheduleWindow,
   nowMs: number,
-): number {
-  return recentRunsOf(record).filter(({ failureKind, at }) => {
-    const atMs = parseStoredInstant(at);
-    return (
-      failureKind === "sftp-sign-in" &&
-      atMs >= window.opensAtMs &&
-      atMs < window.closesAtMs &&
-      atMs <= nowMs
-    );
-  }).length;
+): WindowSignIns {
+  const endedAtMs = (counts: (run: ManagedExchangeLastRun) => boolean) =>
+    recentRunsOf(record)
+      .filter(counts)
+      .map(({ at }) => parseStoredInstant(at))
+      .filter(
+        (atMs) =>
+          atMs >= window.opensAtMs && atMs < window.closesAtMs && atMs <= nowMs,
+      );
+  return {
+    workedAtMs: Math.max(NO_SIGN_INS.workedAtMs, ...endedAtMs(provesSignIn)),
+    failedAtMs: endedAtMs(({ failureKind }) => failureKind === "sftp-sign-in"),
+  };
+}
+
+/** Two readings of one window's sign-ins as one: the later sign-in that worked,
+ * and the longer list of failures since it, as the two can hold the same run. */
+function laterSignIns(one: WindowSignIns, other: WindowSignIns): WindowSignIns {
+  const workedAtMs = Math.max(one.workedAtMs, other.workedAtMs);
+  const [ones, others] = [one, other].map(({ failedAtMs }) =>
+    failedAtMs.filter((atMs) => atMs >= workedAtMs),
+  );
+  return {
+    workedAtMs,
+    failedAtMs: ones.length >= others.length ? ones : others,
+  };
 }
 
 /** Whether `record`'s latest run left a search for a missing input file open:

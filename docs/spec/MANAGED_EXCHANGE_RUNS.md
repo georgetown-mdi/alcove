@@ -131,6 +131,16 @@ surfaces name the cause and the remedy in the row above:
   the fingerprint of a missing signing identity, and the names of another run's
   files.
 
+An import sets `"sftp-sign-in"` and `"sftp-sign-in-key-unusable"` aside: an
+entry of either kind stamped before the
+[import marker](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
+is shown in the run history only, and the list says that there was no run since
+the import. A fresh install signs in with a key made for it, whose line the
+exchange's page gives for the server's administrator, so the entry says nothing
+about that key. A [replace of a saved
+copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy) keeps the stored key
+and sets the entry aside too, until the next run records its own.
+
 ### More on single kinds
 
 - **`"too-large"`: where the set is checked.** The first-round check runs before

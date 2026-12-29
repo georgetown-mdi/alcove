@@ -1530,18 +1530,105 @@ describe("a window whose SFTP sign-in failed", () => {
     expect(entry.attempts).toBe(2);
   });
 
-  test("attempts that failed otherwise in between do not start the count again", async () => {
+  test("a general connection failure in between does not start the count again", async () => {
     const runner = stampedRunner(recordWith(SFTP_RECORD_FIELDS), [
       ...fail(ended()),
       ...fail(new Error("the relay is down")),
-      ...noShowScript(),
       ...fail(ended()),
       { kind: "succeed" },
     ]);
 
     const [entry] = await tickManagedSchedules(runner.seams);
 
-    expect(entry.attempts).toBe(4);
+    expect(entry.attempts).toBe(3);
+    expect(entry.disposition).toBe("failed");
+  });
+
+  test.each([
+    ["with", stampedRunner],
+    [
+      "without",
+      (record: ManagedExchangeRecord, script: AttemptScript) =>
+        harness({ records: [record], startAt: OPENS_AT, script }),
+    ],
+  ])(
+    "an attempt that waited for the partner starts the count again, %s the runs' entries stored",
+    async (_, runnerOver) => {
+      const runner = runnerOver(recordWith(SFTP_RECORD_FIELDS), [
+        ...fail(ended()),
+        ...noShowScript(),
+        ...fail(ended()),
+        ...fail(ended()),
+        { kind: "succeed" },
+      ]);
+
+      const [entry] = await tickManagedSchedules(runner.seams);
+
+      expect(entry.attempts).toBe(4);
+      expect(entry.disposition).toBe("missed");
+    },
+  );
+
+  /** An SFTP record whose runs inside the window, oldest first, were `runs`. */
+  function recordAfter(
+    ...runs: ReadonlyArray<Omit<ManagedExchangeLastRun, "at">>
+  ): ManagedExchangeRecord {
+    const recentRuns = runs
+      .map((run, index) => ({
+        at: `2026-01-06T14:0${index}:00.000Z`,
+        ...run,
+      }))
+      .reverse();
+    return recordWith({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: recentRuns[0],
+      recentRuns,
+    });
+  }
+  const signInFailed = {
+    outcome: "failed",
+    failureKind: "sftp-sign-in",
+  } as const;
+
+  test.each([
+    ["waited for the partner", { outcome: "missed" }, 2],
+    ["completed", { outcome: "succeeded" }, 1],
+    [
+      "dropped its connection",
+      { outcome: "failed", failureKind: "transport" },
+      0,
+    ],
+    [
+      "was a window this app was not running in",
+      { outcome: "missed", appNotRunning: true },
+      0,
+    ],
+  ] as const)(
+    "after two failed sign-ins a person's run that %s leaves the window its attempts",
+    async (_, later, attempts) => {
+      const signedInSince = later.outcome === "succeeded" ? [signInFailed] : [];
+      const runner = stampedRunner(
+        recordAfter(signInFailed, signInFailed, later, ...signedInSince),
+        fail(ended()),
+        { startAt: "2026-01-06T14:05:00.000Z" },
+      );
+
+      const [entry] = await tickManagedSchedules(runner.seams);
+
+      expect(entry.attempts).toBe(attempts);
+    },
+  );
+
+  test("a sign-in entry stamped after the clock does not start the count again", async () => {
+    const runner = stampedRunner(
+      recordAfter(signInFailed, signInFailed, { outcome: "missed" }),
+      fail(ended()),
+      { startAt: "2026-01-06T14:01:30.000Z" },
+    );
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(0);
   });
 
   test("the count holds where the store refused the runs' entries", async () => {

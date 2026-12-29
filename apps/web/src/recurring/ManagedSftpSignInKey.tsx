@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Text } from "@mantine/core";
 
 import { CopyableCode } from "@components/CopyableCode";
+import { REPLACE_SFTP_SIGN_IN_KEY_STEP } from "@psi/managed/managedFailureCopy";
+import { browserSftpSignInFailure } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { managedSftpAuthorizedKeysLine } from "@psi/managed/managedSftpClientKey";
 
 import styles from "@styles/app.module.css";
@@ -15,12 +17,13 @@ export const COMMAND_LINE_CREDENTIAL_NOTE =
   "account beside it, and each signs in on its own.";
 
 /** What the panel shows: nothing yet, the line, nothing for an exchange that
- * does not run over SFTP here, or that the read failed, which says nothing
- * about whether a key is held. */
+ * does not run over SFTP here, that the stored key is not one a run can use,
+ * or that the read failed, which says nothing about whether a key is held. */
 type SignInKeyRead =
   | { kind: "reading" }
   | { kind: "held"; line: string }
   | { kind: "none" }
+  | { kind: "unusable" }
   | { kind: "readFailed" };
 
 /**
@@ -50,8 +53,14 @@ export function ManagedSftpSignInKey({
             line === undefined ? { kind: "none" } : { kind: "held", line },
           );
       },
-      () => {
-        if (live) setRead({ kind: "readFailed" });
+      (error: unknown) => {
+        if (live)
+          setRead({
+            kind:
+              browserSftpSignInFailure(error) === "key-unusable"
+                ? "unusable"
+                : "readFailed",
+          });
       },
     );
     return () => {
@@ -75,6 +84,12 @@ export function ManagedSftpSignInKey({
           )}
           <CopyableCode code={read.line} ariaLabel="authorized_keys line" />
         </>
+      )}
+      {read.kind === "unusable" && (
+        <Text size="sm" c="error">
+          This browser cannot use the sign-in key it keeps for this exchange.{" "}
+          {REPLACE_SFTP_SIGN_IN_KEY_STEP}
+        </Text>
       )}
       {read.kind === "readFailed" && (
         <Text size="sm" c="error">

@@ -17,6 +17,7 @@ import {
   deleteManagedExchange,
   getManagedExchange,
   listManagedExchanges,
+  recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
 import {
   MANAGED_SFTP_KEYLESS_REFUSALS,
@@ -42,9 +43,15 @@ import {
   importManagedExchangeFile,
 } from "@psi/managed/managedExchangeImport";
 import { JsonWebKeyFormatter } from "@microsoft/dev-tunnels-ssh/algorithms/web/jsonWebKeyFormatter";
+import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { browserSftpSignInFailure } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
+import { failedRun } from "@psi/managed/managedRunRotate";
+import { getManagedLocalState } from "@psi/managed/managedLocalState";
+import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
+import { recordedRunFailure } from "@recurring/managedRunLaunchModel";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 
@@ -508,6 +515,56 @@ describe("a run whose stored record takes no key", () => {
     );
     expect(storedKey(record.id)).toBeUndefined();
   });
+
+  test.each(["sftp-sign-in", "sftp-sign-in-key-unusable"] as const)(
+    "restored from a backup after a %s failure shows the failure in its history alone",
+    async (failureKind) => {
+      const { record } = await createManagedSftpExchange(
+        runnableSftpExchange(),
+      );
+      const lastRun = failedRun(Date.now() - 60_000, "failed", failureKind);
+      await recordManagedExchangeLastRun(record.id, lastRun, 0);
+      const failed = await getManagedExchange(record.id);
+      expect(
+        recordedRunFailure(failed!, undefined, Date.now(), false)?.kind,
+      ).toBe(failureKind);
+      const backup = serializeManagedExchangeArtifact(
+        encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(failed!)),
+      );
+      await deleteManagedExchange(record.id);
+
+      const { record: restored } = await importManagedExchangeFile(backup);
+
+      const local = await getManagedLocalState(restored.id);
+      expect(
+        recordedRunFailure(restored, local, Date.now(), false),
+      ).toBeUndefined();
+      expect(savedExchangeRow(restored, local, Date.now()).status).toBe(
+        "No run since you imported it",
+      );
+      expect(
+        betweenVisitNotice({
+          record: restored,
+          local,
+          caughtUpMisses: 1,
+          disposition: undefined,
+          now: Date.now(),
+        })?.kind,
+      ).not.toBe(failureKind);
+      expect(recentRunsOf(restored)).toEqual([lastRun]);
+
+      const nextRun = failedRun(Date.now() + 1_000, "failed", failureKind);
+      await recordManagedExchangeLastRun(restored.id, nextRun, 0);
+      expect(
+        recordedRunFailure(
+          (await getManagedExchange(restored.id))!,
+          local,
+          Date.now() + 1_000,
+          false,
+        )?.kind,
+      ).toBe(failureKind);
+    },
+  );
 
   test("states a message for each reason", () => {
     expect(Object.keys(MANAGED_SFTP_KEYLESS_REFUSALS).sort()).toEqual([

@@ -727,7 +727,8 @@ decision on a partner's changed terms. The three:
   marker](#the-rotation-in-flight-marker) before it, is the import tier, a
   possibly stale restored copy whose recovery is the newest copy or a
   re-invite. A `"missed"` entry stamped before the import, which the file
-  itself brought in, is not read with it. "Since the last successful run" is enforced
+  itself brought in, is not read with it. An SFTP sign-in failure stamped before
+  the import is [set aside](MANAGED_EXCHANGE_RUNS.md#where-a-failure-is-shown). "Since the last successful run" is enforced
   **structurally**, not by comparing timestamps, by two write-side rules that mirror
   the backup marker's:
   - **Import stamps it.** A fresh install stamps `importedAt` as of the import

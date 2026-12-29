@@ -357,13 +357,18 @@ follows one depends on what is known of its end
 
 - **The decision reads the error's type and its `serverEnded` field**, never its
   message, which can hold text the server wrote.
-- **A window makes no attempt after its second failed sign-in**
-  (`MAX_WINDOW_FAILED_SIGN_INS`), whatever its other attempts met in between. The
-  count is the larger of this occupancy's own and the number of
-  `"sftp-sign-in"` entries `recentRuns` holds from inside the window, so an app
-  started again in the window goes on with it. A failed run a person started
-  inside the window counts too.
-- **A window that ends this way** is `"failed"`, and its entry is
+- **A window makes no attempt after two failed sign-ins in a row**
+  (`MAX_WINDOW_FAILED_SIGN_INS`): those since the window's last run known to have
+  signed in, which shows that the credential works. The count is the larger of
+  this occupancy's own and the number of `"sftp-sign-in"` entries `recentRuns`
+  holds from inside the window, so an app started again in the window goes on
+  with it. A run a person started inside the window counts too.
+- **A run is known to have signed in** where it waited for the partner
+  (`"missed"`, without `appNotRunning`) or completed (`"succeeded"`). Any other
+  attempt, a general connection failure included, leaves the count as it is.
+- **A window that ends this way** folds its attempts as any other does
+  (below): `"missed"` where an earlier attempt found the partner absent and
+  none proved contact, `"failed"` otherwise. The sign-in that ends it records
   `"sftp-sign-in"` or `"sftp-sign-in-key-unusable"`
   ([The failure kinds](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
 

@@ -58,6 +58,7 @@ import {
   PARTNER_SET_TOO_LARGE_REMEDY,
   RAN_ELSEWHERE_IMPORT_REMEDY,
   RECURRING_CERTIFICATE_REMEDY,
+  REPLACE_SFTP_SIGN_IN_KEY_STEP,
   SFTP_CONNECTIONS_REFUSED_WEB_REMEDY,
   SFTP_SIGN_IN_REFUSED_TITLE,
   SHARD_STALLED_MESSAGE,
@@ -883,10 +884,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       cause:
         "This browser could not sign with this exchange's SFTP sign-in key, " +
         "so it did not try to sign in to the server.",
-      step:
-        "Make a new key: choose Download a backup on this page, remove this " +
-        "exchange from your recurring exchanges, then import the backup. Send " +
-        "the new line under SFTP sign-in key to the server's administrator.",
+      step: REPLACE_SFTP_SIGN_IN_KEY_STEP,
       notification: {
         step:
           "Open this app and make a new key: download a backup of the " +
