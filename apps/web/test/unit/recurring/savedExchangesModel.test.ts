@@ -219,6 +219,32 @@ describe("savedExchangeRow", () => {
     expect(statusOf({})).toBe(`Your partner did not arrive (${when})`);
   });
 
+  test.each([
+    [
+      "sftp-sign-in",
+      "the sign-in to the SFTP server did not succeed",
+      "check the username and the SFTP sign-in key, or ask the server's administrator",
+    ],
+    [
+      "sftp-sign-in-key-unusable",
+      "this browser could not sign with the exchange's SFTP sign-in key",
+      "make a new one, as its page says",
+    ],
+  ] as const)(
+    "a run that ended %s names it and the step",
+    (failureKind, what, step) => {
+      const at = "2026-07-10T09:00:00.000Z";
+      const row = savedExchangeRow(
+        record({ lastRun: { at, outcome: "failed", failureKind } }),
+        undefined,
+        NOW,
+      );
+      expect(row.status).toBe(
+        `Last run stopped: ${what} (${dateTimeLabel(new Date(at))}); ${step}`,
+      );
+    },
+  );
+
   test("an SFTP server refusing connections names it and the step", () => {
     const at = "2026-07-10T09:00:00.000Z";
     const row = savedExchangeRow(

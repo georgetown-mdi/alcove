@@ -39,6 +39,7 @@ import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshConnectionsRefusedError,
   BrowserSshRelayClosedError,
+  BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
   SIGN_IN_KEY_STEP,
 } from "@psi/transport/browserSsh/browserSshErrors";
@@ -1271,46 +1272,106 @@ describe("classifyManagedRunFailure: a coordination server still holding this si
 });
 
 describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () => {
-  const stored = record({
-    ...SFTP_RECORD_FIELDS,
-    lastRun: failed("transport"),
-  });
-
-  test.each([
-    [
-      "a refused key",
-      new BrowserSshAuthenticationRefusedError("ana"),
-      "The SFTP server refused the key for user ana.",
-    ],
-    [
-      "a connection the server closed",
-      new BrowserSshSignInUnfinishedError("ana", "key", { serverEnded: true }),
-      "The SFTP server closed the connection during the sign-in for user ana.",
-    ],
-    [
-      "a connection the relay closed",
-      new BrowserSshSignInUnfinishedError("ana", "key", {
-        cause: new BrowserSshRelayClosedError(1001, "", true),
-      }),
-      "The connection to the SFTP server ended during the sign-in for user ana.",
-    ],
-  ])("states %s with its own step, and no other", (_name, error, statement) => {
+  test("names an unusable sign-in key, and no server's refusal, live and at a later visit", () => {
+    const error = new BrowserSshSignInKeyUnusableError({
+      cause: new DOMException("cannot sign", "OperationError"),
+    });
+    const lastRun = rerunFailureLastRun(error, NOW, false, false);
+    expect(lastRun).toStrictEqual({
+      at: new Date(NOW).toISOString(),
+      outcome: "failed",
+      failureKind: "sftp-sign-in-key-unusable",
+    });
+    const after = record({ ...SFTP_RECORD_FIELDS, lastRun });
     const failure = classifyAgainstOneRecord(
       error,
-      stored,
+      after,
       undefined,
       NOW,
       false,
     );
     expect(failure).toMatchObject({
-      kind: "sftp-sign-in",
-      title: "Could not sign in to the SFTP server",
+      kind: "sftp-sign-in-key-unusable",
       recovery: "none",
     });
-    expect(failure.message).toContain(`${statement} ${SIGN_IN_KEY_STEP}`);
-    expect(failure.message).not.toMatch(/try again|temporary|re-invite/i);
+    expect(failure.message).toContain("Make a new key");
+    expect(failure.message).not.toMatch(/refused|try again/i);
     expect(failure.reportedCause).toBeUndefined();
-    expect(managedRunReinvites(failure)).toBe(false);
+    expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(failure);
+  });
+
+  test("shows the failed sign-in and its step at a later visit", () => {
+    const lastRun = rerunFailureLastRun(
+      new BrowserSshAuthenticationRefusedError("ana"),
+      NOW,
+      false,
+      false,
+    );
+    const after = record({ ...SFTP_RECORD_FIELDS, lastRun });
+    expect(recordedRunFailure(after, undefined, NOW, false)).toEqual({
+      kind: "sftp-sign-in",
+      title: "Could not sign in to the SFTP server",
+      message:
+        "The SFTP server refused the sign-in, or the connection ended before " +
+        "the sign-in finished. Before the next run, check the username and " +
+        "the SFTP sign-in key on this page, or ask the SFTP server's " +
+        "administrator to check that the key's authorized_keys line is on " +
+        "the account: repeated failed sign-ins can lock the account.",
+      recovery: "none",
+    });
+    expect(recordedRunFailure(after, undefined, NOW, true)).toBeUndefined();
+  });
+
+  describe.each([
+    ["transport", "whose outcome was not saved"],
+    ["sftp-sign-in", "whose outcome was saved"],
+  ] as const)("over a %s entry, a run %s", (failureKind, _saved) => {
+    const stored = record({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: failed(failureKind),
+    });
+
+    test.each([
+      [
+        "a refused key",
+        new BrowserSshAuthenticationRefusedError("ana"),
+        "The SFTP server refused the key for user ana.",
+      ],
+      [
+        "a connection the server closed",
+        new BrowserSshSignInUnfinishedError("ana", "key", {
+          serverEnded: true,
+        }),
+        "The SFTP server closed the connection during the sign-in for user ana.",
+      ],
+      [
+        "a connection the relay closed",
+        new BrowserSshSignInUnfinishedError("ana", "key", {
+          cause: new BrowserSshRelayClosedError(1001, "", true),
+        }),
+        "The connection to the SFTP server ended during the sign-in for user ana.",
+      ],
+    ])(
+      "states %s with its own step, and no other",
+      (_name, error, statement) => {
+        const failure = classifyAgainstOneRecord(
+          error,
+          stored,
+          undefined,
+          NOW,
+          false,
+        );
+        expect(failure).toMatchObject({
+          kind: "sftp-sign-in",
+          title: "Could not sign in to the SFTP server",
+          recovery: "none",
+        });
+        expect(failure.message).toContain(`${statement} ${SIGN_IN_KEY_STEP}`);
+        expect(failure.message).not.toMatch(/try again|temporary|re-invite/i);
+        expect(failure.reportedCause).toBeUndefined();
+        expect(managedRunReinvites(failure)).toBe(false);
+      },
+    );
   });
 });
 
@@ -2750,6 +2811,7 @@ describe("the launch error a classified state shows", () => {
     "sftp-connections-refused": "withheld",
     "role-taken": "withheld",
     "sftp-sign-in": "withheld",
+    "sftp-sign-in-key-unusable": "withheld",
     "message-write-unconfirmed": "attributed",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",

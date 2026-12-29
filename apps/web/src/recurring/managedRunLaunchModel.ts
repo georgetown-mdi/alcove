@@ -90,6 +90,7 @@ import { HandlePermissionError } from "@psi/managed/managedInputHandle";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { blankColumnsStoppedOver } from "@psi/blankColumns";
+import { browserSftpSignInFailure } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
@@ -416,8 +417,9 @@ export function recordedPartnerCertificateRefusal(
  * live failure is: a refused partner certificate ({@link
  * recordedPartnerCertificateRefusal}), networks that let no direct connection
  * open, a connection that did not open with this build's relay left off, or an
- * SFTP run's shared name, unconfirmed message write, refused connection, or
- * folder holding another run's files, or a blank matching column. Unusable partner data has a warning of
+ * SFTP run's shared name, unconfirmed message write, refused connection,
+ * failed sign-in, unusable sign-in key, or folder holding another run's files,
+ * or a blank matching column. Unusable partner data has a warning of
  * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
  * run, and for all but the refusal once the secret expired, which has a state
  * of its own.
@@ -440,6 +442,8 @@ export function recordedRunFailure(
     tier === "shared-name" ||
     tier === "message-write-unconfirmed" ||
     tier === "sftp-connections-refused" ||
+    tier === "sftp-sign-in" ||
+    tier === "sftp-sign-in-key-unusable" ||
     tier === "no-direct-connection" ||
     (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
@@ -652,6 +656,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "other-run-files": "withheld",
   "sftp-connections-refused": "withheld",
   "sftp-sign-in": "withheld",
+  "sftp-sign-in-key-unusable": "withheld",
   "role-taken": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
@@ -974,12 +979,16 @@ function classifyLaunchState(
   const cause = failureCauseOf(error);
   if (liveTransport && cause?.kind === "sftp-connections-refused")
     return recorded("sftp-connections-refused");
-  // The error states its own step, which the generic "Try again" would undo.
-  if (
-    liveTransport &&
-    (cause?.kind === "sftp-sign-in-refused" ||
-      cause?.kind === "sftp-sign-in-unfinished")
-  )
+  // The live error says which way the sign-in ended, which no record holds.
+  const signInFailure =
+    liveTransport ||
+    shownTier === "sftp-sign-in" ||
+    shownTier === "sftp-sign-in-key-unusable"
+      ? browserSftpSignInFailure(error)
+      : undefined;
+  if (signInFailure === "key-unusable")
+    return recorded("sftp-sign-in-key-unusable");
+  if (signInFailure !== undefined)
     return failureState("sftp-sign-in", {
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       ...wholeMessage(webFailureMessage(error)),

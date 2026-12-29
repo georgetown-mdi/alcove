@@ -314,6 +314,10 @@ function tierStatus(
       return `Last run stopped: encrypting or matching the data made no progress (${at}); run the exchange again`;
     case "sftp-connections-refused":
       return `Last run stopped: the SFTP server was refusing connections (${at}); wait a few minutes, then try again`;
+    case "sftp-sign-in":
+      return `Last run stopped: the sign-in to the SFTP server did not succeed (${at}); check the username and the SFTP sign-in key, or ask the server's administrator`;
+    case "sftp-sign-in-key-unusable":
+      return `Last run stopped: this browser could not sign with the exchange's SFTP sign-in key (${at}); make a new one, as its page says`;
     case "other-run-files":
       return `Last run stopped: files from another run were in the exchange folder (${at}); run it from its page to see which`;
     case "shared-name":
@@ -332,9 +336,9 @@ function tierStatus(
         return `This app was not running during the window that closed ${at}`;
       return `Your partner did not arrive (${at})`;
     case "none":
-      // A "none" tier is never-run or a succeeded last run, and lastRunStatus --
-      // the only caller -- phrases both before reaching here, so this string reaches
-      // no row (savedExchangesModel.test.ts drives both readings).
+      // lastRunStatus, the only caller, phrases every "none" reading before
+      // reaching here, so this string reaches no row (savedExchangesModel.test.ts
+      // drives each reading).
       return "";
   }
 }
@@ -466,9 +470,10 @@ function lastRunStatus(
     const { lastRun } = record;
     if (lastRun === undefined) return noLastRunText(record);
     const when = dateTimeLabel(new Date(lastRun.at));
-    // The two "none" readings with a recorded entry: a succeeded run, and a
+    // The three "none" readings with a recorded entry: a succeeded run, a
     // window an earlier build's schedule skipped, whose standing condition has
-    // since been cleared.
+    // since been cleared, and a failed SFTP sign-in that an import followed.
+    if (lastRun.outcome === "failed") return "No run since you imported it";
     if (lastRun.outcome === "skipped")
       return `A scheduled run was skipped ${when}`;
     if (lastRun.healedCutRotation === true)

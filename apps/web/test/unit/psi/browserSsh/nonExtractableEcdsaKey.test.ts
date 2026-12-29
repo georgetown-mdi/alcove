@@ -1,6 +1,6 @@
 import { createPublicKey, createVerify } from "node:crypto";
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   Buffer,
@@ -13,6 +13,7 @@ import {
   SSH_ECDSA_P256,
   sshMpint,
 } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
+import { BrowserSshSignInKeyUnusableError } from "@psi/transport/browserSsh/browserSshErrors";
 
 async function nonExtractablePair(): Promise<CryptoKeyPair> {
   return await crypto.subtle.generateKey(
@@ -53,6 +54,22 @@ describe("NonExtractableEcdsaP256KeyPair", () => {
     await expect(
       NonExtractableEcdsaP256KeyPair.fromCryptoKeyPair(pair),
     ).rejects.toThrow(/P-256/);
+  });
+
+  test("names a key WebCrypto does not sign with, and keeps the reason", async () => {
+    const pair = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign", "verify"],
+    );
+    const key = await NonExtractableEcdsaP256KeyPair.fromCryptoKeyPair(pair);
+    const reason = new DOMException("cannot sign", "OperationError");
+    vi.spyOn(crypto.subtle, "sign").mockRejectedValueOnce(reason);
+    const failure = await key
+      .sign(new Uint8Array([1]))
+      .catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(BrowserSshSignInKeyUnusableError);
+    expect((failure as Error).cause).toBe(reason);
   });
 
   test("exports public parameters and no private scalar", async () => {

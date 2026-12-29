@@ -15,6 +15,7 @@ import {
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
   BrowserSshRelayClosedError,
+  BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
   BrowserSshUnsupportedKeyExchangeError,
   SIGN_IN_KEY_STEP,
@@ -471,6 +472,51 @@ sshTest.for([1000, 4000])(
       "The SFTP server closed the connection during the sign-in for user " +
         `${username}. ${SIGN_IN_KEY_STEP}`,
     );
+    expect(failure.serverEnded).toBe(true);
+  },
+);
+
+/** Dial options whose socket the relay is closing as the credential is written:
+ * the write fails, and the close event with `code` comes `afterMs` later, or
+ * never where that is undefined. */
+function closingAtSignIn(code: number, afterMs: number | undefined) {
+  let relay: WebSocket | undefined;
+  return {
+    onSigningIn: (value: boolean) => {
+      if (!value || relay === undefined) return;
+      const socket = relay;
+      Object.defineProperty(socket, "readyState", {
+        value: WebSocket.CLOSING,
+      });
+      if (afterMs !== undefined)
+        setTimeout(
+          () => socket.dispatchEvent(new CloseEvent("close", { code })),
+          afterMs,
+        );
+    },
+    createSocket: (url: string) => (relay = new WebSocket(url)),
+  };
+}
+
+sshTest.for([
+  { code: 1000, afterMs: 300, serverEnded: true },
+  { code: 4000, afterMs: 300, serverEnded: true },
+  { code: 1001, afterMs: 300, serverEnded: false },
+  { code: 1000, afterMs: undefined, serverEnded: false },
+])(
+  "settles who ended a sign-in from the relay's close $code, $afterMs ms after the write failed",
+  async ({ code, afterMs, serverEnded }) => {
+    const target = await startTarget();
+    const { key } = await authorizedKey(target);
+    const failure = await connectBrowserSsh({
+      relayUrl: target.relayUrl,
+      username: target.username,
+      key,
+      onHostKey: () => true,
+      ...closingAtSignIn(code, afterMs),
+    }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(BrowserSshSignInUnfinishedError);
+    expect(failure).toMatchObject({ serverEnded });
   },
 );
 
@@ -486,6 +532,7 @@ sshTest.for([1001, 1006, 4002])(
       "The connection to the SFTP server ended during the sign-in for user " +
         `${username}. ${SIGN_IN_KEY_STEP}`,
     );
+    expect(failure.serverEnded).toBe(false);
     expect(failure.cause).toBeInstanceOf(BrowserSshRelayClosedError);
     expect((failure.cause as BrowserSshRelayClosedError).code).toBe(code);
   },
@@ -508,7 +555,7 @@ sshTest(
 );
 
 sshTest(
-  "reports a key this browser cannot sign with as itself, offering no sign-in",
+  "reports a key this browser cannot sign with as unusable, offering no sign-in",
   async () => {
     const target = await startTarget();
     const { key } = await authorizedKey(target);
@@ -537,7 +584,8 @@ sshTest(
       () => undefined,
       (error: unknown) => error,
     );
-    expect(failure).toBe(signingError);
+    expect(failure).toBeInstanceOf(BrowserSshSignInKeyUnusableError);
+    expect((failure as Error).cause).toBe(signingError);
     expect(sentBeforeSigning).toBeGreaterThan(0);
     expect(sent).toBe(sentBeforeSigning);
   },
@@ -598,6 +646,7 @@ passwordTest(
     await expect(failure).rejects.toBeInstanceOf(
       BrowserSshSignInUnfinishedError,
     );
+    await expect(failure).rejects.toMatchObject({ serverEnded: true });
     await expect(failure).rejects.toThrow(
       "The SFTP server closed the connection during the sign-in for user " +
         `${target.username}. Check the username and password`,

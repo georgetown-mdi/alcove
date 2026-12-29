@@ -270,6 +270,29 @@ describe("raiseBetweenVisitNotice: one notification per occurrence", () => {
     });
   });
 
+  test("a failure that repeats is announced again only after an import over the exchange", async () => {
+    const before = notifier();
+    const after = notifier({ local: { imported: { importedAt: RUN_AT } } });
+    const failed = entry({ disposition: "failed" });
+    const signIn = record({
+      lastRun: {
+        at: RUN_AT,
+        outcome: "failed",
+        failureKind: "sftp-sign-in",
+      },
+    });
+    before.store(signIn);
+    after.store(signIn);
+
+    await raiseBetweenVisitNotice(failed, announced, before.seams);
+    await raiseBetweenVisitNotice(failed, announced, before.seams);
+    expect(before.shown).toHaveLength(1);
+    await raiseBetweenVisitNotice(failed, announced, after.seams);
+    await raiseBetweenVisitNotice(failed, announced, after.seams);
+
+    expect(after.shown).toEqual(before.shown);
+  });
+
   test("a state that returns after a window that ran is announced again", async () => {
     const boundary = notifier({ local: { backup: { backedUpAt: RUN_AT } } });
     const failed = {

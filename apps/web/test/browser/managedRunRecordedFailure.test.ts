@@ -116,6 +116,16 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
       "Wait a few minutes, then try again.",
     ],
     [
+      "sftp-sign-in",
+      "Could not sign in to the SFTP server",
+      "check the username and the SFTP sign-in key on this page",
+    ],
+    [
+      "sftp-sign-in-key-unusable",
+      "You need to do something before the next run",
+      "Make a new key: choose Download a backup on this page",
+    ],
+    [
       "other-run-files",
       "The run could not be completed",
       "Files from another run were in the exchange folder on the server",

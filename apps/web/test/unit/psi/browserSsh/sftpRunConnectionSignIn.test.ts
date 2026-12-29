@@ -4,12 +4,17 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { statesItsOwnNextStep } from "@alcove/errors/errors";
 
 import {
+  BrowserSftpPasswordMissingError,
+  browserSftpSignInFailure,
+} from "@psi/transport/browserSsh/browserSftpSignInRefusal";
+import {
+  BrowserSshAuthenticationRefusedError,
   BrowserSshConnectionsRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
-import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
 
 import type { FileTransportClient } from "@alcove/core/connection/fileSyncConnection";
@@ -54,6 +59,45 @@ describe("openSftpRunConnection", () => {
       kind: "sftp-connections-refused",
     });
   });
+
+  test.each([
+    ["refused", new BrowserSshAuthenticationRefusedError("ana")],
+    [
+      "server-ended",
+      new BrowserSshSignInUnfinishedError("ana", "key", { serverEnded: true }),
+    ],
+    ["ended", new BrowserSshSignInUnfinishedError("ana", "key")],
+    [
+      "ended",
+      new BrowserSshSignInUnfinishedError("ana", "key", { timedOutMs: 30_000 }),
+    ],
+    [
+      "key-unusable",
+      new BrowserSshSignInKeyUnusableError({ cause: new Error("cannot sign") }),
+    ],
+    [undefined, new BrowserSshConnectionsRefusedError()],
+  ] as const)(
+    "leaves a sign-in that failed as %s to be read from the rejection, whatever its text",
+    async (expected, error) => {
+      error.message = "The SFTP server closed the connection. serverEnded";
+      const connect = vi.fn(() => Promise.reject(error));
+      const failure = await openSftpRunConnection({
+        connection: {
+          channel: "sftp",
+          server: { host: "sftp.example.org", username: "ana" },
+        },
+        relayUrl: "wss://relay.example.org/sftp",
+        password: "typed at the run",
+        signal: new AbortController().signal,
+        transport: () => ({ ...refusingTransport(error), connect }),
+      }).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(browserSftpSignInFailure(failure)).toBe(expected);
+      expect(connect).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test.each([
     ["a refused password", new BrowserSshPasswordRefusedError("ana")],

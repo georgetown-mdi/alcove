@@ -20,6 +20,7 @@ import {
   NonExtractableEcdsaP256KeyPair,
   generateNonExtractableEcdsaP256CryptoKeyPair,
 } from "../transport/browserSsh/nonExtractableEcdsaKey";
+import { BrowserSshSignInKeyUnusableError } from "../transport/browserSsh/browserSshErrors";
 
 import {
   MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
@@ -124,8 +125,8 @@ function isCryptoKeyOfType(value: unknown, type: KeyType): value is CryptoKey {
  * stored. It signs through WebCrypto, and no method of it returns the private
  * key.
  *
- * @throws {Error} where the stored value is not a P-256 key pair whose private
- *   key is not extractable.
+ * @throws {BrowserSshSignInKeyUnusableError} where the stored value is not a
+ *   P-256 key pair whose private key is not extractable.
  */
 export async function getManagedSftpClientKey(
   id: string,
@@ -144,14 +145,14 @@ export async function getManagedSftpClientKey(
     !isCryptoKeyOfType(privateKey, "private") ||
     !isCryptoKeyOfType(publicKey, "public")
   )
-    throw new Error(
-      "The saved SFTP client key is not a key pair. Remove this exchange and " +
-        "save it again, then ask the server's administrator to replace the " +
-        "authorized_keys line with the new one.",
-    );
+    throw new BrowserSshSignInKeyUnusableError({
+      cause: new Error("The saved SFTP sign-in key is not a key pair."),
+    });
   const key = await NonExtractableEcdsaP256KeyPair.fromCryptoKeyPair({
     privateKey,
     publicKey,
+  }).catch((error: unknown) => {
+    throw new BrowserSshSignInKeyUnusableError({ cause: error });
   });
   key.comment = managedSftpClientKeyComment(id);
   return key;

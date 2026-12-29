@@ -5,6 +5,8 @@ import {
   SshBigInt,
 } from "./sshLibrary";
 
+import { BrowserSshSignInKeyUnusableError } from "./browserSshErrors";
+
 import type { ECParameters, KeyPair, Signer, Verifier } from "./sshLibrary";
 
 /** The SSH name of ECDSA on P-256 with SHA-256 (RFC 5656). */
@@ -122,15 +124,23 @@ export class NonExtractableEcdsaP256KeyPair implements KeyPair {
       : `${SSH_ECDSA_P256} ${blob} ${comment}`;
   }
 
-  /** An SSH ECDSA signature body (`mpint r`, `mpint s`) over `data`. */
+  /**
+   * An SSH ECDSA signature body (`mpint r`, `mpint s`) over `data`.
+   *
+   * @throws {BrowserSshSignInKeyUnusableError} where WebCrypto does not sign.
+   */
   async sign(data: Uint8Array): Promise<Buffer> {
-    const raw = new Uint8Array(
-      await crypto.subtle.sign(
+    let signature: ArrayBuffer;
+    try {
+      signature = await crypto.subtle.sign(
         SIGN_PARAMS,
         this.#privateKey,
         new Uint8Array(data),
-      ),
-    );
+      );
+    } catch (error) {
+      throw new BrowserSshSignInKeyUnusableError({ cause: error });
+    }
+    const raw = new Uint8Array(signature);
     return concat([
       sshMpint(raw.subarray(0, COORDINATE_BYTES)),
       sshMpint(raw.subarray(COORDINATE_BYTES)),

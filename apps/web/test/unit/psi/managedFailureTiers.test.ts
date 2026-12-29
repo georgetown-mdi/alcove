@@ -345,6 +345,25 @@ describe("deriveManagedFailureTier: the import/restore tier", () => {
     ).toEqual({ tier: "storage", standing: true });
   });
 
+  test.each(["sftp-sign-in", "sftp-sign-in-key-unusable"] as const)(
+    "a %s entry stands for a failure only where it follows the import",
+    (failureKind) => {
+      const tierOf = (at: string, local: ManagedLocalState | undefined) =>
+        deriveManagedFailureTier(
+          record({
+            ...SFTP_RECORD_FIELDS,
+            lastRun: { at, outcome: "failed", failureKind },
+          }),
+          local,
+          NOW,
+        );
+      const beforeImport = "2026-07-12T09:00:00.000Z";
+      expect(tierOf(beforeImport, imported)).toBe("none");
+      expect(tierOf(beforeImport, undefined)).toBe(failureKind);
+      expect(tierOf(RUN_AT, imported)).toBe(failureKind);
+    },
+  );
+
   test("importedSinceLastSuccess reads the marker's presence alone", () => {
     // The marker is cleared on the first rotation after an import (a completed
     // handshake proves sync), so its mere presence is the "restored and not yet

@@ -92,6 +92,21 @@ export class BrowserSshHostKeyRefusedError extends Error {
   }
 }
 
+/**
+ * This browser could not sign with the key it signs in with, so it offered the
+ * server no sign-in. What failed is the `cause` link.
+ */
+export class BrowserSshSignInKeyUnusableError extends Error {
+  override readonly name = "BrowserSshSignInKeyUnusableError";
+  constructor(options: { cause: unknown }) {
+    super(
+      "This browser could not sign with its SFTP sign-in key, so it did not " +
+        "try to sign in to the SFTP server.",
+      options,
+    );
+  }
+}
+
 /** The step after a sign-in with this browser's key that did not succeed. */
 export const SIGN_IN_KEY_STEP =
   "Before you run the exchange again, check with the SFTP server's " +
@@ -144,6 +159,8 @@ export class BrowserSshPasswordRefusedError extends Error {
  */
 export class BrowserSshSignInUnfinishedError extends Error {
   override readonly name = "BrowserSshSignInUnfinishedError";
+  /** Whether the server is known to have ended the connection. */
+  readonly serverEnded: boolean;
   constructor(
     readonly username: string,
     readonly credential: "password" | "key",
@@ -175,6 +192,7 @@ export class BrowserSshSignInUnfinishedError extends Error {
           : SIGN_IN_KEY_STEP),
       options,
     );
+    this.serverEnded = serverEnded;
     markUsername(this, username);
     markFailureCause(this, cause);
   }

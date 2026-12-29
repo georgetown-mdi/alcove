@@ -144,6 +144,10 @@ function connectSession(
   return connecting;
 }
 
+/** How long a failed sign-in waits for the close event of a relay socket that
+ * is already closing, which says who ended the connection. */
+const RELAY_CLOSE_SETTLE_MS = 2_000;
+
 /** SSH_MSG_DISCONNECT (RFC 4253, section 11.1). */
 const DISCONNECT_MESSAGE_TYPE = 1;
 /** SSH_MSG_USERAUTH_REQUEST (RFC 4252, section 5). */
@@ -284,6 +288,7 @@ export async function connectBrowserSsh(
     })();
   });
 
+  let refusal: Error | undefined;
   const establish = async (): Promise<{
     channel: SshChannel;
     acceptedHostKey: BrowserSshHostKey;
@@ -305,7 +310,10 @@ export async function connectBrowserSsh(
     );
     signal?.throwIfAborted();
     setSigningIn(false);
-    if (!authenticated) throw signInRefusal(session, options.username, options);
+    if (!authenticated) {
+      refusal = signInRefusal(session, options.username, options);
+      throw refusal;
+    }
     const channel = await session.openChannel("session");
     signal?.throwIfAborted();
     const request = new CommandRequestMessage();
@@ -326,6 +334,12 @@ export async function connectBrowserSsh(
     // Read ahead of the disposals, which end both.
     const offeredNothing =
       !session.signInSent && !session.isClosed && stream.isOpen;
+    // A write to a socket the relay is closing fails before the close event.
+    if (signingIn && !session.serverDisconnected && signal?.aborted !== true)
+      await untilAborted(
+        stream.relayCloseSettled(RELAY_CLOSE_SETTLE_MS),
+        signal,
+      ).catch(() => undefined);
     const serverEnded = session.serverDisconnected || stream.targetEnded;
     session.dispose();
     stream.dispose();
@@ -342,7 +356,11 @@ export async function connectBrowserSsh(
         options.key === undefined ? "password" : "key",
         { serverEnded, cause: stream.endError ?? error },
       );
-    throw noCommonAlgorithmError(error) ?? stream.closeError ?? error;
+    // What the server answered goes ahead of a relay close that came after it.
+    // A refused subsystem does not: the library reads one into any close.
+    throw (
+      refusal ?? noCommonAlgorithmError(error) ?? stream.closeError ?? error
+    );
   }
 
   return {

@@ -58,6 +58,7 @@ import {
   turnKeyFailureOf,
 } from "../transport/providerTurn";
 import { blankColumnsStoppedOver } from "../blankColumns";
+import { browserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
 import { failedWithDefaultRelayOff } from "../transport/iceGathering";
 import { hasRecoveryHint } from "../authenticateExchange";
 import { isPartnerNoShow } from "../transport/waitForConnection";
@@ -594,8 +595,9 @@ export class ManagedPartnerDataUnusableError extends Error {
  * - {@link isPartnerStoppedSigning} is read before
  *   {@link isRefusedPartnerCertificate}, which holds for it too.
  * - `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`,
- *   `sftp-connections-refused`, and `no-direct-connection` require
- *   `!dataExchangeStarted`: each tells the operator nothing left this device.
+ *   `sftp-connections-refused`, `sftp-sign-in`, `sftp-sign-in-key-unusable`,
+ *   and `no-direct-connection` require `!dataExchangeStarted`: each tells the
+ *   operator nothing left this device.
  *   Past it, each records `transport`.
  *
  * Every outcome here is `failed` apart from `missed`.
@@ -709,6 +711,15 @@ export function rerunFailureLastRun(
     !dataExchangeStarted
   )
     return failedRun(at, "failed", "sftp-connections-refused");
+  const signInFailure = browserSftpSignInFailure(error);
+  if (signInFailure !== undefined && !dataExchangeStarted)
+    return failedRun(
+      at,
+      "failed",
+      signInFailure === "key-unusable"
+        ? "sftp-sign-in-key-unusable"
+        : "sftp-sign-in",
+    );
   const cause = failureCauseOf(error);
   return {
     ...(cause?.kind === "no-direct-connection" && !dataExchangeStarted

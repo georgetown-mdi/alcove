@@ -328,23 +328,97 @@ Within those, an attempt is re-made only for a partner who never arrived, which
 includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for
 a file with this side's own name in the exchange folder, for networks that let no direct connection open, for a failure with no
 determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
-run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a blank column the keys match on, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a sign-in the SFTP server refused, a failed rotation
+run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a blank column the keys match on, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a sign-in the SFTP server refused, an SFTP sign-in key this browser cannot sign with, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
-A missing input file has a rule of its own
-([below](#a-window-whose-input-file-is-missing)).
+A missing input file and an SFTP sign-in that failed each have a rule of their
+own ([below](#a-window-whose-input-file-is-missing), [below](#a-sign-in-that-failed)).
 An SFTP message write that was not confirmed ends it too, since a run in a
 folder that may hold an unconfirmed message cannot go on from it; a
 failed-closed handshake that wraps one is treated as the handshake.
-The refused sign-in is offered once in a window for a second reason: repeated
-refusals can lock the account. A sign-in that ended before it succeeded ends
-the occupancy too, whatever ended it, since the credential may have been
-offered and a server can refuse one by closing the connection.
 
 Networks that let no direct connection open are tried again although a relay is
 what usually clears them: a partner whose app reloaded as the connection opened
 fails the same way, and a side that stopped would leave its partner's later
 attempts to end as no-shows.
+
+#### A sign-in that failed
+
+A server can count each failed SFTP sign-in toward locking the account, so what
+follows one depends on what is known of its end
+([SFTP_CONNECTION.md](SFTP_CONNECTION.md)):
+
+| The sign-in | Attempts in the window |
+| --- | --- |
+| The server refused it | One |
+| The server closed the connection during it: an SSH disconnect, or the relay's close 1000 or 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes)) | One: a server can refuse a credential by closing the connection |
+| It ended and the server is not known to have ended it: another relay close, a lost network, or the connect deadline | One more, paced as every other retry is |
+| This browser could not sign with its key, so it offered none | One: the key does not sign at the next attempt either |
+
+- **The decision reads the error's type and its `serverEnded` field**, never its
+  message, which can hold text the server wrote.
+- **A window makes no attempt after two failed sign-ins in a row**
+  (`MAX_WINDOW_FAILED_SIGN_INS`): those since the window's last run known to have
+  signed in, which shows that the credential works. The app counts its own
+  attempts while it occupies the window, so the count holds where the store
+  refuses their entries, and no stored entry lowers it. It counts at least the
+  `"sftp-sign-in"` entries `recentRuns` holds from inside the window, a person's
+  runs included, so an app started again in the window goes on with it.
+- **A window that ends after a failed sign-in is over** also where the store
+  refuses the window's own write, or where the record cannot be read for the
+  next attempt. The open app holds that write in memory: each later wake tries
+  it again, with the run's entry where the record does not list it, and makes no
+  attempt. It is dropped once it lands, once the record's schedule is no longer
+  the one the window was planned on, or once another run completed in the
+  window.
+- **A run is known to have signed in** where it waited for the partner
+  (`"missed"`, without `appNotRunning`) or completed (`"succeeded"`). Any other
+  attempt, a general connection failure included, leaves the count as it is.
+- **A window that ends this way** folds its attempts as any other does
+  (below): `"missed"` where an earlier attempt found the partner absent and
+  none proved contact, `"failed"` otherwise. The sign-in that ends it records
+  `"sftp-sign-in"` or `"sftp-sign-in-key-unusable"`
+  ([The failure kinds](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
+
+The limits of this rule:
+
+- **A person's run** is not held back, and it counts only through its stored
+  entry. Together with the schedule's attempts there can be one failed sign-in
+  more than two, and one more for each further run the person starts.
+- **A person's change inside the open window**, such as a schedule turned off and
+  on again or widened, starts the count again from the stored entries. After one
+  refusal in the record the window gets one more attempt, and after two failed
+  sign-ins none.
+- **A schedule turned off and on again with the same values** between two wakes,
+  while the app holds a write the store refused, is not seen as a change, so the
+  window stays over.
+- **The write the app holds** records the window as it stood when the sign-in
+  failed. Where the input file was then missing until the window closed, the
+  write that lands can say `"missed"`, and count a no-show, where the refused one
+  said `"failed"`. A wake that read the record just before the run's own entry was
+  stored can list that entry twice.
+- **An app started again after a refusal.** The entry does not hold who ended
+  the sign-in, so an app started again after a sign-in the server refused, and
+  before the window's own write, makes one more attempt.
+- **An app started again over a store that refused the entries** starts from
+  zero, as does one started again after ten later entries in the window, since
+  `recentRuns` holds the latest ten runs.
+- **An attempt cut off** by a reload or a crash while the sign-in is under way
+  stores no entry and is not counted.
+- **An attempt stopped** by a new invitation or a relay enrollment is not
+  counted.
+- **Two app windows** hold a count each. Where each reads the record before the
+  other's entry is written, or the store refuses the entries, together they make
+  more attempts than one may.
+- **A server's close that is not seen in time.** Where the relay's close event
+  does not come within the wait [SFTP_CONNECTION.md](SFTP_CONNECTION.md) states,
+  the server is not known to have ended the sign-in, and one more attempt
+  follows.
+- **An exchange removed and imported again** is a new record, whose count starts
+  from the one entry the backup file holds.
+- **An edited backup file**, which is in the operator's own hands, can hold an
+  entry with a later time. That entry can start the count again where the app is
+  started again or the schedule is changed in the window, or hide one failure.
 
 #### A window whose input file is missing
 
@@ -414,7 +488,7 @@ is decided [by its own rule](#a-window-whose-input-file-is-missing) instead:
 | ----------- | ---------- | ------------------- | --------------------------- |
 | `"succeeded"` | an attempt completed the exchange, or another context recorded a success inside the window | reset to 0 | no -- the run recorded its own |
 | `"missed"` | none did, at least one found the partner absent, and none failed in a way that proves the partner was met | incremented | no -- the run recorded its own |
-| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met. A window that closed with no input file is one of these | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below); otherwise the run recorded its own |
+| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met. A window that closed with no input file is one of these | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below), or the entry of the last run of a window whose write waited for the store after a failed sign-in, where the record does not list it ([A sign-in that failed](#a-sign-in-that-failed)); otherwise the run recorded its own |
 | `"unattempted"` | it closed with every attempt refused the single-writer lock, held by another context, or it elapsed while a setting held the runs | unchanged | no -- the window has no bookkeeping |
 
 The `"missed"` row folds rather than reading the last attempt because an attempt
