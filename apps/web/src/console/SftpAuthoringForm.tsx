@@ -146,7 +146,8 @@ export function SftpAuthoringForm({
   const formRef = useRef<HTMLDivElement>(null);
   // The errors the last press of Save found. One is shown until its field no
   // longer has it, and a new one waits for the next press, so none appears
-  // while a value is being typed.
+  // while a value is being typed. None is an alert: the first takes the focus,
+  // which reads it, and an alert would cut that off.
   const [raised, setRaised] = useState<ReadonlyArray<SftpFormError>>([]);
   const [focusError, setFocusError] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(initial.port !== "");
@@ -531,6 +532,7 @@ function CredentialField({
       <CredentialSourceField
         source={values.source}
         error={error}
+        errorTakesFocus
         onWindows={onWindows}
         pickerOpen={pickerOpen}
         onPickerOpen={() => setPickerOpen(true)}
@@ -555,6 +557,7 @@ function CredentialField({
           <CredentialSourceField
             source={values.passphrase}
             error={passphraseError}
+            errorTakesFocus
             onWindows={onWindows}
             pickerOpen={passphrasePickerOpen}
             onPickerOpen={() => setPassphrasePickerOpen(true)}
@@ -571,8 +574,6 @@ function CredentialField({
           checked={values.keyboardInteractive}
           aria-invalid={keyboardInteractiveError !== undefined}
           error={keyboardInteractiveError}
-          // Checkbox has no `errorProps`.
-          attributes={{ error: { role: "alert" } }}
           onChange={(event) =>
             onChange({ keyboardInteractive: event.currentTarget.checked })
           }

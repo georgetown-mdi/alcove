@@ -1548,6 +1548,65 @@
   .siteFooter {
     padding: 8px 16px 32px 16px;
   }
+
+  /* The last column takes only its longest word, which leaves the rest to the
+     values. Its 1px is the hidden words after "Change". */
+  .answers .answersChange {
+    width: 1%;
+    padding-right: 1px;
+    white-space: normal;
+  }
+
+  .answers td:not(.answersChange) {
+    overflow-wrap: anywhere;
+  }
+
+  /* Every column of the console's file list fits, the badge beside a file's
+     name whole and the button's label on two lines where it must be. */
+  .fileList th,
+  .fileList td {
+    padding-inline: 3px;
+  }
+
+  .fileList .fileListBadge {
+    min-width: max-content;
+  }
+
+  /* A long name breaks, so that it does not push the button out of view. */
+  .fileList td:first-child {
+    overflow-wrap: anywhere;
+  }
+
+  .fileList :global(.mantine-Button-root) {
+    height: auto;
+    min-height: var(--button-height);
+  }
+
+  .fileList :global(.mantine-Button-label) {
+    white-space: normal;
+    overflow: visible;
+  }
+}
+
+/* A name of up to 16 characters stays on one line, and the date wraps to
+   leave it the room. A narrower page does not have that room. */
+@media (min-width: 390px) and (max-width: 600px) {
+  .fileList .fileListName {
+    display: inline-block;
+    width: max-content;
+    max-width: 16ch;
+  }
+}
+
+/* The narrowest widths leave no room for the other columns' words whole. */
+@media (max-width: 360px) {
+  .fileList td {
+    overflow-wrap: anywhere;
+  }
+
+  .fileList :global(.mantine-Button-label) {
+    overflow-wrap: normal;
+  }
 }
 
 /* Text inputs take the field border token (3:1 against the card), except
@@ -1614,9 +1673,12 @@
     background: var(--app-column);
     border: 1px solid var(--app-rule);
     border-radius: 2px;
-    padding: 8px 12px;
+    /* Two lines of the label fit the bar's height, with room around the box. */
+    min-height: 38px;
+    padding: 4px 12px;
     font-size: 13.5px;
     font-weight: 650;
+    line-height: 1.4;
   }
 
   .narrowLedger {

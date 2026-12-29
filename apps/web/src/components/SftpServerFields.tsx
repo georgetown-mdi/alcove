@@ -33,8 +33,10 @@ const PORT_DESCRIPTION = "Optional. 22 when blank.";
 interface SftpServerFieldProps {
   value: string;
   error?: string | undefined;
-  /** The error follows typing, rather than come from a press of Save, so a new
-   * one waits until the field is left (`useErrorAfterLeaving`). */
+  /** The error follows typing, so a new one waits until the field is left
+   * (`useErrorAfterLeaving`) and is an alert. Any other comes from a press of
+   * Save, which gives the first field in error the focus: that reads the error,
+   * and an alert, here or on another field, would cut it off. */
   liveError?: boolean;
   required?: boolean;
   readOnly?: boolean;
@@ -47,6 +49,7 @@ interface SftpServerFieldProps {
 /** The input every field here is drawn with. */
 function SftpServerInput({
   liveError = false,
+  announced = liveError,
   error,
   onChange,
   ...input
@@ -54,6 +57,8 @@ function SftpServerInput({
   label: string;
   autoComplete: string;
   inputMode?: "numeric";
+  /** The error is an alert. */
+  announced?: boolean;
   onPaste?: (event: ClipboardEvent<HTMLInputElement>) => void;
 }) {
   return (
@@ -63,7 +68,7 @@ function SftpServerInput({
       waits={liveError}
       classNames={MONO_INPUT}
       error={error}
-      errorProps={{ role: "alert" }}
+      errorProps={announced ? { role: "alert" } : {}}
       onChange={(event) => onChange?.(event.currentTarget.value)}
     />
   );
@@ -98,6 +103,7 @@ export function SftpServerAddressField({
       value={value}
       error={refusedPasteShown ? UNREADABLE_HOST_PASTE : error}
       liveError={liveError && !refusedPasteShown}
+      announced={liveError || refusedPasteShown}
       readOnly={readOnly}
       autoComplete="off"
       onChange={(typed) => {

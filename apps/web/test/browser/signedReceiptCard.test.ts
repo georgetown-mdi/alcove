@@ -30,6 +30,7 @@ import {
   deleteSigningIdentity,
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
+import { AFTER_EVERY_LINE_MS } from "@components/useDeferredAnnouncement";
 import { EXCHANGE_FILES_DEFAULT } from "@exchange/exchangeFilesModel";
 import { SignedReceiptCard } from "@web/SignedReceiptCard";
 import { WebReviewCreateSection } from "@web/WebReviewCreateSection";
@@ -40,6 +41,7 @@ import certVectorsRaw from "../../../../packages/testkit/vectors/signing-cert-ve
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { clickSettled } from "./collapsePanels";
+import { listenForStatus } from "./spokenStatus";
 
 import type * as SigningIdentityStore from "@psi/signingIdentityStore";
 import type { AcquiredCsv } from "@psi/inviterEditor";
@@ -629,6 +631,61 @@ describe("the signed-receipt setting on the invite's review step", () => {
     await expect
       .element(cardHeader().getByText(`Signed as "${name}"`))
       .toBeInTheDocument();
+  });
+});
+
+describe("a new signing key", () => {
+  const MADE =
+    'The signing key "Dana Okafor" was made. To use it outside this browser, save it to a file. You can only do this now.';
+  const READY = "Ready to create the invitation.";
+
+  /** The status regions that hold a text, as they stand. */
+  const spokenNow = () =>
+    page
+      .getByRole("status")
+      .elements()
+      .map(({ textContent }) => textContent)
+      .filter((text) => text !== "");
+
+  test("is said last, after the review's lines, and a second key of the same name again, with the focus kept", async () => {
+    app.render(createElement(Harness));
+    await expect.element(createButton()).toBeEnabled();
+    const said = listenForStatus();
+    await turnSigningOn();
+    await expect
+      .poll(() => said.heard(), { timeout: 5000 })
+      .toEqual(expect.arrayContaining([MADE]));
+    expect(said.heard().slice(-3)).toEqual([MAKING_SIGNING_KEY, READY, MADE]);
+
+    const before = said.heard().length;
+    const gate = createGate();
+    making.gate = gate.promise;
+    await userEvent.click(makeButton("Dana Okafor"));
+    gate.open();
+    await expect.poll(() => spokenNow()).toEqual([READY]);
+    await expect
+      .poll(() => said.heard().slice(before), { timeout: 5000 })
+      .toEqual([MADE]);
+    await expect.element(makeButton("Dana Okafor")).toHaveFocus();
+    expect(await listSigningIdentities()).toHaveLength(2);
+    said.stop();
+  });
+
+  test("whose make fails says nothing again of the key made before it", async () => {
+    app.render(createElement(Harness));
+    await turnSigningOn();
+    await expect.poll(() => spokenNow(), { timeout: 5000 }).toContain(MADE);
+    const said = listenForStatus();
+    const full = Promise.reject<void>(new Error("the store is full"));
+    full.catch(() => undefined);
+    making.gate = full;
+    await userEvent.click(makeButton("Dana Okafor"));
+    await expect.element(page.getByRole("alert")).toBeInTheDocument();
+    await new Promise((resolve) =>
+      setTimeout(resolve, 2 * AFTER_EVERY_LINE_MS),
+    );
+    expect(said.heard()).not.toContain(MADE);
+    said.stop();
   });
 });
 

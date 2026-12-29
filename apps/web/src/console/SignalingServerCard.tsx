@@ -136,13 +136,16 @@ function HeldOwnRelay({ relay }: { relay: JobOwnRelay }) {
  * (`noRelaySummary`), with Set a relay, or the relay the fields set, with
  * Change and Remove. They show while `open`, or while a value is refused or
  * does not read as a relay. Done reads them and, where every value reads,
- * closes them. While `fixed` nothing here can be changed.
+ * closes them. While `fixed` nothing here can be changed. `errorTakesFocus`
+ * says that the card gives the first problem's field the focus, which reads it,
+ * so that no problem is an alert that would cut that off.
  */
 export function OwnRelayFields({
   use = "invitation",
   noRelaySummary = NO_RELAY_SUMMARY,
   relay,
   problems,
+  errorTakesFocus = false,
   open,
   fixed = false,
   onChange,
@@ -154,6 +157,7 @@ export function OwnRelayFields({
   noRelaySummary?: string;
   relay: OwnRelayDraft;
   problems: OwnRelayProblems;
+  errorTakesFocus?: boolean;
   open: boolean;
   fixed?: boolean;
   onChange: (change: Partial<OwnRelayDraft>) => void;
@@ -164,6 +168,7 @@ export function OwnRelayFields({
   const { fieldRef, actionRef, focusFieldNext, focusActionNext } =
     useOpenCloseFocus<HTMLTextAreaElement>();
   const read = ownRelayFromDraft(relay);
+  const errorProps = errorTakesFocus ? {} : { role: "alert" };
 
   if (open || anyRelayProblem(problems) || !read.ok)
     return (
@@ -178,7 +183,7 @@ export function OwnRelayFields({
           readOnly={fixed}
           onChange={(event) => onChange({ turn: event.currentTarget.value })}
           error={problemText(problems.turn)}
-          errorProps={{ role: "alert" }}
+          errorProps={errorProps}
         />
         <TextInput
           label="WebSocket relay url, optional"
@@ -189,7 +194,7 @@ export function OwnRelayFields({
             onChange({ websocket: event.currentTarget.value })
           }
           error={problemText(problems.websocket)}
-          errorProps={{ role: "alert" }}
+          errorProps={errorProps}
         />
         <TextInput
           label="Relay registrar address, optional"
@@ -200,7 +205,7 @@ export function OwnRelayFields({
             onChange({ registrarUrl: event.currentTarget.value })
           }
           error={problemText(problems.registrarUrl)}
-          errorProps={{ role: "alert" }}
+          errorProps={errorProps}
         />
         <TextInput
           label="Exchange id at the registrar"
@@ -211,7 +216,7 @@ export function OwnRelayFields({
             onChange({ exchangeId: event.currentTarget.value })
           }
           error={problemText(problems.exchangeId)}
-          errorProps={{ role: "alert" }}
+          errorProps={errorProps}
         />
         <Button
           size="xs"
@@ -286,11 +291,16 @@ export function SignalingServerCard({
   const { fieldRef, focusFieldNext } = useOpenCloseFocus<HTMLInputElement>();
   const formRef = useRef<HTMLDivElement>(null);
   const [focusError, setFocusError] = useState(false);
+  // Whether the address's error, and those of the relay fields, are left to the
+  // field with the focus to read. Where not, they are alerts. Done in the relay
+  // fields changes the second alone, so that an address's error already on the
+  // page is not spoken again.
+  const [addressTakesFocus, setAddressTakesFocus] = useState(false);
+  const [relayTakesFocus, setRelayTakesFocus] = useState(false);
   const pressedSetRef = useRef<Element>(null);
   useEffect(() => {
     if (!focusError) return;
     setFocusError(false);
-    if (!focusNotMovedFrom(pressedSetRef.current)) return;
     formRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [focusError]);
 
@@ -312,9 +322,17 @@ export function SignalingServerCard({
     setEditing(true);
   }
 
+  function focusRefused() {
+    const takesFocus = focusNotMovedFrom(pressedSetRef.current);
+    setAddressTakesFocus(takesFocus);
+    setRelayTakesFocus(takesFocus);
+    setFocusError(takesFocus);
+  }
+
   function closeRelay() {
     const read = ownRelayFromDraft(relay);
     if (!read.ok) {
+      setRelayTakesFocus(false);
       setRelayProblems(relayProblemsOf(read));
       return;
     }
@@ -326,7 +344,7 @@ export function SignalingServerCard({
     const read = ownRelayFromDraft(relay);
     if (!read.ok) {
       setRelayProblems(relayProblemsOf(read));
-      setFocusError(true);
+      focusRefused();
       return;
     }
     setRelayProblems(NO_RELAY_PROBLEMS);
@@ -345,7 +363,7 @@ export function SignalingServerCard({
       onSet(result.server);
       return;
     }
-    setFocusError(true);
+    focusRefused();
     if (
       result.kind === "refused" &&
       result.message.startsWith(OWN_RELAY_REFUSED_PREFIX)
@@ -490,11 +508,12 @@ export function SignalingServerCard({
         value={address}
         onChange={(event) => setAddress(event.currentTarget.value)}
         error={refusal}
-        errorProps={{ role: "alert" }}
+        errorProps={addressTakesFocus ? {} : { role: "alert" }}
       />
       <OwnRelayFields
         relay={relay}
         problems={relayProblems}
+        errorTakesFocus={relayTakesFocus}
         open={relayOpen}
         onChange={changeRelay}
         onOpen={() => setRelayOpen(true)}
