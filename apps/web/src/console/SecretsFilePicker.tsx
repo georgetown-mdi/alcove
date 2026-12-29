@@ -283,7 +283,7 @@ function renderListing(
 
   const folder = subPath.at(-1);
   const heading = (
-    <VisuallyHidden component={verifying ? "h2" : "h3"} {...STAGE_HEADING}>
+    <VisuallyHidden component="h2" {...STAGE_HEADING}>
       Files in{" "}
       {folder === undefined ? names.phrase : sanitizeForDisplay(folder)}
     </VisuallyHidden>

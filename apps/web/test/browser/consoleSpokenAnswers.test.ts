@@ -199,7 +199,7 @@ test("a credential file's picker focuses each folder it opens, then its button a
   await button("Open ssh").click();
   await expect.poll(focusedText).toBe("Files in ssh");
   await expect
-    .element(page.getByRole("heading", { level: 3, name: "Files in ssh" }))
+    .element(page.getByRole("heading", { level: 2, name: "Files in ssh" }))
     .toHaveFocus();
   const refresh = button(/^Refresh/);
   await refresh.click();
