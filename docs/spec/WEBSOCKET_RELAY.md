@@ -272,3 +272,4 @@ What each application passes it is listed in [What each application sets](#what-
 
 - **Keepalive.** Neither sends a ping: a browser `WebSocket` cannot, and Node's does not. Both answer the relay's, which keep a socket open through a parked receive ([Keepalive](#keepalive)).
 - **A stated limit: the advice for a url of one's own does not name a new invitation.** A person who made a one-time invitation with a relay url of their own, and has to correct that url, needs a new invitation, since the partner dials the url the old one names; the failure's advice does not say so.
+- **A stated limit: a connection that ends before the close begins.** Where the socket closes after the last message is handed over and before the run closes its connection, neither application sends its sentinel, and neither says that the last message was not confirmed.
