@@ -296,9 +296,10 @@ export interface ErrorEvent extends EventBase {
    */
   nextStep?: string;
   /**
-   * {@link nextStep} in parts, each saying whether this party chose its bytes,
-   * for a consumer that escapes the step again and shows its own paths as
-   * typed. Present only where one part is.
+   * {@link nextStep} in parts, for a consumer that escapes the step again. A
+   * part is marked where no partner or server chose it and it is to be shown
+   * as given: this party's paths, the command lines the step begins with, and
+   * the example network path. Present only where one part is.
    */
   nextStepSpans?: ReadonlyArray<DisplaySpan>;
   /**
