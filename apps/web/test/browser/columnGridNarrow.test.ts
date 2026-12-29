@@ -146,12 +146,17 @@ describe.each(GRIDS)("%s column grid", (_name, node) => {
     },
   );
 
-  async function renderAt(width: number): Promise<void> {
+  /** Render the grid in a `width` px window, `scrollbar` px of it taken by a
+   * scrollbar, which the media ranges count in the window's width. */
+  async function renderAt(width: number, scrollbar = 0): Promise<void> {
     await page.viewport(width, 800);
     app.render(
       createElement(
         "div",
-        { className: `${styles.grid} ${styles.gridLedger}` },
+        {
+          className: `${styles.grid} ${styles.gridLedger}`,
+          style: { marginInlineEnd: scrollbar },
+        },
         createElement("div", { className: styles.work }, node()),
       ),
     );
@@ -166,27 +171,29 @@ describe.each(GRIDS)("%s column grid", (_name, node) => {
     return type === use;
   }
 
-  test.each([320, 340, 360, 379, 893, 1217])(
-    "stacks each row's menus with their whole choices at %i px",
-    async (width) => {
-      await renderAt(width);
-      expect(sideBySide()).toBe(false);
-      expect(cutChoices()).toEqual([]);
-      expect(lostContent(app.container)).toEqual([]);
-    },
-  );
+  describe.each([0, 15])("with a %i px scrollbar", (scrollbar) => {
+    test.each([320, 349, 350, 375, 793, 1081, 1117])(
+      "stacks each row's menus with their whole choices at %i px",
+      async (width) => {
+        await renderAt(width, scrollbar);
+        expect(sideBySide()).toBe(false);
+        expect(cutChoices()).toEqual([]);
+        expect(lostContent(app.container)).toEqual([]);
+      },
+    );
 
-  test.each([894, 992, 1080, 1218, 1280, 1366, 1400])(
-    "shows each menu's whole choice side by side at %i px",
-    async (width) => {
-      await renderAt(width);
-      expect(sideBySide()).toBe(true);
-      expect(cutChoices()).toEqual([]);
-      expect(lostContent(app.container)).toEqual([]);
-    },
-  );
+    test.each([794, 900, 992, 1080, 1118, 1200, 1280, 1366, 1400])(
+      "shows each menu's whole choice side by side at %i px",
+      async (width) => {
+        await renderAt(width, scrollbar);
+        expect(sideBySide()).toBe(true);
+        expect(cutChoices()).toEqual([]);
+        expect(lostContent(app.container)).toEqual([]);
+      },
+    );
+  });
 
-  test.each([320, 894, 1218])(
+  test.each([320, 794, 1118])(
     "wraps a long column name, leaving the menus their room, at %i px",
     async (width) => {
       await renderAt(width);

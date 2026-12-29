@@ -696,20 +696,16 @@ describe("the common ID column type", () => {
       ["ignored", "Ignored"],
     ]);
     expect(labels(true)).toEqual([
-      ["match", "Unique record identifier - not sent"],
-      ["match-sent", "Unique record identifier - sent to your partner"],
+      ["match", "Record identifier - not sent"],
+      ["match-sent", "Record identifier - sent to your partner"],
       ["payload", "Sent to your partner"],
       ["ignored", "Ignored"],
     ]);
   });
 
   test.each([
-    [false, "identifier", "Unique record identifier - not sent"],
-    [
-      true,
-      "identifier-sent",
-      "Unique record identifier - sent to your partner",
-    ],
+    [false, "identifier", "Record identifier - not sent"],
+    [true, "identifier-sent", "Record identifier - sent to your partner"],
   ] as const)(
     "is offered the identifier choices beside its own where it has role: identifier (is_payload: %s)",
     (isPayload, current, label) => {
@@ -778,8 +774,8 @@ describe("a column with role: identifier", () => {
         options.find(({ value }) => value === disclosureOf(column))?.label,
       ).toBe(
         isPayload
-          ? "Unique record identifier - sent to your partner"
-          : "Unique record identifier - not sent",
+          ? "Record identifier - sent to your partner"
+          : "Record identifier - not sent",
       );
     },
   );

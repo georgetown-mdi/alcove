@@ -850,8 +850,9 @@ describe("a console run that failed on a catalog cause", () => {
         "the API key this coordination server takes, then " +
         AFTER_EDIT_ON_A_CREATED_RUN,
       created:
-        "Set a coordination server this console can use, such as the one the " +
-        "public Alcove web app names, then start over.",
+        "Start over, move alcove.yaml and .alcove.key out of your working " +
+        "folder, set a coordination server this console can use, such as the " +
+        "one the public Alcove web app names, then create a fresh invitation.",
     },
     {
       cause: SAMPLES["folder-missing"][0],
@@ -1151,17 +1152,23 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  test("a run not offered Try again takes the start page for its start-over wherever its remedy opens the files from there", () => {
+  test("a run not offered Try again takes the start page in place of its other ways on wherever its remedy opens the files from there", () => {
     const named = new Set<string>();
-    for (const context of [{}, { keptConfiguration: true as const }, OPENED])
+    for (const context of [
+      { seat: "inviter" },
+      { seat: "inviter", keptConfiguration: true },
+      { seat: "inviter", ...OPENED },
+      { seat: "acceptor" },
+      { seat: "acceptor", keptConfiguration: true },
+      { quickExchange: true },
+    ] satisfies Array<FailureContext>)
       for (const failureCause of Object.values(SAMPLES).flat()) {
         const failure = failureFor(
           "exchange",
           relayed("the CLI's text", { failureCause, exitCode: 69 }),
-          { ...context, channel: "sftp", seat: "inviter" },
+          { ...context, channel: "sftp" },
         );
         const opensFiles =
-          context !== OPENED &&
           failure.retry === "withheld" &&
           /discard this run on the start page/i.test(failure.message);
         if (opensFiles) named.add(failureCause.kind);

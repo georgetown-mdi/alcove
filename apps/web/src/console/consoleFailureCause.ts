@@ -372,29 +372,23 @@ const sftpSignIn = (
 };
 
 // Whether the way back this run's screen shows leads to its connection. A new
-// invitation is refused over the files the first one left, so an invitation's
-// run changes its connection by opening them.
-const wayBackReachesConnection = ({
-  seat,
-  openedConfiguration,
-  quickExchange,
-}: ConsoleRunContext): boolean =>
-  seat === "acceptor" ||
-  openedConfiguration !== undefined ||
-  quickExchange === true;
+// invitation is refused over the files the first one left, and a retry over a
+// kept alcove.yaml edited since, so either run changes its connection by
+// opening the files.
+const wayBackReachesConnection = (context: ConsoleRunContext): boolean =>
+  !takesTheFilesConnection(context) &&
+  (context.seat === "acceptor" ||
+    context.openedConfiguration !== undefined ||
+    context.quickExchange === true);
 
-// The run of an invitation created here: starting over leads to a new one,
-// which its files refuse, where a run of an opened file reads it again.
-const opensFilesFromStartPage = ({
-  seat,
-  openedConfiguration,
-  quickExchange,
-}: ConsoleRunContext): Pick<ConsoleFailureRemedy, "opensFilesFromStartPage"> =>
-  seat === "acceptor" ||
-  openedConfiguration !== undefined ||
-  quickExchange === true
-    ? {}
-    : { opensFilesFromStartPage: true };
+const opensFilesFromStartPage = (
+  context: ConsoleRunContext,
+): Pick<ConsoleFailureRemedy, "opensFilesFromStartPage"> =>
+  wayBackReachesConnection(context) ? {} : { opensFilesFromStartPage: true };
+
+const USABLE_COORDINATION_SERVER =
+  "a coordination server this console can use, such as the one the public " +
+  "Alcove web app names";
 
 const CHOOSE_EDIT_CONNECTION = `choose "${EDIT_CONNECTION_LABEL}" on the Review & create step`;
 
@@ -871,8 +865,10 @@ const CONSOLE_FAILURE_REMEDIES: {
       ? `Set connection.server.key ${IN_WORKING_FOLDER_CONFIGURATION} to ` +
         "the API key this coordination server takes, then " +
         `${afterFileEdit(context, "start over")}.`
-      : "Set a coordination server this console can use, such as the one " +
-        "the public Alcove web app names, then start over.",
+      : context.seat === "acceptor" || context.quickExchange === true
+        ? `Set ${USABLE_COORDINATION_SERVER}, then start over.`
+        : `Start over, ${moveOutOfWorkingFolderStep()}, set ` +
+          `${USABLE_COORDINATION_SERVER}, then create a fresh invitation.`,
     ...(usesOperatorsFile(context) ? opensFilesFromStartPage(context) : {}),
   }),
   "coordination-certificate-unverified": ({ check }) => ({

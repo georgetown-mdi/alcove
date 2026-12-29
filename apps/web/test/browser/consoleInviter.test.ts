@@ -2723,9 +2723,7 @@ describe("console inviter run teardown and abandonment", () => {
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectChangedPartnerPin("held", [
-      "Start over with a fresh invitation",
-    ]);
+    await expectChangedPartnerPin("held", ["Go to start page"]);
   });
 
   test("a trust over a file changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
@@ -2738,7 +2736,7 @@ describe("console inviter run teardown and abandonment", () => {
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectTrustOverChangedFile(["Start over with a fresh invitation"]);
+    await expectTrustOverChangedFile(["Go to start page"]);
   });
 
   test("start over from a failed run discards it, freeing the slot", async () => {

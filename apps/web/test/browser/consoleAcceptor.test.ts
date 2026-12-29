@@ -116,6 +116,7 @@ import type {
 import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
 import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 
 // This suite exercises the CONSOLE acceptor seat: the accurate unsupported-shape
@@ -1288,6 +1289,8 @@ interface AcceptStubOptions {
   /** When set, the first `POST /api/jobs` is a 400 refusal with this reason,
    * or this body; later ones create the run. */
   createRefusalOnce?: string | { reason: string; [key: string]: unknown };
+  /** Which `alcove.yaml` the created run says it used. */
+  ranOver?: RunConfiguration;
   /** When set, the first `POST /api/jobs` is held until `releaseCreate()`,
    * as while the console's `alcove accept` runs inside the create. */
   holdCreate?: boolean;
@@ -1474,12 +1477,14 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
         }
         if (createHeld) {
           createHeld = false;
-          return createGate.then(() => jsonResponse({ id: "job-7" }, 201));
+          return createGate.then(() =>
+            jsonResponse({ id: "job-7", ...options.ranOver }, 201),
+          );
         }
         return Promise.resolve(
           conflictHeld(options.conflict, captured)
             ? jsonResponse({ id: options.conflict.jobId }, 409)
-            : jsonResponse({ id: "job-7" }, 201),
+            : jsonResponse({ id: "job-7", ...options.ranOver }, 201),
         );
       }
       if (url.endsWith("/handoff"))
@@ -3345,9 +3350,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectChangedPartnerPin("held", [
-      "Start over with a fresh invitation",
-    ]);
+    await expectChangedPartnerPin("held", ["Go to start page"]);
   });
 
   test("a trust over a file changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
@@ -3359,8 +3362,44 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectTrustOverChangedFile(["Start over with a fresh invitation"]);
+    await expectTrustOverChangedFile(["Go to start page"]);
   });
+
+  test.each([
+    { kind: "sftp-sign-in-refused", username: "county" },
+    { kind: "sftp-sign-in-unfinished", username: "county" },
+    { kind: "sftp-folder-missing", path: "/exchange" },
+    { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
+    { kind: "coordination-key-refused" },
+  ])(
+    "$kind over a kept alcove.yaml offers the start page alone, which keeps the run",
+    async (cause) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const api = stubServerJobAccept({
+        jobStatus: "failed",
+        ranOver: { keptConfiguration: true, acceptedInvitation: true },
+      });
+      window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+      app.render(createElement(ConsoleAcceptorScreen));
+      await reachAcceptStart();
+      await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+      api.emitEvent({
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the server refused",
+        cause,
+      });
+      api.closeEvents();
+
+      await expect.element(failureBox()).toBeInTheDocument();
+      expect(failureBox().element().textContent).toContain(
+        "discard this run on the start page",
+      );
+      expect(failureControlNames()).toEqual(["Go to start page"]);
+      expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+    },
+  );
 
   test.each(RETRY_CASES)(
     "$failure offers Try again: $offersRetry",

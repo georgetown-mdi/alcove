@@ -312,10 +312,11 @@ export interface RunFailure {
   /** Set on a refusal whose way on is opening alcove.yaml again, which the
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
-  /** Set on a console run of an invitation created here whose way on is to
-   * discard it on the start page and open its files there. The inviter's seat
-   * offers the start page in place of its start-over: the files refuse the new
-   * invitation that leads to. */
+  /** Set on a console run of an invitation created or accepted here whose way
+   * on is to discard it on the start page and open its files there. Each seat
+   * offers the start page in place of its other ways on: the files refuse the
+   * new invitation the inviter's start-over leads to, and the console runs a
+   * changed file only once it is opened. */
   opensFilesFromStartPage?: true;
   /** Set where the console no longer has the run, one started here
    * ({@link goneRunFailure}) or one a busy create re-attached to
@@ -593,8 +594,9 @@ export function endedByFailure(failure: RunFailure | undefined): boolean {
  * (`trusted-file-changed`), or its pin changed since the run (`pin-changed`). The
  * first offers the retry, and the second does not. A changed pin offers it to a
  * run of the opened file alone: the console retries the pair of an invitation it
- * created or accepted only over the file as that run left it. Any other failure
- * is returned as it is. */
+ * created or accepted only over the file as that run left it. An answer that
+ * does not offer it leads to the start page, as the answer's own step says.
+ * Any other failure is returned as it is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
   outcome: PartnerCertificateTrustEnding,
@@ -606,7 +608,9 @@ export function withPartnerCertificateAnswered(
   return {
     ...failure,
     partnerCertificateAnswer: outcome,
-    retry: retried ? "offered" : failure.retry,
+    ...(retried
+      ? { retry: "offered" as const }
+      : { opensFilesFromStartPage: true as const }),
   };
 }
 
