@@ -574,7 +574,11 @@ export default defineConfig((configEnv) => {
             ],
             // A suite's tests share one page, whose session storage would otherwise
             // carry an invitation one test minted into the next test's file step.
-            setupFiles: ["./test/browser/clearSessionStorage.ts"],
+            // The second file sets the limit of a wait that states none.
+            setupFiles: [
+              "./test/browser/clearSessionStorage.ts",
+              "./test/browser/longerWaits.ts",
+            ],
             browser: {
               // These suites name a locator by a substring of the element's
               // rendered accessible name, which vitest's default exact
