@@ -135,6 +135,10 @@ describe("a library's test material", () => {
       ["apps/web/src/a.tsx", SAMPLE],
       ["packages/relay/src/a.ts", SAMPLE],
       [
+        "packages/relay/src/a.ts",
+        "const s = import(`@alcove/core/testing/samples`);\n",
+      ],
+      [
         "packages/core/src/a.ts",
         'import { sample } from "./testing/samples.ts";\n',
       ],

@@ -270,7 +270,7 @@ export function refusedImports(root = repositoryRoot) {
       const own = libraries.dirOf(file);
       if (own && file.startsWith(`${own}/src/testing/`)) continue;
       const text = readFileSync(path, "utf8");
-      if (!/["'](?:@|\.)[^"'\n]*["']/.test(text)) continue;
+      if (!/["'`](?:@|\.)[^"'`\n]*["'`]/.test(text)) continue;
       const source = parseSource(file, text);
       for (const { specifier, names, node } of importsIn(source)) {
         const target = libraries.sourceOf(file, specifier);
