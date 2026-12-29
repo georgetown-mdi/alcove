@@ -23,7 +23,12 @@ import {
   createMessagePipe,
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
-import { connectionLayer } from "@alcove/connection/partnerAbortFrame";
+import {
+  connectionLayer,
+  decisionOnlyAbortFrame,
+  LOCAL_FAULT_ABORT_REASON,
+} from "@alcove/connection/partnerAbortFrame";
+import { isRunEndFrame } from "@alcove/connection/runEndFrame";
 
 import { deriveAeadKey, AEAD_CONTEXTS, type AeadContext } from "../src/auth.ts";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
@@ -1821,3 +1826,30 @@ describe("over an inner transport that implements none of the optional members",
     await conn.close();
   });
 });
+
+// The transport cannot read the frame inside an envelope, so the envelope itself
+// is what it asks about.
+test.each([
+  {
+    name: "a partner abort",
+    frame: decisionOnlyAbortFrame([LOCAL_FAULT_ABORT_REASON]),
+  },
+  { name: "a key exchange abort", frame: { kexMsg: "abort" } },
+])(
+  "the envelope of $name is recognized as ending the run",
+  async ({ frame }) => {
+    const envelope = await captureEnvelope("initiator", 0, frame);
+    expect(isRunEndFrame(envelope)).toBe(true);
+  },
+);
+
+test.each([
+  { name: "a JSON frame", frame: { status: "completed" } },
+  { name: "a binary frame", frame: new Uint8Array([1, 2, 3]) },
+])(
+  "the envelope of $name is not recognized as ending the run",
+  async ({ frame }) => {
+    const envelope = await captureEnvelope("initiator", 0, frame);
+    expect(isRunEndFrame(envelope)).toBe(false);
+  },
+);
