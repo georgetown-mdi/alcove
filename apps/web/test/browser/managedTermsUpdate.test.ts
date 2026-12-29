@@ -2,8 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import {
+  decodeTermsUpdate,
+  encodeTermsUpdate,
+  termsUpdateFor,
+} from "@alcove/core/config/termsUpdate";
 import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
-import { decodeTermsUpdate } from "@alcove/core/config/termsUpdate";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -57,6 +61,7 @@ import {
   TERMS_UPDATE_MADE_TEXT,
   TERMS_UPDATE_NOT_APPLIED_TEXT,
   TERMS_UPDATE_NOT_MADE_TEXT,
+  TERMS_UPDATE_NO_CHANGE_TEXT,
 } from "@recurring/managedTermsUpdateModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
@@ -876,6 +881,45 @@ describe("applying a partner's terms update", () => {
         await getManagedExchange(record.id)
       )?.exchangeFile.linkageTerms.payload?.receive?.map(({ name }) => name),
     ).toEqual(["notes", "county"]);
+  });
+
+  test("an update matching the stored terms says so, and still says that the partner's deduplicate is on where none is recorded", async () => {
+    const created = savedExchange();
+    const { linkageTerms, expectedPartnerDeduplicate } = created.exchangeFile;
+    expect(expectedPartnerDeduplicate).toBeUndefined();
+    const record = runnableManagedExchangeOrRefuse(
+      await createManagedExchange(created),
+    );
+    const update = await encodeTermsUpdate(
+      termsUpdateFor(
+        {
+          ...deriveAcceptedLinkageTerms(linkageTerms, "Agency B"),
+          deduplicate: true,
+        },
+        inferMetadata(LINKAGE_COLUMNS, []),
+      ),
+      record.sharedSecret,
+    );
+    renderSection(record);
+
+    await userEvent.fill(page.getByLabelText(TERMS_UPDATE_INPUT_LABEL), update);
+    await userEvent.click(
+      page.getByRole("button", { name: READ_TERMS_UPDATE_LABEL }),
+    );
+
+    await expect
+      .element(
+        page.getByText(
+          "several of your partner's records can match one of yours",
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_NO_CHANGE_TEXT))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(TERMS_UPDATE_CHANGE_TEXT))
+      .not.toBeInTheDocument();
   });
 
   test("a good update gives the focus to the text above Accept, and Accept and Decline to the section's first line", async () => {

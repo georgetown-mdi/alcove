@@ -315,7 +315,10 @@ invitation shares the result, that is the acceptor, and the sentence beside the
 duplicate-matches headline states three things the specification fixes: which
 party learns it and about which of its own records, that what is learned is a
 count and row positions rather than the matched value, and that the count is the
-declaring party's own declaration rather than a figure any check binds.
+declaring party's own declaration rather than a figure any check binds. The web
+review makes an exception to the two standing together: while "Other details"
+is closed, one line outside it states that duplicate matching is on, and the
+sentence is inside.
 
 The last of those is the one a surface would be tempted to drop, and dropping it
 would state a guarantee no check makes. So it is not left to either surface's
