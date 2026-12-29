@@ -44,6 +44,7 @@ import { INFER_DATE_SCAN_CAP } from "@alcove/standardization/date";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
   ConnectionConfig,
+  FileDropConnectionConfig,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
@@ -3457,6 +3458,93 @@ describe("runOnlineBootstrap", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test.each<{
+    name: string;
+    retainFiles: boolean;
+    waitSeconds: number;
+    set?: number | "infinite";
+    ran: number | "infinite" | undefined;
+  }>([
+    {
+      name: "15 minutes under the default lifetime",
+      retainFiles: true,
+      waitSeconds: 3_600,
+      ran: 900_000,
+    },
+    {
+      name: "a wait under 15 minutes",
+      retainFiles: true,
+      waitSeconds: 600,
+      ran: 600_000,
+    },
+    {
+      name: "the operator's own age",
+      retainFiles: true,
+      waitSeconds: 3_600,
+      set: 7_200_000,
+      ran: 7_200_000,
+    },
+    {
+      name: "the operator's infinite",
+      retainFiles: true,
+      waitSeconds: 3_600,
+      set: "infinite",
+      ran: "infinite",
+    },
+    {
+      name: "none without retain_files",
+      retainFiles: false,
+      waitSeconds: 3_600,
+      ran: undefined,
+    },
+  ])(
+    "runs an issued invitation with a partner file age of $name, and saves none of its own",
+    async ({ retainFiles, waitSeconds, set, ran }) => {
+      vi.mocked(runProtocol).mockImplementation((async (
+        ...callArgs: unknown[]
+      ) => {
+        await writeConfigArg(callArgs)();
+        return {};
+      }) as never);
+
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+      const configPath = path.join(dir, "alcove.yaml");
+      try {
+        await runOnlineBootstrap({
+          ...onlineBootstrapParams(configPath),
+          connection: {
+            channel: "filedrop",
+            path: "/tmp/alcove-drop",
+            options: {
+              ...(retainFiles && {
+                retainFiles,
+                locklessRendezvous: true,
+                timestampInFilename: true,
+              }),
+              ...(set !== undefined && { ignoreFilesOlderThanMs: set }),
+            },
+          },
+          issueInvitation: async () => ({
+            expires: new Date(Date.now() + 3_600_000).toISOString(),
+            waitSeconds,
+            waitEnd: "default-lifetime",
+          }),
+        });
+        const connection = vi.mocked(runProtocol).mock.lastCall?.[0]
+          .connection as FileDropConnectionConfig;
+        expect(connection.options?.ignoreFilesOlderThanMs).toBe(ran);
+        const saved = YAML.parse(fs.readFileSync(configPath, "utf8")) as {
+          connection: { options?: Record<string, unknown> };
+        };
+        expect(saved.connection.options?.["ignore_files_older_than_ms"]).toBe(
+          set,
+        );
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 
   test("leaves a connection's own peer budget on both the run and the config", async () => {
     // The budget the operator put on the connection is not the run-only one: it is

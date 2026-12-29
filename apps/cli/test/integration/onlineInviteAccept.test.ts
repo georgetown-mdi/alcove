@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -518,6 +519,96 @@ test("filedrop: online invite + accept round-trip authenticates, finds the inter
       );
     },
   });
+}, 60_000);
+
+test("filedrop: an online invite with the default lifetime ignores a partner hello 20 minutes old in a retain folder", async () => {
+  const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
+  const url = pathToFileURL(dropDir).href;
+  const inviteInput = path.join(work, "invite-input.csv");
+  fs.writeFileSync(inviteInput, INVITE_CSV);
+  const acceptInput = path.join(work, "accept-input.csv");
+  fs.writeFileSync(acceptInput, ACCEPT_CSV);
+  const oldHello = `${randomUUID()}-hello-2.json`;
+  fs.writeFileSync(path.join(dropDir, oldHello), "{}");
+  const writtenAt = new Date(Date.now() - 20 * 60_000);
+  fs.utimesSync(path.join(dropDir, oldHello), writtenAt, writtenAt);
+  const hellos = (): string[] =>
+    fs.readdirSync(dropDir).filter((name) => /-hello-\d+\.json$/.test(name));
+
+  const inviteOptions = { ...testOptions("invite"), retainFiles: true };
+  const acceptOptions = { ...testOptions("accept"), retainFiles: true };
+  const inviteReady = await validateInvite({
+    resolved: resolveInvitePositionals([
+      url,
+      inviteInput,
+      outputFolder("invite"),
+    ]),
+    options: inviteOptions,
+    log,
+  });
+  expect(inviteReady.mode).toBe("online");
+  if (inviteReady.mode !== "online") return;
+  const issued = await inviteReady.mintInvitation();
+  const acceptReady = await validateAccept({
+    resolved: resolveAcceptPositionals([
+      url,
+      issued.invitation,
+      acceptInput,
+      outputFolder("accept"),
+    ]),
+    options: acceptOptions,
+    log,
+  });
+  expect(acceptReady.mode).toBe("online");
+  if (acceptReady.mode !== "online") return;
+
+  const [results] = await withCapturedLogs(async () => {
+    const inviting = runOnlineBootstrap({
+      connection: inviteReady.connection,
+      dataSpec: inviteReady.dataSpec,
+      prepared: inviteReady.prepared,
+      sharedSecret: inviteReady.sharedSecret,
+      expires: undefined,
+      issueInvitation: async () => ({
+        expires: issued.expires,
+        waitSeconds: inviteReady.times.waitSeconds,
+        waitEnd: inviteReady.times.waitEnd,
+      }),
+      keyPath: inviteOptions.keyFile,
+      configPath: inviteOptions.configFile,
+      output: inviteReady.output,
+      verbosity: 0,
+      loggerName: "invite",
+      writePlainLine: () => {},
+    });
+    await Promise.race([
+      inviting,
+      vi.waitFor(() => expect(hellos()).toHaveLength(2), { timeout: 10_000 }),
+    ]);
+    // The acceptor's age is its own peer timeout, 30s here: at the one-hour
+    // default it counts the old hello beside the inviter's.
+    const accepting = runOnlineBootstrap({
+      connection: acceptReady.connection,
+      dataSpec: acceptReady.dataSpec,
+      prepared: acceptReady.prepared,
+      sharedSecret: acceptReady.token.sharedSecret,
+      expires: acceptReady.token.expires,
+      keyPath: acceptOptions.keyFile,
+      configPath: acceptOptions.configFile,
+      output: acceptReady.output,
+      verbosity: 0,
+      loggerName: "accept",
+      writePlainLine: () => {},
+      meetLonePartnerOfAnyAge: true,
+    });
+    return Promise.all([inviting, accepting]);
+  });
+
+  expect(results.map((result) => result.outcome)).toEqual([
+    "completed",
+    "completed",
+  ]);
+  expect(hellos()).toContain(oldHello);
 }, 60_000);
 
 // --- Failure paths: filedrop --------------------------------------------------

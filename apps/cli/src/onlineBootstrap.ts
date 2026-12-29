@@ -77,6 +77,29 @@ export interface IssuedInvitationTimes {
   waitEnd: InvitationWaitEnd;
 }
 
+// Covers the time from printing an invitation to reading the folder.
+const ISSUED_INVITATION_MAX_HELLO_AGE_SECONDS = 15 * 60;
+
+/**
+ * The `ignore_files_older_than_ms` of an online inviter's run, in seconds, or
+ * `undefined` to leave the connection's own. No partner can have answered an
+ * invitation before it was printed, so an older unanswered hello is not this
+ * invitation's partner, however long the run waits.
+ */
+function issuedInvitationHelloAgeSeconds(
+  connection: ProtocolConnectionConfig,
+  issued: IssuedInvitationTimes | undefined,
+): number | undefined {
+  if (
+    issued === undefined ||
+    connection.channel === "webrtc" ||
+    connection.options?.retainFiles !== true ||
+    connection.options.ignoreFilesOlderThanMs !== undefined
+  )
+    return undefined;
+  return Math.min(issued.waitSeconds, ISSUED_INVITATION_MAX_HELLO_AGE_SECONDS);
+}
+
 /** What {@link runOnlineBootstrap} resolves with. */
 export interface OnlineBootstrapResult {
   /** The run's outcome, as {@link RunProtocolResult.outcome} states it. */
@@ -447,6 +470,10 @@ export async function runOnlineBootstrap(
           waitEndsAt === undefined
             ? undefined
             : Math.max(1, Math.ceil((waitEndsAt - Date.now()) / 1000)),
+        ignoreFilesOlderThan: issuedInvitationHelloAgeSeconds(
+          params.connection,
+          issued,
+        ),
       },
     },
   ) as ProtocolConnectionConfig;
