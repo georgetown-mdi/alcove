@@ -80,12 +80,12 @@ export function readAttachment(): ConsoleJobAttachment | null {
   try {
     parsed = parseBoundedJson(raw);
   } catch {
-    clearAttachment();
+    removeStoredAttachment();
     return null;
   }
   const attachment = attachmentOf(parsed);
   if (attachment === null) {
-    clearAttachment();
+    removeStoredAttachment();
     return null;
   }
   return attachment;
@@ -107,8 +107,13 @@ export function writeAttachment(attachment: ConsoleJobAttachment): void {
   }
 }
 
-/** Remove the persisted attachment, best-effort. */
-export function clearAttachment(): void {
+/** Remove the persisted attachment where it names `jobId`, best-effort. Another
+ * tab can have started a run since, whose record stays. */
+export function clearAttachment(jobId: string): void {
+  if (readAttachment()?.jobId === jobId) removeStoredAttachment();
+}
+
+function removeStoredAttachment(): void {
   try {
     globalThis.localStorage.removeItem(STORAGE_KEY);
   } catch (error) {
@@ -169,6 +174,6 @@ export async function discardServerJob(
   } catch (error) {
     whenDiagnostic(() => log.warn("server job discard failed:", error));
   } finally {
-    clearAttachment();
+    clearAttachment(jobId);
   }
 }

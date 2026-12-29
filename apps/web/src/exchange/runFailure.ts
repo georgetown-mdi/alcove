@@ -312,6 +312,11 @@ export interface RunFailure {
   /** Set on a refusal whose way on is opening alcove.yaml again, which the
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
+  /** Set on a console run of an invitation created here whose way on is to
+   * discard it on the start page and open its files there. The inviter's seat
+   * offers the start page in place of its start-over: the files refuse the new
+   * invitation that leads to. */
+  opensFilesFromStartPage?: true;
   /** Set where the console no longer has the run, one started here
    * ({@link goneRunFailure}) or one a busy create re-attached to
    * ({@link reattachedRunFailure}). No way on from it discards anything: a

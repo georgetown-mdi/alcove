@@ -41,8 +41,7 @@ const metadata = (() => {
     "client_id",
     "identifier-sent",
   ).editor;
-  return editorWithColumnType(sent, csv, "notes", "other").editor.draft
-    .metadata;
+  return editorWithColumnType(sent, csv, "notes", "ssn4").editor.draft.metadata;
 })();
 
 const noop = () => undefined;
@@ -144,6 +143,60 @@ describe.each(GRIDS)("%s column grid", (_name, node) => {
           .toBeInTheDocument();
       for (const header of app.container.querySelectorAll("tbody th"))
         expect(getComputedStyle(header).textTransform).toBe("none");
+    },
+  );
+
+  async function renderAt(width: number): Promise<void> {
+    await page.viewport(width, 800);
+    app.render(
+      createElement(
+        "div",
+        { className: `${styles.grid} ${styles.gridLedger}` },
+        createElement("div", { className: styles.work }, node()),
+      ),
+    );
+    await expect.element(page.getByRole("table")).toBeInTheDocument();
+  }
+
+  /** Whether the first row's two menus are on one line. */
+  function sideBySide(): boolean {
+    const [type, use] = [
+      ...app.container.querySelectorAll("tbody tr:first-child td"),
+    ].map((cell) => cell.getBoundingClientRect().top);
+    return type === use;
+  }
+
+  test.each([320, 340, 360, 379, 893, 1217])(
+    "stacks each row's menus with their whole choices at %i px",
+    async (width) => {
+      await renderAt(width);
+      expect(sideBySide()).toBe(false);
+      expect(cutChoices()).toEqual([]);
+      expect(lostContent(app.container)).toEqual([]);
+    },
+  );
+
+  test.each([894, 992, 1080, 1218, 1280, 1366, 1400])(
+    "shows each menu's whole choice side by side at %i px",
+    async (width) => {
+      await renderAt(width);
+      expect(sideBySide()).toBe(true);
+      expect(cutChoices()).toEqual([]);
+      expect(lostContent(app.container)).toEqual([]);
+    },
+  );
+
+  test.each([320, 894, 1218])(
+    "wraps a long column name, leaving the menus their room, at %i px",
+    async (width) => {
+      await renderAt(width);
+      const table = app.container.querySelector("table")!;
+      const before = table.getBoundingClientRect().width;
+      app.container.querySelector("tbody th bdi")!.textContent =
+        "mothers_maiden_name_as_recorded_at_intake";
+      expect(table.getBoundingClientRect().width).toBe(before);
+      expect(cutChoices()).toEqual([]);
+      expect(lostContent(app.container)).toEqual([]);
     },
   );
 });

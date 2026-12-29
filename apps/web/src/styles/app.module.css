@@ -726,11 +726,29 @@
   vertical-align: middle;
 }
 
-/* Too narrow for the type and use menus side by side, each row stacks them: the
-   table is at most 640 px wide in a window this wide with a 15 px scrollbar. In
-   the second range the ledger beside the work column leaves it as narrow. Not a
-   container query: Safari with VoiceOver can crash on a table inside one. */
-@media (width <= 793px), (1080px < width <= 1117px) {
+/* Each menu's column takes the share its longest choice needs, whatever the
+   length of the column names, which wrap. */
+.columnGrid {
+  table-layout: fixed;
+}
+
+.columnGrid thead th:nth-child(2) {
+  width: 37%;
+}
+
+.columnGrid thead th:nth-child(3) {
+  width: 48%;
+}
+
+.columnGrid tbody th {
+  overflow-wrap: anywhere;
+}
+
+/* Too narrow for the longest choices side by side, each row stacks its menus:
+   the table is at most 742 px wide in a window this wide with a 15 px scrollbar.
+   In the second range the ledger beside the work column leaves it as narrow. Not
+   a container query: Safari with VoiceOver can crash on a table inside one. */
+@media (width <= 893px), (1080px < width <= 1217px) {
   .columnGrid {
     border-inline: none;
   }
@@ -765,6 +783,19 @@
   .columnGrid select,
   .columnGrid input {
     font-size: 13px;
+  }
+}
+
+/* The longest choice whole in a stacked menu down to 320 px. */
+@media (width <= 379px) {
+  .columnGrid {
+    --input-right-section-width: 22px;
+  }
+
+  .columnGrid select,
+  .columnGrid input {
+    font-size: min(13px, calc(5vw - 5px));
+    padding-inline-start: 4px;
   }
 }
 
