@@ -673,11 +673,15 @@ const noShowRemedy = (
     fromKeyFile,
   }: RemedyContext,
 ): string => {
+  // No partner answered an online invitation before it was printed, so a file
+  // too old for this run was not its partner's.
+  const ignoredPartner =
+    ignoredHello !== undefined && arrivalWait !== "online-invitation";
   if (sharedName === true)
-    return ignoredHello === undefined
-      ? SHARED_PEER_ID_REMEDY
-      : `${SHARED_PEER_ID_REMEDY} ${IGNORED_HELLO_REMEDY}`;
-  if (ignoredHello !== undefined) return IGNORED_HELLO_REMEDY;
+    return ignoredPartner
+      ? `${SHARED_PEER_ID_REMEDY} ${IGNORED_HELLO_REMEDY}`
+      : SHARED_PEER_ID_REMEDY;
+  if (ignoredPartner) return IGNORED_HELLO_REMEDY;
   if (arrivalWait === "online-invitation")
     return (
       (invitationExpired === undefined

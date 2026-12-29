@@ -1016,7 +1016,10 @@ test("a no-show after an ignored partner hello names its age and the window", ()
     "If the file this run ignored was your partner's, raise " +
     "ignore_files_older_than_ms (or --ignore-files-older-than), or give " +
     "both sides the same peer_timeout_ms, then run again.";
-  for (const arrivalWait of [undefined, ...ARRIVAL_WAITS]) {
+  expect(rendered(both!, "online-invitation")).not.toContain(
+    "ignore_files_older_than_ms (or",
+  );
+  for (const arrivalWait of [undefined, "exchange"] as const) {
     expect(rendered(ignored!, arrivalWait)).toBe(
       "Your partner did not arrive in the shared folder within 90 seconds; " +
         "at start-up, this run ignored a partner hello file nobody had " +
@@ -1039,6 +1042,18 @@ test("a no-show on an online invitation names --accept-timeout only", () => {
     "Your partner did not connect within 10 minutes.\n" +
       "Run alcove invite again and have your partner accept the new " +
       "invitation while it waits; --accept-timeout sets how long to wait.",
+  );
+});
+
+test("an online invitation that ignored an old file says to invite again, not to raise the age", () => {
+  const ignored = SAMPLES["partner-never-arrived"][4]!;
+  const online = remedyForCause(ignored, {
+    arrivalWait: "online-invitation",
+  });
+  expect(online).toContain("Run alcove invite again");
+  expect(online).not.toContain("ignore_files_older_than_ms");
+  expect(remedyForCause(ignored, { arrivalWait: "exchange" })).toContain(
+    "ignore_files_older_than_ms",
   );
 });
 
