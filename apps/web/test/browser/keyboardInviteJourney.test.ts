@@ -23,6 +23,7 @@ import {
   typeInto,
 } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectColumnTableInNoSizeContainer } from "./reflowChecks";
 import { expectConsole } from "./expectedConsole";
 import { expectStepAccessible } from "./stepChecks";
 
@@ -92,6 +93,7 @@ async function inviteByKeyboard(): Promise<CapturedLifecycle> {
   await activate(control("button", "Continue to matching & sharing"));
 
   await expectHeadingFocused("Matching & sharing");
+  expectColumnTableInNoSizeContainer();
   await expectStepAccessible(app.container);
   await activate(control("button", "Continue to review & create"));
 

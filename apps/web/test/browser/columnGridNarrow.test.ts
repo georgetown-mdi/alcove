@@ -124,14 +124,14 @@ function cutChoices(): Array<string> {
 }
 
 describe.each(GRIDS)("%s column grid", (_name, node) => {
-  test.each([375, 600, 601, 760])(
+  test.each([375, 600, 601, 760, 793, 1081, 1117])(
     "shows each menu's whole choice at %i px",
     async (width) => {
       await page.viewport(width, 800);
       app.render(
         createElement(
           "div",
-          { className: styles.grid },
+          { className: `${styles.grid} ${styles.gridLedger}` },
           createElement("div", { className: styles.work }, node()),
         ),
       );
