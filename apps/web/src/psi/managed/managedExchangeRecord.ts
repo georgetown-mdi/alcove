@@ -95,10 +95,10 @@ import type { ZodType } from "zod";
  * version {@link MANAGED_EXCHANGE_MIGRATIONS} leads from and refuses any other
  * value. The literal moves for any change a page production has served would
  * refuse, or would read past and lose state by; a version production has not
- * served takes later changes. What v9 to v12 added, and the two
+ * served takes later changes. What v9 to v13 added, and the two
  * fields exempt from the rule: docs/spec/MANAGED_EXCHANGE_RECORD.md, Versioning.
  */
-export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v12";
+export const MANAGED_EXCHANGE_SCHEMA_VERSION = "alcove-managed-exchange/v13";
 
 /** The v4 literal, the earliest a step leads from. */
 const MANAGED_EXCHANGE_V4 = "alcove-managed-exchange/v4";
@@ -117,6 +117,9 @@ const MANAGED_EXCHANGE_V10 = "alcove-managed-exchange/v10";
 
 /** The v11 literal, which production builds wrote. */
 const MANAGED_EXCHANGE_V11 = "alcove-managed-exchange/v11";
+
+/** The v12 literal, which production builds wrote. */
+const MANAGED_EXCHANGE_V12 = "alcove-managed-exchange/v12";
 
 /**
  * The managed record's migrations, run in memory at every read of the store.
@@ -164,6 +167,11 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
         to: MANAGED_EXCHANGE_SCHEMA_VERSION,
         migrate: (document: Record<string, unknown>) => ({ ...document }),
       }),
+      Object.freeze({
+        from: MANAGED_EXCHANGE_V12,
+        to: MANAGED_EXCHANGE_SCHEMA_VERSION,
+        migrate: (document: Record<string, unknown>) => ({ ...document }),
+      }),
     ]),
     unchangedStatement: "The saved exchange was not changed.",
     failureRemedy:
@@ -181,7 +189,7 @@ export const MANAGED_EXCHANGE_MIGRATIONS: FormatMigrations<string> =
  * added: docs/spec/MANAGED_EXCHANGE_CUSTODY.md, Export artifact.
  */
 export const MANAGED_EXCHANGE_ARTIFACT_VERSION =
-  "alcove-managed-exchange-backup/v6";
+  "alcove-managed-exchange-backup/v7";
 
 /**
  * Upper bound on the operator's {@link ManagedExchangeRecord.label}, in
@@ -684,7 +692,7 @@ export const NO_DEFAULT_RELAY_REFUSAL: ManagedDefaultRelayRefusalNone = {
  * docs/spec/MANAGED_EXCHANGE_RECORD.md for the field-by-field shape.
  */
 export interface ManagedExchangeRecord {
-  /** The v12 literal; a reader migrates an earlier version or refuses it (see
+  /** The v13 literal; a reader migrates an earlier version or refuses it (see
    * {@link MANAGED_EXCHANGE_SCHEMA_VERSION}). */
   schemaVersion: typeof MANAGED_EXCHANGE_SCHEMA_VERSION;
   /** Locally-generated identifier for this managed exchange, distinct from any
@@ -908,6 +916,7 @@ export const lastRunSchema: ZodType<ManagedExchangeLastRun> = z.object({
       z.strictObject({
         name: z.string().min(1).check(maxCodeUnits(MAX_NAME_LENGTH)),
         type: z.enum(MATCHING_VALUE_TYPES),
+        lastFourOnly: z.literal(true).optional(),
       }),
     )
     .min(1)
@@ -1369,7 +1378,7 @@ const ManagedExchangeRecordSchema: ZodType<ManagedExchangeRecord> = z
  *
  * @param migrations the record's migrations; this build's by default.
  * @throws {FormatMigrationError} if a migration fails, naming its cause.
- * @throws {ZodError} if the value is not a valid v12 record.
+ * @throws {ZodError} if the value is not a valid v13 record.
  */
 export function parseManagedExchangeRecord(
   raw: unknown,
@@ -1455,7 +1464,7 @@ export function runnableManagedExchangeOrRefuse(
 }
 
 /**
- * A per-entry read of the stored list: the entries that parsed as v12 records, and
+ * A per-entry read of the stored list: the entries that parsed as v13 records, and
  * the stored keys of the entries that did not. The unreadable half is the STORED
  * KEY rather than the entry's own `id`, which a failed parse leaves untrusted --
  * the same reason the diagnostic read's unreadable marker holds the key (see
@@ -1535,7 +1544,7 @@ export interface ManagedExchangeDiagnosticEssentials {
  * {@link parseManagedExchangeRecord} throws here exactly as it would on the
  * strict read; the caller catches that to mark the entry unreadable.
  *
- * @throws {ZodError} if the value is not a valid v12 record.
+ * @throws {ZodError} if the value is not a valid v13 record.
  */
 export function diagnoseManagedExchangeRecord(
   raw: unknown,

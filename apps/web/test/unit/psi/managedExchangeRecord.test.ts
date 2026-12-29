@@ -444,7 +444,7 @@ describe("a record an earlier version stored", () => {
 describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
   test("rejects an unrecognized schemaVersion rather than migrating", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    const future = { ...record, schemaVersion: "alcove-managed-exchange/v13" };
+    const future = { ...record, schemaVersion: "alcove-managed-exchange/v14" };
     const result = safeParseManagedExchangeRecord(future);
     expect(result.success).toBe(false);
     expect(() => parseManagedExchangeRecord(future)).toThrow();
@@ -455,7 +455,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(
       storedRecordAheadOfThisBuild({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v13",
+        schemaVersion: "alcove-managed-exchange/v14",
       }),
     ).toBe(true);
     for (const schemaVersion of [
@@ -470,10 +470,10 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     expect(storedRecordAheadOfThisBuild({ ...record, label: 7 })).toBe(false);
   });
 
-  test("writes and accepts the v12 schemaVersion", () => {
+  test("writes and accepts the v13 schemaVersion", () => {
     const record = buildManagedExchangeRecord(newExchange());
-    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v12");
-    expect(record.schemaVersion).toBe("alcove-managed-exchange/v12");
+    expect(MANAGED_EXCHANGE_SCHEMA_VERSION).toBe("alcove-managed-exchange/v13");
+    expect(record.schemaVersion).toBe("alcove-managed-exchange/v13");
     expect(record.signingIdentity).toEqual(NO_SIGNING_IDENTITY);
     expect(safeParseManagedExchangeRecord(record).success).toBe(true);
   });
@@ -559,8 +559,9 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     "alcove-managed-exchange/v9",
     "alcove-managed-exchange/v10",
     "alcove-managed-exchange/v11",
+    "alcove-managed-exchange/v12",
   ])(
-    "reads a %s record as the same v12 record with every field kept, leaving the stored value as it was",
+    "reads a %s record as the same v13 record with every field kept, leaving the stored value as it was",
     (schemaVersion) => {
       for (const record of [
         buildManagedExchangeRecord(newExchange({ schedule })),
@@ -663,7 +664,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
       schemaVersion: "alcove-managed-exchange/v7",
     });
 
-    expect(withReference.schemaVersion).toBe("alcove-managed-exchange/v12");
+    expect(withReference.schemaVersion).toBe("alcove-managed-exchange/v13");
     expect(sftpDocumentNamesCredential(withReference.exchangeFile)).toBe(true);
     expect(withReference.exchangeFile.connection).toMatchObject({
       server: { privateKey: "@~/.ssh/id_alcove" },
@@ -673,7 +674,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     });
   });
 
-  test("a v9 record holding only earlier failure kinds reads as the same v12 record, leaving the stored value as it was", () => {
+  test("a v9 record holding only earlier failure kinds reads as the same v13 record, leaving the stored value as it was", () => {
     const earlierKinds: Array<ManagedExchangeLastRun["failureKind"]> = [
       "auth",
       "transport",
@@ -709,7 +710,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     "shared-name",
     "message-write-unconfirmed",
     "matching-column-blank",
-  ] as const)("reads back the %s failure kind at v12", (failureKind) => {
+  ] as const)("reads back the %s failure kind at v13", (failureKind) => {
     const record = buildManagedExchangeRecord(
       newExchange({
         lastRun: {
@@ -720,7 +721,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
       }),
     );
 
-    expect(record.schemaVersion).toBe("alcove-managed-exchange/v12");
+    expect(record.schemaVersion).toBe("alcove-managed-exchange/v13");
     expect(parseManagedExchangeRecord(record).lastRun?.failureKind).toBe(
       failureKind,
     );
@@ -1045,7 +1046,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
         ...reading,
       };
       const record = buildManagedExchangeRecord(newExchange({ lastRun }));
-      expect(record.schemaVersion).toBe("alcove-managed-exchange/v12");
+      expect(record.schemaVersion).toBe("alcove-managed-exchange/v13");
       for (const schemaVersion of [
         record.schemaVersion,
         "alcove-managed-exchange/v10",
@@ -1059,6 +1060,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
   test("reads back the blank columns a run stopped on, up to the longest name", () => {
     const blankColumns = [
       { name: "ssn", type: "ssn" as const },
+      { name: "ssn 2", type: "ssn" as const, lastFourOnly: true as const },
       { name: "n".repeat(256), type: "last_name" as const },
     ];
     const lastRun: ManagedExchangeLastRun = {
@@ -1077,6 +1079,10 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     ["a name past the longest", [{ name: "n".repeat(257), type: "ssn" }]],
     ["an unknown type", [{ name: "ssn", type: "social" }]],
     ["a member it does not know", [{ name: "ssn", type: "ssn", rows: 9 }]],
+    [
+      "a last-four mark that is not true",
+      [{ name: "ssn", type: "ssn", lastFourOnly: false }],
+    ],
   ])("refuses blank columns naming %s", (_what, blankColumns) => {
     expect(
       safeParseManagedExchangeRecord({
@@ -2874,7 +2880,7 @@ describe("diagnoseManagedExchangeRecord", () => {
     expect(() =>
       diagnoseManagedExchangeRecord({
         ...record,
-        schemaVersion: "alcove-managed-exchange/v13",
+        schemaVersion: "alcove-managed-exchange/v14",
       }),
     ).toThrow();
   });
@@ -2932,7 +2938,7 @@ describe("partitionReadableManagedExchanges", () => {
     const good = buildManagedExchangeRecord(newExchange({ label: "Good" }));
     const read = partitionReadableManagedExchanges(
       ["future", good.id],
-      [{ ...good, schemaVersion: "alcove-managed-exchange/v13" }, good],
+      [{ ...good, schemaVersion: "alcove-managed-exchange/v14" }, good],
     );
 
     expect(read.records.map((record) => record.id)).toEqual([good.id]);

@@ -72,6 +72,7 @@ Screen: Step 3 of 3 - Confirm your columns
 
 Check that the screen says every key can match, such as "All 30 keys can match".
 If the screen says a column "produces no" value "in any row", Alcove found no usable value in it, so **Start exchange** waits. Go back and choose a corrected file or, if the column is meant to be empty, tick **May be blank** under it.
+If it says the column "holds only the last four digits" of a Social Security number, the keys that need the full number would find nothing. Go back and choose a file with full numbers, or tick **May be blank** to match without them.
 Alcove fills in each column's type and use from its name. It sends nothing by default, your ID column included.
 
 <!--@include: ./_id-column.md#app-->

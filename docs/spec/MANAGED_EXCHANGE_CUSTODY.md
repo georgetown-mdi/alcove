@@ -487,7 +487,7 @@ record's `id` is likewise not included: it is a device-local record
 - **Top-level shape.** The artifact is a JSON document with an `artifactVersion`
 tag and three parts that keep the two CLI halves separable from the browser-only
 fields. The tag is its own literal --
-`alcove-managed-exchange-backup/v6`, the one this build writes -- distinct from
+`alcove-managed-exchange-backup/v7`, the one this build writes -- distinct from
 the record's `schemaVersion`: the on-disk artifact format versions
 independently of the stored record. An import migrates an earlier version a
 step leads from into memory and refuses every other value (below).
@@ -547,14 +547,16 @@ record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The art
 - **A backup at an earlier version.** An import migrates a file at an earlier
   `artifactVersion` in memory through the steps of
   `MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS`. The file is never rewritten, and the
-  next export writes v6. The table has three steps, each moving the tag alone:
+  next export writes v7. The table has four steps, each moving the tag alone:
   from `alcove-managed-exchange-backup/v3`, whose exchange signs nothing, to
-  v4, from v4 to v5, and from v5 to v6. v5 holds v4's fields and `ownRelay`'s provider TURN
+  v4, from v4 to v5, from v5 to v6, and from v6 to v7. v5 holds v4's fields and `ownRelay`'s provider TURN
   key id, and is versioned again because production served v4 without the
   local block's SFTP relay. v6 admits `allowed_blank_columns` in the exchange
   document and the `matching-column-blank` failure kind with its `blankColumns`
   in `lastRun`, and is versioned again because production served v5, whose
-  reader refuses both. Every tag before
+  reader refuses both. v7 admits `lastFourOnly` in an entry of `lastRun`'s
+  `blankColumns`, and is versioned again because production served v6, whose
+  reader refuses it. Every tag before
   v3 is a development one. A file at an earlier tag no step leads from, or whose step
   fails, is refused naming the version found, the current version and the
   cause, never a value the file holds; the import surface shows the refusal in

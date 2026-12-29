@@ -656,6 +656,9 @@ export const MATCHING_VALUE_TYPES = Object.freeze(
 export interface BlankMatchingColumn {
   readonly name: string;
   readonly type: MatchingValueType;
+  /** Set on an `ssn` column that holds the last four digits and nothing more
+   * of the number, so it is not empty. */
+  readonly lastFourOnly?: true;
 }
 
 /**
@@ -1337,11 +1340,16 @@ function blankMatchingColumnFromUntrusted(
   value: unknown,
 ): BlankMatchingColumn | undefined {
   if (value === null || typeof value !== "object") return undefined;
-  const { name, type } = value as Record<string, unknown>;
-  return typeof name === "string" &&
-    name.length > 0 &&
-    oneOf(MATCHING_VALUE_TYPES, type)
-    ? { name, type }
+  const { name, type, lastFourOnly } = value as Record<string, unknown>;
+  if (
+    typeof name !== "string" ||
+    name.length === 0 ||
+    !oneOf(MATCHING_VALUE_TYPES, type)
+  )
+    return undefined;
+  if (lastFourOnly === undefined) return { name, type };
+  return lastFourOnly === true && type === "ssn"
+    ? { name, type, lastFourOnly }
     : undefined;
 }
 
@@ -2179,29 +2187,80 @@ function memoryShortfallSentence(
   }
 }
 
+function listedClauses(clauses: ReadonlyArray<string>): string {
+  return clauses.length <= 2
+    ? clauses.join(" and ")
+    : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
+}
+
+/** What the `ssn` columns named hold where it is only the last four digits, as
+ * a clause: `column "ssn" holds only the last four digits of a Social Security
+ * number`. */
+export function lastFourOnlyClause(names: ReadonlyArray<string>): string {
+  const [columns, hold] =
+    names.length === 1 ? ["column", "holds"] : ["columns", "hold"];
+  return (
+    `${columns} ${listedClauses(names.map((name) => `"${name}"`))} ${hold} ` +
+    "only the last four digits of a Social Security number"
+  );
+}
+
+/** The way on in an exchange whose terms each party's own file sets, where both
+ * files hold only the last four digits. */
+export const BOTH_FILES_LAST_FOUR_STEP =
+  "If your partner's file also holds only the last four digits, you can both " +
+  "name the column ssn4 instead.";
+
+function matchingColumnClause(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+  blankConsequence: (count: number) => string,
+): string {
+  const blank = columns.filter(({ lastFourOnly }) => lastFourOnly !== true);
+  const lastFour = columns.filter(({ lastFourOnly }) => lastFourOnly === true);
+  const parts: Array<string> = [];
+  if (blank.length > 0)
+    parts.push(
+      listedClauses(
+        blank.map(
+          ({ name, type }) =>
+            `column "${name}" produces no ${MATCHING_VALUE_WORDS[type]}`,
+        ),
+      ) + ` in any row${blankConsequence(blank.length)}`,
+    );
+  if (lastFour.length > 0)
+    parts.push(
+      `${lastFourOnlyClause(lastFour.map(({ name }) => name))}, so the keys ` +
+        "that need the full number would find nothing",
+    );
+  return parts.join(", and ");
+}
+
 /** What the blank `columns` lack, as a clause: `column "ssn" produces no Social
- * Security number in any row`. */
+ * Security number in any row`. One that holds only the last four digits says
+ * so, and what that leaves. */
 export function matchingColumnBlankClause(
   columns: ReadonlyArray<BlankMatchingColumn>,
 ): string {
-  const clauses = columns.map(
-    ({ name, type }) =>
-      `column "${name}" produces no ${MATCHING_VALUE_WORDS[type]}`,
+  return matchingColumnClause(columns, () => "");
+}
+
+/** {@link matchingColumnBlankClause} with what every column's lack leaves. */
+export function matchingColumnBlankReason(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+): string {
+  return matchingColumnClause(
+    columns,
+    (count) =>
+      `, so ${count === 1 ? "it" : "they"} cannot be used for matching`,
   );
-  const listed =
-    clauses.length <= 2
-      ? clauses.join(" and ")
-      : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
-  return `${listed} in any row`;
 }
 
 function matchingColumnBlankSentence({
   columns,
 }: FailureCauseOfKind<"matching-column-blank">): string {
   return (
-    `C${matchingColumnBlankClause(columns).slice(1)}, so ` +
-    `${columns.length === 1 ? "it" : "they"} ` +
-    "cannot be used for matching, and nothing was sent to your partner."
+    `C${matchingColumnBlankReason(columns).slice(1)}, and nothing was sent to ` +
+    "your partner."
   );
 }
 

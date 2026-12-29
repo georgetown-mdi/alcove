@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { blankMatchingColumns, fieldHasValue } from "../src/blankColumns.ts";
+import {
+  blankMatchingColumns,
+  fieldHasValue,
+  fieldHoldsLastFourOnly,
+} from "../src/blankColumns.ts";
 import type { BlankColumn } from "../src/blankColumns.ts";
 import { getDefaultLinkageTerms } from "../src/builtInLinkageTerms.ts";
 import { getDefaultStandardization } from "../src/builtInStandardization.ts";
@@ -70,6 +74,10 @@ function blankIn(params: {
     standardization,
     metadata,
     allowedBlankColumns,
+    holdsLastFourOnly: (name) => {
+      const field = dataset.getField(name);
+      return field !== undefined && fieldHoldsLastFourOnly(field, rows);
+    },
     hasValue: (name) => {
       scanned.push(name);
       const field = dataset.getField(name);
@@ -190,9 +198,68 @@ describe("which columns are reported", () => {
           metadata: ssnMetadata,
           terms: SSN_TWO_WAYS,
         }).blank,
-      ).toEqual([{ name: "S", types: ["ssn"] }]);
+      ).toEqual([{ name: "S", types: ["ssn"], lastFourOnly: true }]);
     },
   );
+
+  const ssnColumn = (...cells: Array<string>) =>
+    blankIn({
+      rows: cells.map((S) => ({ S })),
+      metadata: ssnMetadata,
+      terms: SSN_TWO_WAYS,
+    }).blank;
+
+  test.each([
+    ["8924 in every row", ["8924", "1234"]],
+    ["a mask over the first five digits", ["***-**-8924", "XXX-XX-0012"]],
+    ["zeros over the first five digits", ["000-00-8924"]],
+    ["a last four that lost its leading zero", ["924"]],
+    ["some rows blank, first and last", ["", "8924", " ", "***-**-1234", ""]],
+    ["some rows no cleaning reads", ["N/A", "8924", "078-05-XXXX"]],
+  ])("a column of %s holds only the last four digits", (_, cells) => {
+    expect(ssnColumn(...cells)).toEqual([
+      { name: "S", types: ["ssn"], lastFourOnly: true },
+    ]);
+  });
+
+  test.each([
+    ["last", ["", "8924", "***-**-1234", "078-05-1121"]],
+    ["first", ["078-05-1121", "8924", ""]],
+  ])("one full number, %s among last fours, is not blank", (_, cells) => {
+    expect(ssnColumn(...cells)).toEqual([]);
+  });
+
+  test.each([
+    ["numbers with a 900 area", ["912-34-5678"]],
+    ["one such number among last fours", ["8924", "912-34-5678", "1234"]],
+    ["the last six digits", ["45-8924"]],
+  ])(
+    "%s give the last four but are not only that: blank as an empty column is",
+    (_, cells) => {
+      expect(ssnColumn(...cells)).toEqual([{ name: "S", types: ["ssn"] }]);
+    },
+  );
+
+  test("the last four digits are found where the terms do not match on them", () => {
+    expect(column("ssn", ["8924", ""])).toEqual([
+      { name: "c", types: ["ssn"], lastFourOnly: true },
+    ]);
+    expect(column("phone_number", ["8924"])).toEqual([
+      { name: "c", types: ["phone_number"] },
+    ]);
+    expect(column("ssn4", ["8924"])).toEqual([]);
+  });
+
+  test("an allowed column of last fours is left out", () => {
+    expect(
+      blankIn({
+        rows: [{ S: "8924" }],
+        metadata: ssnMetadata,
+        terms: SSN_TWO_WAYS,
+        allowedBlankColumns: ["S"],
+      }),
+    ).toEqual({ blank: [], scanned: [] });
+  });
 
   test("an allowed column is left out for all its fields and not scanned", () => {
     expect(

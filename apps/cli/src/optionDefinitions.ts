@@ -470,7 +470,8 @@ export function addAllowBlankColumnOption(cmd: Argv): Argv {
     describe:
       "a column of the input file that may be blank in every row; give the " +
       "option once per column. Without it, a run stops before it connects " +
-      "when a column it matches on has no value in any row. Saved as " +
+      "when a column it matches on has no value in any row, or when a Social " +
+      "Security number column holds only the last four digits. Saved as " +
       "allowed_blank_columns in a configuration this command writes. Alcove " +
       "does not tell your partner about this setting, but their software may " +
       "be able to tell that the column had no values",

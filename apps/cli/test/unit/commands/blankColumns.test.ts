@@ -37,6 +37,7 @@ import { allowedBlankNotInInput } from "../../../src/config/unusedSettings";
 import { prepareForOnlineExchange } from "../../../src/dataSpec";
 import { buildErrorEvent } from "../../../src/eventStream";
 import { failureRemedy } from "../../../src/failureRemedy";
+import type { BlankColumnsAllowedIn } from "../../../src/failureRemedy";
 import { runOnlineBootstrap } from "../../../src/onlineBootstrap";
 import {
   addAllowBlankColumnOption,
@@ -150,7 +151,7 @@ describe("a run that matches on a blank column", () => {
   /** Prepare a run matching on a column of each name, with `cells` in it. */
   const prepare = (
     names: string[],
-    allowedIn: "configuration" | "command-line",
+    allowedIn: BlankColumnsAllowedIn,
     cells: string[],
   ) =>
     prepareForOnlineExchange(
@@ -188,10 +189,7 @@ describe("a run that matches on a blank column", () => {
       },
       allowedIn,
     );
-  const refusal = (
-    names: string[],
-    allowedIn: "configuration" | "command-line",
-  ) =>
+  const refusal = (names: string[], allowedIn: BlankColumnsAllowedIn) =>
     errorOf(() =>
       prepare(
         names,
@@ -226,6 +224,83 @@ describe("a run that matches on a blank column", () => {
     expect(failureRemedy(await refusal(["ssn"], "configuration"))).toBe(
       "Correct the input file. If this column may be blank, add it to " +
         "allowed_blank_columns in alcove.yaml.",
+    );
+  });
+
+  test("an empty column gets no step for the last four digits, however it is run", async () => {
+    for (const allowedIn of [
+      "command-line",
+      "quick-exchange-command-line",
+      "accept-command-line",
+    ] as const)
+      expect(failureRemedy(await refusal(["ssn"], allowedIn))).toBe(
+        "Correct the input file. If this column may be blank, run again with " +
+          "this option:\n  --allow-blank-column=ssn",
+      );
+  });
+
+  const MARK_IT =
+    "To match without the full number, mark this column as a column that may " +
+    "be blank: ";
+  const WITH_OPTION = `${MARK_IT}run again with this option:\n  --allow-blank-column=ssn`;
+
+  describe.each(["8924", "***-**-8924"])("a column holding %s", (cell) => {
+    const stopped = (allowedIn: BlankColumnsAllowedIn) =>
+      errorOf(() => prepare(["ssn"], allowedIn, [cell]));
+
+    test("is said to hold only the last four digits, without its value", async () => {
+      const error = await stopped("configuration");
+      expect(error).toBeInstanceOf(MatchingColumnBlankError);
+      expect((error as Error).message).toBe(
+        'Column "ssn" holds only the last four digits of a Social Security ' +
+          "number, so the keys that need the full number would find nothing, " +
+          "and nothing was sent to your partner.",
+      );
+      expect(exitCodeForError(error)).toBe(64);
+      expect(failureCauseOf(error)).toEqual({
+        kind: "matching-column-blank",
+        columns: [{ name: "ssn", type: "ssn", lastFourOnly: true }],
+      });
+      expect(JSON.stringify(buildErrorEvent(error, "prepare"))).not.toContain(
+        "8924",
+      );
+    });
+
+    test.each([
+      [
+        "command-line",
+        "To match on the last four digits alone, name the column ssn4 in the " +
+          `file. ${WITH_OPTION}`,
+      ],
+      [
+        "quick-exchange-command-line",
+        "If your partner's file also holds only the last four digits, you can " +
+          `both name the column ssn4 instead. ${WITH_OPTION}`,
+      ],
+      ["accept-command-line", WITH_OPTION],
+      [
+        "configuration",
+        `${MARK_IT}add it to allowed_blank_columns in alcove.yaml.`,
+      ],
+    ] as const)(
+      "names the ways on where it is allowed in %s",
+      async (allowedIn, steps) => {
+        expect(failureRemedy(await stopped(allowedIn))).toBe(
+          `Correct the input file. ${steps}`,
+        );
+      },
+    );
+  });
+
+  test("a column of last fours beside an empty one", async () => {
+    const error = await errorOf(() =>
+      prepare(["ssn", "phone"], "command-line", ["8924", ""]),
+    );
+    expect(failureRemedy(error)).toBe(
+      "Correct the input file. To match on the last four digits alone, name " +
+        "the column ssn4 in the file. If these columns may be blank, run " +
+        "again with these options:\n  --allow-blank-column=ssn " +
+        "--allow-blank-column=phone",
     );
   });
 
@@ -312,6 +387,33 @@ describe("the quick exchange", () => {
     expect(runProtocol).toHaveBeenCalledTimes(1);
   });
 
+  test.each(["8924", "***-**-8924"])(
+    "stops on an ssn column of %s, and goes ahead with it marked or named ssn4",
+    async (cell) => {
+      const withSsn = (header: string) =>
+        fs.writeFileSync(
+          input,
+          `first_name,last_name,date_of_birth,${header}\n` +
+            `Ann,Lee,1980-01-02,${cell}\nBob,Ray,1975-03-04,\n`,
+        );
+      withSsn("ssn");
+      const stopped = await run();
+      expect(stopped.code).toBe(64);
+      expect(stopped.stderr).toContain(
+        'Column "ssn" holds only the last four digits',
+      );
+      expect(stopped.stderr).toContain("you can both name the column ssn4");
+      expect(stopped.stderr).not.toContain("8924");
+      expect(runProtocol).not.toHaveBeenCalled();
+
+      await run("--allow-blank-column=ssn");
+      expect(runProtocol).toHaveBeenCalledTimes(1);
+      withSsn("ssn4");
+      await run();
+      expect(runProtocol).toHaveBeenCalledTimes(2);
+    },
+  );
+
   test("--save writes the columns into the configuration", async () => {
     vi.mocked(runProtocol).mockImplementation(async (given) => {
       await given.fileSyncRuntime?.onOutputComplete?.({
@@ -386,6 +488,19 @@ describe("alcove invite", () => {
     expect(error).toBeInstanceOf(MatchingColumnBlankError);
     expect(failureRemedy(error)).toContain("--allow-blank-column=");
     expect(fs.readdirSync(shared)).toEqual([]);
+  });
+
+  test("online over last fours names the last-four column, which then goes ahead", async () => {
+    const withSsn = (header: string) =>
+      fs.writeFileSync(
+        input,
+        `first_name,last_name,date_of_birth,${header}\nAnn,Lee,1980-01-02,8924\n`,
+      );
+    withSsn("ssn");
+    const error = await errorOf(() => invite("online"));
+    expect(failureRemedy(error)).toContain("name the column ssn4 in the file");
+    withSsn("ssn4");
+    await expect(invite("online")).resolves.toBeDefined();
   });
 
   test("online goes ahead once allowed, saves the setting, and does not send it", async () => {
@@ -466,6 +581,17 @@ describe("alcove accept", () => {
     expect(runOnlineBootstrap).not.toHaveBeenCalled();
     const ready = await accept("online", ["ssn"]);
     expect(ready.dataSpec.allowedBlankColumns).toEqual(["ssn"]);
+  });
+
+  test("online over last fours does not suggest another column type", async () => {
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn\nAnn,Lee,1980-01-02,***-**-8924\n",
+    );
+    const error = await errorOf(() => accept("online"));
+    expect((error as Error).message).toContain("only the last four digits");
+    expect(failureRemedy(error)).toContain("--allow-blank-column=ssn");
+    expect(failureRemedy(error)).not.toContain("ssn4");
   });
 
   test("offline does not stop, and saves the setting", async () => {

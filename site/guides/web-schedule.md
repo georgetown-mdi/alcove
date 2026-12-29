@@ -175,8 +175,8 @@ After the window closes, wait for the next one, or agree on a time with your par
 
 ## When a column is blank
 
-"The run stopped before connecting" with a column's name means that column has no usable value in any row of `input.csv`. Nothing left your computer, and the app does not try again in that window.
-If the file is wrong, save a corrected `input.csv` in the folder. If the column is meant to be empty, tick **May be blank** for it under **Local settings** on the exchange's page and choose **Save settings**.
+"The run stopped before connecting" with a column's name means that column has no usable value in any row of `input.csv`, or holds only the last four digits of a Social Security number; the message says which. Nothing left your computer, and the app does not try again in that window.
+If the file is wrong, save a corrected `input.csv` in the folder. If the column is meant to be that way, tick **May be blank** for it under **Local settings** on the exchange's page and choose **Save settings**.
 Then wait for the next window, or agree on a time with your partner and each choose **Run exchange** on the exchange's page.
 
 ## When a run is missed

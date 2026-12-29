@@ -28,6 +28,7 @@ import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/sig
 import {
   BLANK_COLUMN_LABEL,
   blankColumnsClause,
+  columnsMissingValuesClause,
   notAllowedBlank,
 } from "../blankColumns";
 import {
@@ -254,6 +255,10 @@ export function termsShortfallText(singleColumn: boolean): ManagedFailureText {
 export const BLANK_COLUMN_UNNAMED_CLAUSE =
   "a column used for matching has no usable value in any row";
 
+const LAST_FOUR_COLUMN_UNNAMED_CLAUSE =
+  "a column used for matching holds only the last four digits of a Social " +
+  "Security number";
+
 /** The most characters the columns take in a notification, which a system cuts
  * off at its end, where the step is. */
 const NOTIFIED_COLUMNS_MAX = 160;
@@ -276,9 +281,13 @@ export function matchingColumnBlankText(
     (clause.length <= NOTIFIED_COLUMNS_MAX
       ? clause
       : columns.length === 1
-        ? BLANK_COLUMN_UNNAMED_CLAUSE
-        : `${columns.length} columns used for matching have no usable ` +
-          "value in any row") +
+        ? columns[0]?.lastFourOnly === true
+          ? LAST_FOUR_COLUMN_UNNAMED_CLAUSE
+          : BLANK_COLUMN_UNNAMED_CLAUSE
+        : columns.some(({ lastFourOnly }) => lastFourOnly === true)
+          ? columnsMissingValuesClause(columns.length)
+          : `${columns.length} columns used for matching have no usable ` +
+            "value in any row") +
     ".";
   const left = notAllowedBlank(columns, allowedBlankColumns);
   const tag = columns.map(({ name }) => name).join(",");

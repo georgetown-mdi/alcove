@@ -53,6 +53,7 @@ Drag your CSV onto the page, or select it to browse.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
 To see how it was read, choose **Show the first rows**.
 If the screen lists **Problems** saying a column "produces no" value "in any row", Alcove found no usable value in that column, so it cannot match on it. Check the column; made-up test values such as `123-45-6789` are rejected. If the column is meant to be empty, tick **May be blank** under it on the next screen.
+If it says the column "holds only the last four digits" of a Social Security number, choose a file with full numbers or, on the next screen, set its type to **Last 4 of Social Security number** to match on those digits, or tick **May be blank** to match without them.
 Choose **Continue to matching & sharing**.
 
 ### 2. Matching & sharing

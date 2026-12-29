@@ -1085,6 +1085,70 @@ describe("a console run that failed on a catalog cause", () => {
     );
   });
 
+  test("a column of last fours names the last-four column on a quick exchange alone", () => {
+    const cause = {
+      kind: "matching-column-blank",
+      columns: [{ name: "ssn", type: "ssn", lastFourOnly: true }],
+    } as const;
+    const step =
+      " If your partner's file also holds only the last four digits, you can " +
+      "both name the column ssn4 instead.";
+    expect(
+      consoleFailureForCause(cause, {
+        quickExchange: true,
+        columnsShown: true,
+      }),
+    ).toEqual({
+      title: "A column used for matching holds only the last four digits",
+      message:
+        'Column "ssn" holds only the last four digits of a Social Security ' +
+        "number, so the keys that need the full number would find nothing, " +
+        "and nothing was sent to your partner. Correct the input file, or " +
+        `tick "May be blank" below, then try again.${step}`,
+    });
+    for (const context of [
+      {},
+      { keptConfiguration: true },
+      { seat: "acceptor", columnsShown: true },
+      { openedConfiguration: { keyStoreNamed: false }, columnsShown: true },
+    ] as const) {
+      const message = consoleFailureForCause(cause, context)?.message;
+      expect(message).toContain('tick "May be blank"');
+      expect(message).not.toMatch(/ssn4|column's type/);
+    }
+  });
+
+  test("a relayed blank column keeps that it holds the last four digits", () => {
+    const relayedOver = (
+      columns: Array<{
+        name: string;
+        type: "ssn";
+        lastFourOnly?: true;
+        other?: number;
+      }>,
+    ) =>
+      failureFor(
+        "exchange",
+        relayedFromCli({
+          report: "A column is blank.",
+          cause: { kind: "matching-column-blank", columns },
+          exitCode: 64,
+        }),
+        { quickExchange: true, inputColumns: ["ssn"] },
+      );
+    const marked = relayedOver([
+      { name: "ssn", type: "ssn", lastFourOnly: true },
+    ]);
+    expect(marked.blankColumns).toEqual([
+      { name: "ssn", type: "ssn", lastFourOnly: true },
+    ]);
+    expect(marked.message).toContain("holds only the last four digits");
+    // An event without the member, and one with a member unknown here.
+    const unmarked = relayedOver([{ name: "ssn", type: "ssn", other: 1 }]);
+    expect(unmarked.blankColumns).toEqual([{ name: "ssn", type: "ssn" }]);
+    expect(unmarked.message).toContain("produces no Social Security number");
+  });
+
   test("a relayed blank column is named as the input file has it", () => {
     const relayedOver = (names: Array<string>) =>
       relayedFromCli({

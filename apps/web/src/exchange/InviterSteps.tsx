@@ -129,6 +129,7 @@ export function InviterSteps({
   keysFromOpenedConfiguration = false,
   coveragePendingLabel,
   offersBlankColumns = false,
+  termsAgreed = false,
   runBlankColumns = [],
   showsEveryBlankMark = false,
   keptTermsStep,
@@ -173,6 +174,8 @@ export function InviterSteps({
   coveragePendingLabel?: string;
   /** Whether the columns step offers "May be blank" beside a blank column. */
   offersBlankColumns?: boolean;
+  /** {@link useInviterSteps}' own. */
+  termsAgreed?: boolean;
   /** The columns the last run over this file stopped on, listed where the
    * page's own sweep failed, and where an opened configuration's own terms
    * run. */
@@ -500,6 +503,7 @@ export function InviterSteps({
                     (showsEveryBlankMark
                       ? editor.draft.allowedBlankColumns
                       : draftAllowedBlankColumns(editor.draft)) ?? [],
+                  offersLastFourType: !termsAgreed,
                   onAllowed: (column, allowed) =>
                     applyStepEdit(
                       editorWithBlankColumnAllowed(editor, column, allowed),

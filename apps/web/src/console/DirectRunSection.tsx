@@ -147,6 +147,10 @@ export function DirectRunSection({
                   column={column}
                   named
                   allowed={allowedBlankColumns.includes(column)}
+                  lastFourOnly={failure.blankColumns?.some(
+                    ({ name, lastFourOnly }) =>
+                      name === column && lastFourOnly === true,
+                  )}
                   onAllowed={(allowed) => {
                     setListed({ failure, columns: blankColumnChoices });
                     onBlankColumnAllowed(column, allowed);

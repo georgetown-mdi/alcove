@@ -483,9 +483,10 @@ export const OPTIONAL_SECTIONS = `# --- Optional sections (uncomment and edit to
 
 # allowed_blank_columns: columns of your input file that may be blank in every
 # row. A run stops before it connects when a column it matches on has no value
-# in any row, unless that column is listed here. Alcove does not tell your
-# partner about this setting, but your partner's software may be able to tell
-# that the column had no values.
+# in any row, or when a Social Security number column holds only the last four
+# digits, unless that column is listed here. Alcove does not tell your partner
+# about this setting, but your partner's software may be able to tell that the
+# column had no values.
 # allowed_blank_columns:
 #   - phone
 

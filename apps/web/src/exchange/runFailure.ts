@@ -1221,13 +1221,16 @@ function browserRunRefusalContent(
     return {
       category: "config",
       blankColumns,
-      title: blankColumnsTitle(blankColumns.length),
+      title: blankColumnsTitle(blankColumns),
       message:
         `${blankColumnsSentence(blankColumns)} Nothing was sent to your ` +
         `partner. ${
           seat === "inviter"
-            ? blankColumnsStep(blankColumns.length, "Start over, then ")
-            : blankColumnsStep(blankColumns.length)
+            ? blankColumnsStep(blankColumns, {
+                first: "Start over, then ",
+                offersLastFourType: true,
+              })
+            : blankColumnsStep(blankColumns)
         }`,
     };
   if (error instanceof LinkageTermsUnsatisfiableError) {
@@ -1280,14 +1283,14 @@ function relayedBlankColumns(
 ): Array<BlankMatchingColumn> | undefined {
   if (cause?.kind !== "matching-column-blank" || inputColumns === undefined)
     return undefined;
-  const found = cause.columns.map(({ name, type }) =>
+  const found = cause.columns.map(({ name, ...facts }) =>
     inputColumns
       .filter(
         (column) =>
           redactAndSanitizeForDisplay(redactAndSanitizeForDisplay(column)) ===
           name,
       )
-      .map((column) => ({ name: column, type })),
+      .map((column) => ({ ...facts, name: column })),
   );
   return found.every((columns) => columns.length > 0)
     ? found.flat()
@@ -1369,9 +1372,9 @@ function relayedTerminalContent(
             ? relayedCause
             : {
                 kind: "matching-column-blank",
-                columns: blankColumns.map(({ name, type }) => ({
-                  name: isolatedColumnName(name),
-                  type,
+                columns: blankColumns.map((column) => ({
+                  ...column,
+                  name: isolatedColumnName(column.name),
                 })),
               },
           {

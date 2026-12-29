@@ -7,6 +7,7 @@
 // compile here until bound.
 
 import {
+  BOTH_FILES_LAST_FOUR_STEP,
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   MATCHES_OVER_LIMIT_REMEDY,
@@ -340,7 +341,12 @@ const consoleMatchingColumnBlank = (
     columnsShown = false,
   }: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
-  const title = blankColumnsTitle(columns.length);
+  const title = blankColumnsTitle(columns);
+  // Each party's own file sets a quick exchange's terms; the terms of any
+  // other run were in the invitation.
+  const bothFiles = columns.some(({ lastFourOnly }) => lastFourOnly === true)
+    ? ` ${BOTH_FILES_LAST_FOUR_STEP}`
+    : "";
   const [these, each] =
     columns.length === 1
       ? ["this column", "it"]
@@ -349,10 +355,11 @@ const consoleMatchingColumnBlank = (
   if (quickExchange === true)
     return {
       title,
-      remedy: columnsShown
-        ? `Correct the input file, or ${tick} below, then try again.`
-        : "Correct the input file, then run the quick exchange again. If " +
-          `${these} may be blank, ${tick} where that run stops.`,
+      remedy:
+        (columnsShown
+          ? `Correct the input file, or ${tick} below, then try again.`
+          : "Correct the input file, then run the quick exchange again. If " +
+            `${these} may be blank, ${tick} where that run stops.`) + bothFiles,
     };
   const reopensHere = columnsShown && openedConfiguration !== undefined;
   if (
@@ -361,7 +368,7 @@ const consoleMatchingColumnBlank = (
     seat === "acceptor" &&
     keptConfiguration !== true
   )
-    return { title, remedy: blankColumnsStep(columns.length) };
+    return { title, remedy: blankColumnsStep(columns) };
   return {
     title,
     remedy:

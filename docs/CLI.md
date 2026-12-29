@@ -235,7 +235,9 @@ A file read with the wrong delimiter parses as a single column, and is refused b
 
 A command that runs an exchange stops before it connects when a column it matches on has no value in any row of the input file, because the column was exported empty or its values are in a form the cleaning steps do not read. Nothing is sent, your partner is not contacted, no configuration or key file is written or changed, and the command exits 64 naming each column. What counts as blank, and what the check does not see: [Columns that may be blank](EXCHANGE_REFERENCE.md#columns-that-may-be-blank).
 
-Correct the input file and run again. Where the column may be blank, say so:
+A Social Security number column that holds only the last four digits, such as `8924` or `***-**-8924`, stops the command the same way, since the keys that need the full number would find nothing. The message says that the column holds only the last four digits, and shows none of them. To match on the last four digits alone, name the column `ssn4` in the file before you create the invitation. In a quick exchange, both parties name theirs `ssn4`.
+
+Correct the input file and run again. Where the column may be blank, or you want to match without the full number, say so:
 
 - **With a configuration**, as on every `alcove exchange`, add the column to `allowed_blank_columns` in the file: `alcove config set 'allowed_blank_columns=[phone]'`. The list you give replaces the one in the file.
 - **With no configuration yet**, on a quick exchange, `alcove invite` or `alcove accept`, add `--allow-blank-column=COLUMN`, once for each column. A name the input file does not have is a usage error (exit 64). A configuration the command writes keeps the names in `allowed_blank_columns`, so later runs do not stop. Over a configuration the command keeps, the flag has no effect, and a warning says to set `allowed_blank_columns` there.
@@ -590,7 +592,7 @@ If `INPUT_FILE` is provided, its columns are checked against the invitation's te
 - **A key's own cleaning can never produce a value** -- a `parse_date` whose `input_format` omits a component, or a `substring` whose window reads nothing from a value of any length. The key is named even though its columns are present; the fix is a corrected invitation.
 - **The terms declare no linkage key at all.**
 
-A column that is there but has no value in any row does not stop an acceptance that runs no exchange. It stops one that does, before it connects ([A column with no values](#a-column-with-no-values)).
+A column that is there but has no value in any row, or holds only the last four digits of a Social Security number the keys need in full, does not stop an acceptance that runs no exchange. It stops one that does, before it connects ([A column with no values](#a-column-with-no-values)).
 
 **Your configuration sends columns the invitation will not accept.** Where the inviting party is entitled to the result but accepts no payload column, while the `metadata` of a configuration you already have sends some, the acceptance stops with a usage error (exit 64) before the terms are displayed, writing nothing, and names them. Set them not to transmit in that configuration (`is_payload: false`, or the `ignored` role), or ask for an invitation that accepts them. An invitation that gives the inviting party no result is not this case: nothing is sent to it.
 

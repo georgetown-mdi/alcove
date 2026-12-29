@@ -635,6 +635,7 @@ describe("the stream field", () => {
       columns: [
         { name: "ssn\u001b[2J", type: "ssn", rows: 12 },
         { name: "phone", type: "phone_number" },
+        { name: "SSN", type: "ssn", lastFourOnly: true },
       ],
     } as const;
     const line = JSON.stringify({
@@ -648,6 +649,7 @@ describe("the stream field", () => {
       columns: [
         { name: "ssn\\x1b[2J", type: "ssn" },
         { name: "phone", type: "phone_number" },
+        { name: "SSN", type: "ssn", lastFourOnly: true },
       ],
     });
     expect(failureCauseFromUntrusted(read)).toEqual(read);

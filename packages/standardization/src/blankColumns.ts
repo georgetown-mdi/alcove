@@ -12,8 +12,8 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import { resolveFieldColumns } from "./standardization.ts";
-import type { StandardizedField } from "./standardization.ts";
+import { SSN4_FROM_SSN_STEPS } from "./ssnSteps.ts";
+import { StandardizedField, resolveFieldColumns } from "./standardization.ts";
 
 /** An input column the keys match on that gives a field no value in any row. */
 export interface BlankColumn {
@@ -21,6 +21,9 @@ export interface BlankColumn {
   name: string;
   /** The type of each linkage field the column gives no value for. */
   types: [LinkageField["type"], ...Array<LinkageField["type"]>];
+  /** Set where the full Social Security number is all the column gives no
+   * value for, and it holds the last four digits and nothing more. */
+  lastFourOnly?: true;
 }
 
 /**
@@ -38,8 +41,12 @@ export function blankMatchingColumns(params: {
   allowedBlankColumns: ReadonlyArray<string>;
   /** Whether the linkage field of this name has a value in some row. */
   hasValue: (fieldName: string) => boolean;
+  /** Whether the column the `ssn` field of this name reads holds only the last
+   * four digits ({@link lastFourOnlyScan}). Asked of a field with no value. */
+  holdsLastFourOnly: (fieldName: string) => boolean;
 }): Array<BlankColumn> {
-  const { terms, standardization, metadata, hasValue } = params;
+  const { terms, standardization, metadata, hasValue, holdsLastFourOnly } =
+    params;
   const allowed = new Set(params.allowedBlankColumns);
   const read = new Set(
     terms.linkageKeys.flatMap(({ elements }) =>
@@ -48,16 +55,74 @@ export function blankMatchingColumns(params: {
   );
   const resolution = resolveFieldColumns(terms, standardization, metadata);
   const blank = new Map<string, BlankColumn>();
+  const ssnFieldOf = new Map<string, string>();
   for (const { name, type } of terms.linkageFields) {
     const column = resolution.get(name)?.column;
     if (!read.has(name) || column === undefined || allowed.has(column))
       continue;
     if (hasValue(name)) continue;
+    if (type === "ssn") ssnFieldOf.set(column, name);
     const found = blank.get(column);
     if (found === undefined) blank.set(column, { name: column, types: [type] });
     else if (!found.types.includes(type)) found.types.push(type);
   }
-  return [...blank.values()];
+  return [...blank.values()].map((found) => {
+    const ssnField = ssnFieldOf.get(found.name);
+    return ssnField !== undefined &&
+      found.types.length === 1 &&
+      holdsLastFourOnly(ssnField)
+      ? { ...found, lastFourOnly: true }
+      : found;
+  });
+}
+
+/** A last-four check of one column, fed every cell of it. */
+export interface LastFourOnlyScan {
+  add: (cell: string | undefined) => void;
+  /** Whether some cell added gives the last four digits of a Social Security
+   * number and none that does holds more of the number. */
+  result: () => boolean;
+}
+
+/** The digits of a cell but for leading zeros, which pad or mask it. */
+const significantDigits = (cell: string): string =>
+  cell.replace(/[^0-9]/g, "").replace(/^0+/, "");
+
+/**
+ * Start a {@link LastFourOnlyScan}. A cell gives the last four digits where
+ * the default cleaning that derives them from an `ssn` column does, whatever
+ * steps the run's own terms apply. A number the `ssn` cleaning drops whole, one
+ * with a 900 area say, gives them too, but holds more digits than four.
+ */
+export function lastFourOnlyScan(): LastFourOnlyScan {
+  const lastFour = new StandardizedField("ssn4", "c", SSN4_FROM_SSN_STEPS, []);
+  const tried = new Set<string>();
+  let found = false;
+  let holdsMore = false;
+  return {
+    add(cell) {
+      if (holdsMore || cell === undefined || cell === "" || tried.has(cell))
+        return;
+      const more = significantDigits(cell).length > 4;
+      if (found && !more) return;
+      if (tried.size < TRIED_CELLS_MAX) tried.add(cell);
+      if (lastFour.evaluateRow({ c: cell }).length === 0) return;
+      if (more) holdsMore = true;
+      else found = true;
+    },
+    result: () => found && !holdsMore,
+  };
+}
+
+/** Whether the column `field` reads holds only the last four digits of a
+ * Social Security number in `rows` ({@link lastFourOnlyScan}). */
+export function fieldHoldsLastFourOnly(
+  field: StandardizedField,
+  rows: ReadonlyArray<CSVRow>,
+): boolean {
+  const scan = lastFourOnlyScan();
+  for (const row of rows) scan.add(field.rawCell(row));
+  return scan.result();
 }
 
 /** The most distinct cells {@link fieldHasValue} remembers it has tried: every

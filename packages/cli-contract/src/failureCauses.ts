@@ -513,9 +513,10 @@ export const FAILURE_CAUSE_STREAM_FIELDS: {
   }),
   "matching-column-blank": ({ columns }) => ({
     kind: "matching-column-blank",
-    columns: columns.map(({ name, type }) => ({
+    columns: columns.map(({ name, type, lastFourOnly }) => ({
       name: redactAndSanitizeForDisplay(name),
       type,
+      ...(lastFourOnly === true ? { lastFourOnly } : {}),
     })),
   }),
   "final-message-unconfirmed": ({ ending }) => ({

@@ -8,6 +8,7 @@ import {
 } from "../src/fieldCoverage.ts";
 import type { CSVRow } from "@alcove/csv/file";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
+import { SSN_STEPS } from "../src/ssnSteps.ts";
 import { StandardizedField } from "../src/standardization.ts";
 import { isStepValid } from "../src/standardizationStepParams.ts";
 
@@ -109,6 +110,23 @@ describe("computeFieldCoverage: the silent-empty defense", () => {
       computeFieldCoverage([], standardization).map(producesNoValue),
     ).toEqual([false, false, false]);
   });
+
+  test.each([
+    [["", "8924"], true],
+    [["***-**-8924", ""], true],
+    [["", ""], undefined],
+    [["8924", "912-34-5678"], undefined],
+    [["8924", "078-05-1121"], undefined],
+  ])(
+    "whether a column of %j holds only the last four digits",
+    (cells, only) => {
+      const [coverage] = computeFieldCoverage(
+        cells.map((c) => ({ c })),
+        [{ output: "ssn", input: "c", steps: SSN_STEPS }],
+      );
+      expect(coverage?.lastFourOnly).toBe(only);
+    },
+  );
 
   test("a fan-out (multi-value) row counts once, never more than the row it is", () => {
     // split_on emits a multi-value Set for a value that splits. Those values cross

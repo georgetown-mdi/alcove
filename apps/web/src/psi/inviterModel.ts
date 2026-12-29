@@ -210,10 +210,12 @@ export function draftStoppedColumns(
 }
 
 /** The Problems entries of a screen that offers the "May be blank" checkbox:
- * one per blank column not allowed to be. */
+ * one per blank column not allowed to be. `offersLastFourType` is
+ * {@link blankColumnsStep}'s. */
 export function blankColumnProblems(
   editor: InviterEditor | undefined,
   rates: ReadonlyMap<string, FieldValueCoverage> | null,
+  offersLastFourType = false,
 ): Array<SpineProblem> {
   if (editor === undefined) return [];
   return notAllowedBlank(
@@ -221,7 +223,7 @@ export function blankColumnProblems(
     editor.draft.allowedBlankColumns,
   ).map((column) => ({
     key: column.name,
-    message: blankColumnsProblem([column]),
+    message: blankColumnsProblem([column], offersLastFourType),
     target: "columns",
   }));
 }
