@@ -32,6 +32,7 @@ import {
   typeInto,
 } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { expectColumnTableInNoSizeContainer } from "./reflowChecks";
 import { expectStepAccessible } from "./stepChecks";
 
 import type { InvitationToken } from "@alcove/core/config/invitation";
@@ -170,6 +171,7 @@ async function acceptByKeyboard(): Promise<void> {
   await activate(control("button", "Accept and continue"));
 
   await expectHeadingFocused("Confirm your columns");
+  expectColumnTableInNoSizeContainer();
   await expect
     .element(page.getByText("All 2 keys can match"))
     .toBeInTheDocument();

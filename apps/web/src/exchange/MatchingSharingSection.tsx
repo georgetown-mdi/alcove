@@ -207,7 +207,7 @@ export function MatchingSharingSection({
       />
       <h2>How each column is used</h2>
       <p>Confirm what each column is and what it is used for.</p>
-      <div className={`${styles.tableScroll} ${styles.columnGridFrame}`}>
+      <div className={styles.tableScroll}>
         <table className={`${styles.dataTable} ${styles.columnGrid}`}>
           <caption className={styles.visuallyHidden}>
             Your columns: type and use

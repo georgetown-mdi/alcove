@@ -180,7 +180,7 @@ export function MetadataGrid({
 
   return (
     <Stack gap="xs">
-      <div className={styles.columnGridFrame}>
+      <div>
         <Table
           className={styles.columnGrid}
           withTableBorder

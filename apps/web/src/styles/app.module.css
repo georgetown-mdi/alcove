@@ -726,12 +726,11 @@
   vertical-align: middle;
 }
 
-.columnGridFrame {
-  container-type: inline-size;
-}
-
-/* Too narrow for the type and use menus side by side, each row stacks them. */
-@container (max-width: 640px) {
+/* Too narrow for the type and use menus side by side, each row stacks them: the
+   table is at most 640 px wide in a window this wide with a 15 px scrollbar. In
+   the second range the ledger beside the work column leaves it as narrow. Not a
+   container query: Safari with VoiceOver can crash on a table inside one. */
+@media (width <= 793px), (1080px < width <= 1117px) {
   .columnGrid {
     border-inline: none;
   }
