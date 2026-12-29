@@ -1954,8 +1954,8 @@ async function consumeJobStream(
   const aborted = () => signal.aborted;
   // The warnings whose words depend on how the run ends, shown once it has.
   const heldToTheEnd: Array<Record<string, unknown>> = [];
-  // Set by the wait for the partner and by any stage, each of which a later
-  // `waitingForPartner` would take the run screen back from.
+  // Set by the wait for the partner and by any stage; a later
+  // `waitingForPartner` is then ignored.
   let pastStart = false;
   const withOwnTextMarked = (event: Record<string, unknown>, message: string) =>
     messageFromReceivedSpans(message, event[WARNING_MESSAGE_SPANS_FIELD]) ??
