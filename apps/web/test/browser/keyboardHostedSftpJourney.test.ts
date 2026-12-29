@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -11,6 +11,7 @@ import "@mantine/core/styles.css";
 import { encodeInvitation } from "@alcove/core/config/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
+import { AFTER_OTHER_LINES_MS } from "@components/useDeferredAnnouncement";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
@@ -34,6 +35,7 @@ import { expectLayoutHolds } from "./reflowChecks";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 import { expectStepAccessible } from "./stepChecks";
+import { listenForStatus } from "./spokenStatus";
 
 // The hosted app's SFTP screens from the keyboard alone (keyboardOnly.ts): the
 // inviter's SFTP form, the accepting side's SFTP card, the question each asks
@@ -190,8 +192,8 @@ test("invite over SFTP: the Save your exchange file screen, from the keyboard", 
   await expectStepAccessible(app.container);
 });
 
-/** The accept flow to a started run, which asks about the server's key. */
-async function startAcceptByKeyboard(): Promise<void> {
+/** The accept flow to its columns step, the account's fields empty. */
+async function reachAcceptAccountByKeyboard(): Promise<void> {
   window.location.hash = await encodeInvitation({
     version: "2",
     linkageTerms: acceptorTerms,
@@ -216,10 +218,56 @@ async function startAcceptByKeyboard(): Promise<void> {
   await activate(control("button", "Accept and continue"));
 
   await expectHeadingFocused("Confirm your columns");
+}
+
+/** The accept flow to a started run, which asks about the server's key. */
+async function startAcceptByKeyboard(): Promise<void> {
+  await reachAcceptAccountByKeyboard();
   await expectStepAccessible(app.container);
   await typeAccountByKeyboard();
   await activate(control("button", "Start exchange"));
 }
+
+test("accept over SFTP: what holds Start is spoken as each field of the account is left, not while it is typed", async () => {
+  await reachAcceptAccountByKeyboard();
+  const region = () =>
+    page.getByTestId("verdict-announcement").element().textContent;
+  const reason = () =>
+    page.getByTestId("launch-blocked-reason").element().textContent;
+  const pastTheDelay = () =>
+    new Promise((resolve) => setTimeout(resolve, AFTER_OTHER_LINES_MS + 500));
+  await expect.poll(region, { timeout: 5000 }).not.toBe("");
+  const [verdict] = /^All \d+ linkage keys .*?columns\./.exec(region()) ?? [""];
+  expect(verdict).not.toBe("");
+  expect(region()).toBe(`${verdict} ${reason()}`);
+  await tabTo(control("textbox", "Username"));
+  const listening = listenForStatus();
+  onTestFinished(() => listening.stop());
+  const heard = () =>
+    listening.heard().filter((text) => text.startsWith("All "));
+
+  const beforeUsername = reason();
+  await userEvent.keyboard("sam");
+  await pastTheDelay();
+  expect(reason()).not.toBe(beforeUsername);
+  expect(heard()).toEqual([]);
+
+  await userEvent.tab();
+  await pastTheDelay();
+  const passwordHolds = `${verdict} ${reason()}`;
+  expect(reason()).toMatch(/password/i);
+  expect(heard()).toEqual([passwordHolds]);
+
+  await tabTo(control("textbox", "Password"));
+  await userEvent.keyboard("a-typed-password");
+  await pastTheDelay();
+  expect(reason()).toBe("");
+  expect(heard()).toEqual([passwordHolds]);
+
+  await userEvent.tab();
+  await pastTheDelay();
+  expect(heard()).toEqual([passwordHolds, verdict]);
+});
 
 test("accept over SFTP: the account card and the server key question, from the keyboard", async () => {
   await startAcceptByKeyboard();

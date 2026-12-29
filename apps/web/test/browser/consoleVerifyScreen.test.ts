@@ -288,7 +288,7 @@ describe("the console verify page's field delimiter", () => {
 });
 
 describe("the console verify page's line where the separator is refused", () => {
-  const MISSING = "Enter the field separator your file uses to verify.";
+  const MISSING = "To verify, enter the field separator your file uses.";
 
   test("asks for it, and says so and what follows only outside the field", async () => {
     stubJobApi();

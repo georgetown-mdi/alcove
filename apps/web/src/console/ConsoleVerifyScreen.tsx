@@ -135,7 +135,7 @@ export function ConsoleVerifyScreen() {
     : record === undefined
       ? "Choose the exchange record or signed receipt to verify."
       : inputChosen && !delimiter.ok
-        ? "Enter the field separator your file uses to verify."
+        ? "To verify, enter the field separator your file uses."
         : undefined;
   const canVerify = missingLine === undefined && !running;
   const checkingLine = running ? "Checking..." : "";

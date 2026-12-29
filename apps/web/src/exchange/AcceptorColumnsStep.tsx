@@ -32,6 +32,7 @@ import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { CopyableCode } from "@components/CopyableCode";
 import { MetadataGrid } from "@components/MetadataGrid";
 import { useOnlineStatus } from "@components/useOnlineStatus";
+import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
 import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
 
@@ -356,17 +357,24 @@ export function AcceptorColumnsStep({
     receiptsProblems: [],
   });
   // One live region for the verdict and what holds Start, as shown: the two can
-  // change at the same moment, when one region could cut the other off.
-  const announcement = useSpokenAfterOthers(
+  // change at the same moment, when one region could cut the other off. The
+  // reason waits while a field is typed in, as a connection's account is.
+  const spokenReason = useSettledAfterTyping(
     keptConfiguration !== undefined
       ? (keptLaunchBlockedReason ?? "")
-      : [
-          blankVerdict?.announcement ?? verdict.announcement,
-          ...(launchBlockedReason !== undefined &&
-          launchBlockedReason !== blankVerdict?.message
-            ? [launchBlockedReason]
-            : []),
-        ].join(" "),
+      : launchBlockedReason === blankVerdict?.message
+        ? ""
+        : (launchBlockedReason ?? ""),
+  );
+  const announcement = useSpokenAfterOthers(
+    [
+      ...(keptConfiguration !== undefined
+        ? []
+        : [blankVerdict?.announcement ?? verdict.announcement]),
+      spokenReason,
+    ]
+      .filter((part) => part !== "")
+      .join(" "),
     AFTER_OTHER_LINES_MS,
   );
 
