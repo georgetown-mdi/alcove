@@ -41,6 +41,36 @@ const PASTED_PLACE = ON_LINUX
   ? { pastedCredentialEndsWithContainer: true }
   : {};
 
+// Every field a connection could state its sign-in under, as the request, the
+// console's server and alcove.yaml each name them.
+const SIGN_IN_FIELDS = [
+  "auth",
+  "credential",
+  "credType",
+  "password",
+  "privateKey",
+  "private_key",
+  "privateKeyPassphrase",
+  "private_key_passphrase",
+  "passphrase",
+  "keyboardInteractive",
+  "keyboard_interactive",
+];
+
+/** Check that `answer` holds no reference to a credential, no field for one or
+ * for the sign-in method, and none of `secrets`: the credential's own value and
+ * the paths it is at. Returns the parsed answer. */
+function expectNoCredential(
+  answer: string,
+  secrets: ReadonlyArray<string>,
+): Record<string, unknown> {
+  expect(answer).not.toContain("@");
+  for (const secret of secrets) expect(answer).not.toContain(secret);
+  const parsed = JSON.parse(answer) as Record<string, unknown>;
+  for (const field of SIGN_IN_FIELDS) expect(parsed).not.toHaveProperty(field);
+  return parsed;
+}
+
 describe.skipIf(!hasConsoleBuild)(
   "SFTP connection authoring (server side)",
   () => {
@@ -117,6 +147,7 @@ describe.skipIf(!hasConsoleBuild)(
           host: "authored.partner.example",
           port: 2022,
           path: "/drop",
+          username: "linkage",
           hostKeyFingerprint: FINGERPRINT,
           credential: {
             kind: "ref",
@@ -129,12 +160,18 @@ describe.skipIf(!hasConsoleBuild)(
 
       // GET now reflects the authored connection, credential-free.
       const projection = await (await fetch(`${base}/sftp`)).text();
-      expect(projection).not.toContain("@");
-      expect(projection).not.toContain("SHA256");
-      expect(JSON.parse(projection)).toEqual({
+      expect(
+        expectNoCredential(projection, [
+          "s3cret",
+          secretsDir,
+          "partner-password",
+        ]),
+      ).toEqual({
         configured: true,
         host: "authored.partner.example",
         port: 2022,
+        username: "linkage",
+        hostKeyFingerprint: FINGERPRINT,
         path: "/drop",
         // The credential lives in the separate secrets mount, so no warning.
         credentialWarnings: [],
@@ -152,6 +189,7 @@ describe.skipIf(!hasConsoleBuild)(
     });
 
     test("author from a mountRef locator the operator picked in the browse", async () => {
+      if (secretsDir === undefined) throw new Error("fixtures not initialized");
       const base = `http://127.0.0.1:${port}/api/jobs`;
 
       // A mountRef holds only the picked path segments; the server resolves them
@@ -175,10 +213,13 @@ describe.skipIf(!hasConsoleBuild)(
       expect(put.status).toBe(200);
 
       const projection = await (await fetch(`${base}/sftp`)).text();
-      expect(projection).not.toContain("@");
-      expect(JSON.parse(projection)).toEqual({
+      expect(
+        expectNoCredential(projection, ["PRIVATE", secretsDir, "id_ed25519"]),
+      ).toEqual({
         configured: true,
         host: "picked.partner.example",
+        username: "linkage",
+        hostKeyFingerprint: FINGERPRINT,
         credentialWarnings: [],
         ...PASTED_PLACE,
       });
@@ -207,12 +248,12 @@ describe.skipIf(!hasConsoleBuild)(
       });
       expect(put.status).toBe(200);
       const projection = await put.text();
-      // Neither the pasted value nor an @path appears in the response.
-      expect(projection).not.toContain("s3cret-pasted-password");
-      expect(projection).not.toContain("@");
-      expect(JSON.parse(projection)).toEqual({
+      expect(
+        expectNoCredential(projection, ["s3cret-pasted-password", scratchDir]),
+      ).toEqual({
         configured: true,
         host: "pasted.partner.example",
+        hostKeyFingerprint: FINGERPRINT,
         credentialWarnings: [],
       });
 
@@ -330,9 +371,10 @@ describe.skipIf(!hasConsoleBuild)(
       expect(response.status).toBe(200);
       const text = await response.text();
       // The warning names the field and the directory only, never the reference.
-      expect(text).not.toContain("@");
-      expect(text).not.toContain(ref);
-      const parsed = JSON.parse(text) as { credentialWarnings?: Array<string> };
+      const parsed: { credentialWarnings?: Array<string> } = expectNoCredential(
+        text,
+        ["s3cret", ref],
+      );
       expect(parsed.credentialWarnings).toHaveLength(1);
       expect(parsed.credentialWarnings?.[0]).toContain("inside your folder");
       // Clean up so the connection does not leak into a later test.

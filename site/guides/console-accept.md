@@ -114,7 +114,7 @@ Nothing to set. The console writes `alcove.yaml` and `.alcove.key` to your worki
 
 Check that your partner's side is running, or will start within your console's wait. If your partner invited with the server's address on the command, their command is already waiting: start as soon as you accept.
 Choose **Start exchange**.
-The status panel shows **Getting ready**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key. You can leave the page: the run keeps going, and the start page brings you back to it.
+The status panel shows **Getting ready**, then **Connecting to your partner**, over WebRTC **Reached your partner. Trying to connect to them** once your partner is reached, **Checking settings match**, then **Matching records (key 1 of 30)** and on through each key. You can leave the page: the run keeps going, and the start page brings you back to it.
 
 You should see: **Exchange complete - 41 matched records**, with **Download result** below it. 41 is the count for the sample files.
 If the terms give you no result, you see **Exchange complete** and **Results withheld by the terms**, with no list and no count.

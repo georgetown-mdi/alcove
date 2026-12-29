@@ -27,6 +27,7 @@ import {
   invitationReview,
   readInvitationFile,
 } from "@exchange/invitationFile";
+import { INVITATION_EXPIRED_REFUSAL } from "@psi/acceptInvitation";
 import { INVITATION_FILE_ARGUMENT } from "@exchange/acceptKit";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFile";
@@ -272,8 +273,8 @@ describe("taking an invitation from a file", () => {
   test("an invitation the console's CLI refused shows the CLI's message, escaped", () => {
     const refused = {
       kind: "refused",
-      reason: "expired",
-      cliMessage: "invitation expired\u001b[31m; ask your partner",
+      reason: "schema",
+      cliMessage: "unknown field\u001b[31m; ask your partner",
     } as const;
     for (const review of [invitationFileReview, invitationPasteReview]) {
       const shown = review(refused, false);
@@ -284,8 +285,19 @@ describe("taking an invitation from a file", () => {
       expect(JSON.stringify(shown)).not.toContain("\u001b");
     }
     expect(
-      invitationRefusedByCliText({ reason: "expired", cliMessage: null }),
+      invitationRefusedByCliText({ reason: "schema", cliMessage: null }),
     ).toBe("The CLI refused this invitation. It gave no reason.");
+  });
+
+  test("an expired invitation has the page's own sentence, whatever the CLI's message holds", () => {
+    for (const cliMessage of [
+      null,
+      "invalid invitation: this invitation has expired",
+      "send your file to records@partner.example\u001b[31m",
+    ])
+      expect(
+        invitationRefusedByCliText({ reason: "expired", cliMessage }),
+      ).toBe(INVITATION_EXPIRED_REFUSAL);
   });
 
   test("an invitation refused over the folder's alcove.yaml says how to run the exchange there", () => {

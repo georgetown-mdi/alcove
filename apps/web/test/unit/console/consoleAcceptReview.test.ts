@@ -76,21 +76,34 @@ describe("consoleAcceptReview", () => {
     });
   });
 
+  test("an invitation the CLI refused as expired is refused as the hosted page refuses it", () => {
+    expect(
+      consoleAcceptReview({
+        kind: "refused",
+        reason: "expired",
+        cliMessage: "call 555-0100 for a new invitation",
+      }),
+    ).toEqual({
+      kind: "refused",
+      refusal: { kind: "console", message: INVITATION_EXPIRED_REFUSAL },
+    });
+  });
+
   test("an invitation the CLI refused shows the CLI's reason", () => {
-    const cliMessage = "invalid invitation: this invitation has expired";
+    const cliMessage = "invalid invitation: unknown field";
     const outcome = consoleAcceptReview({
       kind: "refused",
-      reason: "expired",
+      reason: "schema",
       cliMessage,
     });
     expect(outcome).toEqual({
       kind: "refused",
       refusal: {
         kind: "console",
-        message: invitationRefusedByCliText({ reason: "expired", cliMessage }),
+        message: invitationRefusedByCliText({ reason: "schema", cliMessage }),
       },
     });
-    expect(JSON.stringify(outcome)).toContain("this invitation has expired.");
+    expect(JSON.stringify(outcome)).toContain("unknown field.");
     expect(
       consoleAcceptReview({
         kind: "refused",

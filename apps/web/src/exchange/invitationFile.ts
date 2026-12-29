@@ -8,6 +8,7 @@
 import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
 import { readInvitationText } from "@alcove/core/config/invitation";
 
+import { INVITATION_EXPIRED_REFUSAL } from "@psi/acceptInvitation";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
 import { MAX_INVITATION_FILE_BYTES } from "@alcove/console-job-api/invitationFile";
 
@@ -221,8 +222,9 @@ export const INVITATION_PASTE_NOT_READ_TEXT = {
   string
 >;
 
-/** The error for an invitation the console's CLI read and refused, with the
- * CLI's message, escaped here, its one sink. An invitation refused over the
+/** The error for an invitation the console's CLI read and refused. An
+ * expired one has the page's own sentence. Any other shows the CLI's message,
+ * escaped here, its one sink. An invitation refused over the
  * working folder's `alcove.yaml`, as one already accepted into it is, adds
  * what to do with that file on the console. */
 export function invitationRefusedByCliText({
@@ -232,6 +234,7 @@ export function invitationRefusedByCliText({
   Extract<InvitationFileRead, { kind: "refused" }>,
   "reason" | "cliMessage"
 >): string {
+  if (reason === "expired") return INVITATION_EXPIRED_REFUSAL;
   const refusal = `The CLI refused this invitation. ${cliMessageSentence(cliMessage)}`;
   return reason === "keptConfiguration"
     ? `${refusal} ${KEPT_CONFIGURATION_STEPS}`

@@ -136,6 +136,7 @@ export function ConsoleInviterExchangeSection({
       {...section}
       {...parts}
       resumed={continuesOpenedExchange}
+      runOutlivesPage
       keepOpen={[
         SERVER_JOB_KEEP_OPEN_BODY,
         ...(waiting && peerWindowBody !== undefined ? [peerWindowBody] : []),

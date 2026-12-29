@@ -46,9 +46,12 @@ import {
   READ_FINGERPRINT_LABEL,
   buildAuthoringRequest,
   passphraseChosen,
+  sameSftpServer,
+  savedFingerprintsHeld,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormErrors,
+  withFingerprintsOfItsServer,
   withLocatorDirectories,
   withPastedAddress,
 } from "./sftpConnectionForm";
@@ -61,6 +64,7 @@ import type {
   SftpDirectoriesMismatch,
   SftpFormError,
   SftpFormField,
+  SftpFormWithHeldFingerprints,
 } from "./sftpConnectionForm";
 import type {
   ProbePeerAnswer,
@@ -79,6 +83,12 @@ import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConne
  */
 export type ProbeCeremony = "exchange" | "direct";
 
+/** What the form says once a changed address or port took the fingerprint it
+ * opened with out of the field. */
+export const FINGERPRINT_OF_ANOTHER_SERVER =
+  "The saved fingerprint was removed: it belongs to the server address and " +
+  "port you changed. Enter the new server's fingerprint.";
+
 /**
  * The console's SFTP connection authoring form, shared by both the invite side
  * ({@link SftpConnectionCard}) and the accept side
@@ -90,7 +100,8 @@ export type ProbeCeremony = "exchange" | "direct";
  * form saves is the connection the exchange uses. Where its directories cannot
  * meet the invitation's, a warning offers the invitation's directories in one
  * click. No invitation field can ever flow into the username, credential, or
- * fingerprint -- the operator's fields start empty regardless.
+ * fingerprint: those start empty, or as the operator's own saved connection
+ * holds them.
  */
 export function SftpAuthoringForm({
   initial,
@@ -104,8 +115,8 @@ export function SftpAuthoringForm({
   onCancel,
 }: {
   initial: SftpConnectionFormValues;
-  /** Editing an existing connection (its credential-free locator is prefilled),
-   * as opposed to authoring a fresh one. */
+  /** Editing an existing connection (everything but its sign-in method and
+   * credential is prefilled), as opposed to authoring a fresh one. */
   isEdit: boolean;
   /** Whether the console runs on Windows. */
   onWindows: boolean;
@@ -127,7 +138,11 @@ export function SftpAuthoringForm({
   onAuthored?: (connection: SftpConnectionProjection) => void;
   onCancel: () => void;
 }) {
-  const [values, setValues] = useState<SftpConnectionFormValues>(initial);
+  const [opened] = useState<SftpConnectionFormValues>(initial);
+  const [{ values, held }, setForm] = useState<SftpFormWithHeldFingerprints>({
+    values: initial,
+    held: [],
+  });
   const formRef = useRef<HTMLDivElement>(null);
   // The errors the last press of Save found. One is shown until its field no
   // longer has it, and a new one waits for the next press, so none appears
@@ -188,9 +203,25 @@ export function SftpAuthoringForm({
   }, [focusError]);
 
   const update = (patch: Partial<SftpConnectionFormValues>): void => {
-    setValues((current) => ({ ...current, ...patch }));
+    setForm((current) => ({
+      ...current,
+      values: { ...current.values, ...patch },
+    }));
     setSubmitError(undefined);
   };
+  const updateServer = (
+    change: (current: SftpConnectionFormValues) => SftpConnectionFormValues,
+  ): void =>
+    setForm((current) =>
+      withFingerprintsOfItsServer(current, change(current.values), opened),
+    );
+  const fingerprintRemoved =
+    savedFingerprintsHeld(held, opened).length > 0 &&
+    values.hostKeyFingerprint.trim() === "" &&
+    !sameSftpServer(values, opened);
+  const removalAnnouncement = useDeferredAnnouncement(
+    fingerprintRemoved ? FINGERPRINT_OF_ANOTHER_SERVER : "",
+  );
 
   async function submit(): Promise<void> {
     if (errors.length > 0) {
@@ -227,8 +258,7 @@ export function SftpAuthoringForm({
     <Stack ref={formRef} gap="sm" mt="xs">
       {isEdit && (
         <Text size="sm" c="dimmed">
-          Re-enter the username, fingerprint, and credential - they are never
-          stored in the browser.
+          Choose the sign-in method and credential again.
         </Text>
       )}
       {openedFile !== undefined && (
@@ -255,9 +285,9 @@ export function SftpAuthoringForm({
         required
         value={values.host}
         error={fieldError("host")}
-        onChange={(host) => setValues((current) => ({ ...current, host }))}
+        onChange={(host) => updateServer((current) => ({ ...current, host }))}
         onPastedAddress={(pasted) =>
-          setValues((current) => withPastedAddress(current, pasted))
+          updateServer((current) => withPastedAddress(current, pasted))
         }
       />
       <SftpUsernameField
@@ -290,10 +320,20 @@ export function SftpAuthoringForm({
         <DirectoriesMismatchWarning
           mismatch={directoriesMismatch}
           onUseInvitation={() => {
-            setValues(withLocatorDirectories(values, invitation.locator));
-            setSubmitError(undefined);
+            update(withLocatorDirectories(values, invitation.locator));
           }}
         />
+      )}
+      <VisuallyHidden
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="fingerprint-removed-announcement"
+      >
+        {removalAnnouncement}
+      </VisuallyHidden>
+      {fingerprintRemoved && (
+        <Text size="sm">{FINGERPRINT_OF_ANOTHER_SERVER}</Text>
       )}
       <SftpServerFingerprintField
         ref={fingerprintRef}
@@ -344,7 +384,10 @@ export function SftpAuthoringForm({
             <SftpPortField
               value={values.port}
               error={fieldError("port")}
-              onChange={(port) => update({ port })}
+              onChange={(port) => {
+                updateServer((current) => ({ ...current, port }));
+                setSubmitError(undefined);
+              }}
             />
           </Box>
         </Collapse>

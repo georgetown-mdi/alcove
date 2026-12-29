@@ -11,6 +11,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { HOST_KEY_FINGERPRINT_REGEX } from "@alcove/connection-settings/connection";
 import { ProcessState } from "@alcove/core/psi/participant";
 import { failureCauseFromUntrusted } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -49,6 +50,7 @@ import {
   stampOfResultPath,
 } from "@alcove/console-job-api/runArtifactNames";
 import { SWEEP_CONTROL_LABEL } from "@psi/runDiagnosticsModel";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 import { jobCreateIntentSchema } from "@alcove/console-job-api/intentSchemas";
 import { jobRecordDownloads } from "@psi/jobClient/jobExchangeRecord";
@@ -908,6 +910,20 @@ export async function fetchSftpConnection(
   }
 }
 
+/** Whether `value` is one server fingerprint, or a list of at least one. */
+function isHostKeyFingerprints(
+  value: unknown,
+): value is string | Array<string> {
+  const entries: Array<unknown> = Array.isArray(value) ? value : [value];
+  return (
+    entries.length > 0 &&
+    entries.every(
+      (entry) =>
+        typeof entry === "string" && HOST_KEY_FINGERPRINT_REGEX.test(entry),
+    )
+  );
+}
+
 /**
  * Validate the sftp response body into the credential-free projection, or
  * null when it reports `configured: false` or is malformed -- a partial or
@@ -916,7 +932,8 @@ export async function fetchSftpConnection(
  * default to an empty array: a missing or malformed field is treated as "no
  * warnings" rather than dropping the connection (a warning is advisory, not
  * critical). An unknown `zeroSetupRefusal` token is dropped the same way: job
- * create still refuses the run it names.
+ * create still refuses the run it names. So is a malformed `username` or
+ * `hostKeyFingerprint`, which only fill in the edit form.
  *
  * The remote directory is admitted in exactly one of its two forms: the
  * single shared `path`, or a COMPLETE `inboundPath`/`outboundPath` pair. A
@@ -936,6 +953,8 @@ export function sftpConnectionProjectionOf(
     configured,
     host,
     port,
+    username,
+    hostKeyFingerprint,
     path,
     inboundPath,
     outboundPath,
@@ -968,6 +987,10 @@ export function sftpConnectionProjectionOf(
   if (path !== undefined && inboundPath !== undefined) return null;
   const connection: SftpConnectionProjection = { host };
   if (port !== undefined) connection.port = port;
+  if (typeof username === "string" && username.length > 0)
+    connection.username = username;
+  if (isHostKeyFingerprints(hostKeyFingerprint))
+    connection.hostKeyFingerprint = hostKeyFingerprint;
   if (path !== undefined) connection.path = path;
   if (inboundPath !== undefined && outboundPath !== undefined) {
     connection.inboundPath = inboundPath;
@@ -1941,6 +1964,9 @@ async function consumeJobStream(
   const aborted = () => signal.aborted;
   // The warnings whose words depend on how the run ends, shown once it has.
   const heldToTheEnd: Array<Record<string, unknown>> = [];
+  // Set by the wait for the partner and by any stage; a later
+  // `waitingForPartner` is then ignored.
+  let pastStart = false;
   const withOwnTextMarked = (event: Record<string, unknown>, message: string) =>
     messageFromReceivedSpans(message, event[WARNING_MESSAGE_SPANS_FIELD]) ??
     message;
@@ -1969,7 +1995,10 @@ async function consumeJobStream(
           break;
         case "stage": {
           const id = event.id;
-          if (typeof id === "string") onStage(id, relayedAtOf(event));
+          if (typeof id === "string") {
+            pastStart = true;
+            onStage(id, relayedAtOf(event));
+          }
           break;
         }
         case "warning": {
@@ -1996,6 +2025,11 @@ async function consumeJobStream(
             showWarning(event, message);
           break;
         }
+        case "waitingForPartner":
+          if (pastStart) break;
+          pastStart = true;
+          onStage(WAITING_STAGE_ID, relayedAtOf(event));
+          break;
         case "partnerReached":
           onPartnerReached?.();
           break;

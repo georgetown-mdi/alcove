@@ -14,13 +14,14 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
-import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
 import {
   clearManagedExchanges,
   listManagedExchanges,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
+import { stagesFor } from "@exchange/exchangeRun";
 
 import {
   KEYBOARD_JOURNEY_TIMEOUT_MS,

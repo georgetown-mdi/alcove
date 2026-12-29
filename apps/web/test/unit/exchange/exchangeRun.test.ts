@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
+import { ProcessState } from "@alcove/core/psi/participant";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/core/psi/singlePassLink";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
@@ -9,7 +10,6 @@ import {
   BEFORE_START_STAGE_ID,
   DONE_STAGE_ID,
   SCHEDULE_STEP_LABEL,
-  WAITING_STAGE_ID,
   acceptorTimelineSteps,
   awaitingPartner,
   currentStageLabel,
@@ -30,6 +30,7 @@ import {
   timeOfDayLabel,
   timelineSteps,
 } from "@exchange/exchangeRun";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 
 import type { PsiOperation, PsiProgress } from "@alcove/core/psi/participant";
 import type { ExchangeRun } from "@exchange/exchangeRun";
@@ -209,6 +210,31 @@ describe("the timeline advances on stage events", () => {
     expect(states(runWithCompletion(confirming, at(41)))[3]).toBe(
       "Match records:done",
     );
+  });
+
+  test("a wait before the exchange's own stages are known names the wait and leaves the bar empty", () => {
+    const waiting = runWithStage(initialRun(), WAITING_STAGE_ID, new Date());
+    expect(currentStageLabel(waiting)).toBe("Waiting for your partner");
+    expect(progressPercent(waiting)).toBe(0);
+    // The CLI's own list names no waiting stage, and arrives once it is over.
+    const adopted = runWithStages(waiting, [
+      {
+        id: CONFIRMING_PROTOCOL_STAGE_ID,
+        label: "Confirming protocol",
+        state: ProcessState.Working,
+      },
+    ]);
+    const confirming = runWithStage(
+      adopted,
+      CONFIRMING_PROTOCOL_STAGE_ID,
+      new Date(),
+    );
+    expect(currentStageLabel(confirming)).toBe("Checking settings match");
+    expect(confirming.visits.map(({ label }) => label)).toEqual([
+      "Getting ready",
+      "Waiting for your partner",
+      "Checking settings match",
+    ]);
   });
 
   test("progress tracks the stage's position through the tree", () => {

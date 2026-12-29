@@ -823,6 +823,12 @@ describe("a console run that failed on a catalog cause", () => {
   const AFTER_EDIT_ON_A_CREATED_RUN =
     "discard this run on the start page, choose Create an invitation there, " +
     `and choose "${OPEN_CONFIGURATION_LABEL}".`;
+  const TO_CHANGE_THE_CONNECTION =
+    `To change the connection, ${AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1)}, ` +
+    'then choose "Edit connection" on the Review & create step.';
+  const EDIT_THE_OPENED_CONNECTION =
+    'To change the connection, choose "Edit connection" on the Review & ' +
+    "create step.";
 
   // A run of the opened alcove.yaml reads the file again on Try again. A run of
   // an invitation, over a file already in the working folder too, is refused
@@ -885,8 +891,113 @@ describe("a console run that failed on a catalog cause", () => {
         AFTER_EDIT_ON_A_CREATED_RUN,
       created:
         "Ask your partner or the server's administrator which folder to use. " +
-        "Correct it in the SFTP connection or have it created, then run the " +
-        "exchange again.",
+        "Have it created if it is missing, then " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} ${EDIT_THE_OPENED_CONNECTION}`,
+    },
+    {
+      cause: SAMPLES["sftp-sign-in-refused"][0],
+      opened:
+        "Check the username and password in the SFTP connection, then run " +
+        "the exchange again. Running it again unchanged is refused the same " +
+        "way.",
+      kept:
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and the file the password is read from. Once they are " +
+        "correct, " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} Running the exchange again unchanged ` +
+        "is refused the same way.",
+      created:
+        "Check the username and password in the SFTP connection. " +
+        `${TO_CHANGE_THE_CONNECTION} Running the exchange again unchanged is ` +
+        "refused the same way.",
+    },
+    {
+      cause: {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        credential: "password",
+      },
+      opened:
+        "Check the username and password in the SFTP connection before you " +
+        "run the exchange again: a server can refuse a wrong one this way, " +
+        "and repeats can lock the account. If they are correct and it stops " +
+        "here again, ask the server's administrator why.",
+      kept:
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and the file the password is read from before you run " +
+        "the exchange again: a server can refuse a wrong one this way, and " +
+        "repeats can lock the " +
+        `account. Once they are correct, ${AFTER_EDIT_ON_A_CREATED_RUN} If ` +
+        "it stops here again, ask the server's administrator why.",
+      created:
+        "Check the username and password in the SFTP connection before you " +
+        "run the exchange again: a server can refuse a wrong one this way, " +
+        "and repeats can lock the account. To run it again, " +
+        `${AFTER_EDIT_ON_A_CREATED_RUN} ${EDIT_THE_OPENED_CONNECTION} If ` +
+        "they are correct and it stops here again, ask the server's " +
+        "administrator why.",
+    },
+    {
+      cause: SAMPLES["sftp-host-key-changed"][0],
+      opened:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        "changed, enter the new fingerprint in the SFTP connection, then run " +
+        "the exchange again.",
+      kept:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        "changed, set host_key_fingerprint under connection.server in your " +
+        "working folder's alcove.yaml to the new fingerprint, then " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Confirm the new fingerprint with whoever runs the server before you " +
+        "accept it. If the server's administrator confirms the key was " +
+        `changed, ${AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1)}, then choose ` +
+        '"Edit connection" on the Review & create step and enter the new ' +
+        "fingerprint.",
+    },
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "name-not-resolved",
+        code: "ENOTFOUND",
+      },
+      opened:
+        "Check the spelling of the host name in the SFTP connection, and " +
+        "that this computer can look it up, then try again.",
+      kept:
+        "Check the spelling of the host name under connection.server in " +
+        "your working folder's alcove.yaml, and that this computer can look " +
+        "it up, then try again. If you correct alcove.yaml, " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Check the spelling of the host name in the SFTP connection, and " +
+        "that this computer can look it up, then try again. " +
+        TO_CHANGE_THE_CONNECTION,
+    },
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      opened:
+        "Check the host and port in the SFTP connection, and that this " +
+        "computer's network lets it connect there, then try again.",
+      kept:
+        "Check the host and port under connection.server in your working " +
+        "folder's alcove.yaml, and that this computer's network lets it " +
+        "connect there, then try again. If you correct alcove.yaml, " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Check the host and port in the SFTP connection, and that this " +
+        "computer's network lets it connect there, then try again. " +
+        TO_CHANGE_THE_CONNECTION,
     },
     {
       cause: SAMPLES["turn-key-refused"][0],
@@ -950,16 +1061,116 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  test("a missing SFTP folder sends an invitation accepted over a kept alcove.yaml to the page's own connection", () => {
-    const [cause] = SAMPLES["sftp-folder-missing"];
-    const messageOf = (context: FailureContext) =>
-      consoleFailureForCause(cause, context)?.message;
-    expect(messageOf({ keptConfiguration: true, seat: "acceptor" })).toBe(
-      messageOf({}),
-    );
-    expect(messageOf({ keptConfiguration: true, seat: "inviter" })).toContain(
-      "alcove.yaml",
-    );
+  // The CLI keeps the connection of an alcove.yaml already in the folder,
+  // whether the invitation was made or accepted over it.
+  test.each([
+    "sftp-folder-missing",
+    "sftp-host-key-changed",
+    "sftp-server-unreachable",
+    "sftp-sign-in-refused",
+    "sftp-sign-in-unfinished",
+  ] as const)(
+    "%s over a kept alcove.yaml names that file's connection in either seat",
+    (kind) => {
+      for (const cause of SAMPLES[kind]) {
+        const messageOf = (context: FailureContext) =>
+          consoleFailureForCause(cause, context)?.message;
+        const kept = messageOf({ keptConfiguration: true, seat: "acceptor" });
+        expect(kept).toBe(
+          messageOf({ keptConfiguration: true, seat: "inviter" }),
+        );
+        expect(kept).toContain(
+          "under connection.server in your working folder's alcove.yaml",
+        );
+        expect(kept).toContain(AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1));
+        expect(kept).not.toContain("in the SFTP connection");
+        expect(messageOf({})).not.toContain("connection.server");
+      }
+    },
+  );
+
+  test.each(["sftp-sign-in-refused", "sftp-sign-in-unfinished"] as const)(
+    "%s over a kept alcove.yaml asks for the file the secret is read from, never the secret there",
+    (kind) => {
+      const username =
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and ";
+      for (const [credential, rest] of [
+        ["password", "the file the password is read from"],
+        ["key", "the file the private key is read from"],
+        [
+          "password-and-key",
+          "the files the password and private key are read from",
+        ],
+        [undefined, "that a password or private key file is named there"],
+      ] as const)
+        expect(
+          consoleFailureForCause(
+            {
+              kind,
+              username: "ana",
+              ...(credential === undefined ? {} : { credential }),
+            },
+            { keptConfiguration: true },
+          )?.message,
+        ).toContain(username + rest);
+    },
+  );
+
+  // These are not offered Try again, and a new invitation is refused over the
+  // files the first one left.
+  test.each([
+    "sftp-folder-missing",
+    "sftp-host-key-changed",
+    "sftp-sign-in-refused",
+    "sftp-sign-in-unfinished",
+  ] as const)(
+    "%s leads the run of an invitation created here back through its own files",
+    (kind) => {
+      for (const failureCause of SAMPLES[kind]) {
+        const failure = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause, exitCode: 69 }),
+          { channel: "sftp", seat: "inviter" },
+        );
+        expect(failure.retry).toBe("withheld");
+        expect(failure.message).not.toMatch(/try again/i);
+        expect(failure.message).toContain(
+          AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1),
+        );
+        expect(failure.message).toContain('choose "Edit connection"');
+        for (const context of [
+          { seat: "acceptor" },
+          OPENED,
+          { quickExchange: true },
+        ] as const)
+          expect(
+            consoleFailureForCause(failureCause, context)?.message,
+          ).not.toContain("discard this run");
+      }
+    },
+  );
+
+  test("a server that could not be reached offers the way back to a connection set on this screen", () => {
+    const causes = [
+      ...SAMPLES["sftp-server-unreachable"],
+      ...SAMPLES["sftp-server-not-ssh"].filter(
+        ({ answer }) => answer !== "closed-unanswered",
+      ),
+    ];
+    expect(causes.length).toBeGreaterThan(1);
+    for (const cause of causes) {
+      const offered = (context: FailureContext) =>
+        consoleFailureForCause(cause, context)?.connectionMayResolve === true;
+      expect(offered({ seat: "acceptor" })).toBe(true);
+      expect(offered(OPENED)).toBe(true);
+      expect(offered({ quickExchange: true })).toBe(true);
+      // A new invitation is refused over the files the first one left.
+      expect(offered({ seat: "inviter" })).toBe(false);
+      expect(offered({ keptConfiguration: true, seat: "acceptor" })).toBe(
+        false,
+      );
+    }
   });
 
   test("an SFTP server's unsaved key points at the console's own control that reads it", () => {
@@ -1295,11 +1506,16 @@ describe("a console run that failed on a catalog cause", () => {
       ": Ask your partner for a new invitation, or start over, move " +
       "alcove.yaml and .alcove.key out of your working folder, and create " +
       "one for your partner to accept.";
+    const NEW_INVITATION_FROM_THE_FILE =
+      "make a new invitation for your partner to accept: start over, choose " +
+      '"Close this configuration" on the first step, then "Create ' +
+      'invitation" on the Review & create step. It uses the settings in ' +
+      "your alcove.yaml.";
     const openedLost = (problem: string) =>
       problem === "missing"
-        ? ", start again with alcove invite."
-        : ", move .alcove.key out of your working folder and start again " +
-          "with alcove invite.";
+        ? `, ${NEW_INVITATION_FROM_THE_FILE}`
+        : ", move .alcove.key out of your working folder and " +
+          NEW_INVITATION_FROM_THE_FILE;
     const expected = {
       missing: [
         "Your working folder has no .alcove.key",
@@ -1346,6 +1562,7 @@ describe("a console run that failed on a catalog cause", () => {
       expect(consoleFailureForCause(cause, OPENED)).toEqual({
         title,
         message: `${sentence} ${step}${replaceable ? lost(cause.problem) + openedLost(cause.problem) : ""}`,
+        ...(replaceable ? { freshInvitationBesideRetry: true } : {}),
       });
     }
   });
@@ -1549,8 +1766,14 @@ describe("a console run that failed on a catalog cause", () => {
           "without connecting to that server again. " +
           "Confirm the new fingerprint with whoever runs the server " +
           "before you accept it. If the server's administrator confirms the " +
-          "key was changed, enter the new fingerprint in the SFTP connection, " +
-          "then run the exchange again.",
+          "key was changed, " +
+          (seat === "acceptor"
+            ? "enter the new fingerprint in the SFTP connection, then run the " +
+              "exchange again."
+            : "discard this run on the start page, choose Create an " +
+              "invitation there, and choose " +
+              `"${OPEN_CONFIGURATION_LABEL}", then choose "Edit connection" ` +
+              "on the Review & create step and enter the new fingerprint."),
         // Not the security category, whose action on the accepting side is a
         // fresh invitation.
         category: "config",
@@ -3346,5 +3569,56 @@ describe("the file-drop fallback", () => {
     );
     expect(failure.reportedCause).toBe("read ECONNRESET");
     expect(failure.retry).toBe("offered");
+  });
+});
+
+describe("a cancelled run", () => {
+  test.each<{ run: string; context: FailureContext; names: boolean }>([
+    { run: "an invitation created here", context: {}, names: true },
+    {
+      run: "an invitation accepted here",
+      context: { seat: "acceptor" },
+      names: true,
+    },
+    {
+      run: "the opened configuration",
+      context: { openedConfiguration: { keyStoreNamed: false } },
+      names: false,
+    },
+    {
+      run: "a quick exchange",
+      context: { quickExchange: true },
+      names: false,
+    },
+  ])(
+    "of $run names the way back after a restart only where Try again has none: $names",
+    ({ context, names }) => {
+      const error = new RelayedTerminalError("the exchange was cancelled");
+      error.cancelled = true;
+      const { title, message } = failureFor("exchange", error, context);
+      expect(title).toBe("Exchange cancelled");
+      const step =
+        "If the console has restarted since, choose Create an invitation on " +
+        `the start page, then "${OPEN_CONFIGURATION_LABEL}", to run the same ` +
+        "exchange.";
+      if (names) expect(message).toContain(step);
+      else
+        expect(message).toBe(
+          "This exchange was cancelled before it finished. Run it again when " +
+            "you are ready.",
+        );
+    },
+  );
+
+  test("tells the inviter alone that an unused invitation still works", () => {
+    const error = new RelayedTerminalError("the exchange was cancelled");
+    error.cancelled = true;
+    const messageFor = (seat: "inviter" | "acceptor") =>
+      failureFor("exchange", error, { seat }).message;
+    expect(messageFor("inviter")).toBe(
+      `${messageFor("acceptor")} An invitation your partner has not used yet ` +
+        "still works until it expires.",
+    );
+    expect(messageFor("acceptor")).toMatch(/to run the same exchange\.$/);
   });
 });

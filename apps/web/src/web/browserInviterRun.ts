@@ -19,6 +19,7 @@ import {
   undeclaredColumnsRunNotice,
 } from "@psi/runWarnings";
 import { RunRelayWatch } from "@psi/transport/runRelayWatch";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
 import { inviterExchangeDataSpec } from "@psi/authoring/advancedInvite";
@@ -30,9 +31,9 @@ import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback
 import { ownRelayRead } from "@psi/transport/ownRelaySetting";
 import { runRelayHosts } from "@psi/transport/runRelayPlan";
 
-import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
 import { oneOffRunRelayPlan } from "@exchange/oneOffTurnKey";
 import { openHostedSftpRun } from "@exchange/hostedSftpRun";
+import { stagesFor } from "@exchange/exchangeRun";
 
 import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";

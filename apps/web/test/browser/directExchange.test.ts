@@ -1111,6 +1111,61 @@ describe("direct exchange confirm and start", () => {
       .toBeInTheDocument();
   });
 
+  test("a server that cannot be reached offers the connection's step beside Try again, and Edit connection there holds it", async () => {
+    const cliMessage = "The SFTP server sftp.example.gov did not answer.";
+    expectConsole("error", `RelayedSelfExplainingError: ${cliMessage}`);
+    const api = stubJobApi({
+      sftp: {
+        ...CONFIGURED_SFTP,
+        username: "linkage",
+        hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
+      },
+      jobStatus: "failed",
+    });
+    app.render(createElement(DirectExchangeScreen));
+    await reachConfirm();
+    await trustAffirmation().click();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+    await vi.waitFor(() =>
+      expect(api.captured.some((r) => r.url === "/api/jobs/job-7/events")).toBe(
+        true,
+      ),
+    );
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: cliMessage,
+      recoveryHint: true,
+      exitCode: 69,
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.gov",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+    });
+    api.closeEvents();
+    await expect
+      .element(page.getByText("The SFTP server could not be reached"))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Try again" }))
+      .toBeEnabled();
+    // The run's record ask has landed, so Start over acts without asking first.
+    await expect
+      .element(page.getByRole("button", { name: "Start over" }))
+      .not.toHaveAttribute("data-asks-first");
+    await page.getByRole("button", { name: "Start over" }).click();
+    await page.getByRole("button", { name: "Read again clients.csv" }).click();
+    await page.getByRole("button", { name: "Use this file" }).click();
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await expect
+      .element(page.getByLabelText("Username"))
+      .toHaveValue("linkage");
+  });
+
   test("an invalid identity names the fault at the field and blocks Run", async () => {
     stubJobApi({ sftp: CONFIGURED_SFTP });
     app.render(createElement(DirectExchangeScreen));

@@ -14,11 +14,14 @@ import {
   REVIEW_APPLIED_TERMS_LABEL,
 } from "@console/termsChangeRecoveryModel";
 import {
+  DISCARD_CONFIRM_BODY,
+  EXCHANGE_FILES_KEPT_STEP,
+} from "@console/RecoveredExchangePanel";
+import {
   PENDING_RECORD_CONFIRM_BODY,
   UNTAKEN_RECORD_CONFIRM_BODY,
 } from "@exchange/RunSurface";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
-import { DISCARD_CONFIRM_BODY } from "@console/RecoveredExchangePanel";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
@@ -1151,6 +1154,60 @@ describe("console strand recovery panel", () => {
         (r) => r.url === "/api/jobs/job-gone" && r.method === "DELETE",
       ),
     ).toBe(false);
+  });
+
+  test.each([
+    { kept: ["alcove.yaml", ".alcove.key"], shown: true },
+    { kept: [".alcove.key"], shown: false },
+    { kept: ["alcove.yaml"], shown: false },
+    { kept: [], shown: false },
+  ])(
+    "a folder a restart left behind says how to run the exchange again only where the working folder holds both files: $kept",
+    async ({ kept, shown }) => {
+      persistAttachment("job-gone");
+      const api = stubRecoveryApi({
+        jobId: "job-gone",
+        statusCode: 404,
+        folder: folderBody(false),
+        configShow: { present: true, settings: [], filesKept: kept },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+
+      await expect
+        .element(page.getByText("Files from an exchange before a restart"))
+        .toBeInTheDocument();
+      const step = page.getByText(EXCHANGE_FILES_KEPT_STEP);
+      if (shown) await expect.element(step).toBeVisible();
+      else {
+        await vi.waitFor(() =>
+          expect(
+            api.captured.some(({ url }) => url === "/api/jobs/config/values"),
+          ).toBe(true),
+        );
+        await flushPendingUpdates();
+        expect(step.query()).toBeNull();
+      }
+    },
+  );
+
+  test("a folder an acceptance left behind says how to run the exchange again and nothing of an unused invitation", async () => {
+    persistAttachment("job-gone", "acceptor");
+    stubRecoveryApi({
+      jobId: "job-gone",
+      statusCode: 404,
+      folder: folderBody(false),
+      configShow: {
+        present: true,
+        settings: [],
+        filesKept: ["alcove.yaml", ".alcove.key"],
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+
+    await expect
+      .element(page.getByText("you can run it again", { exact: false }))
+      .toBeVisible();
+    expect(app.container.textContent).not.toContain("has not used yet");
   });
 
   test("discarding a left-behind folder confirms, naming the shared secret, then deletes it", async () => {

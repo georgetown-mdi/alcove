@@ -387,6 +387,7 @@ function recordingEmitter(): {
     stages: unexpected,
     stage: unexpected,
     stageEnd: unexpected,
+    waitingForPartner: unexpected,
     partnerReached: unexpected,
     partnerProgress: unexpected,
     ownProgress: unexpected,

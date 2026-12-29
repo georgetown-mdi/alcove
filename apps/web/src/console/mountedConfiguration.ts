@@ -8,6 +8,7 @@ import {
   SAVE_AND_MAKE_TERMS_UPDATE_LABEL,
   SAVE_AND_MAKE_TERMS_UPDATE_STEP,
 } from "@psi/termsUpdateLabels";
+import { CREATE_INVITATION_LABEL } from "@psi/inviterModel";
 import { commonIdColumnNotStated } from "@psi/authoring/advancedInvite";
 import { receiptsWithField } from "@psi/receiptsModel";
 import { runsInPlace } from "@alcove/console-job-api/intentSchemas";
@@ -165,6 +166,12 @@ export const OPEN_CONFIGURATION_LABEL = "Open configuration in my folder";
 export const DISCARD_AND_OPEN_THE_CONFIGURATION =
   "discard this run on the start page, choose Create an invitation there, " +
   `and choose "${OPEN_CONFIGURATION_LABEL}"`;
+
+/** The way back to the exchange set up in the working folder from a page or a
+ * run the console no longer holds, as the start of a clause. */
+export const OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE =
+  "choose Create an invitation on the start page, then " +
+  `"${OPEN_CONFIGURATION_LABEL}"`;
 
 /** What the control says while nothing has been read. */
 export const OPEN_CONFIGURATION_INVITATION =
@@ -501,12 +508,30 @@ const REPAIR_KEY_FILE =
   "Check that it is a regular file with read permission, and repair it if " +
   "its contents are damaged. Do not put an older copy in its place.";
 
+/** The label of the control that closes an open configuration. */
+export const CLOSE_CONFIGURATION_LABEL = "Close this configuration";
+
+/** The step for an opened configuration whose key file is lost: a new
+ * invitation made from the same `alcove.yaml`. `startingOver` is a run's
+ * remedy, read away from the steps. */
+export function newInvitationFromConfigurationStep(
+  startingOver: boolean,
+): string {
+  const close = `choose "${CLOSE_CONFIGURATION_LABEL}"`;
+  return (
+    "make a new invitation for your partner to accept: " +
+    (startingOver ? `start over, ${close} on the first step` : close) +
+    `, then "${CREATE_INVITATION_LABEL}" on the Review & create step. It ` +
+    "uses the settings in your alcove.yaml."
+  );
+}
+
 /**
  * What the operator is told on opening a configuration whose `.alcove.key`
  * would refuse its run, or undefined where the key file is usable. Offers the
  * ways on: put back or repair the key file, run the configuration where it is,
- * or start again with `alcove invite`. A file a newer Alcove wrote is told
- * only to update Alcove.
+ * or make a new invitation. A file a newer Alcove wrote is told only to update
+ * Alcove.
  */
 export function keyFileNotice(
   state: MountedConfigurationState,
@@ -525,7 +550,8 @@ export function keyFileNotice(
         "A run of this configuration continues the exchange it set up, " +
         "under the .alcove.key beside alcove.yaml, and there is none in your " +
         `folder. ${PUT_KEY_FILE_BACK} and open the configuration again, ` +
-        `${choice} If the key file is lost, start again with alcove invite.`,
+        `${choice} If the key file is lost, ` +
+        newInvitationFromConfigurationStep(false),
     };
   return {
     title: "The .alcove.key in your folder cannot be read",
@@ -534,7 +560,7 @@ export function keyFileNotice(
       "the .alcove.key beside alcove.yaml, and that file is not a key file " +
       `Alcove can read. ${REPAIR_KEY_FILE} Then open the configuration ` +
       `again, ${choice} If you cannot repair it, move .alcove.key out of your ` +
-      "folder and start again with alcove invite.",
+      `folder and ${newInvitationFromConfigurationStep(false)}`,
   };
 }
 
@@ -561,9 +587,6 @@ export const START_OPENED_EXCHANGE_LABEL = "Start exchange";
 
 /** The review step's save of the opened configuration on its own. */
 export const SAVE_CONFIGURATION_LABEL = "Save changes to alcove.yaml";
-
-/** The label of the control that closes an open configuration. */
-export const CLOSE_CONFIGURATION_LABEL = "Close this configuration";
 
 /** What the control says once a configuration is open. */
 export const CONFIGURATION_OPENED =

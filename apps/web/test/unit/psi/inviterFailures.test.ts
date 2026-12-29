@@ -905,7 +905,11 @@ describe("failureFor", () => {
       expect(failure.title).toBe(title);
       expect(failure.message).toContain("beside alcove.yaml");
       expect(failure.message).toContain(step);
-      expect(failure.message).toContain("start again with alcove invite");
+      expect(failure.message).toContain(
+        'start over, choose "Close this configuration" on the first step, ' +
+          'then "Create invitation" on the Review & create step.',
+      );
+      expect(failure.message).not.toContain("alcove invite");
     },
   );
 

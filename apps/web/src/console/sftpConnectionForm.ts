@@ -4,6 +4,7 @@ import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
 import {
   fingerprintErrorFor,
   hostKeyFingerprintEntries,
+  hostKeyFingerprintField,
   sftpPortError,
   sftpServerAddressError,
   sftpUsernameError,
@@ -14,6 +15,7 @@ import type {
   AuthoredCredential,
   FieldCredential,
   OpenedSftpServerChange,
+  SftpConnectionProjection,
 } from "@alcove/console-job-api/sftpConnection";
 import type {
   AuthoredSftpConnectionRequest,
@@ -249,6 +251,91 @@ export function sftpFormFromLocator(
     host: prefillableHost(locator.host),
     port: locator.port !== undefined ? String(locator.port) : "",
     ...locatorDirectories(locator),
+  };
+}
+
+/** The form for editing `connection`, the operator's own saved one. Its
+ * credential never reaches the browser, so an edit chooses it again. */
+export function sftpFormFromConnection(
+  connection: SftpConnectionProjection,
+): SftpConnectionFormValues {
+  return {
+    ...EMPTY_SFTP_FORM,
+    host: connection.host,
+    port: connection.port !== undefined ? String(connection.port) : "",
+    username: connection.username ?? "",
+    hostKeyFingerprint: hostKeyFingerprintField(connection.hostKeyFingerprint),
+    remoteDirectory: connection.inboundPath ?? connection.path ?? "",
+    outboundDirectory: connection.outboundPath,
+  };
+}
+
+/** Whether two forms name the same host and port. */
+export function sameSftpServer(
+  a: Pick<SftpConnectionFormValues, "host" | "port">,
+  b: Pick<SftpConnectionFormValues, "host" | "port">,
+): boolean {
+  const [first, second] = [a, b].map(({ host, port }) => ({
+    host: host.trim().toLowerCase(),
+    port: port.trim() === "" ? "22" : port.trim(),
+  }));
+  return first.host === second.host && first.port === second.port;
+}
+
+/** The form's values, and the fingerprints its field held when they last left
+ * the server the form opened with. */
+export interface SftpFormWithHeldFingerprints {
+  values: SftpConnectionFormValues;
+  held: ReadonlyArray<string>;
+}
+
+/** The fingerprints of `held` that the form opened with. */
+export function savedFingerprintsHeld(
+  held: ReadonlyArray<string>,
+  opened: SftpConnectionFormValues,
+): ReadonlyArray<string> {
+  const saved = hostKeyFingerprintEntries(opened.hostKeyFingerprint);
+  return held.filter((entry) => saved.includes(entry));
+}
+
+/**
+ * The form after an edit from `current` to `next`, with the fingerprints it
+ * opened with (`opened`) kept to the server they belong to. An edit that names
+ * another host or port takes them out of the field, and one that names the
+ * first server again puts back those the field then held, so an entry the
+ * operator removed stays removed. A fingerprint the operator typed stays, and
+ * one typed for the other server keeps the rest from coming back.
+ */
+export function withFingerprintsOfItsServer(
+  { values: current, held }: SftpFormWithHeldFingerprints,
+  next: SftpConnectionFormValues,
+  opened: SftpConnectionFormValues,
+): SftpFormWithHeldFingerprints {
+  const was = sameSftpServer(current, opened);
+  const is = sameSftpServer(next, opened);
+  if (was === is) return { values: next, held };
+  const entries = hostKeyFingerprintEntries(next.hostKeyFingerprint);
+  const withEntries = (kept: ReadonlyArray<string>) =>
+    kept.length === entries.length
+      ? next
+      : { ...next, hostKeyFingerprint: hostKeyFingerprintField(kept) };
+  if (is) {
+    if (!entries.every((entry) => held.includes(entry)))
+      return { values: next, held };
+    const saved = savedFingerprintsHeld(held, opened);
+    return {
+      values: withEntries(
+        held.filter(
+          (entry) => saved.includes(entry) || entries.includes(entry),
+        ),
+      ),
+      held,
+    };
+  }
+  const saved = savedFingerprintsHeld(entries, opened);
+  return {
+    values: withEntries(entries.filter((entry) => !saved.includes(entry))),
+    held: entries,
   };
 }
 

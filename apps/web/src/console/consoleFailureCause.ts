@@ -88,6 +88,7 @@ import {
   NEWER_KEY_FILE_REMEDY,
   NEWER_KEY_FILE_TITLE,
   START_OPENED_EXCHANGE_LABEL,
+  newInvitationFromConfigurationStep,
 } from "./mountedConfiguration";
 import {
   EDIT_CONNECTION_LABEL,
@@ -117,6 +118,9 @@ interface ConsoleFailureRemedy {
   /** Set where the remedy names Start over beside a failure that offers Try
    * again (`FailureContent.freshInvitationBesideRetry`). */
   freshInvitationBesideRetry?: true;
+  /** Set where the remedy's settings are on the screen the run started from
+   * (`FailureContent.connectionMayResolve`). */
+  connectionMayResolve?: true;
 }
 
 /** What a remedy needs to know about the run beyond the cause's own facts. Try
@@ -254,26 +258,19 @@ const keyFileUnusable = (
   cause: FailureCauseOfKind<"key-file-unusable">,
   { openedConfiguration }: ConsoleRunContext,
 ): ConsoleFailureRemedy => {
-  // An opened configuration's step stays on the command line, as its notice's
-  // does (keyFileNotice); a run the console set up names Start over.
   // alcove invite refuses to write over whatever is at .alcove.key.
   const orWhereLost = (
     step: string,
     { lost = "you no longer have that key file", occupied = false } = {},
-  ) =>
-    openedConfiguration !== undefined
-      ? {
-          remedy:
-            `${step} If ${lost}, ` +
-            (occupied
-              ? "move .alcove.key out of your working folder and "
-              : "") +
-            "start again with alcove invite.",
-        }
-      : {
-          remedy: `${step} If ${lost}: ${NEW_INVITATION_STEP}`,
-          freshInvitationBesideRetry: true as const,
-        };
+  ) => ({
+    remedy:
+      openedConfiguration !== undefined
+        ? `${step} If ${lost}, ` +
+          (occupied ? "move .alcove.key out of your working folder and " : "") +
+          newInvitationFromConfigurationStep(true)
+        : `${step} If ${lost}: ${NEW_INVITATION_STEP}`,
+    freshInvitationBesideRetry: true as const,
+  });
   switch (cause.problem) {
     case "missing":
       return {
@@ -327,6 +324,88 @@ const afterFileEdit = (
   openedConfiguration !== undefined
     ? openedStep
     : DISCARD_AND_OPEN_THE_CONFIGURATION;
+
+// An invitation made or accepted over a file already in the working folder
+// runs on that file's connection, whatever the page's own is.
+const takesTheFilesConnection = ({
+  keptConfiguration,
+}: ConsoleRunContext): boolean => keptConfiguration === true;
+
+const IN_THE_FILES_CONNECTION = `under connection.server ${IN_WORKING_FOLDER_CONFIGURATION}`;
+
+const inTheRunsConnection = (context: ConsoleRunContext): string =>
+  takesTheFilesConnection(context)
+    ? IN_THE_FILES_CONNECTION
+    : "in the SFTP connection";
+
+const sftpSignIn = (
+  credential: FailureCauseOfKind<"sftp-sign-in-refused">["credential"],
+  context: ConsoleRunContext,
+): string => {
+  // alcove.yaml normally names the secret's file, so no step reads as asking
+  // for the secret itself there.
+  if (takesTheFilesConnection(context)) {
+    const username = `the username ${IN_THE_FILES_CONNECTION}`;
+    switch (credential) {
+      case undefined:
+        return `${username} and that a password or private key file is named there`;
+      case "password-and-key":
+        return `${username} and the files the password and private key are read from`;
+      case "password":
+      case "key":
+        return (
+          `${username} and the file the ` +
+          `${credential === "key" ? "private key" : "password"} is read from`
+        );
+    }
+  }
+  const secret =
+    credential === "key"
+      ? "private key"
+      : credential === "password"
+        ? "password"
+        : "credentials";
+  return `the username and ${secret} in the SFTP connection`;
+};
+
+// Whether the way back this run's screen shows leads to its connection. A new
+// invitation is refused over the files the first one left, so an invitation's
+// run changes its connection by opening them.
+const wayBackReachesConnection = ({
+  seat,
+  openedConfiguration,
+  quickExchange,
+}: ConsoleRunContext): boolean =>
+  seat === "acceptor" ||
+  openedConfiguration !== undefined ||
+  quickExchange === true;
+
+const CHOOSE_EDIT_CONNECTION = `choose "${EDIT_CONNECTION_LABEL}" on the Review & create step`;
+
+const OPEN_THE_FILES_AND_EDIT = `${DISCARD_AND_OPEN_THE_CONFIGURATION}, then ${CHOOSE_EDIT_CONNECTION}`;
+
+const TO_CHANGE_THE_CONNECTION = `To change the connection, ${OPEN_THE_FILES_AND_EDIT}.`;
+
+// For a cause the same connection may get past on a later run.
+const RUN_AGAIN_OR_CHANGE =
+  `${DISCARD_AND_OPEN_THE_CONFIGURATION}. To change the connection, ` +
+  `${CHOOSE_EDIT_CONNECTION}.`;
+
+// `check`, then a retry, then the way back to the connection where it is what
+// was wrong.
+const checkThenRetryOrChange = (
+  check: string,
+  context: ConsoleRunContext,
+): Pick<ConsoleFailureRemedy, "remedy" | "connectionMayResolve"> => {
+  const retry = `${check}, then try again.`;
+  if (takesTheFilesConnection(context))
+    return {
+      remedy: `${retry} If you correct alcove.yaml, ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`,
+    };
+  if (wayBackReachesConnection(context))
+    return { remedy: retry, connectionMayResolve: true };
+  return { remedy: `${retry} ${TO_CHANGE_THE_CONNECTION}` };
+};
 
 // A quick exchange holds no alcove.yaml, so its own alert has the checkboxes
 // (DirectRunSection). A run of an invitation left an alcove.yaml in the working
@@ -851,70 +930,93 @@ const CONSOLE_FAILURE_REMEDIES: {
   // whether to trust a key, and reads none to ask about.
   "sftp-host-key-not-trusted": undefined,
   "sftp-host-key-not-read": undefined,
-  "sftp-host-key-changed": () => ({
+  "sftp-host-key-changed": (_cause, context) => ({
     title: HOST_KEY_MISMATCH_TITLE,
-    remedy: BROWSER_HOST_KEY_MISMATCH_GUIDANCE,
+    remedy: takesTheFilesConnection(context)
+      ? "Confirm the new fingerprint with whoever runs the server before " +
+        "you accept it. If the server's administrator confirms the key was " +
+        "changed, set host_key_fingerprint " +
+        `${IN_THE_FILES_CONNECTION} to the new fingerprint, then ` +
+        `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
+      : wayBackReachesConnection(context)
+        ? BROWSER_HOST_KEY_MISMATCH_GUIDANCE
+        : "Confirm the new fingerprint with whoever runs the server before " +
+          "you accept it. If the server's administrator confirms the key was " +
+          `changed, ${OPEN_THE_FILES_AND_EDIT} and enter the new fingerprint.`,
   }),
-  "sftp-server-not-ssh": (cause) => ({
-    title: "The SFTP server did not identify itself",
-    remedy:
-      cause.answer === "closed-unanswered"
-        ? "The usual cause is a firewall that admits only listed addresses: " +
+  "sftp-server-not-ssh": (cause, context) => {
+    const title = "The SFTP server did not identify itself";
+    if (cause.answer === "closed-unanswered")
+      return {
+        title,
+        remedy:
+          "The usual cause is a firewall that admits only listed addresses: " +
           "ask whoever administers the server whether this computer's " +
-          "address may reach the SFTP port, then try again."
-        : "Check the SFTP connection's host and port, and that no proxy " +
-          "stands in front of the server, then try again.",
-  }),
+          "address may reach the SFTP port, then try again.",
+      };
+    return {
+      title,
+      ...checkThenRetryOrChange(
+        `Check the host and port ${inTheRunsConnection(context)}, and that ` +
+          "no proxy stands in front of the server",
+        context,
+      ),
+    };
+  },
   "sftp-connections-refused": () => ({
     title: SFTP_CONNECTIONS_REFUSED_TITLE,
     remedy: SFTP_CONNECTIONS_REFUSED_REMEDY,
   }),
-  "sftp-server-unreachable": ({ failure }) => ({
+  "sftp-server-unreachable": ({ failure }, context) => ({
     title: "The SFTP server could not be reached",
-    remedy:
+    ...checkThenRetryOrChange(
       failure === "name-not-resolved"
-        ? "Check the spelling of the host name in the SFTP connection, and " +
-          "that this computer can look it up, then try again."
-        : "Check the host and port in the SFTP connection, and that this " +
-          "computer's network lets it connect there, then try again.",
+        ? `Check the spelling of the host name ${inTheRunsConnection(context)}, ` +
+            "and that this computer can look it up"
+        : `Check the host and port ${inTheRunsConnection(context)}, and that ` +
+            "this computer's network lets it connect there",
+      context,
+    ),
   }),
-  "sftp-sign-in-refused": ({ credential }) => ({
+  "sftp-sign-in-refused": ({ credential }, context) => ({
+    title: SFTP_SIGN_IN_REFUSED_TITLE,
+    remedy: takesTheFilesConnection(context)
+      ? `Check ${sftpSignIn(credential, context)}. Once they are correct, ` +
+        `${DISCARD_AND_OPEN_THE_CONFIGURATION}. Running the exchange again ` +
+        "unchanged is refused the same way."
+      : wayBackReachesConnection(context)
+        ? `Check ${sftpSignIn(credential, context)}, then run the exchange ` +
+          "again. Running it again unchanged is refused the same way."
+        : `Check ${sftpSignIn(credential, context)}. ` +
+          `${TO_CHANGE_THE_CONNECTION} Running the exchange again unchanged ` +
+          "is refused the same way.",
+  }),
+  "sftp-sign-in-unfinished": ({ credential }, context) => ({
     title: SFTP_SIGN_IN_REFUSED_TITLE,
     remedy:
-      `Check the username and ${
-        credential === "key"
-          ? "private key"
-          : credential === "password"
-            ? "password"
-            : "credentials"
-      } in the SFTP connection, then run the exchange again. Running it ` +
-      "again unchanged is refused the same way.",
+      `Check ${sftpSignIn(credential, context)} before you run the exchange ` +
+      "again: a server can refuse a wrong one this way, and repeats can " +
+      "lock the account." +
+      (takesTheFilesConnection(context)
+        ? ` Once they are correct, ${DISCARD_AND_OPEN_THE_CONFIGURATION}. If ` +
+          "it stops here again, ask the server's administrator why."
+        : (wayBackReachesConnection(context)
+            ? ""
+            : ` To run it again, ${RUN_AGAIN_OR_CHANGE}`) +
+          " If they are correct and it stops here again, ask the server's " +
+          "administrator why."),
   }),
-  "sftp-sign-in-unfinished": ({ credential }) => ({
-    title: SFTP_SIGN_IN_REFUSED_TITLE,
-    remedy:
-      `Check the username and ${
-        credential === "key"
-          ? "private key"
-          : credential === "password"
-            ? "password"
-            : "credentials"
-      } in the SFTP connection before you run the exchange again: a server ` +
-      "can refuse a wrong one this way, and repeats can lock the account. If " +
-      "they are correct and it stops here again, ask the server's " +
-      "administrator why.",
-  }),
-  // An invitation made over a file already in the working folder takes its
-  // connection from that file; one accepted over it, from the accept page.
-  "sftp-folder-missing": (_cause, { keptConfiguration, seat }) => ({
+  "sftp-folder-missing": (_cause, context) => ({
     title: SFTP_FOLDER_UNUSABLE_TITLE,
     remedy:
       "Ask your partner or the server's administrator which folder to use. " +
-      (keptConfiguration === true && seat !== "acceptor"
-        ? `Correct it under connection.server ${IN_WORKING_FOLDER_CONFIGURATION} ` +
+      (takesTheFilesConnection(context)
+        ? `Correct it ${IN_THE_FILES_CONNECTION} ` +
           `or have it created, then ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
-        : "Correct it in the SFTP connection or have it created, then run " +
-          "the exchange again."),
+        : wayBackReachesConnection(context)
+          ? "Correct it in the SFTP connection or have it created, then run " +
+            "the exchange again."
+          : `Have it created if it is missing, then ${RUN_AGAIN_OR_CHANGE}`),
   }),
   "sftp-key-exchange-unsupported": () => ({
     title: "The SFTP server's key exchange is not supported here",
@@ -980,6 +1082,7 @@ export function consoleFailureForCause(
       title: string;
       message: string;
       freshInvitationBesideRetry?: true;
+      connectionMayResolve?: true;
     }
   | undefined {
   const remedyFor = CONSOLE_FAILURE_REMEDIES[cause.kind] as

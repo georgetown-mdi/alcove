@@ -20,6 +20,7 @@ import {
   UNREADABLE_HOST_PASTE,
 } from "@psi/sftpServerFields";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
+import { FINGERPRINT_OF_ANOTHER_SERVER } from "@console/SftpAuthoringForm";
 import { SftpCredentialWarnings } from "@console/SftpCredentialWarnings";
 import styles from "@styles/app.module.css";
 
@@ -1018,24 +1019,112 @@ describe("console SFTP connection authoring", () => {
       .toHaveFocus();
     // The re-enter note is for the edit case only, not a fresh add.
     expect(
-      page.getByText("never stored in the browser", { exact: false }).query(),
+      page.getByText("method and credential again", { exact: false }).query(),
     ).toBeNull();
   });
 
-  test("editing an authored connection notes the re-entered fields", async () => {
-    stubJobApi({
-      sftp: {
-        configured: true,
-        host: "sftp.example.gov",
-        port: 2222,
-      },
-    });
+  const SAVED_CONNECTION = {
+    configured: true,
+    host: "sftp.example.gov",
+    port: 2222,
+    username: "linkage",
+    hostKeyFingerprint: FINGERPRINT,
+  };
+
+  test("editing an authored connection asks for the credential alone", async () => {
+    const api = stubJobApi({ sftp: SAVED_CONNECTION });
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
     await page.getByRole("button", { name: "Edit connection" }).click();
     await expect
-      .element(page.getByText("never stored in the browser", { exact: false }))
+      .element(page.getByText("method and credential again", { exact: false }))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByLabelText("Username"))
+      .toHaveValue("linkage");
+    await expect
+      .element(page.getByLabelText("Server fingerprint"))
+      .toHaveValue(FINGERPRINT);
+
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await vi.waitFor(() =>
+      expect(
+        api.captured
+          .filter(
+            ({ url, method }) => url === "/api/jobs/sftp" && method === "PUT",
+          )
+          .map(({ body }) => JSON.parse(body ?? "{}") as unknown),
+      ).toEqual([
+        expect.objectContaining({
+          host: "sftp.example.gov",
+          port: 2222,
+          username: "linkage",
+          hostKeyFingerprint: FINGERPRINT,
+        }),
+      ]),
+    );
+  });
+
+  test("another server address removes the saved fingerprint and says so, and the first address brings it back", async () => {
+    const api = stubJobApi({ sftp: SAVED_CONNECTION });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    const address = page.getByLabelText("SFTP server address");
+    const fingerprint = page.getByLabelText("Server fingerprint");
+    const announcement = page.getByTestId("fingerprint-removed-announcement");
+    await expect.element(fingerprint).toHaveValue(FINGERPRINT);
+    await expect.element(announcement).toBeEmptyDOMElement();
+
+    await userEvent.fill(address, "sftp.other.example");
+    await expect.element(fingerprint).toHaveValue("");
+    await expect
+      .element(announcement)
+      .toMatchTextContent(FINGERPRINT_OF_ANOTHER_SERVER);
+    // Said once for the reader and once for the screen.
+    expect(
+      app.container.textContent.split(FINGERPRINT_OF_ANOTHER_SERVER),
+    ).toHaveLength(3);
+
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect.element(fingerprint).toHaveFocus();
+    expect(api.captured.some(({ method }) => method === "PUT")).toBe(false);
+
+    await userEvent.fill(address, "sftp.example.gov");
+    await expect.element(fingerprint).toHaveValue(FINGERPRINT);
+    await expect.element(announcement).toBeEmptyDOMElement();
+  });
+
+  test("a saved fingerprint the operator deleted stays deleted when they return to the saved port", async () => {
+    const second = PROBE_FINGERPRINT;
+    stubJobApi({
+      sftp: { ...SAVED_CONNECTION, hostKeyFingerprint: [FINGERPRINT, second] },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    const port = page.getByLabelText("Port");
+    const fingerprint = page.getByLabelText("Server fingerprint");
+    const announcement = page.getByTestId("fingerprint-removed-announcement");
+    await expect.element(fingerprint).toHaveValue(`${FINGERPRINT}, ${second}`);
+
+    await userEvent.fill(fingerprint, second);
+    await userEvent.fill(port, "2200");
+    await expect.element(fingerprint).toHaveValue("");
+    await expect
+      .element(announcement)
+      .toMatchTextContent(FINGERPRINT_OF_ANOTHER_SERVER);
+    await userEvent.fill(port, "2222");
+    await expect.element(fingerprint).toHaveValue(second);
+    await expect.element(announcement).toBeEmptyDOMElement();
   });
 
   test("an exchange runs a connection a quick exchange refuses, so it stays ready", async () => {

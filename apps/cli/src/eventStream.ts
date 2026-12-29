@@ -70,6 +70,7 @@ import type {
   StageEvent,
   StagesEvent,
   StreamEvent,
+  WaitingForPartnerEvent,
   WarningEvent,
   WarningSource,
 } from "@alcove/cli-contract";
@@ -170,6 +171,11 @@ export function buildStageEndEvent(
     id: redactAndSanitizeForDisplay(id),
     durationMs: toStreamCount(durationMs),
   };
+}
+
+/** Build the event for this party waiting where it meets its partner. */
+export function buildWaitingForPartnerEvent(): WaitingForPartnerEvent {
+  return { v: EVENT_STREAM_VERSION, type: "waitingForPartner" };
 }
 
 /** Build the event for a partner that is online with no connection open yet. */
@@ -656,6 +662,8 @@ export interface EventStreamEmitter {
   stages(stages: ExchangeStageDefinition[]): void;
   stage(id: string, label: string): void;
   stageEnd(id: string, durationMs: number): void;
+  /** This party is where it meets its partner, and waits for it. */
+  waitingForPartner(): void;
   /** The partner is online, before any connection to it has opened. */
   partnerReached(): void;
   /** The partner's progress figure, or `undefined` to clear it. */
@@ -722,6 +730,7 @@ function createEventStreamEmitter(
     stage: (id, label) => writer.emit(buildStageEvent(id, label)),
     stageEnd: (id, durationMs) =>
       writer.emit(buildStageEndEvent(id, durationMs)),
+    waitingForPartner: () => writer.emit(buildWaitingForPartnerEvent()),
     partnerReached: () => writer.emit(buildPartnerReachedEvent()),
     partnerProgress: (percent) =>
       writer.emit(buildPartnerProgressEvent(percent)),

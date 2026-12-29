@@ -22,18 +22,19 @@ import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConne
  *
  * - `GET` reports the in-app authored connection as the manager's explicitly
  *   mapped, credential-free projection: `{ configured: false }` or
- *   `{ configured: true, host, port?, path?, inboundPath?, outboundPath?,
- *   credentialWarnings, zeroSetupRefusal? }` -- the remote directory in
- *   whichever single form the connection holds, the split
- *   `inboundPath`/`outboundPath` pair being mutually exclusive with `path`; no
- *   username, credential reference, or fingerprint; `credentialWarnings` names
+ *   `{ configured: true, host, port?, username?, hostKeyFingerprint, path?,
+ *   inboundPath?, outboundPath?, credentialWarnings, zeroSetupRefusal? }` --
+ *   the remote directory in whichever single form the connection holds, the
+ *   split `inboundPath`/`outboundPath` pair being mutually exclusive with
+ *   `path`; no credential or credential reference; `credentialWarnings` names
  *   any credential field that resolves inside the data root or rendezvous
  *   mount (field and directory only); `zeroSetupRefusal` is the token a
  *   zero-setup create would refuse the connection with. Either form adds
  *   `pastedCredentialEndsWithContainer: true` where a pasted credential's file
  *   goes with the container. The console web build
- *   gates the run-SFTP-here behavior and authors an invitation endpoint from
- *   this locator.
+ *   gates the run-SFTP-here behavior, authors an invitation endpoint from
+ *   the host, port and folders, and fills in the form that edits the
+ *   connection.
  * - `PUT` authors the connection from a file-reference credential body. A
  *   validation failure is a `400` naming a field path, never a value.
  * - `DELETE` forgets the authored connection (idempotent `204`).

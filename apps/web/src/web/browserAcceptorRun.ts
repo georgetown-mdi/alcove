@@ -8,6 +8,7 @@ import {
   HELD_ID_RUN_NOTICE,
   undeclaredColumnsRunNotice,
 } from "@psi/runWarnings";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { acceptedInvitationPin } from "@psi/browserSigning";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { createBrowserExchangeDriver } from "@psi/exchangeDriver";
@@ -16,9 +17,9 @@ import { loadWebPsiEngine } from "@psi/webPsiEngine";
 import { openOneShotPeerConnection } from "@psi/exchangeLifecycle";
 import { openRunConnectionWithRelayFallback } from "@psi/transport/relayFallback";
 
-import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
 import { oneOffRunRelayPlan } from "@exchange/oneOffTurnKey";
 import { openHostedSftpRun } from "@exchange/hostedSftpRun";
+import { stagesFor } from "@exchange/exchangeRun";
 
 import { prepareAcceptorExchange } from "./acceptorExchange";
 

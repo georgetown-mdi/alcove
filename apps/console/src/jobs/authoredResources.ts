@@ -518,14 +518,17 @@ export class AuthoredResources {
    * The credential-free projection of the authored SFTP connection for
    * `GET /api/jobs/sftp`, or null when none is authored. Explicitly mapped
    * field-by-field (never a spread) so only the locator fields {host, port, and
-   * whichever remote-directory form the entry holds}, the warnings, and the
-   * direct-run refusal token can ever cross the response boundary.
+   * whichever remote-directory form the entry holds}, the username, the
+   * server's fingerprint, the warnings, and the direct-run refusal token can
+   * ever cross the response boundary.
    */
   sftpProjection(): SftpConnectionProjection | null {
     const entry = this.authoredSftpServer;
     if (entry === undefined) return null;
     const projection: SftpConnectionProjection = { host: entry.host };
     if (entry.port !== undefined) projection.port = entry.port;
+    if (entry.username !== undefined) projection.username = entry.username;
+    projection.hostKeyFingerprint = entry.hostKeyFingerprint;
     if (entry.path !== undefined) projection.path = entry.path;
     if (entry.inboundPath !== undefined)
       projection.inboundPath = entry.inboundPath;

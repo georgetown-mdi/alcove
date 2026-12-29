@@ -18,8 +18,9 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
 
-import { WAITING_STAGE_ID, stagesFor } from "@exchange/exchangeRun";
+import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
+import { stagesFor } from "@exchange/exchangeRun";
 
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";

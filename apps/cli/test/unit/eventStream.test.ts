@@ -53,6 +53,7 @@ import {
   buildPartnerReachedEvent,
   buildStageEvent,
   buildStagesEvent,
+  buildWaitingForPartnerEvent,
   buildWarningEvent,
   classifyTerminalError,
   openEventStream,
@@ -141,6 +142,7 @@ function validateEvent(event: unknown): event is StreamEvent {
           Number.isInteger(event[k] as number) &&
           (event[k] as number) >= 0,
       );
+    case "waitingForPartner":
     case "partnerReached":
       return Object.keys(event).length === 2;
     case "partnerProgress":
@@ -513,10 +515,13 @@ test("a stageEnd event pairs an id with a whole-millisecond duration", () => {
   expect(event.durationMs).toBe(512);
 });
 
-test("a partnerReached event has no field of its own", () => {
-  const event = buildPartnerReachedEvent();
-  expect(validateEvent(event)).toBe(true);
-  expect(event).toStrictEqual({ v: 1, type: "partnerReached" });
+test("a waitingForPartner and a partnerReached event have no field of their own", () => {
+  const waiting = buildWaitingForPartnerEvent();
+  expect(validateEvent(waiting)).toBe(true);
+  expect(waiting).toStrictEqual({ v: 1, type: "waitingForPartner" });
+  const reached = buildPartnerReachedEvent();
+  expect(validateEvent(reached)).toBe(true);
+  expect(reached).toStrictEqual({ v: 1, type: "partnerReached" });
 });
 
 test("a partnerProgress event states the partner's figure, and none to clear it", () => {
