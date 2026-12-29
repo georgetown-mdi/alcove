@@ -377,6 +377,14 @@ describe("console strand recovery panel", () => {
     await expect
       .element(page.getByRole("dialog").getByText(DISCARD_KEEPS_EXCHANGE_FILES))
       .toBeInTheDocument();
+    await expect
+      .poll(() =>
+        page.getByRole("dialog").element().contains(document.activeElement),
+      )
+      .toBe(true);
+    const read = document.activeElement?.textContent;
+    expect(read).toContain("This cannot be undone");
+    expect(read?.endsWith(DISCARD_KEEPS_EXCHANGE_FILES)).toBe(true);
     expect(
       api.captured.some(
         (r) => r.url === "/api/jobs/job-live" && r.method === "DELETE",
@@ -1165,6 +1173,9 @@ describe("console strand recovery panel", () => {
     await page.getByRole("button", { name: "Discard folder" }).click();
     const dialog = page.getByRole("dialog");
     await expect.element(dialog.getByText(".alcove.key")).toBeInTheDocument();
+    await expect
+      .poll(() => document.activeElement?.textContent)
+      .toMatch(/\.alcove\.key.*This cannot be undone\.$/);
     await expect
       .element(dialog.getByText("alcove-results-<time>.csv"))
       .toBeInTheDocument();

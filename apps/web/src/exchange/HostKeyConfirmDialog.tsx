@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Button, Group, Modal, Text } from "@mantine/core";
+import { Button, Group, Text } from "@mantine/core";
 import { flushSync } from "react-dom";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { QuestionDialog } from "@components/QuestionDialog";
 import styles from "@styles/app.module.css";
 
 import type {
@@ -90,51 +91,51 @@ export function useHostKeyConfirmation(
   );
 
   const dialog = (
-    <Modal
+    <QuestionDialog
       opened={pending !== undefined}
       onClose={() => pending?.answer(false)}
       title={HOST_KEY_CONFIRM_TITLE}
-      centered
-      transitionProps={{ duration: 0 }}
+      says={
+        pending !== undefined && (
+          <>
+            <Text size="sm">
+              No fingerprint is set for this server. Ask its administrator for
+              the fingerprint, and trust the key only if the two match.
+            </Text>
+            <Text size="sm" mt="xs">
+              {trustEffect}
+            </Text>
+            <dl>
+              <dt>Server</dt>
+              <dd className={`${styles.mono} ${styles.wrapLongText}`}>
+                {sanitizeForDisplay(pending.server.host)}
+              </dd>
+              {pending.server.port !== undefined && (
+                <>
+                  <dt>Port</dt>
+                  <dd className={styles.mono}>{pending.server.port}</dd>
+                </>
+              )}
+              <dt>Key type</dt>
+              <dd className={styles.mono}>
+                {sanitizeForDisplay(pending.presented.keyType)}
+              </dd>
+              <dt>Fingerprint</dt>
+              <dd className={`${styles.mono} ${styles.wrapLongText}`}>
+                {sanitizeForDisplay(pending.presented.fingerprint)}
+              </dd>
+            </dl>
+          </>
+        )
+      }
     >
-      {pending !== undefined && (
-        <>
-          <Text size="sm">
-            No fingerprint is set for this server. Ask its administrator for the
-            fingerprint, and trust the key only if the two match.
-          </Text>
-          <Text size="sm" mt="xs">
-            {trustEffect}
-          </Text>
-          <dl>
-            <dt>Server</dt>
-            <dd className={`${styles.mono} ${styles.wrapLongText}`}>
-              {sanitizeForDisplay(pending.server.host)}
-            </dd>
-            {pending.server.port !== undefined && (
-              <>
-                <dt>Port</dt>
-                <dd className={styles.mono}>{pending.server.port}</dd>
-              </>
-            )}
-            <dt>Key type</dt>
-            <dd className={styles.mono}>
-              {sanitizeForDisplay(pending.presented.keyType)}
-            </dd>
-            <dt>Fingerprint</dt>
-            <dd className={`${styles.mono} ${styles.wrapLongText}`}>
-              {sanitizeForDisplay(pending.presented.fingerprint)}
-            </dd>
-          </dl>
-          <Group mt="md">
-            <Button variant="default" onClick={() => pending.answer(false)}>
-              Do not trust it
-            </Button>
-            <Button onClick={() => pending.answer(true)}>Trust this key</Button>
-          </Group>
-        </>
-      )}
-    </Modal>
+      <Group mt="md">
+        <Button variant="default" onClick={() => pending?.answer(false)}>
+          Do not trust it
+        </Button>
+        <Button onClick={() => pending?.answer(true)}>Trust this key</Button>
+      </Group>
+    </QuestionDialog>
   );
 
   return { confirmPresentedKey, dialog };

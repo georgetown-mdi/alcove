@@ -128,13 +128,16 @@ async function typeAccountByKeyboard(): Promise<void> {
 const keyQuestion = () =>
   page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
 
-/** The question about the server's key takes focus and passes both scans. */
+/** The question about the server's key opens with the focus on what it says,
+ * the fingerprint included, and passes both scans. */
 async function keyQuestionByKeyboard(): Promise<void> {
   const dialog = keyQuestion();
   await expect.element(dialog).toMatchTextContent(FINGERPRINT);
   await expect
-    .poll(() => dialog.element().contains(document.activeElement))
-    .toBe(true);
+    .poll(() => document.activeElement?.textContent)
+    .toContain(FINGERPRINT);
+  expect(dialog.element().contains(document.activeElement)).toBe(true);
+  expect(document.activeElement?.textContent).not.toContain("Trust this key");
   expectNoAccessibilityViolations(dialog.element());
   await expectNoAxeViolations(dialog.element());
   await expectLayoutHolds(dialog.element());

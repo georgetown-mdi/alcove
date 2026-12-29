@@ -1,6 +1,8 @@
 import { useState } from "react";
 
-import { Button, Group, Modal } from "@mantine/core";
+import { Button, Group } from "@mantine/core";
+
+import { QuestionDialog } from "./QuestionDialog";
 
 import type { ReactNode } from "react";
 
@@ -50,14 +52,12 @@ export function ConfirmedActionButton({
           {...trigger}
         />
       )}
-      <Modal
+      <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
         title={`${label}?`}
-        centered
-        transitionProps={{ duration: 0 }}
+        says={<p>{statement}</p>}
       >
-        <p>{statement}</p>
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
@@ -73,7 +73,7 @@ export function ConfirmedActionButton({
             {label}
           </Button>
         </Group>
-      </Modal>
+      </QuestionDialog>
     </>
   );
 }
