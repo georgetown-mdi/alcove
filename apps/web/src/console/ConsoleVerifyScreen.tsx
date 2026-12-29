@@ -20,6 +20,7 @@ import { VERIFY_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpos
 import { WorkShell } from "@exchange/WorkShell";
 import { fetchJobInputs } from "@psi/jobClient/workInputClient";
 import { postConsoleVerify } from "@psi/jobClient/verifyReceiptClient";
+import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
 import styles from "@styles/app.module.css";
 
@@ -129,17 +130,17 @@ export function ConsoleVerifyScreen() {
   const inputChosen =
     files.input !== undefined || inputFolderFile !== undefined;
   const oneCsvChosen = inputChosen !== (files.result !== undefined);
-  const canVerify =
-    record !== undefined &&
-    !oneCsvChosen &&
-    !running &&
-    (!inputChosen || delimiter.ok);
-  const checkingLine = running ? "Checking..." : "";
-  const inputsLine = oneCsvChosen
+  const missingLine = oneCsvChosen
     ? "Choose both your input and your result, or neither."
     : record === undefined
       ? "Choose the exchange record or signed receipt to verify."
-      : "Ready to verify.";
+      : inputChosen && !delimiter.ok
+        ? "Enter the field separator your file uses to verify."
+        : undefined;
+  const canVerify = missingLine === undefined && !running;
+  const checkingLine = running ? "Checking..." : "";
+  const inputsLine = missingLine ?? "Ready to verify.";
+  const spokenInputsLine = useSettledAfterTyping(inputsLine);
 
   async function verify() {
     if (record === undefined) return;
@@ -304,7 +305,7 @@ export function ConsoleVerifyScreen() {
         {/* Two regions, so that the inputs' line is not spoken again over the
             verdict as the check ends. */}
         <VisuallyHidden role="status" data-testid="inputs-announcement">
-          {inputsLine}
+          {spokenInputsLine}
         </VisuallyHidden>
         <VisuallyHidden role="status" data-testid="checking-announcement">
           {checkingLine}

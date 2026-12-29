@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
@@ -284,6 +284,40 @@ describe("the console verify page's field delimiter", () => {
     await verifyAndWait();
     expect(verifyBodies).toHaveLength(3);
     expect(verifyBodies[2]).not.toHaveProperty("csvDelimiter");
+  });
+});
+
+describe("the console verify page's line where the separator is refused", () => {
+  const MISSING = "Enter the field separator your file uses to verify.";
+
+  test("asks for it, and says so and what follows only outside the field", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleVerifyScreen));
+    await pickRecordInputAndResult();
+    await expect.element(statusLine()).toHaveTextContent("Ready to verify.");
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+
+    await page
+      .getByLabelText("How your file separates fields")
+      .selectOptions("Other");
+    await expect.element(statusLine()).toHaveTextContent(MISSING);
+    await expect.element(verifyButton()).toBeDisabled();
+    await expect.poll(() => listening.heard()).toEqual([MISSING]);
+
+    await userEvent.click(page.getByLabelText("Field separator character"));
+    await userEvent.keyboard("ab");
+    await expect.element(statusLine()).toHaveTextContent(MISSING);
+    await userEvent.keyboard("{Backspace}{Backspace}|");
+    await expect.element(statusLine()).toHaveTextContent("Ready to verify.");
+    await expect.element(verifyButton()).toBeEnabled();
+    await flushPendingUpdates();
+    expect(listening.heard()).toEqual([MISSING]);
+
+    await userEvent.tab();
+    await expect
+      .poll(() => listening.heard())
+      .toEqual([MISSING, "Ready to verify."]);
   });
 });
 
