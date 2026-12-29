@@ -31,7 +31,7 @@ import {
   hmacSha256,
   toBase64Url,
 } from "@alcove/crypto-primitives/crypto";
-import { encodeRawInvitation } from "../utils/support.ts";
+import { encodeRawInvitation } from "../utils/rawInvitation.ts";
 
 const SECRET = "A".repeat(43);
 const terms = getDefaultLinkageTerms("Agency A");

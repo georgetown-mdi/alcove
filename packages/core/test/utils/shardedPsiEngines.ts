@@ -1,9 +1,6 @@
 // The engines the sharded engine's two test files build, and the fixed
 // permutations that make two of them comparable byte for byte.
 
-import { vi } from "vitest";
-import type { Mock } from "vitest";
-
 import type { PackedEngine } from "@openmined/psi.js/packed";
 
 import {
@@ -53,10 +50,15 @@ export function shardedEngine(
 
 // Every permutation an engine draws is the one fixed for its size, so two
 // engines under the same key reorder under the same `pi` and `sigma`. Each
-// draw gets its own copy, which the engine zeroes when it is discarded.
-export function fixEveryPermutation(): Mock<(size: number) => HeldPermutation> {
+// draw gets its own copy, which the engine zeroes when it is discarded. `spyOn`
+// is the caller's `vi.spyOn` of `draw`, as no file under `src/` loads vitest.
+export function fixEveryPermutation<Spy>(
+  spyOn: (owner: typeof HeldPermutation) => {
+    mockImplementation: (draw: (size: number) => HeldPermutation) => Spy;
+  },
+): Spy {
   const fixed = new Map<number, Int32Array>();
-  return vi.spyOn(HeldPermutation, "draw").mockImplementation((size) => {
+  return spyOn(HeldPermutation).mockImplementation((size) => {
     let order = fixed.get(size);
     if (order === undefined) {
       order = drawUniformPermutation(size);

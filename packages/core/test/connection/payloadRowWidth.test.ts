@@ -15,7 +15,7 @@ import type { PreparedExchange } from "../../src/exchange.ts";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames.ts";
 import { plainPayload } from "../utils/plainPayload.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 
 // A payload row must supply exactly one value per named column, or the
 // record's readable governance list and its committed values fall out of

@@ -5,7 +5,7 @@ import PSI from "@openmined/psi.js";
 import { entityClusters } from "../../src/psi/entityClosure.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import type { Column } from "../utils/candidateSetBounds.ts";
-import { runCascade, tablesOf } from "../utils/support.ts";
+import { runCascade, tablesOf } from "../utils/psiRuns.ts";
 
 // A candidate set under `many-to-many`, held against a reference built from the
 // two parties' incidences: the oracle is correct by construction where

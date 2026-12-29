@@ -5,7 +5,7 @@ import {
   buildStandardizedDataset,
   StandardizedKeyIterable,
 } from "@alcove/standardization/standardization";
-import { makeParticipant } from "../utils/support.ts";
+import { makeParticipant } from "../utils/psiRuns.ts";
 import { linkViaPSI } from "../../src/psi/cascadeLink.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

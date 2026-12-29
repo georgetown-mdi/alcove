@@ -10,7 +10,7 @@ import {
   assertIndexTableNamesEachPseudonym,
   assertResponseElementsDistinct,
   decodeIndexTable,
-} from "../../src/internal/psi/countOnlyPermutation.ts";
+} from "../../src/testing/psi/countOnlyIndexTable.ts";
 import {
   decodeFixedWidthIndexTable,
   decodeRaggedIndexTable,

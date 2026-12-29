@@ -1143,8 +1143,8 @@ A helper used by one group of tests moves with that group when the file
 splits. A helper used across a workspace's own test tree lives in that
 workspace's test tree -- `packages/core/test/utils/`, `apps/cli/test/`,
 `apps/web/test/utils/`, `apps/console/test/utils/` are the four today. In core,
-`packages/core/test/utils/support.ts` holds the helpers core's suites
-share, so a suite imports them rather than defining its own copy. A
+each file of `packages/core/test/utils/` holds the helpers of one subject, so a
+suite imports them rather than defining its own copy. A
 helper more than one workspace needs takes one of the two channels documented in
 [Shared test material](#shared-test-material) below -- core's `testing/` folder
 or `@alcove/testkit` -- whose admission rule lives there, not here; see also

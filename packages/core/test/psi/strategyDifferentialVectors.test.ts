@@ -18,7 +18,7 @@ import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
 import { mirrorCardinality, type Column } from "../utils/candidateSetBounds.ts";
 import { entityClusters } from "../../src/psi/entityClosure.ts";
-import { runCascade, runSinglePass, tablesOf } from "../utils/support.ts";
+import { runCascade, runSinglePass, tablesOf } from "../utils/psiRuns.ts";
 
 // The closure step every reader of a both-sided table runs locally over it, so
 // a table asserted equal between the strategies is asserted equal in the

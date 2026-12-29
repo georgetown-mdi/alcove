@@ -33,7 +33,7 @@ import {
   stubListing,
   withCapturedLines,
 } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 import {
   HELLO_MAX_BYTES,
   peerIdLengthRefusal,

@@ -57,7 +57,7 @@ import {
   capReadsAtMaxBytes,
   makeMockClient,
   type MockClientOptions,
-} from "../utils/support.ts";
+} from "../utils/memoryFileTransport.ts";
 
 describe("messageFilename", () => {
   test("no-timestamp form is <id>-<byteCount>.json", () => {

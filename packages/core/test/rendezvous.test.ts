@@ -1,12 +1,11 @@
 import { describe, expect, test } from "vitest";
 
+import { RENDEZVOUS_ROLES, deriveRendezvousPeerId } from "../src/rendezvous.ts";
 import {
-  RENDEZVOUS_ROLES,
   authorityMovingSignalingField,
   bareSignalingAuthority,
-  deriveRendezvousPeerId,
   isBareSignalingHost,
-} from "../src/rendezvous.ts";
+} from "../src/config/signalingServerAddress.ts";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { fromBase64Url, toHex } from "@alcove/crypto-primitives/crypto";
 

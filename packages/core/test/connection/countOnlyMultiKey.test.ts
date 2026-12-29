@@ -18,7 +18,7 @@ import {
 } from "../utils/countOnlyEveryKey.ts";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
-import { runCascade, tablesOf } from "../utils/support.ts";
+import { runCascade, tablesOf } from "../utils/psiRuns.ts";
 
 // The count-only construction over every agreed key against a one-to-one
 // `psi` cascade over the same keys and data, two in-memory parties each

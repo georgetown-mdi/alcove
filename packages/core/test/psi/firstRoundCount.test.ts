@@ -16,7 +16,10 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 
 import type { CSVRow } from "@alcove/csv/file";
 import type { PsiProgress } from "../../src/psi/participant.ts";
-import { distinctFirstName, preparedFirstNames } from "../utils/support.ts";
+import {
+  distinctFirstName,
+  preparedFirstNames,
+} from "../utils/preparedExchange.ts";
 
 // The first-round count reads the prepared dataset, before any connection.
 // The per-set maximum is lowered so the bound is reached with a few hundred

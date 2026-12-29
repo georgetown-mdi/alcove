@@ -50,11 +50,8 @@ import { runExchange } from "../../src/exchange.ts";
 import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
-import {
-  distinctFirstName,
-  makeParticipant,
-  prepared,
-} from "../utils/support.ts";
+import { distinctFirstName, prepared } from "../utils/preparedExchange.ts";
+import { makeParticipant } from "../utils/psiRuns.ts";
 
 const psiLibrary = await PSI();
 

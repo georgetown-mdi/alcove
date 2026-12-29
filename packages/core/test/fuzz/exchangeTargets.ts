@@ -15,7 +15,7 @@ import {
   declaredKeyWidths,
   mirrorCardinality,
 } from "../utils/candidateSetBounds.ts";
-import { makeParticipant } from "../utils/support.ts";
+import { makeParticipant } from "../utils/psiRuns.ts";
 import { engineBackends, fixedKeyLibrary } from "./engineTargets.ts";
 import {
   caseSeed,

@@ -24,7 +24,7 @@ import {
 } from "@alcove/connection/webrtcOutboundBound";
 import { RoundCapacityError, RoundSetLimitError } from "@alcove/errors/errors";
 import { assertFirstRoundWithinSetMaximum } from "../../src/exchange/firstRoundCapacity.ts";
-import { encodeIndexTable } from "../../src/internal/psi/countOnlyPermutation.ts";
+import { encodeIndexTable } from "../../src/testing/psi/countOnlyIndexTable.ts";
 import { linkViaCountOnlyPSI } from "../../src/internal/psi/countOnlyRounds.ts";
 import {
   PSIParticipant,
@@ -32,7 +32,7 @@ import {
 } from "../../src/psi/participant.ts";
 import { InProcessPsiEngine } from "../../src/psi/psiEngine.ts";
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 
 // A count-only round's index table goes in one frame of 4 * n_S bytes, not in
 // parts (docs/spec/PSI_C.md, PSI-C, The sender's pseudonyms and the index

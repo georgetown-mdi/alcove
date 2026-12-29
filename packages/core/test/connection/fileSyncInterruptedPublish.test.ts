@@ -18,7 +18,7 @@ import {
   joiningName,
   makeConnectedConn,
 } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 const OWN_ID = "00000000-0000-4000-8000-000000000001";
 const PEER_ID = "ffffffff-ffff-4fff-bfff-ffffffffffff";

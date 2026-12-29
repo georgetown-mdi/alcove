@@ -11,7 +11,7 @@ import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import logLibrary from "loglevel";
 
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 import { expectRejectionKind } from "../utils/expectRejection.ts";
 
 // These tests exercise `fromEventConnection` over the *real* FileSyncConnection

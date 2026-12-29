@@ -1,5 +1,5 @@
 // The connection builders the file-sync suites share: a FileSyncConnection
-// driven against the in-memory transport in support.ts, and the
+// driven against the in-memory transport in memoryFileTransport.ts, and the
 // readers that reach the connection state a test cannot see from outside.
 
 import {
@@ -9,7 +9,10 @@ import {
 } from "../../src/connection/fileSyncConnection.ts";
 import type { FileDropConnectionConfig } from "@alcove/connection-settings/connection";
 import { sizedControlName } from "../../src/connection/fileSyncNames.ts";
-import { makeMockClient, type MockClientOptions } from "./support.ts";
+import {
+  makeMockClient,
+  type MockClientOptions,
+} from "./memoryFileTransport.ts";
 import {
   withCapturedLogs,
   type LogEntry,

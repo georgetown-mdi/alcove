@@ -17,7 +17,7 @@ import {
   distinctFirstName,
   firstNameTerms,
   prepared,
-} from "../utils/support.ts";
+} from "../utils/preparedExchange.ts";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PsiEngine, PsiEngineMode } from "../../src/psi/psiEngine.ts";

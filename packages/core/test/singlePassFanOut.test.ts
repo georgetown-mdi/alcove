@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { makeParticipant } from "./utils/support.ts";
+import { makeParticipant } from "./utils/psiRuns.ts";
 import {
   prepareForExchange,
   runExchange,

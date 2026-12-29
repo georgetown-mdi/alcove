@@ -16,7 +16,7 @@ import type {
   LinkageKeyElement,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { prepared } from "./utils/support.ts";
+import { prepared } from "./utils/preparedExchange.ts";
 
 // The terms Alcove ships, driven through the exchange boundary: the fields
 // and keys getDefaultLinkageTerms emits, under the strategy it emits them

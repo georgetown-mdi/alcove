@@ -17,7 +17,7 @@ import {
   type MessageConnection,
 } from "@alcove/connection/messageConnection";
 import { recordingConnection } from "../utils/recordingConnection.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 
 // --- Fixtures ----------------------------------------------------------------
 

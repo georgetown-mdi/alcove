@@ -22,7 +22,7 @@ import {
   firstNameTerms,
   prepared,
   withSentNote,
-} from "../utils/support.ts";
+} from "../utils/preparedExchange.ts";
 
 // End-to-end coverage of the record boundary in runExchange: two parties run
 // a full exchange over an in-memory pipe (real PSI), and we assert the

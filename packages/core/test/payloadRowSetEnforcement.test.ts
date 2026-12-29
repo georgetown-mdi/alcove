@@ -45,7 +45,7 @@ import {
   verifyExchangeRecord,
 } from "../src/records/recordVerification.ts";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { firstNameAndSentNote, prepared } from "./utils/support.ts";
+import { firstNameAndSentNote, prepared } from "./utils/preparedExchange.ts";
 
 import type { CSVRow } from "@alcove/csv/file";
 import type { PartnerPayload } from "../src/payloadExchange.ts";

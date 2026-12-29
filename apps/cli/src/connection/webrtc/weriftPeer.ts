@@ -25,10 +25,8 @@ import {
   RELAY_CREDENTIAL_MAX_TTL_SECONDS,
   selectRunRelay,
 } from "@alcove/core/relayCredential";
-import {
-  deriveRendezvousPeerId,
-  signalingServerRefusal,
-} from "@alcove/core/rendezvous";
+import { deriveRendezvousPeerId } from "@alcove/core/rendezvous";
+import { signalingServerRefusal } from "@alcove/core/config/signalingServerAddress";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,

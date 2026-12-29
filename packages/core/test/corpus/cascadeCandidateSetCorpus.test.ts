@@ -25,7 +25,7 @@ import {
   type Column,
 } from "../utils/candidateSetBounds.ts";
 import { readPartFrame } from "../utils/matchedListPartFrames.ts";
-import { makeParticipant, runCascade, settleWithin } from "../utils/support.ts";
+import { makeParticipant, runCascade, settleWithin } from "../utils/psiRuns.ts";
 import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 // The conformance corpus over ragged and fanned-out inputs together that

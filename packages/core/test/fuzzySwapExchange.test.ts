@@ -22,7 +22,7 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { prepared } from "./utils/support.ts";
+import { prepared } from "./utils/preparedExchange.ts";
 
 const psiLibrary = await PSI();
 

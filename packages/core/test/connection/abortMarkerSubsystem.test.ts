@@ -15,7 +15,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
-import { capReadsAtMaxBytes } from "../utils/support.ts";
+import { capReadsAtMaxBytes } from "../utils/memoryFileTransport.ts";
 
 // Direct unit tests of the subsystem with injected fakes: a pass-through budget,
 // a recording logger, and a client whose every method is a vi.fn(), so each

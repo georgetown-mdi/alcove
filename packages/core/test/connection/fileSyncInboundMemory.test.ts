@@ -18,7 +18,7 @@ import {
   SINGLE_CALL_ENVELOPE_VERSION,
 } from "../../src/connection/encryptedMessageConnection.ts";
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 import type { InboundFrameMemoryCheck } from "../../src/connection/fileSyncMessageLoop.ts";
 

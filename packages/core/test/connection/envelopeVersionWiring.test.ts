@@ -15,7 +15,7 @@ import {
   makeRendezvousPair,
   runPoller,
 } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 // The envelope-version wiring from the key exchange to the file-sync frames,
 // driven at this build's envelope version 2. Each party's first frame and every

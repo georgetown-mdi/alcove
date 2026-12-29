@@ -10,7 +10,7 @@ import {
 } from "../../src/connection/fileSyncConnection.ts";
 import { ackMarkerName } from "../../src/connection/fileSyncNames.ts";
 import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 import {
   helloName,
   joiningName,

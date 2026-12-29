@@ -11,7 +11,7 @@ import {
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { partnerStepWaitMs } from "../../src/internal/connection/partnerStepWait.ts";
 import { runExchange } from "../../src/exchange.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";

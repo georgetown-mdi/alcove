@@ -30,7 +30,7 @@ import {
   distinctFirstName,
   prepared,
   preparedFirstNames,
-} from "../utils/support.ts";
+} from "../utils/preparedExchange.ts";
 
 // The first-round check every channel runs reads the prepared dataset,
 // before any connection. The per-set maximum is lowered so the boundary is

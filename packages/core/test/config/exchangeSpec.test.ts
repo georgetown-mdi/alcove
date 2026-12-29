@@ -31,7 +31,7 @@ import {
   MAX_NESTING_DEPTH,
   MAX_NODE_COUNT,
 } from "@alcove/document-schema/camelizeKeys";
-import { minimalSsnTerms } from "../utils/support.ts";
+import { minimalSsnTerms } from "../utils/preparedExchange.ts";
 
 // Minimal valid components used as a base.
 const minimalConnection = {

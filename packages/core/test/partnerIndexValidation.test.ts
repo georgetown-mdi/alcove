@@ -54,7 +54,7 @@ import {
   tablesOf,
   type Deviation,
   type Party,
-} from "./utils/support.ts";
+} from "./utils/psiRuns.ts";
 
 // Every index list a party receives from its partner addresses rows or
 // per-round positions the RECEIVING party owns, so each is checked against that

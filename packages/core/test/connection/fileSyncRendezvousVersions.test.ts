@@ -28,7 +28,7 @@ import {
   makeConnectedConn,
   makeRendezvousPair,
 } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 const ID_LOW = "00000000-0000-4000-8000-000000000001";
 const ID_HIGH = "ffffffff-ffff-4fff-bfff-ffffffffffff";

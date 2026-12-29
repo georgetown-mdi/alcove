@@ -12,7 +12,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { bareSignalingAuthority } from "@alcove/core/rendezvous";
+import { bareSignalingAuthority } from "@alcove/core/config/signalingServerAddress";
 import { parseBoundedJson } from "@alcove/untrusted-text/boundedJson";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 

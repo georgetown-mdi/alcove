@@ -15,7 +15,7 @@ import { keyTypeFromBlob } from "../src/utils/sshHostKey.ts";
 import { runExchange } from "../src/exchange.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { PresentedHostKey } from "../src/utils/sshHostKey.ts";
-import { prepared } from "./utils/support.ts";
+import { prepared } from "./utils/preparedExchange.ts";
 
 // Cross-party reconciliation of the SFTP host-key fingerprint. Each party
 // advertises the host key it observed in the authenticated post-handshake

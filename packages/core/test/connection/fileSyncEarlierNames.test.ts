@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { FileSyncConnection } from "../../src/connection/fileSyncConnection.ts";
 import { isPeerWaitTimeout } from "@alcove/errors/errors";
 import { LOCK_HELLO_BODY } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import {
   makeConnectedConn,

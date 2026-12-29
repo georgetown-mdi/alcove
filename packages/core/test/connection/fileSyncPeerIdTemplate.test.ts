@@ -22,7 +22,7 @@ import { UsageError, isPeerWaitTimeout } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { helloName, joiningName } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 const DIR = "/test";
 const TEMPLATE = "site_%Y%m%d-%H%M%S-%K";

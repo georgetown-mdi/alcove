@@ -23,7 +23,7 @@ import {
 import { readPartFrame } from "./matchedListPartFrames.ts";
 import { RESOLVED_TABLE_LAYOUT } from "../../src/internal/psi/uint32ListParts.ts";
 import { recordingConnection } from "./recordingConnection.ts";
-import { makeParticipant, runCascade, tablesOf } from "./support.ts";
+import { makeParticipant, runCascade, tablesOf } from "./psiRuns.ts";
 
 // The one-to-one resolution against the greedy sweep it replaced, run through
 // the whole protocol over every input up to a stated size. A test file mocks

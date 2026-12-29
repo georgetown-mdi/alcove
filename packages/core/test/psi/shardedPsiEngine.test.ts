@@ -160,7 +160,7 @@ describe("the sharded engine in the count-only-permuted mode", () => {
   test.for([2, 3, 5])(
     "across %i engines the primary answers the whole request, to one engine's bytes under the same pi, at a size the other modes split",
     async (engines) => {
-      fixEveryPermutation();
+      fixEveryPermutation((owner) => vi.spyOn(owner, "draw"));
       const permuted = answeringEngines(mode, engines);
       const split = answeringEngines("identifier-revealing", engines);
       const single = keyedEngine(wasm, "starter", mode);
@@ -208,7 +208,7 @@ describe("the sharded engine in the count-only-permuted mode", () => {
   );
 
   test("a request short of its declared records is refused for its element count, before pi is drawn", async () => {
-    const draws = fixEveryPermutation();
+    const draws = fixEveryPermutation((owner) => vi.spyOn(owner, "draw"));
     const sharded = shardedEngine(wasm, "starter", mode, 3);
     const joiner = keyedEngine(wasm, "joiner", mode);
     try {

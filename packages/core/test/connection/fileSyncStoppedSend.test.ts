@@ -15,7 +15,7 @@ import {
   isMessageName,
 } from "../../src/connection/fileSyncNames.ts";
 import { abortMarkerName } from "../../src/internal/connection/abortMarker.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 const DIR = "/test";
 const SELF = "self";

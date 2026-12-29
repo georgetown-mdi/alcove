@@ -44,7 +44,7 @@ import type {
 import type { CSVRow } from "@alcove/csv/file";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import { plainPayload } from "../utils/plainPayload.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 
 // The cardinality runExchange passes to the linkage strategies comes from the
 // agreed `deduplicate` settings. Both strategies run every cardinality the

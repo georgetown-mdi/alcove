@@ -20,7 +20,8 @@ import type {
   ConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import { encodeRawInvitation, minimalSsnTerms } from "../utils/support.ts";
+import { encodeRawInvitation } from "../utils/rawInvitation.ts";
+import { minimalSsnTerms } from "../utils/preparedExchange.ts";
 
 const VALID_SECRET = "A".repeat(43);
 

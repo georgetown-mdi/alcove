@@ -41,7 +41,7 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RunExchangeOptions } from "../../src/exchange.ts";
 import type { PartnerCertificateRefusalKind } from "../../src/exchange/signingChecks.ts";
-import { firstNameTerms, prepared } from "../utils/support.ts";
+import { firstNameTerms, prepared } from "../utils/preparedExchange.ts";
 
 /** The step a first contact's check-failure message adds to the registered
  * literal, written out whole so a byte moving in core fails here. */

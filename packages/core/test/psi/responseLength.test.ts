@@ -29,7 +29,7 @@ import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts
 import { UNBOUNDED_PSI_ELEMENTS } from "../utils/psiElementBounds.ts";
 import { asOnePsiSetPart } from "../utils/psiSetPart.ts";
 import { fanOutFreeBounds } from "../utils/singlePassBounds.ts";
-import { makeParticipant } from "../utils/support.ts";
+import { makeParticipant } from "../utils/psiRuns.ts";
 
 const psiLibrary = await PSI();
 

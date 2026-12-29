@@ -11,7 +11,7 @@ import {
   isReceiveDeadlineFailure,
 } from "@alcove/connection/messageConnection";
 import { MESSAGE_HEADER_BYTES } from "@alcove/connection/fileSyncFraming";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 const ID_A = "00000000-0000-4000-8000-000000000001";
 const ID_B = "ffffffff-ffff-4fff-bfff-ffffffffffff";

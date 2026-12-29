@@ -36,7 +36,7 @@ import {
   readHello,
 } from "@alcove/connection/versionHello";
 import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 vi.mock("@alcove/untrusted-text/boundedJson", async (importOriginal) => {
   const original = await importOriginal<typeof BoundedJson>();

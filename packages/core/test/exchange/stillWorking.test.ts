@@ -57,7 +57,7 @@ import { shardStalledError } from "../../src/psi/shardedPsiEngine.ts";
 import { psiElementBounds } from "../../src/internal/psi/singlePassSizing.ts";
 import type { StandardizedKeyIterable } from "@alcove/standardization/standardization";
 import type { PsiOperation, PsiProgress } from "../../src/psi/participant.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 
 const HOUR_MS = 3_600_000;
 // The relay's idle limit less its close drain.

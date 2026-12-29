@@ -29,7 +29,7 @@ import {
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { SigningCertificate } from "../../src/records/signingIdentity.ts";
-import { prepared } from "../utils/support.ts";
+import { prepared } from "../utils/preparedExchange.ts";
 
 // A partner presenting a certificate other than the pin on file is held to the
 // two checks a first contact applies before the refusal offers the step that

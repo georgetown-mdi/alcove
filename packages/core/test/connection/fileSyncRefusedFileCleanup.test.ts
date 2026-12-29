@@ -15,7 +15,7 @@ import {
   driveUntilError,
   makeRetainConn,
 } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 // Once the encryption layer has taken over, a partner's JSON message is
 // refused as a security failure and its file consumed: deleted in delete mode,

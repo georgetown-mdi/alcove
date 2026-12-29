@@ -28,7 +28,7 @@ import type {
   LinkageTerms,
   Output,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { prepared, withSentNote } from "../utils/support.ts";
+import { prepared, withSentNote } from "../utils/preparedExchange.ts";
 
 const psiLibrary = await PSI();
 

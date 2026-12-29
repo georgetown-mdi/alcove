@@ -79,7 +79,10 @@ import {
   withCapturedLines,
   type ListingCounter,
 } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient, type MockClientOptions } from "../utils/support.ts";
+import {
+  makeMockClient,
+  type MockClientOptions,
+} from "../utils/memoryFileTransport.ts";
 
 function objectMessage(payload: unknown, seq = 0): Buffer {
   return serializeFileSyncMessage(

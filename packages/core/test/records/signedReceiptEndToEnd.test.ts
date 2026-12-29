@@ -51,7 +51,11 @@ import type { ExchangeResult } from "../../src/exchange.ts";
 import type { RunExchangeOptions } from "../../src/exchange.ts";
 import type { DualSignedRecordVerificationInputs } from "../../src/records/signedReceiptVerification.ts";
 import { partFrame, payloadPartBody } from "../utils/matchedListPartFrames.ts";
-import { firstNameTerms, prepared, withSentNote } from "../utils/support.ts";
+import {
+  firstNameTerms,
+  prepared,
+  withSentNote,
+} from "../utils/preparedExchange.ts";
 
 // End-to-end coverage of the signed-receipt step in runExchange: two parties
 // run a full exchange over an in-memory pipe (real PSI) with signing identities

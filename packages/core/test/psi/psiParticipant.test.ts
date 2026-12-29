@@ -24,7 +24,7 @@ import {
 } from "@alcove/connection/psiElementScan";
 import { loadNativeAddonOrSkip } from "../utils/nativeAddon.ts";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
-import { makeParticipant } from "../utils/support.ts";
+import { makeParticipant } from "../utils/psiRuns.ts";
 
 const psiLibrary = await PSI();
 

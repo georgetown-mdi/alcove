@@ -30,7 +30,7 @@ import {
   runSinglePass,
   tablesOf,
   type CascadeRunOptions,
-} from "../utils/support.ts";
+} from "../utils/psiRuns.ts";
 import { mulberry32 } from "@alcove/testkit/mulberry32";
 
 const psiLibrary = await PSI();

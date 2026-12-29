@@ -46,7 +46,7 @@ describe.each([
         ctx.skip();
         return;
       }
-      const draws = fixEveryPermutation();
+      const draws = fixEveryPermutation((owner) => vi.spyOn(owner, "draw"));
       const values = permutedValues(elementsFor(engines));
       const single = {
         starter: keyedEngine(library, "starter", mode),
@@ -115,7 +115,7 @@ describe.each([
       ctx.skip();
       return;
     }
-    const draws = fixEveryPermutation();
+    const draws = fixEveryPermutation((owner) => vi.spyOn(owner, "draw"));
     const values = permutedValues(elementsFor(3));
     const single = keyedEngine(library, "starter", mode);
     const sharded = shardedEngine(

@@ -53,7 +53,7 @@ import type {
   SinglePassPartnerSize,
 } from "../src/exchange.ts";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
-import { prepared } from "./utils/support.ts";
+import { prepared } from "./utils/preparedExchange.ts";
 
 // The checks a party makes once the terms are exchanged and before any PSI set
 // moves: its own capacity against the partner's round (docs/spec/FILE_SYNC_MEMORY.md,

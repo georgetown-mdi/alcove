@@ -27,7 +27,7 @@ import {
   abortMarkerName,
 } from "../../src/internal/connection/abortMarker.ts";
 import { abortNameFor } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 // Short marker-write / decision-grace budget mirrored from the production
 // constant ABORT_MARKER_WRITE_BUDGET_MS (module-private), referenced here so the

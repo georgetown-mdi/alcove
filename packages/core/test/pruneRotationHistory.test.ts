@@ -6,7 +6,7 @@ import { KeyFileSchema, rotatedKeyExpires } from "../src/config/keyFile.ts";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { pruneRotationHistory } from "../src/rotationHistory.ts";
 import { rotationHistoryPruneFixtures } from "../src/testing/rotationHistoryPruneFixtures.ts";
-import { encodeRawInvitation } from "./utils/support.ts";
+import { encodeRawInvitation } from "./utils/rawInvitation.ts";
 
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const VERIFIER = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM";

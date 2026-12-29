@@ -35,7 +35,7 @@ import { assertTermsRunnable } from "@alcove/core/exchange";
 import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
 import { computeCertificateFingerprint } from "@alcove/core/records/signingIdentity";
 import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
-import { isBareSignalingHost } from "@alcove/core/rendezvous";
+import { isBareSignalingHost } from "@alcove/core/config/signalingServerAddress";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

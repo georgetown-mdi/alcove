@@ -7,7 +7,7 @@ import PSI from "@openmined/psi.js";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import type { AssociationTable } from "../../src/psi/associationTable.ts";
 import { sortAssociationTable } from "../../src/testing/associationTableOrder.ts";
-import { makeParticipant, runCascade, tablesOf } from "../utils/support.ts";
+import { makeParticipant, runCascade, tablesOf } from "../utils/psiRuns.ts";
 
 // Resolved intersection-and-association known-answer anchor for the vendored
 // @openmined/psi.js engine: replays every scenario in psi-intersection-vectors.json

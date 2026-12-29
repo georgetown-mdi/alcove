@@ -44,7 +44,7 @@ import {
   makeMockClient,
   type ListScript,
   type MockClientOptions,
-} from "../utils/support.ts";
+} from "../utils/memoryFileTransport.ts";
 import {
   sanitizeForDisplay,
   DISPLAY_TRUNCATION_MARKER,

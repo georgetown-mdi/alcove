@@ -32,7 +32,7 @@ import {
   firstNameTerms,
   prepared,
   withSentNote,
-} from "./utils/support.ts";
+} from "./utils/preparedExchange.ts";
 import { readPartFrame } from "./utils/matchedListPartFrames.ts";
 import { plainPayload } from "./utils/plainPayload.ts";
 import { RESOLVED_TABLE_LAYOUT } from "../src/internal/psi/uint32ListParts.ts";

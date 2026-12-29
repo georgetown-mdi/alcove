@@ -26,7 +26,7 @@ import {
 import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { messageLoopInternals } from "../utils/fileSyncConnectionFixture.ts";
-import { makeMockClient } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
 
 import type { FileTransportClient } from "../../src/connection/fileSyncConnection.ts";
 import type {

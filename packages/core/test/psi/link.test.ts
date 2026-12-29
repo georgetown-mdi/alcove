@@ -95,7 +95,8 @@ import {
   receiveWordList,
 } from "../../src/internal/psi/uint32ListParts.ts";
 import { mirrorCardinality } from "../utils/candidateSetBounds.ts";
-import { makeMockClient, makeParticipant } from "../utils/support.ts";
+import { makeMockClient } from "../utils/memoryFileTransport.ts";
+import { makeParticipant } from "../utils/psiRuns.ts";
 
 const psiLibrary = await PSI();
 

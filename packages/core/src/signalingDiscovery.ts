@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { authorityMovingSignalingField } from "./rendezvous.ts";
+import { authorityMovingSignalingField } from "./config/signalingServerAddress.ts";
 import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
