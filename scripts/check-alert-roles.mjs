@@ -69,6 +69,18 @@ const ANNOUNCED_ROLES = new Set(["alert", "status"]);
  */
 export const QUIET_ERROR_ALERTS = [
   {
+    file: "apps/web/src/components/FocusedAlert.tsx",
+    component: "FocusedAlert",
+    title: "(none)",
+    reason: "the page gives it the focus as it appears, which speaks it",
+  },
+  {
+    file: "apps/web/src/recurring/ManagedRunSurface.tsx",
+    component: "ManagedRunSurface",
+    title: "{stopShown.title}",
+    reason: "the page's own status region speaks the title and the reason",
+  },
+  {
     file: "apps/web/src/exchange/AcceptorColumnsStep.tsx",
     component: "AcceptorColumnsStep",
     title: "{verdict.title}",

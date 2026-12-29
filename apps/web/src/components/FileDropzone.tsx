@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { VisuallyHidden } from "@mantine/core";
+import { Text, VisuallyHidden } from "@mantine/core";
 
 import { Dropzone } from "@mantine/dropzone";
 
@@ -24,7 +24,9 @@ export interface FileChoice {
  * the last choice made with the zone. `readFrom`, from a page that reads a file
  * before it names it, is the choice its file was read from: nothing is said
  * while that is not `picked`. Nothing is said of a file the page had when the
- * zone was shown.
+ * zone was shown. A `refusal` is spoken once for each `refusals`, the number of
+ * refused choices. A name that has not been spoken when the page still shows a
+ * refusal is of a file chosen before the refused one, and is spoken as that.
  */
 function useChosenSpoken({
   chosenName,
@@ -32,47 +34,58 @@ function useChosenSpoken({
   readFrom,
   loading,
   alsoSaid,
+  refusal,
+  refusals,
 }: {
   chosenName: string | undefined;
   picked: FileChoice | undefined;
   readFrom: FileChoice | undefined;
   loading: boolean;
   alsoSaid: string | undefined;
+  refusal: string | undefined;
+  refusals: number;
 }): string {
   const [spoken, setSpoken] = useState("");
   const answered = useRef({ chosenName, picked });
+  const refusalsSpoken = useRef(refusals);
   useEffect(() => {
     setSpoken("");
     if (loading) return;
-    if (chosenName === undefined) {
-      answered.current = { chosenName, picked };
-      return;
-    }
-    // The page has not read the last choice yet.
-    if (readFrom !== undefined && picked !== undefined && readFrom !== picked)
-      return;
+    if (chosenName === undefined) answered.current = { chosenName, picked };
     const last = answered.current;
-    if (
-      chosenName === last.chosenName &&
-      (picked === last.picked || picked?.name !== chosenName)
-    )
-      return;
+    // The page may not have read the last choice yet.
+    const lastRead =
+      readFrom === undefined || picked === undefined || readFrom === picked;
+    const nameDue =
+      chosenName !== undefined &&
+      lastRead &&
+      (chosenName !== last.chosenName ||
+        (picked !== last.picked && picked?.name === chosenName));
+    const refusalDue =
+      refusal !== undefined && refusals !== refusalsSpoken.current;
+    if (!nameDue && !refusalDue) return;
     // The dialog closed at the choice, so a read's time counts toward the wait.
     const wait =
-      readFrom === undefined
+      readFrom === undefined || refusal !== undefined
         ? AFTER_FILE_DIALOG_MS
         : Math.max(
             0,
             readFrom.chosenAt + AFTER_FILE_DIALOG_MS - performance.now(),
           );
     const timer = setTimeout(() => {
-      answered.current = { chosenName, picked };
-      setSpoken(
-        `You chose ${chosenName}.${alsoSaid === undefined ? "" : ` ${alsoSaid}`}`,
-      );
+      refusalsSpoken.current = refusals;
+      const said = refusal === undefined ? [] : [refusal];
+      if (nameDue) {
+        answered.current = { chosenName, picked };
+        said.push(
+          `You chose ${chosenName}${refusal === undefined ? "" : " before that"}.`,
+        );
+        if (alsoSaid !== undefined) said.push(alsoSaid);
+      }
+      setSpoken(said.join(" "));
     }, wait);
     return () => clearTimeout(timer);
-  }, [chosenName, picked, readFrom, loading, alsoSaid]);
+  }, [chosenName, picked, readFrom, loading, alsoSaid, refusal, refusals]);
   return spoken;
 }
 
@@ -84,6 +97,11 @@ function useChosenSpoken({
  * name, which nothing reads. `label` has the name only while the chooser is
  * open, which empties the input. An input whose file the page dropped is
  * replaced: NVDA still read the old name from an emptied one.
+ *
+ * The page keeps the text of a refusal, from `onReject` until it takes a file
+ * chosen after that, by the zone or in another way.
+ * The zone shows it, and its status region speaks it once the file dialog has
+ * closed: an alert was spoken while the dialog still closed, and not heard.
  */
 export function FileDropzone({
   label,
@@ -94,6 +112,7 @@ export function FileDropzone({
   disabled = false,
   loading = false,
   alsoSaid,
+  refusal,
   onFile,
   onReject,
   ...zone
@@ -114,17 +133,22 @@ export function FileDropzone({
   /** What the choice of the file changed elsewhere on the page, as a sentence
    * spoken after its name. */
   alsoSaid?: string | undefined;
+  /** Why the last file was refused, while that stands. */
+  refusal: string | undefined;
   onFile: (file: File, choice: FileChoice) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [heldByInput, setHeldByInput] = useState(false);
   const [picked, setPicked] = useState<FileChoice>();
+  const [refusals, setRefusals] = useState(0);
   const spoken = useChosenSpoken({
     chosenName,
     picked,
     readFrom,
     loading,
     alsoSaid,
+    refusal,
+    refusals,
   });
   const [dropped, setDropped] = useState(0);
   const namedBefore = useRef(chosenName);
@@ -206,6 +230,7 @@ export function FileDropzone({
       }}
       onReject={(rejections) => {
         matchInputToChosen();
+        setRefusals((count) => count + 1);
         onReject?.(rejections);
       }}
       // Opening the chooser from the zone empties the input.
@@ -221,6 +246,11 @@ export function FileDropzone({
     <>
       {zoneShown}
       <VisuallyHidden role="status">{spoken}</VisuallyHidden>
+      {refusal !== undefined && (
+        <Text c="error" size="sm" mt="xs">
+          {refusal}
+        </Text>
+      )}
     </>
   );
 }

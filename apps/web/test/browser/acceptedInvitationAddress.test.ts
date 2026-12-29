@@ -115,7 +115,11 @@ describe("the acceptor's invitation in the address", () => {
     window.location.hash = "not-an-invitation";
     app.render(createElement(WebAcceptorScreen));
 
-    await expect.element(page.getByRole("alert")).toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("group", { name: "Cannot accept this invitation" }),
+      )
+      .toBeInTheDocument();
     expect(window.location.hash).toBe("");
     expect(kept()).toBeNull();
   });

@@ -26,6 +26,7 @@ import { RelayedTerminalError } from "@psi/jobClient/serverJobExchangeDriver";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import {
   failureArea,
+  failureBox,
   failureControlNames,
   failureControls,
 } from "./failureArea";
@@ -193,7 +194,7 @@ describe.each(SEATS)(
       const onAbandon = vi.fn();
       render(relayedSecurityFailure(seat), onAbandon);
 
-      await expect.element(page.getByRole("alert")).toBeVisible();
+      await expect.element(failureBox()).toBeVisible();
       expect(failureControlNames()).toEqual([START_PAGE]);
       const [startPage] = failureControls();
       expect(startPage.getAttribute("href")).toBe("/quick");
@@ -209,7 +210,7 @@ describe.each(SEATS)(
     test("with a failed partner check offers a fresh invitation", async () => {
       render(relayedSecurityFailure(seat, { kind: "partner-not-verified" }));
 
-      const alert = page.getByRole("alert");
+      const alert = failureBox();
       await expect.element(alert).toBeVisible();
       await expect.element(alert).toHaveFocus();
       expect(failureControlNames()).toEqual([FRESH_INVITATION]);
@@ -235,7 +236,7 @@ describe.each(SEATS)(
         ),
       );
 
-      await expect.element(page.getByRole("alert")).toBeVisible();
+      await expect.element(failureBox()).toBeVisible();
       expect(failureControlNames()).toEqual([]);
     });
   },
@@ -281,7 +282,7 @@ describe("the start page offered over a record not downloaded", () => {
     onAbandon.mockClear();
     app.render(section());
 
-    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(failureBox()).toBeVisible();
     expect(failureControlNames()).toEqual([START_PAGE]);
     expect(page.getByText("a note on the next invitation").query()).toBeNull();
     await userEvent.click(page.getByRole("button", { name: START_PAGE }));
@@ -300,7 +301,7 @@ describe.each(KINDS)("a $name registration failure", (spec) => {
   test(`in the inviter's alert ${spec.retryOffered ? "offers Try again alone" : "withholds Try again and offers a fresh invitation"}`, async () => {
     renderInviter(failure("inviter"));
 
-    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(failureBox()).toBeVisible();
     expect(offers("Try again")).toBe(spec.retryOffered);
     expect(offers(FRESH_INVITATION)).toBe(!spec.retryOffered);
   });
@@ -308,7 +309,7 @@ describe.each(KINDS)("a $name registration failure", (spec) => {
   test(`in the acceptor's alert ${spec.retryOffered ? "offers Try again alone" : "withholds Try again and offers a fresh invitation"}`, async () => {
     renderAcceptor(failure("acceptor"));
 
-    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(failureBox()).toBeVisible();
     expect(offers("Try again")).toBe(spec.retryOffered);
     expect(offers(FRESH_INVITATION)).toBe(!spec.retryOffered);
   });

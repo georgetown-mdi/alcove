@@ -1352,9 +1352,11 @@ describe("console SFTP connection authoring", () => {
     expect(body.hostKeyFingerprint).toBe(FINGERPRINT);
   });
 
-  test("the failure settle repairs focus back to the trigger it disabled", async () => {
-    stubJobApi({
+  test("the trigger keeps the focus while the probe runs and after a failure", async () => {
+    const gate = createProbeGate();
+    const api = stubJobApi({
       probe: { status: 200, body: { status: "unreachable" } },
+      probeGates: [gate.promise],
     });
     app.render(createElement(ConsoleInviterScreen));
     await reachReviewCreate();
@@ -1363,15 +1365,28 @@ describe("console SFTP connection authoring", () => {
     const trigger = page.getByRole("button", {
       name: "Read fingerprint from server",
     });
+    const pressed = trigger.element();
     await trigger.click();
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: "Read fingerprint from server (working)",
+        }),
+      )
+      .toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await flushPendingUpdates();
+    expect(document.activeElement).toBe(pressed);
+    expect(
+      api.captured.filter(({ url }) => url === "/api/jobs/sftp/probe"),
+    ).toHaveLength(1);
+
+    gate.settle();
     await expect
       .element(page.getByText("Could not read the fingerprint"))
       .toBeInTheDocument();
     await flushPendingUpdates();
-    // The probe disables the trigger while it runs, so the operator's focus
-    // anchor is destroyed for the duration; the settle repairs it rather than
-    // moving focus to announce (the polite region does that, below).
-    expect(document.activeElement).toBe(trigger.element());
+    expect(document.activeElement).toBe(pressed);
     await expectAnnounced(ANNOUNCED_SENTENCE.unreachable);
   });
 
@@ -1470,9 +1485,7 @@ describe("console SFTP connection authoring", () => {
       name: "Read fingerprint from server",
     });
     await trigger.click();
-    // The assumption the focus repair rests on: the trigger is disabled while the
-    // probe is in flight, so the operator's anchor is gone for the duration.
-    await expect.element(trigger).toBeDisabled();
+    await expect.element(trigger).toHaveAttribute("aria-disabled", "true");
     // The probe runs for as long as ~15s; the operator carries on filling the
     // form in the meantime.
     const fingerprintField = page.getByLabelText("Server fingerprint");

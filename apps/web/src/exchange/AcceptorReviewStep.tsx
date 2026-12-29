@@ -2,8 +2,8 @@ import { Alert, Button, Text } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { AllowedRelaysField } from "@components/AllowedRelaysField";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { InvitationTerms } from "@components/InvitationTerms";
-import { alertRoleFor } from "@theme";
 import styles from "@styles/app.module.css";
 
 import type { ReactNode, RefObject } from "react";
@@ -136,17 +136,15 @@ export function AcceptorReviewStep({
           state naming what the operator can do rather than a doomed
           run. */}
       {taken ? null : block !== undefined ? (
-        <Alert
+        <FocusedAlert
           color={block.color}
-          role={alertRoleFor(block.color)}
           icon={<IconAlertCircle aria-hidden />}
           title={block.title}
           ref={blockRef}
-          tabIndex={-1}
           mt="md"
         >
           {block.message}
-        </Alert>
+        </FocusedAlert>
       ) : (
         <div className={styles.workFoot}>
           <Button

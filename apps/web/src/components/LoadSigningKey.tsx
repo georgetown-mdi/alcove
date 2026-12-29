@@ -1,4 +1,4 @@
-import { Alert, Button, FileButton } from "@mantine/core";
+import { Alert, FileButton } from "@mantine/core";
 import { useRef } from "react";
 
 import { alertRoleFor } from "@theme";
@@ -9,6 +9,8 @@ import {
   loadSigningIdentityFile,
   signingIdentityFailureMessage,
 } from "@psi/signingIdentityStore";
+
+import { BusyButton } from "./BusyButton";
 
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 
@@ -35,10 +37,13 @@ export async function loadSigningKeyFile(
 
 /** The control that chooses a signing key file to load. */
 export function LoadSigningKeyButton({
-  disabled,
+  busy,
+  disabled = false,
   onFile,
 }: {
-  disabled: boolean;
+  /** Whether the chosen file is being loaded. */
+  busy: boolean;
+  disabled?: boolean;
   onFile: (file: File) => void;
 }) {
   const resetFileChoice = useRef<() => void>(null);
@@ -51,12 +56,17 @@ export function LoadSigningKeyButton({
         onFile(file);
       }}
       resetRef={resetFileChoice}
-      disabled={disabled}
+      disabled={busy || disabled}
     >
       {(props) => (
-        <Button variant="default" disabled={disabled} {...props}>
+        <BusyButton
+          variant="default"
+          busy={busy}
+          disabled={disabled}
+          {...props}
+        >
           Load a signing key from a file
-        </Button>
+        </BusyButton>
       )}
     </FileButton>
   );

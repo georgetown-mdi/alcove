@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -22,6 +22,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/core/consent/consentFacts";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
+import { SAMPLE_INVITER_FILE_NAME } from "@alcove/sample-data/sampleData";
 import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
 import { decodeInvitation } from "@alcove/core/config/invitation";
 import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
@@ -1908,6 +1909,57 @@ describe("inviter screen", () => {
       window.history.replaceState(window.history.state, "", before);
     }
   });
+
+  test.each([
+    { when: "spoken", wait: true },
+    { when: "still pending", wait: false },
+  ])(
+    "the sample loaded after a refused file, its refusal $when, takes the refusal away and is spoken",
+    async ({ wait }) => {
+      const warned = 'rejected 1 file(s): ["file-invalid-type"]';
+      expectConsole("warn", warned, warned);
+      app.render(createElement(InviterScreen));
+      const refusal = page.getByText(/^That file is not a supported/);
+      const refusalsShown = () =>
+        refusal
+          .elements()
+          .filter((element) => element.closest('[role="status"]') === null);
+      const sample = page.getByRole("button", {
+        name: "load it into this exchange",
+      });
+      await expect.element(sample).toBeInTheDocument();
+      const listening = listenForStatus();
+      onTestFinished(() => listening.stop());
+      const heard = (part: string) =>
+        listening.heard().filter((text) => text.includes(part));
+      const refuse = () =>
+        userEvent.upload(
+          page.elementLocator(document.querySelector('input[type="file"]')!),
+          new File(["x"], "image.png", { type: "image/png" }),
+        );
+      await refuse();
+      await expect.poll(refusalsShown).toHaveLength(1);
+      if (wait)
+        await expect
+          .poll(() => heard("That file is"), { timeout: 5000 })
+          .toHaveLength(1);
+
+      await sample.click();
+      await expect
+        .poll(() => heard("You chose"), { timeout: 5000 })
+        .toEqual([`You chose ${SAMPLE_INVITER_FILE_NAME}.`]);
+      expect(refusalsShown()).toEqual([]);
+      expect(heard("That file is")).toHaveLength(wait ? 1 : 0);
+
+      // One refused over the sample stands beside it, and names no file.
+      await refuse();
+      await expect
+        .poll(() => heard("That file is"), { timeout: 5000 })
+        .toHaveLength(wait ? 2 : 1);
+      expect(refusalsShown()).toHaveLength(1);
+      expect(heard("You chose")).toHaveLength(1);
+    },
+  );
 
   test("each sample link downloads one file, and loading the sample downloads nothing", async () => {
     const downloads = captureDownloads();

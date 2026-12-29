@@ -1,6 +1,6 @@
 import { useRef } from "react";
 
-import { Anchor, Button, Text } from "@mantine/core";
+import { Anchor, Button } from "@mantine/core";
 
 import { MAX_CSV_FILE_BYTES, loadCSVFirstRows } from "@alcove/csv/file";
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
@@ -68,17 +68,13 @@ export function WebAcceptorConsentStep({
             disabled={!delimiter.ok}
             openRef={openFilePicker}
             onFile={onFile}
+            refusal={rejectionMessage}
             onReject={onReject}
             accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
             maxSize={MAX_CSV_FILE_BYTES}
             loading={parsing}
             mt="md"
           />
-          {rejectionMessage !== undefined && (
-            <Text role="alert" c="error" size="sm" mt="xs">
-              {rejectionMessage}
-            </Text>
-          )}
           {sampleOffered && file === undefined && (
             <p className={`${styles.small} ${styles.sub}`}>
               You created this invitation from sample data in this browser.{" "}

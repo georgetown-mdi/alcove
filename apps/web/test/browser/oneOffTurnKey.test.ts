@@ -54,9 +54,9 @@ import { stagesFor } from "@exchange/exchangeRun";
 import { useFinishedRunTurnToken } from "@web/useFinishedRunTurnToken";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { failureArea, failureBox } from "./failureArea";
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 import { encodeAcceptToken } from "./acceptFixtures";
-import { failureArea } from "./failureArea";
 import { setOwnRelay } from "./connectionSettings";
 
 // A one-off exchange's Cloudflare TURN key: the key id goes to the invitation's
@@ -332,7 +332,7 @@ async function failRun(index: number, status: number) {
   const error = await acquire(index);
   logged.push(rendered([error]));
   lifecycleCall(index).onError({ category: "exchange", error });
-  await expect.element(page.getByRole("alert").first()).toBeInTheDocument();
+  await expect.element(failureBox()).toBeInTheDocument();
 }
 
 /** Complete the captured run with a matched result. */
@@ -467,7 +467,7 @@ describe("an inviter's Cloudflare TURN key", () => {
     await createWithKey();
     await failRun(0, 401);
 
-    const alert = page.getByRole("alert").first();
+    const alert = failureBox();
     await expect
       .element(alert)
       .toMatchTextContent("Cloudflare refused this exchange's TURN key");

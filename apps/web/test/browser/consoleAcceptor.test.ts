@@ -97,6 +97,7 @@ import {
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import {
   failureArea,
+  failureBox,
   failureControlNames,
   failureControls,
 } from "./failureArea";
@@ -796,7 +797,7 @@ describe("console acceptor of a webrtc invitation", () => {
         }),
       )
       .toBeInTheDocument();
-    const alertText = document.querySelector('[role="alert"]')?.textContent;
+    const alertText = failureBox().element().textContent;
     expect(alertText).not.toContain("\u001b");
     expect(alertText).not.toContain("If the reason is");
     expect(failureControlNames()).toEqual([
@@ -882,7 +883,7 @@ describe("console acceptor once the invitation is accepted", () => {
     await expect
       .element(page.getByText("Your choices were not saved"))
       .toBeInTheDocument();
-    const alertText = document.querySelector('[role="alert"]')?.textContent;
+    const alertText = failureBox().element().textContent;
     expect(alertText).toContain(
       sanitizeForDisplay("retain_files cannot be \u001b[31mset"),
     );
@@ -3018,7 +3019,7 @@ describe("console acceptor re-attaches on a busy create", () => {
         .element(
           error === undefined
             ? page.getByText("Exchange complete", { exact: false })
-            : page.getByRole("alert"),
+            : failureBox(),
         )
         .toBeInTheDocument();
       await flushPendingUpdates();
@@ -3318,7 +3319,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     api.closeEvents();
     await expect
       .element(
-        page.getByRole("alert", {
+        page.getByRole("group", {
           name: "Your partner asked for a column you do not send",
         }),
       )

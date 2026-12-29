@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import {
   Alert,
@@ -570,14 +570,9 @@ function CredentialField({
           description="Only for a server that refuses the direct password method but asks for it as a prompt. The same password, sent a different way - it cannot answer a one-time code."
           checked={values.keyboardInteractive}
           aria-invalid={keyboardInteractiveError !== undefined}
-          // Checkbox takes the error as a node rather than through the
-          // `errorProps` the text inputs have, so the live-region role that
-          // announces every other blocking error is set on the node itself.
-          error={
-            keyboardInteractiveError !== undefined ? (
-              <span role="alert">{keyboardInteractiveError}</span>
-            ) : undefined
-          }
+          error={keyboardInteractiveError}
+          // Checkbox has no `errorProps`.
+          attributes={{ error: { role: "alert" } }}
           onChange={(event) =>
             onChange({ keyboardInteractive: event.currentTarget.checked })
           }
@@ -692,13 +687,13 @@ function HostKeyProbe({
     setOutOfBandChecked(false);
   }, [host, port]);
 
-  // Focus repair only: the polite region above is what announces. Probing
-  // disables the trigger the operator pressed, so the browser drops focus to
-  // <body> for the duration -- a presented result, whose trigger has unmounted,
-  // takes focus so a keyboard user can act on it, and every other settle hands
-  // focus back to the re-enabled trigger. A dismiss back to idle unmounts its own
-  // focused button and takes the same restoration.
-  useEffect(() => {
+  // Focus only: the polite region above is what announces. The trigger keeps
+  // the focus while the probe runs and after a failure, and takes it where the
+  // press left it on nothing, as in Safari. A presented result takes it in the
+  // trigger's place, so a keyboard user can act on it, and a dismiss back to
+  // idle, which unmounts its own focused button, gives it back. A layout effect,
+  // so it comes before the heading a removed BusyButton gives the focus to.
+  useLayoutEffect(() => {
     const restoreTrigger = restoreTriggerFocusRef.current;
     restoreTriggerFocusRef.current = false;
     if (!focusNotMovedFrom(triggerRef.current)) return;
@@ -831,17 +826,17 @@ function HostKeyProbe({
       ) : (
         <>
           <div>
-            <Button
+            <BusyButton
               ref={triggerRef}
               variant="subtle"
               size="compact-sm"
               className={styles.wrapLabel}
-              loading={state.phase === "probing"}
-              disabled={host === undefined || state.phase === "probing"}
+              busy={state.phase === "probing"}
+              disabled={host === undefined}
               onClick={() => void runProbe()}
             >
               {READ_FINGERPRINT_LABEL}
-            </Button>
+            </BusyButton>
             {host === undefined &&
               disabledReason !== undefined &&
               state.phase === "idle" && (

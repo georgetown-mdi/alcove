@@ -1,6 +1,14 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { MatchingColumnBlankError } from "@alcove/errors/errors";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
@@ -88,6 +96,16 @@ async function visitAfter(
     .element(page.getByRole("button", { name: "Run exchange" }))
     .toBeInTheDocument();
   return created.id;
+}
+
+/** Press Run exchange and return what ends that run with an error. */
+async function startRun(): Promise<(error: Error) => void> {
+  run.fail = undefined;
+  await page.getByRole("button", { name: "Run exchange" }).click();
+  return await vi.waitFor(() => {
+    if (run.fail === undefined) throw new Error("no run has started");
+    return run.fail;
+  });
 }
 
 beforeEach(async () => {
@@ -201,11 +219,9 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
   test("follows the saved settings after a run here stopped on a blank column", async () => {
     const columns = [{ name: "ssn", type: "ssn" as const }];
     const id = await visitAfter("transport");
-    await page.getByRole("button", { name: "Run exchange" }).click();
-    const fail = await vi.waitFor(() => {
-      if (run.fail === undefined) throw new Error("no run has started");
-      return run.fail;
-    });
+    const spoken = listenForStatus();
+    onTestFinished(() => spoken.stop());
+    const fail = await startRun();
     await recordManagedExchangeLastRun(
       id,
       {
@@ -222,10 +238,22 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
         columns,
       }),
     );
-    const stopped = page.getByRole("alert").getByText(/Later runs stop/);
-    await expect.element(stopped).toBeInTheDocument();
+    const title = "You need to do something before the next run";
+    const region = page.getByTestId("stop-announcement");
+    await expect
+      .element(region)
+      .toMatchTextContent(new RegExp(`^${title}\\. .*Later runs stop`));
+    const stop = region.element().textContent;
+    const stopsSpoken = () => spoken.heard().filter((text) => text === stop);
+    expect(stopsSpoken()).toHaveLength(1);
+    // Its box is on the page beside the region, and is no live region itself.
+    const box = page.getByText(title, { exact: true });
+    await expect.element(box).toBeVisible();
+    expect(
+      box.element().closest('[role="alert"], [role="status"], [aria-live]'),
+    ).toBeNull();
 
-    const spoken = listenForStatus();
+    const before = spoken.heard().length;
     await page.getByRole("checkbox", { name: /May be blank/ }).click();
     await page.getByRole("button", { name: "Save settings" }).click();
     await expect
@@ -238,8 +266,39 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     expect(page.getByText(/Later runs stop/).query()).toBeNull();
     // The save's own answer is what is spoken, with no alert over it.
     expect(page.getByRole("alert").query()).toBeNull();
-    await vi.waitFor(() => expect(spoken.heard()).toEqual(["Settings saved."]));
-    spoken.stop();
+    await expect.element(region).toHaveTextContent("");
+    await vi.waitFor(() =>
+      expect(spoken.heard().slice(before)).toEqual(["Settings saved."]),
+    );
+
+    await page.getByRole("checkbox", { name: /May be blank/ }).click();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await vi.waitFor(() => expect(stopsSpoken()).toHaveLength(2), {
+      timeout: 5000,
+    });
+  });
+
+  test("speaks a stop once with its reason, and a second one in the same words again", async () => {
+    await visitAfter("transport");
+    const spoken = listenForStatus();
+    onTestFinished(() => spoken.stop());
+    const region = page.getByTestId("stop-announcement");
+    const stops = () =>
+      spoken
+        .heard()
+        .filter((text) => text.includes("Wait a few minutes, then try again."));
+    for (const count of [1, 2]) {
+      const fail = await startRun();
+      await expect.element(region).toHaveTextContent("");
+      fail(new BrowserSshConnectionsRefusedError());
+      await vi.waitFor(() => expect(stops()).toHaveLength(count), {
+        timeout: 5000,
+      });
+      expect(page.getByRole("alert").query()).toBeNull();
+    }
+    const [first, second] = stops();
+    expect(second).toBe(first);
+    expect(first).toMatch(/^The run could not be completed\. The SFTP server/);
   });
 
   test("takes the alert down while a run elsewhere holds the exchange", async () => {

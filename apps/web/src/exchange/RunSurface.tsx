@@ -23,6 +23,7 @@ import { formatCount } from "@alcove/failure-causes/formatCount";
 import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { DisclosureSection } from "@components/DisclosureSection";
+import { FocusedAlert } from "@components/FocusedAlert";
 import { NewTabNote } from "@components/NewTabLink";
 import { QuestionDialog } from "@components/QuestionDialog";
 import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
@@ -987,7 +988,7 @@ export function FailureBody({ failure }: { failure: FailureText }) {
  * The failure alert block: the alert takes focus when it appears (so the
  * message is read before anything else) and states the category's message.
  * Whatever recovery the section supplies as its children stands below the
- * alert: a change inside an alert has a screen reader speak all of it again.
+ * box: inside it, it would be read as part of the box's description.
  * The focus-on-appear effect is here so every seat's failure alert behaves the
  * same without each re-implementing it.
  */
@@ -998,7 +999,7 @@ export function FailureAlert({
 }: {
   failure: RunFailure;
   /** Whether the heading above says the exchange stopped, so a title that says
-   * only that is left out. */
+   * only that is spoken and not shown. */
   underStoppedHeading?: boolean;
   children?: ReactNode;
 }) {
@@ -1006,24 +1007,23 @@ export function FailureAlert({
   useEffect(() => {
     alertRef.current?.focus();
   }, []);
+  const titleShown =
+    !underStoppedHeading || failure.title !== GENERIC_FAILURE_TITLE;
   return (
     <Box className={styles.wrapLongText} mb="md">
-      <Alert
-        role="alert"
+      <FocusedAlert
         color="error"
         icon={<IconAlertCircle aria-hidden />}
-        title={
-          underStoppedHeading && failure.title === GENERIC_FAILURE_TITLE
-            ? undefined
-            : failure.title
-        }
+        {...(titleShown
+          ? { title: failure.title }
+          : { "aria-label": failure.title })}
         ref={alertRef}
-        tabIndex={-1}
         classNames={{ body: styles.wrapLongText }}
         mb="md"
+        data-testid="run-failure"
       >
         <FailureBody failure={failure} />
-      </Alert>
+      </FocusedAlert>
       {children}
     </Box>
   );

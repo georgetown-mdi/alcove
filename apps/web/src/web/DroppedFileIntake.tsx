@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Anchor, Text } from "@mantine/core";
+import { Anchor } from "@mantine/core";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
@@ -53,12 +53,10 @@ export function DroppedFileIntake({
   /** Seed the synthetic sample into this exchange in place. */
   onLoadSample: () => void;
 }) {
-  const [rejectionMessage, setRejectionMessage] = useState<string>();
+  const [refusal, setRefusal] = useState<string>();
   const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
   function handleReject(rejections: Array<FileRejection>) {
-    setRejectionMessage(
-      fileRejectionMessage(rejections, { maxMb, noun: "csv", log }),
-    );
+    setRefusal(fileRejectionMessage(rejections, { maxMb, noun: "csv", log }));
   }
   const delimiterUsable = resolveCsvDelimiter(delimiter).ok;
   return (
@@ -75,20 +73,16 @@ export function DroppedFileIntake({
         maxMb={maxMb}
         disabled={!delimiterUsable}
         onFile={(file) => {
-          setRejectionMessage(undefined);
+          setRefusal(undefined);
           onFile(file);
         }}
+        refusal={refusal}
         onReject={handleReject}
         accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
         maxSize={MAX_CSV_FILE_BYTES}
         loading={reading}
         mt="md"
       />
-      {rejectionMessage !== undefined && (
-        <Text role="alert" c="error" size="sm" mt="xs">
-          {rejectionMessage}
-        </Text>
-      )}
       {acquired === undefined && (
         <p className={`${styles.small} ${styles.sub}`}>
           Use sample data:{" "}
@@ -96,7 +90,10 @@ export function DroppedFileIntake({
             inherit
             component="button"
             type="button"
-            onClick={onLoadSample}
+            onClick={() => {
+              setRefusal(undefined);
+              onLoadSample();
+            }}
           >
             load it into this exchange
           </Anchor>

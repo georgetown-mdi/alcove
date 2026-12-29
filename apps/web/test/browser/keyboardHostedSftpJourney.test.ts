@@ -35,6 +35,7 @@ import { expectLayoutHolds } from "./reflowChecks";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
 import { expectStepAccessible } from "./stepChecks";
+import { failureBox } from "./failureArea";
 import { listenForStatus } from "./spokenStatus";
 
 // The hosted app's SFTP screens from the keyboard alone (keyboardOnly.ts): the
@@ -289,11 +290,11 @@ test.each([
     await refuse();
     await expectQuestionClosed();
     await expect
-      .poll(() => document.activeElement?.getAttribute("role"))
-      .toBe("alert");
+      .poll(() => document.activeElement?.getAttribute("data-testid"))
+      .toBe("run-failure");
     // Past the dialog's own return of focus, which must not take it back.
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(document.activeElement?.getAttribute("role")).toBe("alert");
+    await expect.element(failureBox()).toHaveFocus();
     expect(document.activeElement?.textContent).toContain("was not trusted");
     await expectStepAccessible(app.container);
   },

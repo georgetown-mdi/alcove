@@ -972,7 +972,7 @@ describe("direct exchange confirm and start", () => {
     api.closeEvents();
     await expect
       .element(
-        page.getByRole("alert", {
+        page.getByRole("group", {
           name: "Your partner's linkage terms and yours differ",
         }),
       )
