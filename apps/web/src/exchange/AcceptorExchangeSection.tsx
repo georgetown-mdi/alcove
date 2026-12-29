@@ -61,8 +61,9 @@ export interface AcceptorExchangeSectionProps {
  * no settings change resolves takes the fresh-invitation link instead, named
  * for the start page where the console no longer holds the invitation. A
  * failure fixed in this party's SFTP connection or TURN key offers no fresh
- * invitation, and one whose step is outside this app offers no action, or the
- * start page alone. Each app passes in what only it shows.
+ * invitation, one fixed by opening the run's files offers the start page alone,
+ * and one whose step is outside this app offers no action, or the start page
+ * alone. Each app passes in what only it shows.
  */
 export function AcceptorExchangeSection({
   invitation,
@@ -108,6 +109,7 @@ export function AcceptorExchangeSection({
   // so each returns there beside the retry while the invitation can still run.
   const columnsCanResolve =
     (failure?.category === "config" &&
+      failure.opensFilesFromStartPage !== true &&
       failure.settingsCannotResolve !== true &&
       failure.changeTurnKeyStep === undefined) ||
     ((failure?.sharedName === true || failure?.connectionMayResolve === true) &&
@@ -117,6 +119,7 @@ export function AcceptorExchangeSection({
     !retryable &&
     failure.connectionLost !== true &&
     failure.changeSftpConnection !== true &&
+    failure.opensFilesFromStartPage !== true &&
     (failure.changeTurnKeyStep === undefined || !invitationRuns) &&
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||

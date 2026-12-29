@@ -121,6 +121,9 @@ interface ConsoleFailureRemedy {
   /** Set where the remedy's settings are on the screen the run started from
    * (`FailureContent.connectionMayResolve`). */
   connectionMayResolve?: true;
+  /** Set where the remedy discards the run on the start page and opens its
+   * files there (`FailureContent.opensFilesFromStartPage`). */
+  opensFilesFromStartPage?: true;
 }
 
 /** What a remedy needs to know about the run beyond the cause's own facts. Try
@@ -369,16 +372,23 @@ const sftpSignIn = (
 };
 
 // Whether the way back this run's screen shows leads to its connection. A new
-// invitation is refused over the files the first one left, so an invitation's
-// run changes its connection by opening them.
-const wayBackReachesConnection = ({
-  seat,
-  openedConfiguration,
-  quickExchange,
-}: ConsoleRunContext): boolean =>
-  seat === "acceptor" ||
-  openedConfiguration !== undefined ||
-  quickExchange === true;
+// invitation is refused over the files the first one left, and a retry over a
+// kept alcove.yaml edited since, so either run changes its connection by
+// opening the files.
+const wayBackReachesConnection = (context: ConsoleRunContext): boolean =>
+  !takesTheFilesConnection(context) &&
+  (context.seat === "acceptor" ||
+    context.openedConfiguration !== undefined ||
+    context.quickExchange === true);
+
+const opensFilesFromStartPage = (
+  context: ConsoleRunContext,
+): Pick<ConsoleFailureRemedy, "opensFilesFromStartPage"> =>
+  wayBackReachesConnection(context) ? {} : { opensFilesFromStartPage: true };
+
+const USABLE_COORDINATION_SERVER =
+  "a coordination server this console can use, such as the one the public " +
+  "Alcove web app names";
 
 const CHOOSE_EDIT_CONNECTION = `choose "${EDIT_CONNECTION_LABEL}" on the Review & create step`;
 
@@ -855,8 +865,14 @@ const CONSOLE_FAILURE_REMEDIES: {
       ? `Set connection.server.key ${IN_WORKING_FOLDER_CONFIGURATION} to ` +
         "the API key this coordination server takes, then " +
         `${afterFileEdit(context, "start over")}.`
-      : "Set a coordination server this console can use, such as the one " +
-        "the public Alcove web app names, then start over.",
+      : context.seat === "acceptor"
+        ? // The accepting console takes the server the invitation names.
+          "Ask your partner for an invitation that names " +
+          `${USABLE_COORDINATION_SERVER}. Before you accept it, ` +
+          `${moveOutOfWorkingFolderStep()}.`
+        : `Start over, ${moveOutOfWorkingFolderStep()}, set ` +
+          `${USABLE_COORDINATION_SERVER}, then create a fresh invitation.`,
+    ...(usesOperatorsFile(context) ? opensFilesFromStartPage(context) : {}),
   }),
   "coordination-certificate-unverified": ({ check }) => ({
     title:
@@ -943,6 +959,7 @@ const CONSOLE_FAILURE_REMEDIES: {
         : "Confirm the new fingerprint with whoever runs the server before " +
           "you accept it. If the server's administrator confirms the key was " +
           `changed, ${OPEN_THE_FILES_AND_EDIT} and enter the new fingerprint.`,
+    ...opensFilesFromStartPage(context),
   }),
   "sftp-server-not-ssh": (cause, context) => {
     const title = "The SFTP server did not identify itself";
@@ -990,6 +1007,7 @@ const CONSOLE_FAILURE_REMEDIES: {
         : `Check ${sftpSignIn(credential, context)}. ` +
           `${TO_CHANGE_THE_CONNECTION} Running the exchange again unchanged ` +
           "is refused the same way.",
+    ...opensFilesFromStartPage(context),
   }),
   "sftp-sign-in-unfinished": ({ credential }, context) => ({
     title: SFTP_SIGN_IN_REFUSED_TITLE,
@@ -1005,6 +1023,7 @@ const CONSOLE_FAILURE_REMEDIES: {
             : ` To run it again, ${RUN_AGAIN_OR_CHANGE}`) +
           " If they are correct and it stops here again, ask the server's " +
           "administrator why."),
+    ...opensFilesFromStartPage(context),
   }),
   "sftp-folder-missing": (_cause, context) => ({
     title: SFTP_FOLDER_UNUSABLE_TITLE,
@@ -1017,6 +1036,7 @@ const CONSOLE_FAILURE_REMEDIES: {
           ? "Correct it in the SFTP connection or have it created, then run " +
             "the exchange again."
           : `Have it created if it is missing, then ${RUN_AGAIN_OR_CHANGE}`),
+    ...opensFilesFromStartPage(context),
   }),
   "sftp-key-exchange-unsupported": () => ({
     title: "The SFTP server's key exchange is not supported here",
@@ -1083,6 +1103,7 @@ export function consoleFailureForCause(
       message: string;
       freshInvitationBesideRetry?: true;
       connectionMayResolve?: true;
+      opensFilesFromStartPage?: true;
     }
   | undefined {
   const remedyFor = CONSOLE_FAILURE_REMEDIES[cause.kind] as

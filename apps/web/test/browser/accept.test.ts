@@ -1477,9 +1477,7 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
           exact: true,
         })
         .element() as HTMLInputElement;
-    expect(useOf("Medicaid ID").value).toBe(
-      "Unique record identifier - not sent",
-    );
+    expect(useOf("Medicaid ID").value).toBe("Record identifier - not sent");
     expect(useOf("last_name").value).toBe("Used to match - not sent");
   });
 

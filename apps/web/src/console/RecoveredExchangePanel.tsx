@@ -486,8 +486,8 @@ export function RecoveredExchangePanel({
                 ),
               );
             });
-          } else clearAttachment();
-        } else if (folder.kind === "absent") clearAttachment();
+          } else clearAttachment(target.jobId);
+        } else if (folder.kind === "absent") clearAttachment(target.jobId);
         setAttachment(null);
       };
       if (status.kind === "gone") {
@@ -626,8 +626,8 @@ export function RecoveredExchangePanel({
   );
   const discardFolder = useDiscardFolder(attachment?.jobId, !running);
 
-  function leaveFolder(said: string) {
-    clearAttachment();
+  function leaveFolder(folder: DiscardFolder, said: string) {
+    clearAttachment(folder.name);
     setLeftover(undefined);
     setGone(said);
   }
@@ -646,7 +646,7 @@ export function RecoveredExchangePanel({
                 adoptedFromProbe={adoptedFromProbe}
                 exchangeFilesKept={exchangeFilesKept}
                 seat={leftoverSeat}
-                onKeep={() => leaveFolder(FOLDER_KEPT)}
+                onKeep={() => leaveFolder(leftover, FOLDER_KEPT)}
                 onDiscard={async () => {
                   try {
                     await client.deleteJob(leftover.name);
@@ -661,7 +661,7 @@ export function RecoveredExchangePanel({
                       return false;
                     }
                   }
-                  leaveFolder(FOLDER_DISCARDED);
+                  leaveFolder(leftover, FOLDER_DISCARDED);
                   return true;
                 }}
               />

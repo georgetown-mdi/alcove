@@ -91,6 +91,7 @@ import {
 } from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
+import { failureBox, failureControlNames } from "./failureArea";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
@@ -2722,9 +2723,7 @@ describe("console inviter run teardown and abandonment", () => {
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectChangedPartnerPin("held", [
-      "Start over with a fresh invitation",
-    ]);
+    await expectChangedPartnerPin("held", ["Go to start page"]);
   });
 
   test("a trust over a file changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
@@ -2737,7 +2736,7 @@ describe("console inviter run teardown and abandonment", () => {
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectTrustOverChangedFile(["Start over with a fresh invitation"]);
+    await expectTrustOverChangedFile(["Go to start page"]);
   });
 
   test("start over from a failed run discards it, freeing the slot", async () => {
@@ -2785,6 +2784,41 @@ describe("console inviter run teardown and abandonment", () => {
       ).toBe(true),
     );
   });
+
+  test.each([
+    { kind: "sftp-sign-in-refused", username: "county" },
+    { kind: "sftp-folder-missing", path: "/exchange" },
+    {
+      kind: "sftp-host-key-changed",
+      presented: `SHA256:${"A".repeat(43)}`,
+    },
+  ])(
+    "$kind on a run set up here offers the start page, which keeps the run, and no start-over",
+    async (cause) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const api = stubJobApi({
+        sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+      await reachRunningRun(api);
+      api.setJobStatus("failed");
+      api.emitEvent({
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the server refused",
+        cause,
+      });
+      api.closeEvents();
+
+      await expect.element(failureBox()).toBeInTheDocument();
+      expect(failureBox().element().textContent).toContain(
+        "discard this run on the start page",
+      );
+      expect(failureControlNames()).toEqual(["Go to start page"]);
+      expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+    },
+  );
 
   test.each(RETRY_CASES)(
     "$failure offers Try again: $offersRetry",

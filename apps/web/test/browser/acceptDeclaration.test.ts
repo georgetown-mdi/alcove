@@ -91,14 +91,14 @@ const WIDENING_OFFER_MATCHED_PLURAL =
   ' To send them, set them to "Used to match - sent to your partner" below.';
 
 const WIDENING_OFFER_IDENTIFIER =
-  ' To send it, set it to "Unique record identifier - sent to your partner"' +
+  ' To send it, set it to "Record identifier - sent to your partner"' +
   " below.";
 
 // Where the declaration also names columns the file lacks, the offer names the
 // ones the file has.
 const WIDENING_OFFER_MATCHED_WITH_IDENTIFIER =
   " To send the ones in your file, set your record identifier to" +
-  ' "Unique record identifier - sent to your partner" and the column used to' +
+  ' "Record identifier - sent to your partner" and the column used to' +
   ' match to "Used to match - sent to your partner" below.';
 
 /** The launch is open and its reason line is empty. */
@@ -382,7 +382,7 @@ describe("acceptor columns step: a disagreeing non-empty declaration", () => {
     const use = app.container.querySelector<HTMLInputElement>(
       `[aria-label="How column ${isolatedColumnName("record_id")} is used"]`,
     );
-    expect(use?.value).toBe("Unique record identifier - not sent");
+    expect(use?.value).toBe("Record identifier - not sent");
   });
 
   test("bounds the declared-name list, and counts the rest, when the declaration is flooded", async () => {

@@ -89,8 +89,8 @@ export function withIndefiniteArticle(label: string): string {
 export const DISCLOSURE_LABELS: Record<DisclosureChoice, string> = {
   match: "Used to match - not sent",
   "match-sent": "Used to match - sent to your partner",
-  identifier: "Unique record identifier - not sent",
-  "identifier-sent": "Unique record identifier - sent to your partner",
+  identifier: "Record identifier - not sent",
+  "identifier-sent": "Record identifier - sent to your partner",
   payload: "Sent to your partner",
   ignored: "Ignored",
 };

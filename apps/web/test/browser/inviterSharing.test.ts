@@ -236,7 +236,7 @@ describe("a common ID in the column table", () => {
     await expect
       .element(page.getByRole("heading", { name: "How each column is used" }))
       .toBeInTheDocument();
-    expect(shownUse("Medicaid ID")).toBe("Unique record identifier - not sent");
+    expect(shownUse("Medicaid ID")).toBe("Record identifier - not sent");
     expect(shownUse("dob")).toBe("Used to match - not sent");
   });
 
@@ -257,7 +257,7 @@ describe("a common ID in the column table", () => {
       .element(page.getByRole("heading", { name: "How each column is used" }))
       .toBeInTheDocument();
     expect(shownUse("Medicaid ID")).toBe(
-      "Unique record identifier - sent to your partner",
+      "Record identifier - sent to your partner",
     );
   });
 });

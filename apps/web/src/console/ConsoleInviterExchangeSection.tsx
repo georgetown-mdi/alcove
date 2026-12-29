@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   FailureRecoveryButton,
   SERVER_JOB_KEEP_OPEN_BODY,
+  StartPageLink,
 } from "@exchange/RunSurface";
 import {
   InviterExchangeSection,
@@ -181,12 +182,17 @@ export function ConsoleInviterExchangeSection({
                 folder={parts.discardFolder}
               />
             )}
+            {failure.opensFilesFromStartPage === true && <StartPageLink />}
           </>
         )
       }
       afterRetry={relayCheckOffered && <RelayCheckPanel />}
       startOverLabel={continuesOpenedExchange ? "Start over" : undefined}
-      startOverWithheld={termsApplied || failure?.reopensConfiguration === true}
+      startOverWithheld={
+        termsApplied ||
+        failure?.reopensConfiguration === true ||
+        failure?.opensFilesFromStartPage === true
+      }
       beforeInvitation={
         <>
           {waiting &&

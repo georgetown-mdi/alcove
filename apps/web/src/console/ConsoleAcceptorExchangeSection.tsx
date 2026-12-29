@@ -1,5 +1,6 @@
 import {
   SERVER_JOB_KEEP_OPEN_BODY,
+  StartPageLink,
   serverJobPeerWindowBody,
 } from "@exchange/RunSurface";
 import { AcceptorExchangeSection } from "@exchange/AcceptorExchangeSection";
@@ -91,6 +92,7 @@ export function ConsoleAcceptorExchangeSection({
               onAnswered={onPartnerCertificateAnswered}
             />
           )}
+          {failure?.opensFilesFromStartPage === true && <StartPageLink />}
         </>
       }
       freshInvitationNote={

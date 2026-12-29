@@ -850,8 +850,9 @@ describe("a console run that failed on a catalog cause", () => {
         "the API key this coordination server takes, then " +
         AFTER_EDIT_ON_A_CREATED_RUN,
       created:
-        "Set a coordination server this console can use, such as the one the " +
-        "public Alcove web app names, then start over.",
+        "Start over, move alcove.yaml and .alcove.key out of your working " +
+        "folder, set a coordination server this console can use, such as the " +
+        "one the public Alcove web app names, then create a fresh invitation.",
     },
     {
       cause: SAMPLES["folder-missing"][0],
@@ -1150,6 +1151,40 @@ describe("a console run that failed on a catalog cause", () => {
       }
     },
   );
+
+  test("a run not offered Try again takes the start page in place of its other ways on wherever its remedy opens the files from there", () => {
+    const named = new Set<string>();
+    for (const context of [
+      { seat: "inviter" },
+      { seat: "inviter", keptConfiguration: true },
+      { seat: "inviter", ...OPENED },
+      { seat: "acceptor" },
+      { seat: "acceptor", keptConfiguration: true },
+      { quickExchange: true },
+    ] satisfies Array<FailureContext>)
+      for (const failureCause of Object.values(SAMPLES).flat()) {
+        const failure = failureFor(
+          "exchange",
+          relayed("the CLI's text", { failureCause, exitCode: 69 }),
+          { ...context, channel: "sftp" },
+        );
+        const opensFiles =
+          failure.retry === "withheld" &&
+          /discard this run on the start page/i.test(failure.message);
+        if (opensFiles) named.add(failureCause.kind);
+        expect({
+          kind: failureCause.kind,
+          offered: failure.opensFilesFromStartPage === true,
+        }).toEqual({ kind: failureCause.kind, offered: opensFiles });
+      }
+    expect([...named].sort()).toEqual([
+      "coordination-key-refused",
+      "sftp-folder-missing",
+      "sftp-host-key-changed",
+      "sftp-sign-in-refused",
+      "sftp-sign-in-unfinished",
+    ]);
+  });
 
   test("a server that could not be reached offers the way back to a connection set on this screen", () => {
     const causes = [
@@ -1585,6 +1620,16 @@ describe("a console run that failed on a catalog cause", () => {
       });
     },
   );
+
+  test("a refused coordination key has the acceptor ask for an invitation that names a usable server", () => {
+    const [cause] = SAMPLES["coordination-key-refused"];
+    expect(consoleFailureForCause(cause, { seat: "acceptor" })?.message).toBe(
+      `${failureCauseSentence(cause)} Ask your partner for an invitation ` +
+        "that names a coordination server this console can use, such as the " +
+        "one the public Alcove web app names. Before you accept it, move " +
+        "alcove.yaml and .alcove.key out of your working folder.",
+    );
+  });
 
   const OPEN_IT =
     "discard this run on the start page, choose Create an invitation there, " +
