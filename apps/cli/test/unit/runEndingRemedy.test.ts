@@ -322,13 +322,13 @@ describe("the both-swept line", () => {
 });
 
 describe("the line naming the youngest partner file a run met", () => {
-  test("names the file, escaped, and asks the partner whether it is theirs", () => {
+  test("names the file, escaped, and the step where it is not the partner's", () => {
     expect(
       metYoungestOfSeveralStep({ name: "\x1b[31mp-hello-2.json", count: 3 }),
     ).toBe(
-      "The folder held 3 partner files that nobody had answered, and this " +
-        "run met the youngest: \\x1b[31mp-hello-2.json. Ask your partner " +
-        "whether that file is theirs.",
+      "This run met the youngest of 3 partner files that nobody had " +
+        "answered: \\x1b[31mp-hello-2.json. If it is not your partner's, " +
+        "deleting it does not help: start again with a new invitation.",
     );
   });
 });

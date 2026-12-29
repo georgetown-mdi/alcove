@@ -212,12 +212,12 @@ describe("classifyRetainLeftovers", () => {
   });
 
   test.each([
-    ["inside the window", NOW - 2_000, NOW - 1_000, 0],
-    ["one past the window", 0, NOW, 1],
-    ["both past the window", 0, 1_000, 1],
+    ["inside the window", NOW - 2_000, NOW - 1_000],
+    ["one past the window", 0, NOW],
+    ["both past the window", 0, 1_000],
   ])(
     "keeps only the youngest of several where asked to, %s",
-    (_, olderTime, youngerTime, pastWindow) => {
+    (_, olderTime, youngerTime) => {
       const older = at(hello("older"), olderTime);
       const younger = at(hello("younger"), youngerTime);
       for (const files of [
@@ -226,7 +226,7 @@ describe("classifyRetainLeftovers", () => {
       ]) {
         const result = classify(files, { meetYoungestPartnerHello: true });
         expect(ignoredNames(result)).toEqual([older.name]);
-        expect(result.unansweredHellos).toHaveLength(pastWindow);
+        expect(result.unansweredHellos).toEqual([]);
         expect(result.youngestOfSeveral).toEqual({ file: younger, count: 2 });
       }
     },
@@ -670,23 +670,36 @@ describe("a run that meets the youngest of several partner hellos", () => {
     expect((err as Error).message).toContain("more than one peer hello file");
   });
 
-  test("a picked hello that is withdrawn is not replaced by an older one", async () => {
-    const picked = hello("picked");
-    const old = hello("old");
-    const folder = folderHolding({ [picked]: MINUTE, [old]: 20 * MINUTE });
-    const conn = await accept(folder);
-    const settled = rejectionOf(conn.synchronize());
-    await vi.waitFor(() =>
-      expect(acksOf(folder.files, picked)).toHaveLength(1),
-    );
-    folder.files.delete(`${DIR}/${picked}`);
-    const err = await settled;
-    await conn.close();
-    expect(isPeerWaitTimeout(err)).toBe(true);
-    expect(failureCauseOf(err)).not.toHaveProperty("ignoredHello");
-    expect(acksOf(folder.files, old)).toEqual([]);
-    expect(conn.metYoungestOfSeveral).toBeUndefined();
-  });
+  test.each([
+    ["inside its age", 20 * MINUTE],
+    ["past its age", 3 * 60 * MINUTE],
+  ])(
+    "a picked hello that is withdrawn is not replaced by an older one %s, which the timeout does not name",
+    async (_, oldAgeMs) => {
+      const picked = hello("picked");
+      const old = hello("old");
+      const folder = folderHolding({ [picked]: MINUTE, [old]: oldAgeMs });
+      const conn = await accept(folder);
+      const settled = rejectionOf(conn.synchronize());
+      await vi.waitFor(() =>
+        expect(acksOf(folder.files, picked)).toHaveLength(1),
+      );
+      folder.files.delete(`${DIR}/${picked}`);
+      const err = await settled;
+      await conn.close();
+      expect(isPeerWaitTimeout(err)).toBe(true);
+      expect(failureCauseOf(err)).toEqual({
+        kind: "partner-never-arrived",
+        channel: "filedrop",
+        waitedMs: ACCEPT.peerTimeoutMs,
+      });
+      expect((err as Error).message).toBe(
+        "Your partner did not arrive in the shared folder within 2 seconds.",
+      );
+      expect(acksOf(folder.files, old)).toEqual([]);
+      expect(conn.metYoungestOfSeveral).toBeUndefined();
+    },
+  );
 });
 
 describe("an own hello nobody answered, in a separate outbound folder", () => {

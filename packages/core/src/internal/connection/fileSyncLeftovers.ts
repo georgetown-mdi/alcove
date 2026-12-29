@@ -88,7 +88,8 @@ export interface RetainLeftovers {
   /**
    * The inbound hellos among `ignored` that nobody answered and that are older
    * than the window: the partner's, never this party's own in the outbound
-   * directory.
+   * directory. Empty where the run meets the youngest, since it ignores the
+   * others for that and not for their age.
    */
   unansweredHellos: FileInfo[];
   /**
@@ -177,7 +178,7 @@ export function classifyRetainLeftovers(input: {
         .filter((file) => file !== youngest)
         .map((file) => ({ file, outbound: false })),
     ];
-    unansweredHellos = unansweredHellos.filter((file) => file !== youngest);
+    unansweredHellos = [];
   }
   const ownAckSuffix = `-${input.ownHelloName.slice(0, -".json".length)}${ACK_SUFFIX}`;
   return {

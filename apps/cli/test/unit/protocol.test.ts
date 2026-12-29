@@ -4001,10 +4001,9 @@ test("a youngest partner file whose writer holds another secret ends the run bef
   );
   expect(runExchange).not.toHaveBeenCalled();
   const naming = mockState.errors.filter((line) =>
-    line.includes("this run met the youngest"),
+    line.includes("This run met the youngest of 2 partner files"),
   );
   expect(naming).toHaveLength(1);
-  expect(naming[0]).toContain("The folder held 2 partner files");
   expect(naming[0]).toContain(met);
 }, 20_000);
 
