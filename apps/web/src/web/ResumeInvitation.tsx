@@ -21,6 +21,7 @@ import {
   runNeedsTurnToken,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
+import { BusyButton } from "@components/BusyButton";
 import { ErrorAfterLeavingField } from "@components/ErrorAfterLeavingField";
 import { alertRoleFor } from "@theme";
 import { dateTimeLabel } from "@psi/formatting";
@@ -297,9 +298,9 @@ export function ResumeInvitationOffer({
             disabled={loadingIdentity}
           >
             {(props) => (
-              <Button {...props} loading={loadingIdentity}>
+              <BusyButton {...props} busy={loadingIdentity}>
                 Load signing key file
-              </Button>
+              </BusyButton>
             )}
           </FileButton>
         ) : (
@@ -310,14 +311,14 @@ export function ResumeInvitationOffer({
             inputProps={{ "aria-label": `Choose ${fileName} again` }}
           >
             {(props) => (
-              <Button
+              <BusyButton
                 {...props}
                 ref={chooseFileButton}
-                loading={reading}
+                busy={reading}
                 disabled={signing === undefined || tokenProblem !== undefined}
               >
                 Choose file again
-              </Button>
+              </BusyButton>
             )}
           </FileButton>
         )}
@@ -391,13 +392,13 @@ export function ResumeInvitationElsewhere({
         invitation below.
       </p>
       <Group>
-        <Button
+        <BusyButton
           variant="default"
-          loading={checking}
+          busy={checking}
           onClick={() => void checkAgain()}
         >
           Check again
-        </Button>
+        </BusyButton>
       </Group>
     </section>
   );

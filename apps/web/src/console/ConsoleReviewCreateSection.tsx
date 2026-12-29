@@ -1,7 +1,5 @@
 import { useState } from "react";
 
-import { Button } from "@mantine/core";
-
 import {
   availableTransports,
   transportChooserCopy,
@@ -29,6 +27,7 @@ import {
   invitationTransport,
   reviewCreateKeptControls,
 } from "@exchange/keptConfigurationSettingsModel";
+import { BusyButton } from "@components/BusyButton";
 import { CREATE_INVITATION_LABEL } from "@psi/inviterModel";
 import { ExchangeFilesCard } from "@exchange/ExchangeFilesCard";
 
@@ -576,13 +575,13 @@ export function ConsoleReviewCreateSection({
         <>
           {configurationSave !== undefined && (
             <div className={styles.workFoot}>
-              <Button
+              <BusyButton
                 disabled={problems.length > 0 || configurationSave.held}
-                loading={saveState?.status === "saving"}
+                busy={saveState?.status === "saving"}
                 onClick={configurationSave.onSave}
               >
                 {SAVE_CONFIGURATION_LABEL}
-              </Button>
+              </BusyButton>
               <p
                 role="status"
                 className={

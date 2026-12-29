@@ -5344,6 +5344,9 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(page.getByText(credentialSupplyHold.refusal))
       .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: USE_CREDENTIAL_FOR_RUN_LABEL }))
+      .toHaveFocus();
     expect(credentialSupplyHold.servers).toEqual([
       {
         host: PINNED_SERVER.host,

@@ -213,6 +213,7 @@ describe("the accept page's offer of a re-invitation to a saved exchange", () =>
     await expect
       .element(page.getByText('Invitation used for "Riverbend quarterly"'))
       .toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
     await expect
       .element(
         page.getByRole("button", { name: "Continue: consent & your file" }),

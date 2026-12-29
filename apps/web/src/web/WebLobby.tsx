@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Anchor, Button, FileButton } from "@mantine/core";
+import { Anchor, FileButton } from "@mantine/core";
 import { Link } from "@tanstack/react-router";
 
 import {
@@ -11,6 +11,7 @@ import { listManagedLocalState } from "@psi/managed/managedLocalState";
 
 import { isInstalledRuntime } from "@utils/installedRuntime";
 
+import { BusyButton } from "@components/BusyButton";
 import { NewTabLink } from "@components/NewTabLink";
 import { loadSavedExchanges } from "@recurring/savedExchangesLoad";
 import styles from "@styles/app.module.css";
@@ -75,13 +76,13 @@ export function WebLobby() {
             }}
           >
             {(props) => (
-              <Button
+              <BusyButton
                 {...props}
                 variant="subtle"
-                loading={invitation.readingFile}
+                busy={invitation.readingFile}
               >
                 Open an invitation file
-              </Button>
+              </BusyButton>
             )}
           </FileButton>
         </p>

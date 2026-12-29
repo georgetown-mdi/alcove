@@ -1,12 +1,13 @@
 import { useState } from "react";
 
 import { Button, VisuallyHidden } from "@mantine/core";
+import { useMergedRef } from "@mantine/hooks";
 
 import { SpokenSpace } from "./SpokenSpace";
 import { focusHeadingWhenGone } from "./focusWhenGone";
 
+import type { ComponentPropsWithoutRef, Ref } from "react";
 import type { ButtonProps } from "@mantine/core";
-import type { ComponentPropsWithoutRef } from "react";
 
 /**
  * The button element a {@link BusyButton} renders. The browser drops the focus
@@ -20,14 +21,18 @@ function FocusKeepingButton({
   onFocus,
   onBlur,
   "aria-disabled": ariaDisabled,
+  ref = null,
   ...others
-}: ComponentPropsWithoutRef<"button">) {
+}: ComponentPropsWithoutRef<"button"> & {
+  ref?: Ref<HTMLButtonElement>;
+}) {
   const [focused, setFocused] = useState(false);
+  const node = useMergedRef(focusHeadingWhenGone, ref);
   const held = disabled && focused;
   return (
     <button
       {...others}
-      ref={focusHeadingWhenGone}
+      ref={node}
       type={type}
       disabled={disabled && !focused}
       aria-disabled={held || ariaDisabled}
@@ -64,6 +69,7 @@ export function BusyButton({
   Omit<ComponentPropsWithoutRef<"button">, keyof ButtonProps> & {
     /** Whether the action this button started is under way. */
     busy?: boolean;
+    ref?: Ref<HTMLButtonElement>;
   }) {
   return (
     <Button {...others} component={FocusKeepingButton} loading={busy}>
