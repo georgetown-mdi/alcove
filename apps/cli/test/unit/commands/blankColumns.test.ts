@@ -48,7 +48,7 @@ import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import { runProtocol } from "../../../src/protocol";
 import { exitCodeForError } from "../../../src/util/exit";
 import { captureFd3 } from "../../eventStreamTestSupport";
-import { captureProcessExit } from "../../exitCapture";
+import { captureProcessExit, runToExit } from "../../exitCapture";
 import {
   FUTURE,
   sampleTerms,
@@ -611,9 +611,9 @@ describe("alcove accept", () => {
   const runCommand = async (configFile: string, ...extra: string[]) => {
     const exit = captureProcessExit();
     const stdio = captureStdio();
-    const { lines } = await captureFd3(async () => {
-      try {
-        await buildCli([
+    const { lines } = await captureFd3(() =>
+      runToExit(() =>
+        buildCli([
           "accept",
           "--identity=Agency B",
           "--consent-to-terms",
@@ -622,11 +622,9 @@ describe("alcove accept", () => {
           `--key-file=${path.join(dir, "accepted.key")}`,
           ...extra,
           input,
-        ]).parseAsync();
-      } catch {
-        // The exit code is read from the capture below.
-      }
-    });
+        ]).parseAsync(),
+      ),
+    );
     const code = exit.mock.calls.at(-1)?.[0];
     const stderr = stdio.stderrWrites.join("");
     stdio.restore();
@@ -643,6 +641,7 @@ describe("alcove accept", () => {
       "--allow-blank-column=ssn",
       invitation,
     );
+    expect(fresh.code).toBeUndefined();
     expect(YAML.parse(fs.readFileSync(written, "utf8"))).toMatchObject({
       allowed_blank_columns: ["ssn"],
     });
@@ -655,15 +654,16 @@ describe("alcove accept", () => {
       linkageTerms: sampleTerms("Agency B"),
     });
     const over = await runCommand(kept, "--allow-blank-column=ssn", invitation);
+    expect(over.code).toBeUndefined();
     expect(over.stderr).toContain(NO_EFFECT);
     expect(over.stderr).toContain(kept);
     expect(YAML.parse(fs.readFileSync(kept, "utf8"))).not.toHaveProperty(
       "allowed_blank_columns",
     );
     fs.rmSync(path.join(dir, "accepted.key"));
-    expect((await runCommand(kept, invitation)).stderr).not.toContain(
-      NO_EFFECT,
-    );
+    const plain = await runCommand(kept, invitation);
+    expect(plain.code).toBeUndefined();
+    expect(plain.stderr).not.toContain(NO_EFFECT);
   });
 
   test("the command reports the blank column on the event stream", async () => {

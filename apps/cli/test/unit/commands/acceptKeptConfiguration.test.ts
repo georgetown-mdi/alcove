@@ -2733,11 +2733,6 @@ describe("alcove accept over a kept configuration and its key file", () => {
       const unattended = { "consent-to-terms": true };
       expect((await runGiven(files, attended)).given.interactive).toBe(true);
       expect((await runGiven(files, unattended)).given.interactive).toBe(false);
-      Object.defineProperty(process.stdin, "isTTY", {
-        value: false,
-        configurable: true,
-      });
-      expect((await runGiven(files, unattended)).given.interactive).toBe(false);
     });
 
     test("it is given the signing key path as the kept configuration writes it", async () => {

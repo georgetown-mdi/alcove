@@ -11,7 +11,7 @@
 // Per-file mutation-score floors, in whole percent, measured on the commit that
 // set them and rounded down; raised when tests raise the score, never lowered.
 export const scoreFloors = {
-  "apps/cli/src/commands/accept.ts": 81,
+  "apps/cli/src/commands/accept.ts": 85,
   "apps/cli/src/commands/acceptSigning.ts": 89,
 };
 
