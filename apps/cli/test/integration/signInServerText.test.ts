@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { inspect } from "node:util";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 
 import logLibrary from "loglevel";
 import ssh2 from "ssh2";
@@ -67,6 +67,30 @@ function sendRaw(client: Connection, payload: Buffer): void {
   const packet = write.alloc(payload.length);
   packet.set(payload, start);
   protocol._cipher.encrypt(write.finalize(packet));
+}
+
+/** Sends `payloads` after `delayMs`, then ends the connection, though the client
+ * has ended its half by then: ssh2's `Server` would answer that by ending the
+ * connection and dropping its cipher, so the packets are encrypted beforehand. */
+function sendLate(
+  client: Connection,
+  delayMs: number,
+  payloads: Buffer[],
+): void {
+  const { _sock: socket } = client as unknown as { _sock: Socket };
+  const write = socket.write.bind(socket);
+  const end = socket.end.bind(socket);
+  const packets: Buffer[] = [];
+  socket.write = ((packet: Uint8Array) =>
+    packets.push(Buffer.from(packet)) > 0) as Socket["write"];
+  for (const payload of payloads) sendRaw(client, payload);
+  socket.write = write;
+  socket.allowHalfOpen = true;
+  socket.end = (() => socket) as Socket["end"];
+  setTimeout(() => {
+    write(Buffer.concat(packets));
+    end();
+  }, delayMs);
 }
 
 const stops: Array<() => void> = [];
@@ -279,6 +303,35 @@ test.each<
         `\ncaused by: ${caused}`,
       );
     expect(lines.some((line) => line.endsWith(traced))).toBe(true);
+  },
+);
+
+test.each([
+  ["a disconnect", disconnect(2, SERVER_TEXT), "sftp-sign-in-unfinished"],
+  [
+    "its last refusal",
+    message(51, text("publickey"), NO),
+    "sftp-sign-in-refused",
+  ],
+])(
+  "the server's text is not shown where it accepts the sign-in after %s",
+  async (_, ends, kind) => {
+    const server = await serverAnswering((client) => {
+      sendRaw(client, ends);
+      // While the client waits for the server's half of the connection to close.
+      sendLate(client, 300, [
+        message(52),
+        message(4, Buffer.from([1]), text(SERVER_TEXT), text("")),
+        disconnect(2, SERVER_TEXT),
+      ]);
+    });
+    const { failure, lines, everything } = await failedDial(server);
+    expect(lines.some((line) => /Received USERAUTH_SUCCESS/.test(line))).toBe(
+      true,
+    );
+    expect(lines.at(-1)).not.toMatch(/Received USERAUTH_SUCCESS/);
+    expect(everything).not.toContain(SERVER_TEXT);
+    expect(failureCauseOf(failure)?.kind).toBe(kind);
   },
 );
 

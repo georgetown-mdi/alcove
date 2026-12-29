@@ -63,6 +63,16 @@ test.each<[string, Event[], DialEnding | undefined]>([
   ],
   ["a connection closed before the key exchange", [], undefined],
   ["a connection lost after sign-in", ["handshake", "ready"], undefined],
+  [
+    "a sign-in that succeeds after a server's disconnect",
+    ["handshake", { code: 2 }, "ready"],
+    "sign-in-dropped",
+  ],
+  [
+    "a sign-in that succeeds after a refused one",
+    ["handshake", REFUSED, "ready"],
+    "sign-in-refused",
+  ],
 ])("%s", async (_, events, expected) => {
   const client = new EventEmitter();
   client.on("error", () => {});
@@ -77,6 +87,24 @@ test.each<[string, Event[], DialEnding | undefined]>([
   );
   expect(client.listenerCount("error")).toBe(1);
 });
+
+test.each<[string, Event[]]>([
+  ["an error", ["handshake", { code: 2 }]],
+  ["no error", ["handshake"]],
+])(
+  "a sign-in stays unfinished where it succeeds after the dial failed with %s",
+  (_, events) => {
+    const client = new EventEmitter();
+    client.on("error", () => {});
+    const watch = watchDialEnding(client);
+    for (const event of events)
+      if (typeof event === "string") client.emit(event);
+      else client.emit("error", Object.assign(new Error("any words"), event));
+    void watch.ending(new Promise(() => {}));
+    client.emit("ready");
+    expect(watch.signInUnfinished()).toBe(true);
+  },
+);
 
 type Verdict = (permitted: boolean) => void;
 
