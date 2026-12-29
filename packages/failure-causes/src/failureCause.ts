@@ -2606,8 +2606,9 @@ export const OLDER_KEY_FILE_NO_SHOW_REMEDY =
  * The step for a run that met the youngest of `count` partner files nobody had
  * answered and did not verify its partner. The partner starts again because
  * their waiting run has answered this side's file and takes no second one. A
- * file whose writer never answered is deleted first: while it is young it stops
- * the partner's new run. `shownName` ends the text and is redacted by the caller.
+ * file whose writer never answered is deleted first, if no other exchange uses
+ * the path: while it is young it stops the partner's new run. `shownName` ends
+ * the text and is redacted by the caller.
  */
 export const metYoungestPartnerFileStep = ({
   shownName,
