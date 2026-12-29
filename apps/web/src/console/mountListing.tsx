@@ -1,6 +1,7 @@
-import { Alert, Button, Code, Group, Loader, Stack, Text } from "@mantine/core";
+import { Alert, Code, Group, Loader, Stack, Text } from "@mantine/core";
 import { IconAlertCircle, IconRefresh } from "@tabler/icons-react";
 
+import { BusyButton } from "@components/BusyButton";
 import { CONTAINER_WORK_FOLDER } from "@alcove/printed-run-commands/containerMountPoints";
 import { NewTabLink } from "@components/NewTabLink";
 import { PROJECT_SITE_URL } from "@components/projectLinks";
@@ -8,7 +9,7 @@ import { alertRoleFor } from "@theme";
 
 import styles from "@styles/app.module.css";
 
-import { STAGE_HEADING } from "./stageFocus";
+import { REFRESH_CONTROL, STAGE_HEADING } from "./stageFocus";
 
 import type { ReactNode } from "react";
 
@@ -21,23 +22,26 @@ import type { ReactNode } from "react";
  * control live here once.
  */
 
-/** A small refresh control shared by the mount listing surfaces. */
+/** A small refresh control shared by the mount listing surfaces. It keeps the
+ * focus while `refreshing`, with the listing it reads again. */
 export function RefreshButton({
+  refreshing,
   onRefresh,
-  label = "Refresh",
 }: {
+  refreshing: boolean;
   onRefresh: () => void;
-  label?: string;
 }) {
   return (
-    <Button
+    <BusyButton
+      {...REFRESH_CONTROL}
       size="xs"
       variant="default"
       leftSection={<IconRefresh size={14} aria-hidden />}
+      busy={refreshing}
       onClick={onRefresh}
     >
-      {label}
-    </Button>
+      Refresh
+    </BusyButton>
   );
 }
 

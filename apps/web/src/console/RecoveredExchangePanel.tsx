@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { Alert, Button, Group, Modal, VisuallyHidden } from "@mantine/core";
+import { Alert, Button, Group, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
@@ -26,6 +26,7 @@ import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettings
 
 import { AnswerInPlace } from "@components/AnswerInPlace";
 import { BusyButton } from "@components/BusyButton";
+import { QuestionDialog } from "@components/QuestionDialog";
 import { focusHeadingAbove } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
 
@@ -261,15 +262,17 @@ function LeftoverFolderNotice({
           Discard folder
         </BusyButton>
       </Group>
-      <Modal
+      <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
         title="Delete this folder?"
-        centered
-        transitionProps={{ duration: 0 }}
+        says={
+          <>
+            <DiscardFolderList folder={folder} />
+            <p>This cannot be undone.</p>
+          </>
+        }
       >
-        <DiscardFolderList folder={folder} />
-        <p>This cannot be undone.</p>
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
@@ -283,7 +286,7 @@ function LeftoverFolderNotice({
             Discard folder
           </BusyButton>
         </Group>
-      </Modal>
+      </QuestionDialog>
     </>
   );
 }
@@ -791,18 +794,20 @@ export function RecoveredExchangePanel({
           Discard
         </BusyButton>
       </Group>
-      <Modal
+      <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
         title={recordConfirm?.title ?? DISCARD_CONFIRM_TITLE}
-        centered
-        transitionProps={{ duration: 0 }}
+        says={
+          <>
+            <p>{recordConfirm?.body ?? DISCARD_CONFIRM_BODY}</p>
+            {discardFolder !== undefined && (
+              <DiscardFolderList folder={discardFolder} />
+            )}
+            <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
+          </>
+        }
       >
-        <p>{recordConfirm?.body ?? DISCARD_CONFIRM_BODY}</p>
-        {discardFolder !== undefined && (
-          <DiscardFolderList folder={discardFolder} />
-        )}
-        <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
@@ -816,7 +821,7 @@ export function RecoveredExchangePanel({
             Discard
           </BusyButton>
         </Group>
-      </Modal>
+      </QuestionDialog>
     </>
   );
   return (

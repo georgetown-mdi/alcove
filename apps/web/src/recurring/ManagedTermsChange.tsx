@@ -1,6 +1,7 @@
-import { Alert, Button, Group, Modal, Text } from "@mantine/core";
+import { Alert, Button, Group, Text } from "@mantine/core";
 
 import { BusyButton } from "@components/BusyButton";
+import { QuestionDialog } from "@components/QuestionDialog";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { managedTermsProposalDelta } from "@psi/managed/managedTermsProposal";
 
@@ -36,16 +37,20 @@ export function TermsChangeQuestion({
   onAnswer: (accept: boolean) => void;
 }) {
   return (
-    <Modal
+    <QuestionDialog
       opened
       onClose={() => onAnswer(false)}
       title={TERMS_CHANGE_QUESTION_TITLE}
       size="lg"
+      says={
+        <>
+          <Text size="sm" mb="sm">
+            {termsChangeQuestionText(change.continuable, matchingKeyTurnedOff)}
+          </Text>
+          <TermsChangeDelta delta={change.delta} escaped={false} />
+        </>
+      }
     >
-      <Text size="sm" mb="sm">
-        {termsChangeQuestionText(change.continuable, matchingKeyTurnedOff)}
-      </Text>
-      <TermsChangeDelta delta={change.delta} escaped={false} />
       <Group mt="md">
         <Button onClick={() => onAnswer(true)}>
           {ACCEPT_TERMS_CHANGE_LABEL}
@@ -54,7 +59,7 @@ export function TermsChangeQuestion({
           {DECLINE_TERMS_CHANGE_LABEL}
         </Button>
       </Group>
-    </Modal>
+    </QuestionDialog>
   );
 }
 

@@ -79,10 +79,11 @@ function useChosenSpoken({
 /**
  * A drop zone for one file. The file button inside it, not the zone around it,
  * takes the focus and the name: `label`. A browser says the name of the file an
- * input holds, so `label` has the chosen file's name only where the input does
- * not hold it, as for a dropped or a sample file. An input holding any other
- * file is emptied, and one whose file the page dropped is replaced: NVDA still
- * read the old name from an emptied one.
+ * input holds, or that none is chosen, so an input that does not hold the file
+ * the page has, as a dropped or a sample one, is given an empty file of that
+ * name, which nothing reads. `label` has the name only while the chooser is
+ * open, which empties the input. An input whose file the page dropped is
+ * replaced: NVDA still read the old name from an emptied one.
  */
 export function FileDropzone({
   label,
@@ -128,15 +129,25 @@ export function FileDropzone({
   const [dropped, setDropped] = useState(0);
   const namedBefore = useRef(chosenName);
 
+  const fileInput = () =>
+    root.current?.querySelector<HTMLInputElement>('input[type="file"]');
   function matchInputToChosen() {
-    const input =
-      root.current?.querySelector<HTMLInputElement>('input[type="file"]');
+    const input = fileInput();
     if (input == null) return;
-    const held =
-      chosenName !== undefined && input.files?.item(0)?.name === chosenName;
-    if (!held) input.value = "";
-    setHeldByInput(held);
+    if (chosenName === undefined) input.value = "";
+    else if (input.files?.item(0)?.name !== chosenName) {
+      const named = new DataTransfer();
+      named.items.add(new File([], chosenName));
+      input.files = named.files;
+    }
+    setHeldByInput(chosenName !== undefined);
   }
+  // The zone answers a closed chooser only where the zone opened it.
+  useEffect(() => {
+    const input = fileInput();
+    input?.addEventListener("cancel", matchInputToChosen);
+    return () => input?.removeEventListener("cancel", matchInputToChosen);
+  });
   // While a file is read, the input holds one the page does not name yet.
   useLayoutEffect(() => {
     if (loading) return;
@@ -184,11 +195,9 @@ export function FileDropzone({
         const file = files.at(0);
         if (file === undefined) return;
         // A pick under the chosen name changes nothing the effect watches.
-        const input =
-          root.current?.querySelector<HTMLInputElement>('input[type="file"]');
         if (
           chosenName !== undefined &&
-          input?.files?.item(0)?.name === chosenName
+          fileInput()?.files?.item(0)?.name === chosenName
         )
           setHeldByInput(true);
         const choice = { name: file.name, chosenAt: performance.now() };

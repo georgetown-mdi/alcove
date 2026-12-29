@@ -6,7 +6,6 @@ import {
   Button,
   CopyButton,
   Group,
-  Modal,
   VisuallyHidden,
 } from "@mantine/core";
 import {
@@ -25,6 +24,7 @@ import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanit
 
 import { DisclosureSection } from "@components/DisclosureSection";
 import { NewTabNote } from "@components/NewTabLink";
+import { QuestionDialog } from "@components/QuestionDialog";
 import { RESULT_DOWNLOAD_NAME } from "@psi/exchangeLifecycle";
 import { SpokenSpace } from "@components/SpokenSpace";
 import { dateTimeLabel } from "@psi/formatting";
@@ -1289,23 +1289,25 @@ export function FailureRecoveryButton({
         {label}
       </Button>
       {heldLine}
-      <Modal
+      <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
         title={confirm.title}
-        centered
-        transitionProps={{ duration: 0 }}
+        says={
+          <>
+            <p>{confirm.body}</p>
+            {folder !== undefined && <DiscardFolderList folder={folder} />}
+            <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
+          </>
+        }
       >
-        <p>{confirm.body}</p>
-        {folder !== undefined && <DiscardFolderList folder={folder} />}
-        <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
           </Button>
           {commit(undefined)}
         </Group>
-      </Modal>
+      </QuestionDialog>
     </>
   );
 }
@@ -1695,15 +1697,17 @@ export function AnotherExchangeFoot({
       <Button aria-haspopup="dialog" onClick={() => setConfirming(true)}>
         Set up another exchange
       </Button>
-      <Modal
+      <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
         title={leaveConfirm.title}
-        centered
-        transitionProps={{ duration: 0 }}
+        says={
+          <>
+            <p>{leaveConfirm.body}</p>
+            {folder !== undefined && <DiscardFolderList folder={folder} />}
+          </>
+        }
       >
-        <p>{leaveConfirm.body}</p>
-        {folder !== undefined && <DiscardFolderList folder={folder} />}
         <Group mt="md">
           <Button variant="default" onClick={() => setConfirming(false)}>
             Cancel
@@ -1718,7 +1722,7 @@ export function AnotherExchangeFoot({
             Set up another exchange
           </Button>
         </Group>
-      </Modal>
+      </QuestionDialog>
     </div>
   );
 }

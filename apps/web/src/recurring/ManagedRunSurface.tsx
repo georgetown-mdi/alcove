@@ -175,7 +175,14 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const folderWrite = runCompletion?.folderWrite;
   const finishedAt = runCompletion?.finishedAt;
   const runOutcomeUnsavedReason = runCompletion?.unsavedReason;
-  const failure = liveFailure?.alert;
+  const stopped = liveFailure?.alert;
+  // The settings saved since the stop decide what to do about a blank column.
+  const stoppedAsSaved =
+    stopped?.kind === "matching-column-blank" && record !== undefined
+      ? recordedRunFailure(record, localState, Date.now(), false)
+      : undefined;
+  const failure =
+    stoppedAsSaved?.kind === "matching-column-blank" ? stoppedAsSaved : stopped;
   const {
     warnings: runWarnings,
     notices: runNotices,
@@ -463,11 +470,18 @@ export function ManagedRunSurface({ id }: { id: string }) {
               />
             ) : (
               failure !== undefined &&
-              !stoppedByAnswer && (
+              !stoppedByAnswer &&
+              (failure.message === stopped?.message ? (
                 <Alert role="alert" color="error" title={failure.title} mb="md">
                   <FailureBody failure={failure} />
                 </Alert>
-              )
+              ) : (
+                // The save that changed the text has its own answer, which a
+                // live region would cut off.
+                <Alert role="note" color="warn" title={failure.title} mb="md">
+                  <FailureBody failure={failure} />
+                </Alert>
+              ))
             )}
             {serverRefusalNotice}
             {/* One mount for the run and its failure, so the polite region

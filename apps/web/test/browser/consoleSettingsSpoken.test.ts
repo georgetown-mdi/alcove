@@ -43,6 +43,7 @@ import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 
 import type { ReceiptsDraft } from "@psi/receiptsModel";
+import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
 // What the console's settings, credential and file controls say after a press:
 // a text put into a region the page already had, or a refusal the focus is
@@ -267,6 +268,48 @@ describe("a connection that could not be saved", () => {
     await flushPendingUpdates();
     await expect.element(username).toHaveFocus();
   });
+});
+
+test("a partner who may not reach the coordination server is spoken of after the review says it is ready", async () => {
+  const server = {
+    host: "127.0.0.1",
+    port: 8443,
+    path: "/api/",
+    secure: true,
+    warnings: [],
+  };
+  stubConsoleJobApi({ webrtcSet: { configured: true, ...server } });
+  function Review() {
+    const [held, setHeld] = useState<SignalingServerProjection | null>(null);
+    return createElement(
+      "div",
+      null,
+      createElement(
+        "p",
+        { role: "status" },
+        held === null ? "Set an address." : "Ready to create the invitation.",
+      ),
+      createElement(SignalingServerCard, {
+        server: held,
+        onSet: setHeld,
+        onCleared: () => undefined,
+      }),
+    );
+  }
+  app.render(createElement(Review));
+  await userEvent.fill(
+    page.getByLabelText("Coordination server or web app address"),
+    "wss://127.0.0.1:8443/api/",
+  );
+  const spoken = listenForStatus();
+  await button(/^Set address/).click();
+  await expect
+    .poll(() => spoken.heard())
+    .toEqual([
+      "Ready to create the invitation.",
+      "The address was set. Your partner may not reach this server.",
+    ]);
+  spoken.stop();
 });
 
 describe("the coordination server's address, refused", () => {

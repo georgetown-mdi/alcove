@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { PASTE_INVITATION_FIELD_ID } from "@psi/invitation";
 
 import { AppPage } from "@components/AppPage";
+import { BusyButton } from "@components/BusyButton";
 import { NewTabLink } from "@components/NewTabLink";
 import styles from "@styles/app.module.css";
 
@@ -126,13 +127,13 @@ export function Lobby({
                 child would be laid over the third. */}
             <div className={styles.actionCardRow}>
               <p>
-                <Button
+                <BusyButton
                   variant="outline"
-                  loading={invitation.reviewingPaste}
+                  busy={invitation.reviewingPaste}
                   onClick={() => void invitation.reviewPasted()}
                 >
                   Review invitation
-                </Button>
+                </BusyButton>
               </p>
               {invitationFileChooser}
               {invitation.fileError !== undefined && (

@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import { Button } from "@mantine/core";
+import { BusyButton } from "@components/BusyButton";
 
 import {
   FailureRecoveryButton,
@@ -50,14 +50,14 @@ export function ReopenConfigurationButton({
   const folder = useDiscardFolder(job, true);
   if (run === undefined || (!run.held && job === undefined))
     return (
-      <Button
+      <BusyButton
         variant="default"
         disabled={held}
-        loading={loading}
+        busy={loading}
         onClick={run?.leaveAndReopen ?? onReopen}
       >
         {REOPEN_CONFIGURATION_LABEL}
-      </Button>
+      </BusyButton>
     );
   const startHold = held ? START_UNDER_WAY_HOLD : undefined;
   return (

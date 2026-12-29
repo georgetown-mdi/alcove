@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 
 import { page, userEvent } from "vitest/browser";
 
@@ -48,6 +48,7 @@ import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM } from "@exchange/acceptorModel";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
+import { AFTER_OTHER_LINES_MS } from "@components/useDeferredAnnouncement";
 import { AcceptorColumnsStep } from "@exchange/AcceptorColumnsStep";
 import { STEP_STATE_KEY } from "@exchange/stepHistory";
 
@@ -94,6 +95,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { removeOwnRelay, setOwnRelay } from "./connectionSettings";
 import { expandFieldCards } from "./fieldCards";
 import { expectConsole } from "./expectedConsole";
+import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 import { visualOrderWithin } from "./visualOrder";
 
@@ -106,6 +108,7 @@ import {
 
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
+import type { ComponentProps } from "react";
 import type { InvitationToken } from "@alcove/core/config/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
@@ -1393,13 +1396,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
       .toBeEnabled();
   });
 
-  test("the blocked-reason region is mounted and silent while nothing blocks launch", async () => {
-    // The region exists before it has anything to say: assistive tech observes a
-    // live region from the moment it is in the document, so a reason that arrives
-    // later is an empty -> non-empty transition rather than a region mounting with
-    // its text already in place, which is announced unreliably.
+  test("the step's region is mounted before its text, and says nothing holds the launch where nothing does", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
-    const region = page.getByTestId("launch-blocked-reason");
+    const region = page.getByTestId("verdict-announcement");
     await expect.element(region).toBeInTheDocument();
     expect(region.element().getAttribute("role")).toBe("status");
     expect(region.element().textContent).toBe("");
@@ -1407,11 +1406,14 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeEnabled();
     expect(start.element().getAttribute("aria-describedby")).toBeNull();
+    await expect
+      .poll(() => region.element().textContent, { timeout: 3000 })
+      .toBe("All 2 linkage keys can be satisfied by your columns.");
   });
 
   test("a reason arising mid-session appears in the region already mounted", async () => {
     await reachColumns("first_name,last_name\nAlice,Smith\n");
-    const region = page.getByTestId("launch-blocked-reason").element();
+    const region = page.getByTestId("verdict-announcement").element();
     expect(region.textContent).toBe("");
 
     // Retype both matching columns to Other: no key can match, so a gate the
@@ -1436,17 +1438,24 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // The SAME node, not a replacement: a remounted region is a fresh one whose
     // text was present at mount, which is the announcement this fix exists to
     // avoid, and an identity check is the only thing that tells the two apart.
-    expect(page.getByTestId("launch-blocked-reason").element()).toBe(region);
-    expect(region.textContent).toBe(
-      "Set your columns to the missing field types above before you can start.",
-    );
+    const reason =
+      "Set your columns to the missing field types above before you can start.";
+    await expect
+      .poll(() => region.textContent, { timeout: 3000 })
+      .toBe(
+        "This file cannot match yet. No agreed linkage key can be satisfied " +
+          `by your columns yet. ${reason}`,
+      );
+    expect(page.getByTestId("verdict-announcement").element()).toBe(region);
     const start = page.getByRole("button", { name: "Start exchange" });
     await expect.element(start).toBeDisabled();
+    const line = page.getByTestId("launch-blocked-reason").element();
+    expect(line.textContent).toBe(reason);
     expect(
       document.getElementById(
         start.element().getAttribute("aria-describedby") ?? "",
       ),
-    ).toBe(region);
+    ).toBe(line);
   });
 
   test("a file with two identifier columns opens with one identifier and the launch open", async () => {
@@ -2513,6 +2522,90 @@ describe("acceptor columns step: an invitation that lists no columns to receive"
         .element()
         .getAttribute("aria-describedby"),
     ).toBeNull();
+  });
+});
+
+describe("acceptor columns step: what its live region says", () => {
+  const columns = ["first_name", "last_name"];
+  const columnsState = acceptorInitialColumnsState(columns);
+  const editorState = acceptorColumnsEditorState(columnsState, acceptorTerms, [
+    { first_name: "x", last_name: "" },
+  ]);
+  const blank = [{ name: "last_name", type: "last_name" as const }];
+  const noop = () => undefined;
+  const step = (
+    holds: Pick<
+      ComponentProps<typeof AcceptorColumnsStep>,
+      "stoppedByBlank" | "connectionBlocked" | "deduplicatePairRefused"
+    >,
+  ) =>
+    app.render(
+      createElement(AcceptorColumnsStep, {
+        linkageTerms: acceptorTerms,
+        columns,
+        sanitizedColumnPositions: [],
+        columnsState,
+        editorState,
+        verdict: acceptorVerdict(columns, acceptorTerms, editorState),
+        onMetadataChange: noop,
+        onRemap: noop,
+        onReset: noop,
+        onLaunch: noop,
+        onBack: noop,
+        ...holds,
+      }),
+    );
+  const PROBLEM =
+    `Problem: Column "${isolatedColumnName("last_name")}" produces no last ` +
+    "name in any row, so it cannot be used for matching. Choose a corrected " +
+    'file, or tick "May be blank" beside the column.';
+  const ALL_MATCH = "All 2 linkage keys can be satisfied by your columns.";
+  const reasonShown = () =>
+    page.getByTestId("launch-blocked-reason").element().textContent;
+  const spoken = () =>
+    new Promise((resolve) => setTimeout(resolve, AFTER_OTHER_LINES_MS + 500));
+
+  /** What is heard from here on, but for the columns that will be sent. */
+  function listen(): () => Array<string> {
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    return () =>
+      listening
+        .heard()
+        .filter((text) => !text.startsWith("No columns will be"));
+  }
+
+  test("allowing a blank column speaks the reason that waited behind it", async () => {
+    step({ stoppedByBlank: blank, connectionBlocked: true });
+    const heard = listen();
+    await spoken();
+    expect(heard()).toEqual([PROBLEM]);
+    const region = page.getByTestId("verdict-announcement").element();
+
+    step({ stoppedByBlank: [], connectionBlocked: true });
+    await spoken();
+    expect(reasonShown()).toContain("SFTP connection");
+    expect(heard().slice(1)).toEqual([`${ALL_MATCH} ${reasonShown()}`]);
+    expect(page.getByTestId("verdict-announcement").element()).toBe(region);
+  });
+
+  test("a reason ranked above the blank column comes after it, in one text", async () => {
+    step({ stoppedByBlank: blank, deduplicatePairRefused: true });
+    const heard = listen();
+    await spoken();
+    expect(reasonShown()).toContain("duplicate-matching settings");
+    expect(heard()).toEqual([`${PROBLEM} ${reasonShown()}`]);
+  });
+
+  test("a check that finds the blank column again has it spoken again, once", async () => {
+    step({ stoppedByBlank: blank });
+    const heard = listen();
+    await spoken();
+    step({ stoppedByBlank: [] });
+    await spoken();
+    step({ stoppedByBlank: blank });
+    await spoken();
+    expect(heard()).toEqual([PROBLEM, ALL_MATCH, PROBLEM]);
   });
 });
 

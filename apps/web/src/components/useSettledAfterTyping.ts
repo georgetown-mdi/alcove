@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
-/** The fields a person types in, as opposed to checking or choosing. */
+/** The fields a person types in, as opposed to checking or choosing: the input
+ * of a menu that takes no typing is read-only. */
 const TEXT_ENTRY =
-  "textarea, input:not([type=checkbox], [type=radio], [type=file], [type=button])";
+  "textarea, input:not([type=checkbox], [type=radio], [type=file], [type=button], [readonly])";
 
 /**
  * `message`, held while the person types: a change made with the focus in a

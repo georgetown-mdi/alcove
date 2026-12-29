@@ -37,6 +37,10 @@ import {
 } from "@alcove/core/records/signingIdentity";
 
 import {
+  AFTER_FILE_DIALOG_MS,
+  AFTER_FILE_NAMED_MS,
+} from "@components/useDeferredAnnouncement";
+import {
   FINGERPRINT_SOURCE_NOTE,
   OWN_FINGERPRINT_LABEL,
   PARTNER_FINGERPRINT_LABEL,
@@ -47,7 +51,6 @@ import {
   fingerprintStart,
   getSigningIdentity,
 } from "@psi/signingIdentityStore";
-import { AFTER_FILE_DIALOG_MS } from "@components/useDeferredAnnouncement";
 import { VerifyReceiptScreen } from "@web/VerifyReceiptScreen";
 import styles from "@styles/app.module.css";
 
@@ -254,6 +257,23 @@ function holdReads(name: string): () => void {
   });
   onTestFinished(() => {
     textSpy.mockRestore();
+  });
+  return release;
+}
+
+/** Holds every digest, which each run computes, from here until the returned
+ * function is called. */
+function holdDigests(): () => void {
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  const digestSpy = vi
+    .spyOn(crypto.subtle, "digest")
+    .mockImplementation((...given) => held.then(() => digest(...given)));
+  onTestFinished(() => {
+    digestSpy.mockRestore();
   });
   return release;
 }
@@ -558,8 +578,66 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     await expect.poll(() => region.textContent).toBe("Signed receipt verified");
     const said = Array.from(
       document.querySelectorAll('[role="alert"], [role="status"]'),
-    ).filter((region) => region.textContent.includes("Signed receipt"));
+    ).filter((live) => live.textContent.includes("Signed receipt"));
     expect(said).toEqual([region]);
+  });
+
+  test("a verdict is followed by no word that the page is ready to verify", async () => {
+    const { record, keys } = await buildFixture();
+    await mountVerifyScreen();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const readySaid = () =>
+      listening.heard().filter((text) => text === "Ready to verify.");
+    await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+    await uploadAt(
+      1,
+      jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+    );
+    await expect.poll(readySaid, { timeout: 5000 }).toHaveLength(1);
+    await clickSettled(page.getByRole("button", { name: "Verify" }));
+    await expect.element(page.getByText("Incomplete")).toHaveFocus();
+    await new Promise((resolve) =>
+      setTimeout(resolve, AFTER_FILE_NAMED_MS + 500),
+    );
+    expect(readySaid()).toHaveLength(1);
+  });
+
+  test.each([
+    "Verify",
+    "Verify with these files",
+    "Verify with signed receipt",
+  ])("%s keeps the focus while it works, until the verdict", async (label) => {
+    await verifyRecordAndSignedRecord();
+    await clickSettled(
+      page.getByRole("button", {
+        name: "Re-supply your files to open the commitments",
+      }),
+    );
+    const release = holdDigests();
+    await clickSettled(page.getByRole("button", { name: label, exact: true }));
+    const working = page.getByRole("button", {
+      name: `${label} (working)`,
+      exact: true,
+    });
+    await expect.element(working).toHaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(working.element());
+    const spoken = listenForStatus();
+    onTestFinished(() => spoken.stop());
+
+    release();
+    await expect
+      .poll(() => document.activeElement?.closest('[data-testid="verdict"]'))
+      .not.toBeNull();
+    await expect
+      .poll(() =>
+        spoken.heard().filter((text) => text === "Signed receipt verified"),
+      )
+      .toHaveLength(1);
+    await expect
+      .element(page.getByRole("button", { name: label, exact: true }))
+      .toBeEnabled();
   });
 
   test("a run that faults takes the earlier verdict off the page, and the next verdict takes the focus", async () => {
@@ -940,18 +1018,31 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .toBeEnabled();
   });
 
-  test("a second record refused for the same reason takes the focus again, in a new alert", async () => {
+  test("a refused record is spoken after its name, once for each file, and the focus stays on the file button", async () => {
     await mountVerifyScreen();
-    const alert = () =>
-      page
-        .getByRole("alert")
-        .filter({ hasText: "This record could not be used" });
+    const button = document.querySelector<HTMLInputElement>(
+      'input[type="file"][aria-label="Exchange record"]',
+    );
+    button?.focus();
+    const listening = listenForStatus();
+    onTestFinished(() => listening.stop());
+    const refused = (name: string) =>
+      expect.stringMatching(
+        new RegExp(
+          `^You chose ${name}\\.json\\. This record could not be used\\. .+`,
+        ),
+      );
     await uploadAt(0, jsonFile("first.json", "{ not json"));
-    await expect.element(alert()).toHaveFocus();
-    const first = alert().element();
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual([refused("first")]);
     await uploadAt(0, jsonFile("second.json", "{ not json"));
-    await expect.poll(() => first.isConnected).toBe(false);
-    await expect.element(alert()).toHaveFocus();
+    await expect
+      .poll(() => listening.heard(), { timeout: 5000 })
+      .toEqual([refused("first"), refused("second")]);
+    expect(document.activeElement).toBe(button);
+    // The box holds the same words, so it is no live region of its own.
+    expect(page.getByRole("alert").query()).toBeNull();
   });
 
   // A rejected read is named in the slot's alert, not left unhandled.
@@ -982,13 +1073,16 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
           }),
         );
 
+      const listening = listenForStatus();
+      onTestFinished(() => listening.stop());
       await uploadTo(label, jsonFile(unreadableName, "{}"));
 
+      const message = `Could not read the file "${unreadableName}". Check that it still exists and that you can open it, then choose it again.`;
+      await expect.element(page.getByText(title)).toBeVisible();
+      await expect.element(page.getByText(message)).toBeVisible();
       await expect
-        .element(page.getByRole("alert").filter({ hasText: title }))
-        .toHaveTextContent(
-          `${title}Could not read the file "${unreadableName}". Check that it still exists and that you can open it, then choose it again.`,
-        );
+        .poll(() => listening.heard(), { timeout: 5000 })
+        .toEqual([`You chose ${unreadableName}. ${title}. ${message}`]);
       await expect
         .element(page.getByRole("button", { name: "Verify", exact: true }))
         .toBeDisabled();

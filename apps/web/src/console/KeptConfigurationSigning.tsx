@@ -9,6 +9,7 @@ import {
   openExchangeSharesKeyFolder,
   signingFolderRemedy,
 } from "@psi/receiptsModel";
+import { BusyButton } from "@components/BusyButton";
 import { alcoveVersion } from "@utils/clientConfig";
 import { installedCommandLine } from "@psi/oneOffCommand";
 import { resolveSigningFingerprint } from "@psi/jobClient/signingIdentityClient";
@@ -124,13 +125,13 @@ export function KeptConfigurationSigning({
   return (
     <>
       {makesKeyFor !== undefined && (
-        <Button
+        <BusyButton
           variant="default"
-          loading={making}
+          busy={making}
           onClick={() => void make(makesKeyFor)}
         >
           {TURN_ON_SIGNED_RECEIPTS_LABEL}
-        </Button>
+        </BusyButton>
       )}
       {failed === "sharedFolder" && (
         <Text size="sm" c="error" role="alert">

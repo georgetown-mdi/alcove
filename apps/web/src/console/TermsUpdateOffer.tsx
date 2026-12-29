@@ -1,9 +1,8 @@
-import { Button } from "@mantine/core";
-
 import {
   MAKE_TERMS_UPDATE_LABEL,
   TERMS_UPDATE_COPY_LABEL,
 } from "@psi/termsUpdateLabels";
+import { BusyButton } from "@components/BusyButton";
 import { CopyRow } from "@exchange/RunSurface";
 import styles from "@styles/app.module.css";
 
@@ -62,14 +61,14 @@ export function TermsUpdateOffer({
         {fileTermsNote !== undefined && (
           <p className={styles.small}>{fileTermsNote}</p>
         )}
-        <Button
+        <BusyButton
           variant="default"
           disabled={held || starting}
-          loading={state.status === "making"}
+          busy={state.status === "making"}
           onClick={onMake}
         >
           {MAKE_TERMS_UPDATE_LABEL}
-        </Button>
+        </BusyButton>
         <p
           role="status"
           className={

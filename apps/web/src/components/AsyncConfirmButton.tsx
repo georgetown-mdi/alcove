@@ -1,10 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-import { Alert, Button, Modal } from "@mantine/core";
+import { Alert, Button } from "@mantine/core";
 
 import styles from "@styles/app.module.css";
 
 import { BusyButton } from "./BusyButton";
+import { QuestionDialog } from "./QuestionDialog";
 import { focusHeadingAbove } from "./focusWhenGone";
 
 import type { ReactNode } from "react";
@@ -100,14 +101,12 @@ export function AsyncConfirmButton({
   return (
     <>
       {placeTrigger(trigger, confirming)}
-      <Modal
+      <QuestionDialog
         opened={confirming}
         onClose={() => setConfirming(false)}
         title={title}
-        centered
-        transitionProps={{ duration: 0 }}
+        says={children}
       >
-        {children}
         {failed && (
           <Alert
             role="alert"
@@ -134,7 +133,7 @@ export function AsyncConfirmButton({
             {confirmLabel}
           </BusyButton>
         </div>
-      </Modal>
+      </QuestionDialog>
     </>
   );
 }

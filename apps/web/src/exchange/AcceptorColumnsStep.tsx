@@ -24,11 +24,15 @@ import {
 } from "@alcove/core/consent/declaredNameBound";
 import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentFacts";
 
+import {
+  AFTER_OTHER_LINES_MS,
+  useSpokenAfterOthers,
+} from "@components/useDeferredAnnouncement";
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { CopyableCode } from "@components/CopyableCode";
 import { MetadataGrid } from "@components/MetadataGrid";
-import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useOnlineStatus } from "@components/useOnlineStatus";
+import { useSettledAfterTyping } from "@components/useSettledAfterTyping";
 
 import { overlongColumnsAlert, sanitizedColumnsAlert } from "@psi/columnNames";
 
@@ -39,6 +43,7 @@ import {
   keptColumnsReviewLine,
 } from "./keptConfigurationReviewModel";
 import {
+  acceptorBlankColumnsVerdict,
   acceptorDisclosedColumns,
   acceptorKeptLaunchBlockedReason,
   acceptorLaunchBlockedReason,
@@ -243,10 +248,7 @@ export function AcceptorColumnsStep({
     headingRef.current?.focus();
   }, []);
 
-  const deferredVerdictAnnouncement = useDeferredAnnouncement(
-    verdict.announcement,
-  );
-
+  const blankVerdict = acceptorBlankColumnsVerdict(verdict, stoppedByBlank);
   const online = useOnlineStatus();
 
   const mapperEntries = acceptorMapperEntries(
@@ -343,22 +345,43 @@ export function AcceptorColumnsStep({
     },
   );
   const launchDisabled = launchBlockedReason !== undefined;
+  const keptLaunchBlockedReason = acceptorKeptLaunchBlockedReason({
+    offline: !online,
+    deduplicatePairRefused,
+    deduplicateChangedAfterConsent,
+    connectionBlocked,
+    ...(connectionHeld !== undefined ? { connectionHeld } : {}),
+    exchangeFilesProblems: [],
+    connectionTuningProblems,
+    runDiagnosticsProblems,
+    receiptsProblems: [],
+  });
+  // One live region for the verdict and what holds Start, as shown: the two can
+  // change at the same moment, when one region could cut the other off. The
+  // reason waits while a field is typed in, as a connection's account is.
+  const spokenReason = useSettledAfterTyping(
+    keptConfiguration !== undefined
+      ? (keptLaunchBlockedReason ?? "")
+      : launchBlockedReason === blankVerdict?.message
+        ? ""
+        : (launchBlockedReason ?? ""),
+  );
+  const announcement = useSpokenAfterOthers(
+    [
+      ...(keptConfiguration !== undefined
+        ? []
+        : [blankVerdict?.announcement ?? verdict.announcement]),
+      spokenReason,
+    ]
+      .filter((part) => part !== "")
+      .join(" "),
+    AFTER_OTHER_LINES_MS,
+  );
 
   // Over a kept alcove.yaml, the file's own columns and cleaning govern the
   // run, so the step shows what the CLI's review stated of them and offers
   // no control the run would ignore.
   if (keptConfiguration !== undefined) {
-    const keptLaunchBlockedReason = acceptorKeptLaunchBlockedReason({
-      offline: !online,
-      deduplicatePairRefused,
-      deduplicateChangedAfterConsent,
-      connectionBlocked,
-      ...(connectionHeld !== undefined ? { connectionHeld } : {}),
-      exchangeFilesProblems: [],
-      connectionTuningProblems,
-      runDiagnosticsProblems,
-      receiptsProblems: [],
-    });
     return (
       <>
         <button type="button" className={styles.backlink} onClick={onBack}>
@@ -405,10 +428,12 @@ export function AcceptorColumnsStep({
           >
             Start exchange
           </Button>
+          <VisuallyHidden role="status" data-testid="verdict-announcement">
+            {announcement}
+          </VisuallyHidden>
           <p
             id={launchBlockedReasonId}
             className={`${styles.small} ${styles.sub}`}
-            role="status"
             data-testid="launch-blocked-reason"
           >
             {keptLaunchBlockedReason}
@@ -471,6 +496,15 @@ export function AcceptorColumnsStep({
               key. Map more columns below, or agree new terms with your partner.
               {verdict.delimiterRemedy !== "" && ` ${verdict.delimiterRemedy}`}
             </Alert>
+          ) : blankVerdict !== undefined ? (
+            <Alert
+              role="presentation"
+              color="warn"
+              icon={<IconAlertTriangle aria-hidden />}
+              title={blankVerdict.title}
+            >
+              {blankVerdict.message}
+            </Alert>
           ) : (
             <Alert
               role="presentation"
@@ -495,7 +529,7 @@ export function AcceptorColumnsStep({
             />
           </div>
         )}
-        {/* The verdict's announcement channel: a stable polite region whose deferred
+        {/* The step's announcement channel: a stable polite region whose deferred
             text reaches assistive tech without fighting the heading focus on mount. */}
         <VisuallyHidden
           role="status"
@@ -503,7 +537,7 @@ export function AcceptorColumnsStep({
           aria-atomic="true"
           data-testid="verdict-announcement"
         >
-          {deferredVerdictAnnouncement}
+          {announcement}
         </VisuallyHidden>
 
         {/* A warning, not an error: the remedy is the partner's, not a column
@@ -740,16 +774,9 @@ export function AcceptorColumnsStep({
           resets={ACCEPTOR_RESET_STATEMENT}
           onReset={onReset}
         />
-        {/* Mounted whether or not it currently has content: assistive tech observes
-            a live region from the moment it exists, so a reason that appears
-            mid-session -- an edit above closing the gate the operator just opened --
-            is an empty -> non-empty transition it announces, where a region mounting
-            with its text already in place is announced unreliably. Same contract as
-            the verdict's own region above. */}
         <p
           id={launchBlockedReasonId}
           className={`${styles.small} ${styles.sub}`}
-          role="status"
           data-testid="launch-blocked-reason"
         >
           {launchBlockedReason}

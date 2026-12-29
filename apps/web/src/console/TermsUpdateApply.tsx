@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import { Button, Textarea } from "@mantine/core";
 
+import { BusyButton } from "@components/BusyButton";
 import { TERMS_UPDATE_BROWSE_PURPOSE } from "@alcove/console-job-api/mountBrowsePurpose";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import styles from "@styles/app.module.css";
@@ -174,9 +175,9 @@ export function TermsUpdateApply({
             {TERMS_PREVIEW_RETRY_LABEL}
           </Button>
         )}
-      <Button
+      <BusyButton
         variant="default"
-        loading={state.status === "applying"}
+        busy={state.status === "applying"}
         disabled={heldReason !== undefined || !termsApplyOffered(preview)}
         {...(withheldReason !== undefined
           ? { "aria-describedby": withheldReasonId }
@@ -184,7 +185,7 @@ export function TermsUpdateApply({
         onClick={onApply}
       >
         {APPLY_TERMS_LABEL}
-      </Button>
+      </BusyButton>
       {withheldReason !== undefined && (
         <p id={withheldReasonId} className={styles.small}>
           {withheldReason}

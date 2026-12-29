@@ -36,7 +36,7 @@ import {
   refusedCleaningFanOut,
 } from "@psi/standardizationAuthoring";
 
-import { blankColumnsProblem } from "@psi/blankColumns";
+import { blankColumnsProblem, blankColumnsTitle } from "@psi/blankColumns";
 import { defaultStandardizationForRows } from "@psi/authoring/advancedInvite";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 import { heldByCard } from "@psi/firstProblemNamed";
@@ -403,6 +403,31 @@ export function acceptorVerdict(
         ? CSV_DELIMITER_SINGLE_COLUMN_REMEDY
         : "",
     fullySatisfied: verdict.fullySatisfied,
+  };
+}
+
+/** The verdict's box and spoken text while a run would stop on blank columns
+ * whose types cover every key. */
+export interface BlankColumnsVerdict {
+  title: string;
+  message: string;
+  announcement: string;
+}
+
+/** What `verdict` gives way to while `stoppedByBlank` holds the start: it
+ * counts columns by their type, and these hold no value. A verdict that is
+ * not all-clear stands, since its own remedy comes first. */
+export function acceptorBlankColumnsVerdict(
+  verdict: AcceptorVerdictViewModel,
+  stoppedByBlank: ReadonlyArray<BlankMatchingColumn>,
+): BlankColumnsVerdict | undefined {
+  if (verdict.kind !== "allClear" || stoppedByBlank.length === 0)
+    return undefined;
+  const message = blankColumnsProblem(stoppedByBlank);
+  return {
+    title: blankColumnsTitle(stoppedByBlank),
+    message,
+    announcement: `Problem: ${message}`,
   };
 }
 

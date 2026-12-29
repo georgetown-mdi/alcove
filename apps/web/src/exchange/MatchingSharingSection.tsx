@@ -11,9 +11,13 @@ import {
 
 import { blankColumnsProblem, notAllowedBlank } from "@psi/blankColumns";
 
+import {
+  AFTER_OTHER_LINES_MS,
+  useDeferredAnnouncement,
+  useSpokenAfterOthers,
+} from "@components/useDeferredAnnouncement";
 import { ColumnName, isolatedColumnName } from "@components/ColumnName";
 import { BlankColumnRow } from "@components/BlankColumnRow";
-import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import {
   disclosedColumnNames,
@@ -190,10 +194,11 @@ export function MatchingSharingSection({
     blankColumns?.blank ?? [],
     blankColumns?.allowed,
   );
-  const blankAnnouncement = useDeferredAnnouncement(
+  const blankAnnouncement = useSpokenAfterOthers(
     blank.length === 0
       ? ""
       : `Problem: ${blankColumnsProblem(blank, blankColumns?.offersLastFourType)}`,
+    AFTER_OTHER_LINES_MS,
   );
   return (
     <>

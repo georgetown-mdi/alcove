@@ -25,6 +25,7 @@ import { OWN_RELAY_REFUSED_PREFIX } from "@alcove/console-job-api/signalingServe
 import { SettingSummaryLine } from "@components/SettingSummaryLine";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
 import { useOpenCloseFocus } from "@components/useOpenCloseFocus";
+import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
 import {
   EMPTY_OWN_RELAY_DRAFT,
@@ -372,21 +373,29 @@ export function SignalingServerCard({
     onCleared();
   }
 
+  const reachProblem = server ? signalingServerReachProblem(server) : undefined;
+  const enrollment = server
+    ? ownRelayEnrollmentNotice(server.ownRelay)
+    : undefined;
+  // The review's own line says at the same moment that the invitation can be
+  // created.
+  const spokenSet = useSpokenAfterOthers(
+    justSet && server && !editing
+      ? [
+          "The address was set.",
+          ...(reachProblem !== undefined ? [`${REACH_TITLE}.`] : []),
+          ...server.warnings.map((warning) => sanitizeForDisplay(warning)),
+          ...(enrollment !== undefined ? [`${ENROLLMENT_TITLE}.`] : []),
+        ].join(" ")
+      : "",
+  );
+
   if (server === undefined) return null;
 
   if (server !== null && !editing) {
-    const reachProblem = signalingServerReachProblem(server);
-    const enrollment = ownRelayEnrollmentNotice(server.ownRelay);
-    const notices = [
-      ...(reachProblem !== undefined ? [`${REACH_TITLE}.`] : []),
-      ...server.warnings.map((warning) => sanitizeForDisplay(warning)),
-      ...(enrollment !== undefined ? [`${ENROLLMENT_TITLE}.`] : []),
-    ];
     return (
       <Stack gap="xs" mt="xs" className={styles.wrapLongText}>
-        <VisuallyHidden role="status">
-          {justSet && ["The address was set.", ...notices].join(" ")}
-        </VisuallyHidden>
+        <VisuallyHidden role="status">{spokenSet}</VisuallyHidden>
         <Text size="sm">
           Connects through{" "}
           <span className={styles.mono}>

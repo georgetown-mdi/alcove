@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 
-import { Button, NativeSelect, Radio, VisuallyHidden } from "@mantine/core";
+import { NativeSelect, Radio, VisuallyHidden } from "@mantine/core";
 
 import { buildAdvancedTerms } from "@psi/authoring/advancedInvite";
 
+import { BusyButton } from "@components/BusyButton";
 import { SpokenSpace } from "@components/SpokenSpace";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 import { useOnlineStatus } from "@components/useOnlineStatus";
@@ -363,9 +364,9 @@ export function ReviewCreateSection({
       </VisuallyHidden>
       {beforeCreate}
       <div className={styles.workFoot}>
-        <Button disabled={!canCreate} loading={minting} onClick={onCreate}>
+        <BusyButton disabled={!canCreate} busy={minting} onClick={onCreate}>
           {createLabel}
-        </Button>
+        </BusyButton>
         <ResetToDefaultsButton
           variant="default"
           disabled={minting}

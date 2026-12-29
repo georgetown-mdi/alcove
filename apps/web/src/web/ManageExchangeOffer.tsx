@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import {
-  Alert,
-  Anchor,
-  Button,
-  Checkbox,
-  TextInput,
-  Textarea,
-} from "@mantine/core";
+import { Alert, Anchor, Checkbox, TextInput, Textarea } from "@mantine/core";
 import { IconCircleCheck } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
@@ -22,6 +15,7 @@ import {
 import { OPT_IN_TOKEN_MAX_AGE_DAYS } from "@psi/tokenMaxAge";
 import { probeManagedStoreOpen } from "@psi/managed/managedExchangeStore";
 
+import { BusyButton } from "@components/BusyButton";
 import { CopyableCode } from "@components/CopyableCode";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
@@ -318,10 +312,10 @@ export function ManageExchangeOffer({
             "The exchange was not stored. Your one-off exchange is unaffected - try again."}
         </Alert>
       )}
-      <Button
+      <BusyButton
         mt="sm"
         className={styles.wrapLabel}
-        loading={depositing}
+        busy={depositing}
         disabled={!canManage}
         onClick={() =>
           onManage({
@@ -334,7 +328,7 @@ export function ManageExchangeOffer({
         }
       >
         Save as a recurring exchange
-      </Button>
+      </BusyButton>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
   chooseWorkingFolder,
   fetchWorkingFolder,
 } from "@psi/jobClient/workingFolderClient";
+import { BusyButton } from "@components/BusyButton";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
 
 import styles from "@styles/app.module.css";
@@ -215,18 +216,18 @@ export function WorkingFolderCard({ onChanged }: { onChanged: () => void }) {
               files stay where they are.
             </Text>
             <Group gap="sm">
-              <Button
+              <BusyButton
                 size="sm"
                 variant="outline"
-                loading={choosing}
+                busy={choosing}
                 disabled={changing}
                 onClick={() => void choose()}
               >
                 Browse
-              </Button>
-              <Button size="sm" type="submit" loading={changing}>
+              </BusyButton>
+              <BusyButton size="sm" type="submit" busy={changing}>
                 Use this folder
-              </Button>
+              </BusyButton>
             </Group>
           </Stack>
         </form>

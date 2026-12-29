@@ -8,6 +8,7 @@ import {
 } from "@psi/jobClient/relayCheckClient";
 import { BusyButton } from "@components/BusyButton";
 import { StatusRegion } from "@components/StatusRegion";
+import { afterRegionEmptied } from "@components/useDeferredAnnouncement";
 import styles from "@styles/app.module.css";
 
 import {
@@ -154,7 +155,12 @@ export function RelayCheckPanel({ note }: { note?: string | undefined }) {
   async function open(): Promise<void> {
     setAsked(true);
     setState({ step: "opening" });
-    setState(relayCheckPanelState(await fetchRelayCheckOffer(), true));
+    setState(
+      relayCheckPanelState(
+        await afterRegionEmptied(fetchRelayCheckOffer()),
+        true,
+      ),
+    );
   }
 
   async function start(offer: AvailableOffer): Promise<void> {

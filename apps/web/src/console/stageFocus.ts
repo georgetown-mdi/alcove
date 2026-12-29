@@ -1,8 +1,11 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 /** Marks what a stage with no heading element is known by: a notice's title, or
  * the line saying what is loading. */
 export const STAGE_HEADING = { tabIndex: -1, "data-stage-heading": true };
+
+/** Marks the button that reads a listing again in place. */
+export const REFRESH_CONTROL = { "data-stage-refresh": true };
 
 /** Focus the heading of what `stage` shows. */
 function focusStageHeading(stage: HTMLElement | null): void {
@@ -17,16 +20,23 @@ function focusStageHeading(stage: HTMLElement | null): void {
 /**
  * Keeps the focus with a picker that replaces what it shows: where the focus
  * was in it when `stage` changed, the heading of the new stage takes the focus,
- * which the control that was pressed took off the page with it. Spread the
- * result over the element around the stage.
+ * which the control that was pressed took off the page with it. A pressed
+ * Refresh button that is still there keeps its place. Spread the result over
+ * the element around the stage.
  */
 export function useStageFocus(stage: unknown) {
   const ref = useRef<HTMLDivElement>(null);
   const held = useRef(false);
-  useEffect(() => {
+  const pressed = useRef<Element | null>(null);
+  // Before a pressed button that left gives the focus to the heading above it.
+  useLayoutEffect(() => {
     if (!held.current) return;
     const focused = document.activeElement;
-    if (focused === document.body || ref.current?.contains(focused) === true)
+    const nowhere = focused === document.body;
+    const place = nowhere ? pressed.current : focused;
+    if (place?.isConnected === true && place.matches("[data-stage-refresh]"))
+      return;
+    if (nowhere || ref.current?.contains(focused) === true)
       focusStageHeading(ref.current);
   }, [stage]);
   const hold = () => {
@@ -36,7 +46,11 @@ export function useStageFocus(stage: unknown) {
     ref,
     onFocus: hold,
     // Safari gives a clicked button no focus.
-    onClickCapture: hold,
+    onClickCapture: (event: React.MouseEvent) => {
+      hold();
+      pressed.current =
+        event.target instanceof Element ? event.target.closest("button") : null;
+    },
     onBlur: (event: React.FocusEvent) => {
       if (event.relatedTarget !== null) held.current = false;
     },

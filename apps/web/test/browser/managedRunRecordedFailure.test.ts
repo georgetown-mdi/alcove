@@ -1,7 +1,9 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { MatchingColumnBlankError } from "@alcove/errors/errors";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
+import { markFailureCause } from "@alcove/failure-causes/failureCause";
 
 import { page } from "vitest/browser";
 
@@ -22,6 +24,7 @@ import { SFTP_RECORD_FIELDS } from "../utils/sftpNoShow";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { holdRunLockElsewhere } from "./runLockReadings";
+import { listenForStatus } from "./spokenStatus";
 
 import type {
   ManagedExchangeFailureKind,
@@ -89,6 +92,7 @@ async function visitAfter(
 
 beforeEach(async () => {
   run.config = undefined;
+  run.fail = undefined;
   await clearManagedExchanges();
 });
 
@@ -192,6 +196,50 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     await expect
       .element(page.getByText("Wait a few minutes, then try again."))
       .toBeInTheDocument();
+  });
+
+  test("follows the saved settings after a run here stopped on a blank column", async () => {
+    const columns = [{ name: "ssn", type: "ssn" as const }];
+    const id = await visitAfter("transport");
+    await page.getByRole("button", { name: "Run exchange" }).click();
+    const fail = await vi.waitFor(() => {
+      if (run.fail === undefined) throw new Error("no run has started");
+      return run.fail;
+    });
+    await recordManagedExchangeLastRun(
+      id,
+      {
+        at: new Date().toISOString(),
+        outcome: "failed",
+        failureKind: "matching-column-blank",
+        blankColumns: columns,
+      },
+      Date.now(),
+    );
+    fail(
+      markFailureCause(new MatchingColumnBlankError("blank"), {
+        kind: "matching-column-blank",
+        columns,
+      }),
+    );
+    const stopped = page.getByRole("alert").getByText(/Later runs stop/);
+    await expect.element(stopped).toBeInTheDocument();
+
+    const spoken = listenForStatus();
+    await page.getByRole("checkbox", { name: /May be blank/ }).click();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect
+      .element(
+        page.getByText(
+          "You have since allowed it to be blank, so run this exchange again.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(page.getByText(/Later runs stop/).query()).toBeNull();
+    // The save's own answer is what is spoken, with no alert over it.
+    expect(page.getByRole("alert").query()).toBeNull();
+    await vi.waitFor(() => expect(spoken.heard()).toEqual(["Settings saved."]));
+    spoken.stop();
   });
 
   test("takes the alert down while a run elsewhere holds the exchange", async () => {

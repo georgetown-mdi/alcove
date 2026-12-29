@@ -10,7 +10,7 @@ Revised Section 508 Edition
 
 (Based on VPAT® Version 2.5Rev)
 
-**This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been used for it. The main faults they found are fixed in this version and some smaller ones are left. The fixes have not been heard with VoiceOver.** [Notes](#notes) says more.
+**This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been used for it. The main faults they found are fixed in this version and some smaller ones are left. Many of the fixes were heard with the same screen reader; the others were checked by tests only.** [Notes](#notes) says more.
 
 ## Name of Product/Version
 
@@ -18,7 +18,7 @@ Alcove, in the version this report is published with. The first release to inclu
 
 ## Report Date
 
-December 28, 2026
+December 29, 2026
 
 ## Product Description
 
@@ -36,12 +36,12 @@ Open a [GitHub issue](https://github.com/georgetown-mdi/alcove/issues) with "eva
 
 ## Notes
 
-This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been used for it. The main faults they found are fixed in this version and some smaller ones are left. The fixes have not been heard with VoiceOver.
+This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been used for it. The main faults they found are fixed in this version and some smaller ones are left. Many of the fixes were heard with the same screen reader; the others were checked by tests only.
 
 - **Who wrote it.** The project that makes Alcove wrote it, and no third party has audited it. AI agents working for the project read the code, ran the tests, and wrote the answers.
 - **Screen readers.** On December 28, 2026, AI agents went through the web application and the console with NVDA 2026.3.3 and Microsoft Edge on Windows 11, and with VoiceOver and Safari 27.2 on macOS 27.2.1. They completed exchanges by keyboard and speech with each. They read a record of what the screen reader said; no person listened.
-- **Screens not heard.** Neither pass completed an SFTP exchange in the web application, or heard the checkbox for a column that may be blank.
-- **Faults found.** Many fixes for what NVDA found were heard with NVDA the same day. The other fixes rest on automated tests. A criterion that a remaining fault fails is rated Partially Supports, and its remark in Table 1 or 2 names the fault.
+- **Screens not heard.** Neither pass completed an SFTP exchange in the web application, or heard an exchange that was accepted there and stopped on a blank matching column.
+- **Faults found.** Many of the fixes were heard the same day, with the screen reader that found the fault. The other fixes rest on automated tests. A criterion that a remaining fault fails is rated Partially Supports, and its remark in Table 1 or 2 names the fault.
 - **"Partially Supports" is used more widely than the template defines it.** It also marks a criterion that part of the product has not been shown to meet, with no failure known. The remark in each such row says which it is: a known fault, or what has not been shown.
 - **What each table answers for.** Tables 1 and 2 answer for the web application and the console only. The command line application is answered in Chapters 3 and 5, and the documentation and support channels in Chapter 6. The command line application was assessed against each WCAG 2.0 criterion, and 501.1 sums up the result; the documentation was not. So 501.1 and 602.3, which the template answers through the WCAG tables, have answers of their own here. Where one row covers several parts, its level is that of the part that meets the criterion least, and a part the provision does not reach is left out.
 - **WCAG 2.0.** Tables 1 and 2 answer every Level A and Level AA criterion of WCAG 2.0, the version the Section 508 standards ask for. 4.1.1 Parsing is among them, and its remark gives the rule W3C's errata set for it. The 12 Level A and Level AA criteria WCAG 2.1 added are not part of this report. The [WCAG 2.1 report](ACCESSIBILITY_REPORT_WCAG.md) answers them, with those of WCAG 2.0.
@@ -121,7 +121,7 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | 2.3.1 Three Flashes or Below Threshold (Level A) | Supports | Nothing in the applications flashes. |
 | 2.4.1 Bypass Blocks (Level A) | Supports | Each page marks its main content and its navigation as landmarks and has headings, so assistive technology can go straight to the content. |
 | 2.4.2 Page Titled (Level A) | Supports | Every page has a title that describes it. |
-| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on many buttons while they work. Known fault: some buttons lose the focus while they work, so the user must find the place again. Two were measured: "Check again" when an open invitation is resumed, and "Make a terms update" in the console. |
+| 2.4.3 Focus Order (Level A) | Partially Supports | The keyboard moves through controls in reading order. Focus goes to the new heading when a step changes, into and back out of dialogs, and stays on most buttons while they work. Known fault: one button in the console, the one that reads an SFTP server's key, loses the focus while it works, and it comes back only when the work ends. |
 | 2.4.4 Link Purpose (In Context) (Level A) | Supports | Each link's purpose is clear from its text or the sentence it is in. A link that opens a new tab says so in its name. |
 | 3.1.1 Language of Page (Level A) | Supports | Every page states that its language is English. |
 | 3.2.1 On Focus (Level A) | Supports | Moving focus to a control never changes the page or submits anything. |
@@ -129,7 +129,7 @@ Notes: Tables 1 and 2 answer for the web application and the console only.
 | 3.3.1 Error Identification (Level A) | Partially Supports | An error is described in text, beside the field it is about or in an alert, and a wrong field is marked as wrong. Not shown: that VoiceOver speaks the description with every field. On some fields, such as an SFTP server's address and the address of an SFTP relay, it said "invalid data" without the error, although the page ties the two together. NVDA spoke all the errors of the console's SFTP form. |
 | 3.3.2 Labels or Instructions (Level A) | Supports | Every field has a visible label, and fields that need more explanation have a description. |
 | 4.1.1 Parsing (Level A) | Supports | This criterion is always met for pages written in HTML: the September 2023 errata to WCAG 2.0 say so for WCAG 2.0 and the Section 508 standards. Alcove's pages also have no duplicate ids. |
-| 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA and VoiceOver spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. Known faults: in the web application, the button of a sample file gives the file's name and then "No file chosen". VoiceOver did not read the warning in a confirm dialog as it opened, read the whole text of some notices as their name, and stopped at empty items it called "menu" after closed sections. |
+| 4.1.2 Name, Role, Value (Level A) | Partially Supports | NVDA and VoiceOver spoke a name, a role, and a state for fields, lists, checkboxes, radio buttons, and dialogs. Known faults: VoiceOver read the whole text of some notices as their name, stopped at empty items it called "menu" after closed sections, and said the old value after a choice in a menu. |
 
 ### Table 2: Success Criteria, Level AA
 
@@ -157,7 +157,7 @@ Notes: Each row answers for the web application, the console, and the command li
 
 | Criteria | Conformance Level | Remarks and Explanations |
 | --- | --- | --- |
-| 302.1 Without Vision | Partially Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone. AI agents also completed exchanges in both with the screen readers NVDA and VoiceOver, except over SFTP in the web application. The main faults they found are fixed, and the remarks in Tables 1 and 2 name those that are left. The fixes have not been heard with VoiceOver. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. It has not been tried with a screen reader, and nobody who uses one has tested any of the three. |
+| 302.1 Without Vision | Partially Supports | The main tasks of the web application and the console were completed in tests with the keyboard alone. AI agents also completed exchanges in both with the screen readers NVDA and VoiceOver, except over SFTP in the web application. The main faults they found are fixed, and the remarks in Tables 1 and 2 name those that are left. Many of the fixes were heard with the same screen reader; the others were checked by tests only. The command line application reads and writes plain text; its one line that redraws itself during a long run can be turned off. It has not been tried with a screen reader, and nobody who uses one has tested any of the three. |
 | 302.2 With Limited Vision | Partially Supports | On the screens measured, text and controls meet the minimum contrast ratios, and pages work at a width equal to 400% zoom and with wider text spacing. Evaluation Methods Used lists the screens that were not measured. The pages follow the operating system's light or dark setting. The command line application's text takes the terminal's size and colors. Screen magnifiers and high contrast modes have not been tried. |
 | 302.3 Without Perception of Color | Supports | No information is given by color alone. The command line application prints no color. |
 | 302.4 Without Hearing | Not Applicable | Alcove has no audible mode of operation. Everything it reports is text. |
@@ -196,7 +196,7 @@ This is what the project holds for each of WCAG 2.0's five conformance requireme
 | 502.2.1 User Control of Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 502.2.2 No Disruption of Accessibility Features | Supports | Alcove changes no accessibility setting of the browser, the terminal, or the operating system. During a long run the command line application redraws one line each second, which can interrupt a screen reader; the documentation says how to turn it off. |
 | 502.3 Accessibility Services | Heading cell - no response required | Heading cell - no response required |
-| 502.3.1 Object Information | Partially Supports | NVDA and VoiceOver got the name, role, and state of fields, lists, checkboxes, radio buttons, and dialogs. A few objects give a wrong or incomplete name or description, such as the button of a sample file in the web application, which also says "No file chosen". 4.1.2 describes these. |
+| 502.3.1 Object Information | Partially Supports | NVDA and VoiceOver got the name, role, and state of fields, lists, checkboxes, radio buttons, and dialogs. A few objects give a wrong or incomplete name or description, such as some notices, whose whole text VoiceOver read as their name. 4.1.2 describes these. |
 | 502.3.2 Modification of Object Information | Partially Supports | Checkboxes, radio buttons, and lists are the browser's own controls or follow the ARIA patterns for them, and they were changed from the keyboard with NVDA running. Changing them through the browser's accessibility interface instead of the keyboard was not tried. |
 | 502.3.3 Row, Column, and Headers | Supports | Data tables are HTML tables with marked headers, and NVDA spoke the row and column of a cell. |
 | 502.3.4 Values | Partially Supports | NVDA spoke the value of fields, and the progress bar gives its value and range. A field for a number does not give its lowest and highest allowed value to assistive technology. |
@@ -209,7 +209,7 @@ This is what the project holds for each of WCAG 2.0's five conformance requireme
 | 502.3.11 Actions on Objects | Partially Supports | Exchanges were completed with NVDA by keyboard. Whether assistive technology can press each control through the browser's accessibility interface, as speech input does, was not tried. |
 | 502.3.12 Focus Cursor | Partially Supports | NVDA followed the focus from control to control. Whether it can follow the text insertion point and selected text was not checked. The terminal, not Alcove, shows the command line application's cursor. |
 | 502.3.13 Modification of Focus Cursor | Partially Supports | Focus, the insertion point, and the selection can be moved from the keyboard. Moving them through the browser's accessibility interface was not tried. |
-| 502.3.14 Event Notification | Partially Supports | NVDA was notified of changes of focus and state, of failures, of progress, and of a finished run. VoiceOver did not speak many changes on screen; the fixes were checked by tests and have not been heard with it. The line beside a step's button that says whether the step is ready does not notify, as 4.1.3 says. |
+| 502.3.14 Event Notification | Partially Supports | NVDA was notified of changes of focus and state, of failures, of progress, and of a finished run. VoiceOver did not speak many changes on screen; most of the fixes were heard with it, and the others were checked by tests only. It speaks the title of some stopped runs and not the reason, as 4.1.3 says. |
 | 502.4 Platform Accessibility Features | Not Applicable | This applies to platform software, which Alcove is not. |
 | 503 Applications | Heading cell - no response required | Heading cell - no response required |
 | 503.2 User Preferences | Supports | 503.2 excepts web applications, which the browser isolates from the platform, so it does not apply to the web application and the console. The command line application sets no colors or fonts, so the user's terminal settings apply. |

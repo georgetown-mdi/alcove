@@ -123,6 +123,32 @@ describe("RelayCheckPanel: what a press gives a screen reader", () => {
       .toHaveFocus();
   });
 
+  test("a second refusal in a row is spoken again, once the first has left its region", async () => {
+    stubRelayCheck(
+      [{ status: "unavailable", reason: "configuration-refused" }],
+      VERDICT,
+    );
+    app.render(createElement(RelayCheckPanel));
+    const again = page.getByRole("button", { name: RELAY_CHECK_AGAIN_LABEL });
+    const refusal = relayCheckUnavailableText("configuration-refused");
+    const listening = listenForStatus();
+    try {
+      for (const presses of [1, 2]) {
+        await again.click();
+        const pressedAt = performance.now();
+        await expect
+          .poll(() => listening.heard().filter((text) => text === refusal), {
+            interval: 10,
+          })
+          .toHaveLength(presses);
+        expect(performance.now() - pressedAt).toBeGreaterThan(150);
+        await expect.element(again).toHaveFocus();
+      }
+    } finally {
+      listening.stop();
+    }
+  });
+
   test("Cancel focuses the button that opens it again", async () => {
     stubRelayCheck([AVAILABLE], VERDICT);
     app.render(createElement(RelayCheckPanel));

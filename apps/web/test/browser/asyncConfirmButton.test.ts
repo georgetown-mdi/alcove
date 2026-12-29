@@ -45,6 +45,9 @@ test("a rejected step keeps the confirm open with the failure, and a retry that 
   await page.getByRole("button", { name: "Clear the records" }).click();
   const dialog = page.getByRole("dialog", { name: "Clear the records" });
   await expect.element(dialog).toBeVisible();
+  await expect
+    .poll(() => document.activeElement?.textContent)
+    .toBe("These records have no other copy.");
 
   await dialog.getByRole("button", { name: "Clear them" }).click();
   await expect
