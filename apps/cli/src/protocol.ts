@@ -124,8 +124,10 @@ import {
   markKeyFileSavedConfigNotWritten,
   markInactivityLimitRun,
   markRemedyContext,
+  markRemedyForRun,
   type KeptHostKeyPin,
   markSigningKey,
+  metYoungestOfSeveralStep,
   missingReceiptWarning,
   remedyAboveSetupStep,
   type ArrivalWait,
@@ -350,9 +352,9 @@ export interface FileSyncRuntimeOptions {
   sweepExchangeFiles?: boolean;
   /** `--force-retain-sweep`: permit the sweep to wipe a retain-mode transcript. */
   forceRetainSweep?: boolean;
-  /** A first accept: meet the only unanswered partner hello in a kept folder
-   * whatever its age (docs/spec/FILE_SYNC_MODES.md, "A first accept"). */
-  meetLonePartnerOfAnyAge?: boolean;
+  /** A first accept: meet the youngest unanswered partner hello in a kept
+   * folder whatever its age (docs/spec/FILE_SYNC_MODES.md, "A first accept"). */
+  meetYoungestPartnerHello?: boolean;
   /** What named each shared folder of a `filedrop` run, for its folder
    * failures to state; a folder absent here is named by its path alone. */
   folderSources?: FolderSources;
@@ -3010,6 +3012,14 @@ export async function runProtocol(
         : unsentColumnsContext?.standing;
     if (termsStanding !== undefined && typeof err === "object" && err !== null)
       markTermsStanding(err, termsStanding);
+    // An unverified partner's step is logged below in place of the key-file
+    // state line, which the terminal event leaves out too.
+    const youngestMet = build.fileSync?.metYoungestOfSeveral;
+    const metYoungestStep = metYoungestOfSeveralStep(youngestMet, err);
+    const partnerNotVerified =
+      failureCauseOf(reported)?.kind === "partner-not-verified";
+    if (metYoungestStep !== undefined && !partnerNotVerified)
+      markRemedyForRun(err, metYoungestStep);
 
     // Walks the `cause` chain for a PeerAbortError, so tellPartnerRunEnded
     // still recognizes one even behind a future wrap. That a later
@@ -3047,7 +3057,12 @@ export async function runProtocol(
         connection.channel !== "webrtc" &&
         connection.options?.inactivityTimeoutMs === undefined,
     });
-    if (receiptWarning !== undefined) log.info(receiptWarning);
+    // Its step is for a partner this run verified, which one that picked a
+    // partner file may not have met.
+    const pickUnverified =
+      youngestMet !== undefined && run.keyExchangeSuite === undefined;
+    if (receiptWarning !== undefined && !pickUnverified)
+      log.info(receiptWarning);
 
     // The disclosure a terminated run already made outlives the failure that
     // stopped it: a run past its own payload send has handed this party's payload
@@ -3167,6 +3182,8 @@ export async function runProtocol(
     const firstFailureSteps: string[] = [];
     if (bothSwept !== undefined && !stepsSeeRefusal)
       firstFailureSteps.push(bothSwept);
+    if (metYoungestStep !== undefined && partnerNotVerified)
+      firstFailureSteps.push(metYoungestStep);
 
     // The rotation line below states what the store order leaves the two
     // parties holding (rotationStanding), at error level because the
@@ -3223,13 +3240,13 @@ export async function runProtocol(
           errorStatesItsStep: retryRuledOut,
           authenticationFailed:
             run.authStarted && authenticationFailed && !stepsSeeRefusal,
-          partnerNotVerified:
-            failureCauseOf(reported)?.kind === "partner-not-verified",
+          partnerNotVerified,
           hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,
         },
       );
-      if (rotationLine !== undefined) firstFailureSteps.push(rotationLine);
+      if (rotationLine !== undefined && metYoungestStep === undefined)
+        firstFailureSteps.push(rotationLine);
     }
     if (!firstFailureDisplaced)
       for (const step of firstFailureSteps) log.error(step);

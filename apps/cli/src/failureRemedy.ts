@@ -39,6 +39,7 @@ import {
   FINAL_MESSAGE_UNCONFIRMED_REMEDY,
   markFailureCause,
   MATCHES_OVER_LIMIT_REMEDY,
+  metYoungestPartnerFileStep,
   OLDER_KEY_FILE_NO_SHOW_REMEDY,
   PARTNER_CHANNEL_NOT_RELIABLE_REMEDY,
   PARTNER_LEFT_BEFORE_START_REMEDY,
@@ -71,6 +72,7 @@ import {
   operatorUsageError,
   type MessageWithOperatorText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   shownCommandWord,
   shownOperatorText,
@@ -1303,11 +1305,14 @@ export function failureRemedy(err: unknown): string | undefined {
  * chain, with this party's own paths marked, else `undefined`: also for a
  * tagged kind with no row here, since a cause read off an error's tag is typed
  * rather than checked, and for a key file refused by a command whose message
- * states its own step for it.
+ * states its own step for it. A remedy {@link markRemedyForRun} recorded takes
+ * its place, unmarked: it can name a file another party chose.
  */
 export function markedFailureRemedy(
   err: unknown,
 ): MessageWithOperatorText | undefined {
+  const forRun = annotationOf(err, REMEDY_FOR_RUN);
+  if (forRun !== undefined) return messageWithOperatorText`${forRun}`;
   const cause = failureCauseOf(err);
   if (cause?.kind === "key-file-unusable" && statesItsOwnNextStep(err))
     return undefined;
@@ -1357,6 +1362,56 @@ export function remedyAboveSetupStep(
   return cause !== undefined && KINDS_REMEDIED_ABOVE_SETUP_STEP.has(cause.kind)
     ? markedFailureRemedy(err)
     : undefined;
+}
+
+/** The partner file a run met as the youngest of several. */
+export interface YoungestPartnerFile {
+  readonly name: string;
+  readonly count: number;
+}
+
+// The causes that end a run before it verified its partner.
+const KINDS_BEFORE_VERIFIED: ReadonlySet<FailureCauseKind> = new Set([
+  "partner-never-arrived",
+  "key-exchange-timed-out",
+  "partner-not-verified",
+]);
+
+/**
+ * The step for a run that met `met` and ended on `err` before it verified its
+ * partner, in place of every other step for that failure; `undefined` for any
+ * other ending, and for a peer timeout that reports a shared name, whose step
+ * stays. The bounded window's refusal and the refusal of the met file's id
+ * state the same step in their own messages.
+ */
+export function metYoungestOfSeveralStep(
+  met: YoungestPartnerFile | undefined,
+  err: unknown,
+): string | undefined {
+  const cause = failureCauseOf(err);
+  if (cause?.kind === "partner-never-arrived" && cause.sharedName === true)
+    return undefined;
+  return met === undefined ||
+    cause === undefined ||
+    !KINDS_BEFORE_VERIFIED.has(cause.kind)
+    ? undefined
+    : metYoungestPartnerFileStep({
+        shownName: redactAndSanitizeForDisplay(met.name),
+        count: met.count,
+      });
+}
+
+const REMEDY_FOR_RUN = annotationKey<string>("remedy for this run alone");
+
+/**
+ * Record on `err` the display-safe `remedy` {@link failureRemedy} states for it
+ * in place of its cause's. An error that is not an object is returned
+ * unchanged.
+ */
+export function markRemedyForRun<E>(err: E, remedy: string): E {
+  if (typeof err === "object" && err !== null)
+    annotate(err, REMEDY_FOR_RUN, remedy);
+  return err;
 }
 
 const TERMS_APPLY_COMMAND = annotationKey<string>(

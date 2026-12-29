@@ -6669,7 +6669,7 @@ describe("handler: online accept-reuse forwards the acceptance record", () => {
 
 // --- handler: a partner that waited longer than the peer timeout ---------------
 
-describe("handler: an online acceptance and a lone partner file of any age", () => {
+describe("handler: an online acceptance and the youngest partner file whatever its age", () => {
   test.each<[string, boolean, FileSyncOptions, Record<string, unknown>]>([
     ["with no configuration meets it", true, {}, { "retain-files": true }],
     [
@@ -6731,7 +6731,7 @@ describe("handler: an online acceptance and a lone partner file of any age", () 
       expect(exit).not.toHaveBeenCalled();
       const passed = runOnlineBootstrapMock.mock.calls[0][0];
       expect(passed.reuseExistingConfig).toBe(kept.retainFiles === true);
-      expect(passed.meetLonePartnerOfAnyAge).toBe(meets);
+      expect(passed.meetYoungestPartnerHello).toBe(meets);
       expect(passed.settingOptions?.has("--retain-files")).toBe(
         "retain-files" in flags,
       );

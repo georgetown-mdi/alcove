@@ -67,9 +67,9 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   connection: SFTPConnectionConfig;
   /** Stops the open at any step; the open then rejects with its reason. */
   signal: AbortSignal;
-  /** Where the exchange files are kept, meet the only unanswered file of the
-   * partner's in the folder however old it is. */
-  meetLonePartnerOfAnyAge?: boolean;
+  /** Where the exchange files are kept, meet the youngest unanswered file of
+   * the partner's in the folder however old it is. */
+  meetYoungestPartnerHello?: boolean;
   /** Called before the wait when the run ignores a file of the partner's for
    * its age and has no other to meet. */
   onPartnerFileTooOld?: () => void;
@@ -138,13 +138,13 @@ function folderErrorFor(
 export async function openSftpRunConnection(
   options: SftpRunConnectionOptions,
 ): Promise<RunConnection> {
-  const { connection, signal, meetLonePartnerOfAnyAge, onPartnerFileTooOld } =
+  const { connection, signal, meetYoungestPartnerHello, onPartnerFileTooOld } =
     options;
   signal.throwIfAborted();
   const transport = transportFor(options);
   const fileSync = new FileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,
-    ...(meetLonePartnerOfAnyAge !== undefined && { meetLonePartnerOfAnyAge }),
+    ...(meetYoungestPartnerHello !== undefined && { meetYoungestPartnerHello }),
     ...(onPartnerFileTooOld !== undefined && {
       onPartnerHelloTooOld: onPartnerFileTooOld,
     }),

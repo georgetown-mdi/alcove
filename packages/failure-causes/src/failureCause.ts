@@ -2602,6 +2602,27 @@ export const OLDER_KEY_FILE_NO_SHOW_REMEDY =
   "another machine: run from the newest copy, or ask your partner for a new " +
   "invitation.";
 
+/**
+ * The step for a run that met the youngest of `count` partner files nobody had
+ * answered and did not verify its partner. The partner starts again because
+ * their waiting run has answered this side's file and takes no second one. The
+ * files go between the two runs because a young one nobody has answered stops
+ * the partner's new run, and stopping the old run can leave this side's own
+ * without an answer. `shownName` ends the text and is redacted by the caller.
+ */
+export const metYoungestPartnerFileStep = ({
+  shownName,
+  count,
+}: {
+  shownName: string;
+  count: number;
+}): string =>
+  `This run met the youngest of ${count} unanswered partner files. It may not ` +
+  "be your partner's. Ask them to stop their run. Delete all files ending in " +
+  "-hello-<number>.json in your folder or folders, if no other exchange uses " +
+  "them. Ask them to start again, then accept again, with any new " +
+  `invitation. The file: ${shownName}`;
+
 /** The remedy for a partner that left before the exchange started. */
 export const PARTNER_LEFT_BEFORE_START_REMEDY =
   "Agree on a time with your partner, then both of you run the exchange " +

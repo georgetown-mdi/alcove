@@ -521,7 +521,7 @@ test("filedrop: online invite + accept round-trip authenticates, finds the inter
   });
 }, 60_000);
 
-test("filedrop: an online invite with the default lifetime ignores a partner hello 20 minutes old in a retain folder", async () => {
+test("filedrop: an online invite ignores a hello 20 minutes old in a retain folder, and an accept at the default peer timeout meets the invite's", async () => {
   const dropDir = fs.mkdtempSync(path.join(work, "drop-"));
   const url = pathToFileURL(dropDir).href;
   const inviteInput = path.join(work, "invite-input.csv");
@@ -536,7 +536,11 @@ test("filedrop: an online invite with the default lifetime ignores a partner hel
     fs.readdirSync(dropDir).filter((name) => /-hello-\d+\.json$/.test(name));
 
   const inviteOptions = { ...testOptions("invite"), retainFiles: true };
-  const acceptOptions = { ...testOptions("accept"), retainFiles: true };
+  const acceptOptions = {
+    ...testOptions("accept"),
+    retainFiles: true,
+    peerTimeout: undefined,
+  };
   const inviteReady = await validateInvite({
     resolved: resolveInvitePositionals([
       url,
@@ -585,8 +589,6 @@ test("filedrop: an online invite with the default lifetime ignores a partner hel
       inviting,
       vi.waitFor(() => expect(hellos()).toHaveLength(2), { timeout: 10_000 }),
     ]);
-    // The acceptor's age is its own peer timeout, 30s here: at the one-hour
-    // default it counts the old hello beside the inviter's.
     const accepting = runOnlineBootstrap({
       connection: acceptReady.connection,
       dataSpec: acceptReady.dataSpec,
@@ -599,7 +601,7 @@ test("filedrop: an online invite with the default lifetime ignores a partner hel
       verbosity: 0,
       loggerName: "accept",
       writePlainLine: () => {},
-      meetLonePartnerOfAnyAge: true,
+      meetYoungestPartnerHello: true,
     });
     return Promise.all([inviting, accepting]);
   });

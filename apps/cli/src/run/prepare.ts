@@ -925,8 +925,8 @@ export async function prepareTransport(
       ...(fileSyncRuntime.forceRetainSweep !== undefined && {
         forceRetainSweep: fileSyncRuntime.forceRetainSweep,
       }),
-      ...(fileSyncRuntime.meetLonePartnerOfAnyAge !== undefined && {
-        meetLonePartnerOfAnyAge: fileSyncRuntime.meetLonePartnerOfAnyAge,
+      ...(fileSyncRuntime.meetYoungestPartnerHello !== undefined && {
+        meetYoungestPartnerHello: fileSyncRuntime.meetYoungestPartnerHello,
       }),
       inactivityTimeoutSettable: true,
       retainFilesByOption: settingOptions?.has("--retain-files") === true,

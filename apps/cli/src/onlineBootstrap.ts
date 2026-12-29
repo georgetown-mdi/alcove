@@ -155,7 +155,7 @@ interface OnlineBootstrapParams {
   sweepExchangeFiles?: boolean;
   forceRetainSweep?: boolean;
   /** See protocol.FileSyncRuntimeOptions. */
-  meetLonePartnerOfAnyAge?: boolean;
+  meetYoungestPartnerHello?: boolean;
   /**
    * The `--outbound-path` the command was given, so a shared folder's failure
    * names the flag, and the `file://` URL for the folder the URL names.
@@ -519,7 +519,7 @@ export async function runOnlineBootstrap(
     fileSyncRuntime: {
       sweepExchangeFiles: params.sweepExchangeFiles,
       forceRetainSweep: params.forceRetainSweep,
-      meetLonePartnerOfAnyAge: params.meetLonePartnerOfAnyAge,
+      meetYoungestPartnerHello: params.meetYoungestPartnerHello,
       settingOptions: params.settingOptions,
       writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
       // A split pair without the flag is the invitation's, which has no source.

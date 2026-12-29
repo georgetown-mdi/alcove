@@ -57,6 +57,7 @@ import {
   formatFileAge,
   formatWaitDuration,
   markFailureCause,
+  metYoungestPartnerFileStep,
   type FailureCause,
   type FailureCauseOfKind,
 } from "@alcove/failure-causes/failureCause";
@@ -485,11 +486,13 @@ class PeerIdsPrefixError extends UsageError {}
 // Refuses a peer id that, with this party's id, would make a file name the
 // exchange writes longer than MAX_FILE_NAME_BYTES. Applied, with the prefix
 // refusal, at every site that reads a peer hello before writing a name derived
-// from it.
+// from it. `pickedStep` replaces the remedy for a hello picked as the youngest
+// of several: that file can be neither party's, whose peer_id is then right.
 /** @internal */
 export function peerIdLengthRefusal(
   selfId: string,
   peerId: string,
+  pickedStep?: string,
 ): UsageError | undefined {
   const bytes = longestTwoIdNameBytes(selfId, peerId);
   if (bytes <= MAX_FILE_NAME_BYTES) return undefined;
@@ -498,8 +501,9 @@ export function peerIdLengthRefusal(
     `the two parties' ids are too long together: the partner's id is ` +
       `${idBytes(peerId)} bytes and this party's is ${idBytes(selfId)}, so ` +
       `file names built from them reach ${bytes} bytes, over the ` +
-      `${MAX_FILE_NAME_BYTES}-byte limit. Set a shorter peer_id on the ` +
-      "party that configured a long one.",
+      `${MAX_FILE_NAME_BYTES}-byte limit. ` +
+      (pickedStep ??
+        "Set a shorter peer_id on the party that configured a long one."),
   );
 }
 
@@ -511,6 +515,7 @@ export function peerIdLengthRefusal(
 export function peerIdPrefixRefusal(
   selfId: string,
   peerId: string,
+  pickedStep?: string,
 ): UsageError | undefined {
   if (!peerId.startsWith(selfId + "-") && !selfId.startsWith(peerId + "-"))
     return undefined;
@@ -518,7 +523,8 @@ export function peerIdPrefixRefusal(
     `the partner's id '${redactPrivateKeyMaterial(peerId)}' and this ` +
       `party's id '${selfId}' are too alike: one is the other followed by ` +
       "'-' and more text (as 'site' and 'site-2' are), so the two parties' " +
-      "file names would be confused. Set a different peer_id on one side.",
+      "file names would be confused. " +
+      (pickedStep ?? "Set a different peer_id on one side."),
   );
 }
 
@@ -526,9 +532,11 @@ export function peerIdPrefixRefusal(
 function peerIdPairRefusal(
   selfId: string,
   peerId: string,
+  pickedStep: string | undefined,
 ): UsageError | undefined {
   return (
-    peerIdLengthRefusal(selfId, peerId) ?? peerIdPrefixRefusal(selfId, peerId)
+    peerIdLengthRefusal(selfId, peerId, pickedStep) ??
+    peerIdPrefixRefusal(selfId, peerId, pickedStep)
   );
 }
 
@@ -781,7 +789,7 @@ export interface RendezvousOptions {
   forceRetainSweep: boolean;
   joinerRecoveryMs: number;
   ignoreFilesOlderThanMs?: number | typeof IGNORE_FILES_OLDER_THAN_INFINITE;
-  meetLonePartnerOfAnyAge?: boolean;
+  meetYoungestPartnerHello?: boolean;
   onPartnerHelloTooOld?: () => void;
   writeWithoutRenaming?: boolean;
 }
@@ -916,6 +924,12 @@ export interface RendezvousDeps {
   // against a hello nothing has confirmed", which the entry-time directory
   // contents are the only local evidence for.
   setEntryPeerHello: (name: string | undefined) => void;
+  // Records the peer hello picked as the youngest of several at entry, and how
+  // many there were; undefined where the run picked none.
+  setYoungestOfSeveral: (
+    picked: { name: string; count: number } | undefined,
+  ) => void;
+  youngestOfSeveral: () => { name: string; count: number } | undefined;
   resetSessionState: () => void;
   clearAbortMarker: () => void;
   writeAck: (dir: string, originalName: string) => Promise<string>;
@@ -1004,8 +1018,24 @@ export class FileSyncRendezvous {
     );
     return (
       this.peerHelloRefusal(envelope) ??
-      peerIdPairRefusal(deps.id(), controlWriterId(file.name))
+      peerIdPairRefusal(
+        deps.id(),
+        controlWriterId(file.name),
+        this.pickedHelloStep(file.name),
+      )
     );
+  }
+
+  // The step for a refusal over the hello `name` where this run picked it as
+  // the youngest of several, else undefined.
+  private pickedHelloStep(name: string): string | undefined {
+    const picked = this.deps.youngestOfSeveral();
+    return picked?.name === name
+      ? metYoungestPartnerFileStep({
+          shownName: redactPrivateKeyMaterial(name),
+          count: picked.count,
+        })
+      : undefined;
   }
 
   // Returns the connection to its pre-synchronize identity, so the "already
@@ -1342,6 +1372,7 @@ export class FileSyncRendezvous {
     // for a same-instance retry.
     deps.foreignFileSnapshot.clear();
     deps.startupIgnoredFiles.clear();
+    deps.setYoungestOfSeveral(undefined);
 
     let files: Array<FileInfo>;
     try {
@@ -1679,7 +1710,8 @@ export class FileSyncRendezvous {
       ownHelloName: this.ownControlName("hello"),
       isOwnId: deps.isOwnId,
       windowMs,
-      keepLonePartnerHello: deps.options().meetLonePartnerOfAnyAge === true,
+      meetYoungestPartnerHello:
+        deps.options().meetYoungestPartnerHello === true,
       now,
     });
     if (leftovers.ownNameAnswered !== undefined)
@@ -1727,6 +1759,17 @@ export class FileSyncRendezvous {
                 "partner hellos nobody answered within " +
                 `${formatWaitDuration(unansweredHello.windowMs)} ` +
                 `(${IGNORE_FILES_OLDER_THAN_KEY})`),
+        );
+    }
+
+    if (leftovers.youngestOfSeveral !== undefined) {
+      const { file, count } = leftovers.youngestOfSeveral;
+      deps.setYoungestOfSeveral({ name: file.name, count });
+      deps
+        .log()
+        .info(
+          `[${deps.id()}] ${count} partner hellos have no answer; meeting the ` +
+            `youngest, ${redactAndSanitizeForDisplay(file.name)}`,
         );
     }
 
@@ -2230,19 +2273,25 @@ export class FileSyncRendezvous {
         // The bounded window on an entry-present peer hello, which is never
         // deleted here (docs/spec/FILE_SYNC_RUN.md, Phase 1 -- entry-present
         // peer hello). Its limit: a partner whose round trip outruns the
-        // window is alive and mid-answer, so the text names residue as a
-        // reading and puts the re-run ahead of the removal.
+        // window is alive and mid-answer, so where no hello was picked the
+        // text names residue as a reading and puts the re-run ahead of the
+        // removal.
         if (
           state.entryHelloDeadline !== undefined &&
           peerHello.name === state.entryPeerHello &&
           Date.now() > state.entryHelloDeadline
-        )
+        ) {
+          const shownName = redactPrivateKeyMaterial(peerHello.name);
+          const pickedStep = this.pickedHelloStep(peerHello.name);
           throw new UsageError(
-            "peer hello present at start never answered; it may be " +
-              "left over, not a live peer. Re-run; remove only if it " +
-              "persists and no other exchange uses this path: " +
-              `${redactPrivateKeyMaterial(peerHello.name)}`,
+            pickedStep === undefined
+              ? "peer hello present at start never answered; it may be " +
+                  "left over, not a live peer. Re-run; remove only if it " +
+                  "persists and no other exchange uses this path: " +
+                  shownName
+              : "the partner this run met never answered. " + pickedStep,
           );
+        }
         deps
           .log()
           .trace(

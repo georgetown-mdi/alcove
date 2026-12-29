@@ -4021,7 +4021,7 @@ async function runAcceptedExchange(
     outboundPathFlag: options.outboundPath,
     // The inviter may have waited since it made the invitation. An age the
     // operator set still applies.
-    meetLonePartnerOfAnyAge:
+    meetYoungestPartnerHello:
       ready.connection.channel !== "webrtc" &&
       ready.connection.options?.ignoreFilesOlderThanMs === undefined,
     verbosity: options.verbosity,

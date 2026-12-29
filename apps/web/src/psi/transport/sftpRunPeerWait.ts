@@ -13,8 +13,8 @@ import type { SFTPConnectionConfig } from "@alcove/connection-settings/connectio
  * `ignore_files_older_than_ms` is taken for an earlier exchange's, and unset
  * that age is this side's wait. So the age is the longer of `waitMs` and the
  * connection's own wait: a partner that began waiting before a shortened run
- * did is still met. A first accept waives the age for a lone file
- * (`meetLonePartnerOfAnyAge`, ./sftpRunConnection.ts).
+ * did is still met. A first accept waives the age for the youngest file
+ * (`meetYoungestPartnerHello`, ./sftpRunConnection.ts).
  */
 export function withRunPeerWait(
   connection: SFTPConnectionConfig,

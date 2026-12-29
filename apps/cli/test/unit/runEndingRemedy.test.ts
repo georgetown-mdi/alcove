@@ -11,6 +11,7 @@ import { describe, expect, test } from "vitest";
 
 import { statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
+  failureCauseError,
   failureCauseFromUntrusted,
   failureCauseOf,
   failureCauseSentence,
@@ -26,6 +27,7 @@ import {
   keyFileSavedConfigNotWrittenRemedy,
   keyFileStateStep,
   keyFileWriteFailure,
+  metYoungestOfSeveralStep,
   missingReceiptWarning,
   remedyForCause,
   type RotationStanding,
@@ -317,6 +319,55 @@ describe("the both-swept line", () => {
     expect(
       bothSweptStep({ deleteModeSweep: true, peerWaitTimedOut: false }),
     ).toBeUndefined();
+  });
+});
+
+describe("the line naming the youngest partner file a run met", () => {
+  const MET = { name: "\x1b[31mp-hello-2.json", count: 3 };
+
+  test("names the file, escaped", () => {
+    expect(
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ kind: "partner-not-verified" }),
+      ),
+    ).toBe(
+      "This run met the youngest of 3 unanswered partner files. It may not " +
+        "be your partner's. Ask them to stop their run. Delete all files " +
+        "ending in -hello-<number>.json in your folder or folders, if no " +
+        "other exchange uses them. Ask them to start again, then accept " +
+        "again, with any new invitation. " +
+        "The file: \\x1b[31mp-hello-2.json",
+    );
+  });
+
+  test("states nothing where the run picked none, or ended on anything else", () => {
+    const notVerified = failureCauseError({ kind: "partner-not-verified" });
+    expect(metYoungestOfSeveralStep(undefined, notVerified)).toBeUndefined();
+    expect(metYoungestOfSeveralStep(MET, new Error("x"))).toBeUndefined();
+    expect(
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ kind: "partner-stopped-at-matching" }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("leaves a peer timeout over a shared name its own step", () => {
+    const noShow = {
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      waitedMs: 1000,
+    } as const;
+    expect(
+      metYoungestOfSeveralStep(
+        MET,
+        failureCauseError({ ...noShow, sharedName: true }),
+      ),
+    ).toBeUndefined();
+    expect(metYoungestOfSeveralStep(MET, failureCauseError(noShow))).toContain(
+      "This run met the youngest of 3 unanswered partner files.",
+    );
   });
 });
 
