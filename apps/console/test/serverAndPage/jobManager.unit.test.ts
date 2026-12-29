@@ -1440,14 +1440,23 @@ describe("the in-app authored sftp connection", () => {
   test("authoring holds the connection and projects it credential-free", () => {
     const manager = makeManager({});
     expect(manager.sftpProjection()).toBeNull();
-    const projection = manager.authorSftpServer(authoredBody());
+    const body = authoredBody();
+    const projection = manager.authorSftpServer({
+      ...body,
+      username: "linkage",
+    });
     expect(projection).toEqual({
       host: "authored.partner.example",
       port: 2022,
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       path: "/drop",
       // The authored secret lives outside the data root, so no warning.
       credentialWarnings: [],
     });
+    expect(JSON.stringify(projection)).not.toContain(
+      path.dirname(body.credential.ref.slice(1)),
+    );
     expect(manager.sftpProjection()).toEqual(projection);
   });
 
@@ -1598,6 +1607,7 @@ describe("the in-app authored sftp connection", () => {
     });
     expect(projection).toEqual({
       host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credentialWarnings: [],
     });
     expect(manager.sftpProjection()).toEqual(projection);
@@ -1672,9 +1682,10 @@ describe("the in-app authored sftp connection", () => {
     const scratch = scratchDir("cred-scratch");
     const manager = makeManager({ credentialScratchDir: scratch });
     const projection = manager.authorSftpServer(rawBody());
-    // The projection holds only the locator -- never the value.
+    // Never the value, nor where it was written.
     expect(projection).toEqual({
       host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credentialWarnings: [],
     });
     // Exactly one materialized secret, owner-only, holding the pasted value.

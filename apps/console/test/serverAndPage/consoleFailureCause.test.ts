@@ -813,6 +813,9 @@ describe("a console run that failed on a catalog cause", () => {
   const AFTER_EDIT_ON_A_CREATED_RUN =
     "discard this run on the start page, choose Create an invitation there, " +
     `and choose "${OPEN_CONFIGURATION_LABEL}".`;
+  const TO_CHANGE_THE_CONNECTION =
+    `To change the connection, ${AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1)}, ` +
+    'then choose "Edit connection" on the Review & create step.';
 
   // A run of the opened alcove.yaml reads the file again on Try again. A run of
   // an invitation, over a file already in the working folder too, is refused
@@ -879,6 +882,48 @@ describe("a console run that failed on a catalog cause", () => {
         "exchange again.",
     },
     {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "name-not-resolved",
+        code: "ENOTFOUND",
+      },
+      opened:
+        "Check the spelling of the host name in the SFTP connection, and " +
+        "that this computer can look it up, then try again.",
+      kept:
+        "Check the spelling of the host name under connection.server in " +
+        "your working folder's alcove.yaml, and that this computer can look " +
+        "it up, then try again. If you correct alcove.yaml, " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Check the spelling of the host name in the SFTP connection, and " +
+        "that this computer can look it up, then try again. " +
+        TO_CHANGE_THE_CONNECTION,
+    },
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.org",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      opened:
+        "Check the host and port in the SFTP connection, and that this " +
+        "computer's network lets it connect there, then try again.",
+      kept:
+        "Check the host and port under connection.server in your working " +
+        "folder's alcove.yaml, and that this computer's network lets it " +
+        "connect there, then try again. If you correct alcove.yaml, " +
+        AFTER_EDIT_ON_A_CREATED_RUN,
+      created:
+        "Check the host and port in the SFTP connection, and that this " +
+        "computer's network lets it connect there, then try again. " +
+        TO_CHANGE_THE_CONNECTION,
+    },
+    {
       cause: SAMPLES["turn-key-refused"][0],
       opened:
         "Check that the api_token in your working folder's alcove.yaml, or " +
@@ -940,16 +985,54 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  test("a missing SFTP folder sends an invitation accepted over a kept alcove.yaml to the page's own connection", () => {
-    const [cause] = SAMPLES["sftp-folder-missing"];
-    const messageOf = (context: FailureContext) =>
-      consoleFailureForCause(cause, context)?.message;
-    expect(messageOf({ keptConfiguration: true, seat: "acceptor" })).toBe(
-      messageOf({}),
-    );
-    expect(messageOf({ keptConfiguration: true, seat: "inviter" })).toContain(
-      "alcove.yaml",
-    );
+  // The CLI keeps the connection of an alcove.yaml already in the folder,
+  // whether the invitation was made or accepted over it.
+  test.each([
+    "sftp-folder-missing",
+    "sftp-host-key-changed",
+    "sftp-server-unreachable",
+    "sftp-sign-in-refused",
+    "sftp-sign-in-unfinished",
+  ] as const)(
+    "%s over a kept alcove.yaml names that file's connection in either seat",
+    (kind) => {
+      for (const cause of SAMPLES[kind]) {
+        const messageOf = (context: FailureContext) =>
+          consoleFailureForCause(cause, context)?.message;
+        const kept = messageOf({ keptConfiguration: true, seat: "acceptor" });
+        expect(kept).toBe(
+          messageOf({ keptConfiguration: true, seat: "inviter" }),
+        );
+        expect(kept).toContain(
+          "under connection.server in your working folder's alcove.yaml",
+        );
+        expect(kept).toContain(AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1));
+        expect(kept).not.toContain("in the SFTP connection");
+        expect(messageOf({})).not.toContain("connection.server");
+      }
+    },
+  );
+
+  test("a server that could not be reached offers the way back to a connection set on this screen", () => {
+    const causes = [
+      ...SAMPLES["sftp-server-unreachable"],
+      ...SAMPLES["sftp-server-not-ssh"].filter(
+        ({ answer }) => answer !== "closed-unanswered",
+      ),
+    ];
+    expect(causes.length).toBeGreaterThan(1);
+    for (const cause of causes) {
+      const offered = (context: FailureContext) =>
+        consoleFailureForCause(cause, context)?.connectionMayResolve === true;
+      expect(offered({ seat: "acceptor" })).toBe(true);
+      expect(offered(OPENED)).toBe(true);
+      expect(offered({ quickExchange: true })).toBe(true);
+      // A new invitation is refused over the files the first one left.
+      expect(offered({ seat: "inviter" })).toBe(false);
+      expect(offered({ keptConfiguration: true, seat: "acceptor" })).toBe(
+        false,
+      );
+    }
   });
 
   test("an SFTP server's unsaved key points at the console's own control that reads it", () => {
@@ -1285,11 +1368,16 @@ describe("a console run that failed on a catalog cause", () => {
       ": Ask your partner for a new invitation, or start over, move " +
       "alcove.yaml and .alcove.key out of your working folder, and create " +
       "one for your partner to accept.";
+    const NEW_INVITATION_FROM_THE_FILE =
+      "make a new invitation for your partner to accept: start over, choose " +
+      '"Close this configuration" on the first step, then "Create ' +
+      'invitation" on the Review & create step. It uses the settings in ' +
+      "your alcove.yaml.";
     const openedLost = (problem: string) =>
       problem === "missing"
-        ? ", start again with alcove invite."
-        : ", move .alcove.key out of your working folder and start again " +
-          "with alcove invite.";
+        ? `, ${NEW_INVITATION_FROM_THE_FILE}`
+        : ", move .alcove.key out of your working folder and " +
+          NEW_INVITATION_FROM_THE_FILE;
     const expected = {
       missing: [
         "Your working folder has no .alcove.key",
@@ -1336,6 +1424,7 @@ describe("a console run that failed on a catalog cause", () => {
       expect(consoleFailureForCause(cause, OPENED)).toEqual({
         title,
         message: `${sentence} ${step}${replaceable ? lost(cause.problem) + openedLost(cause.problem) : ""}`,
+        ...(replaceable ? { freshInvitationBesideRetry: true } : {}),
       });
     }
   });
@@ -3209,4 +3298,43 @@ describe("the file-drop fallback", () => {
     expect(failure.reportedCause).toBe("read ECONNRESET");
     expect(failure.retry).toBe("offered");
   });
+});
+
+describe("a cancelled run", () => {
+  test.each<{ run: string; context: FailureContext; names: boolean }>([
+    { run: "an invitation created here", context: {}, names: true },
+    {
+      run: "an invitation accepted here",
+      context: { seat: "acceptor" },
+      names: true,
+    },
+    {
+      run: "the opened configuration",
+      context: { openedConfiguration: { keyStoreNamed: false } },
+      names: false,
+    },
+    {
+      run: "a quick exchange",
+      context: { quickExchange: true },
+      names: false,
+    },
+  ])(
+    "of $run names the way back after a restart only where Try again has none: $names",
+    ({ context, names }) => {
+      const error = new RelayedTerminalError("the exchange was cancelled");
+      error.cancelled = true;
+      const { title, message } = failureFor("exchange", error, context);
+      expect(title).toBe("Exchange cancelled");
+      const step =
+        "If the console has restarted since, choose Create an invitation on " +
+        `the start page, then "${OPEN_CONFIGURATION_LABEL}", to run the same ` +
+        "exchange.";
+      if (names) expect(message).toContain(step);
+      else
+        expect(message).toBe(
+          "This exchange was cancelled before it finished. Run it again when " +
+            "you are ready.",
+        );
+    },
+  );
 });

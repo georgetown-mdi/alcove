@@ -10,11 +10,14 @@ import {
   buildAuthoringRequest,
   credentialSourceError,
   directDirectoryRootRequirement,
+  sameSftpServer,
   sftpDirectoriesMismatch,
   sftpFieldsBlankedByPrefill,
   sftpFormError,
   sftpFormErrors,
+  sftpFormFromConnection,
   sftpFormFromLocator,
+  withFingerprintsOfItsServer,
   withLocatorDirectories,
   withPastedAddress,
 } from "@console/sftpConnectionForm";
@@ -1199,5 +1202,101 @@ describe("sftpDirectoriesMismatchMessage", () => {
         unfillable: true,
       }),
     ).toContain("so type it yourself.");
+  });
+});
+
+describe("the form that edits a saved connection", () => {
+  test("is filled in with everything but the credential", () => {
+    const form = sftpFormFromConnection({
+      host: "sftp.partner.example",
+      port: 2022,
+      username: "linkage",
+      hostKeyFingerprint: FINGERPRINT,
+      inboundPath: "/in",
+      outboundPath: "/out",
+    });
+    expect(form).toEqual({
+      ...EMPTY_SFTP_FORM,
+      host: "sftp.partner.example",
+      port: "2022",
+      username: "linkage",
+      hostKeyFingerprint: FINGERPRINT,
+      remoteDirectory: "/in",
+      outboundDirectory: "/out",
+    });
+    expect(form.source).toEqual(EMPTY_SFTP_FORM.source);
+  });
+
+  test("holds every fingerprint of a server that has several", () => {
+    const second = `SHA256:${"E".repeat(43)}`;
+    const form = sftpFormFromConnection({
+      host: "h",
+      username: "linkage",
+      hostKeyFingerprint: [FINGERPRINT, second],
+    });
+    expect(
+      authoringRequest({ ...form, source: validForm().source }),
+    ).toMatchObject({ hostKeyFingerprint: [FINGERPRINT, second] });
+  });
+
+  test("leaves empty what an older console does not name", () => {
+    expect(sftpFormFromConnection({ host: "h" })).toEqual({
+      ...EMPTY_SFTP_FORM,
+      host: "h",
+      outboundDirectory: undefined,
+    });
+  });
+});
+
+describe("a saved fingerprint and the server it belongs to", () => {
+  const TYPED = `SHA256:${"I".repeat(43)}`;
+  const opened = validForm({ port: "2022" });
+  const change = (
+    current: SftpConnectionFormValues,
+    patch: Partial<SftpConnectionFormValues>,
+  ) => withFingerprintsOfItsServer(current, { ...current, ...patch }, opened);
+
+  test("the same server is the same host and port, whichever way each is written", () => {
+    expect(
+      sameSftpServer(
+        { host: " H.Example ", port: "" },
+        {
+          host: "h.example",
+          port: "22",
+        },
+      ),
+    ).toBe(true);
+    expect(
+      sameSftpServer({ host: "h", port: "22" }, { host: "h", port: "2022" }),
+    ).toBe(false);
+  });
+
+  test.each([{ host: "sftp.other.example" }, { port: "22" }, { host: "" }])(
+    "is removed when the server changes: %o",
+    (patch) => {
+      expect(change(opened, patch).hostKeyFingerprint).toBe("");
+    },
+  );
+
+  test("comes back with the server it belongs to", () => {
+    const moved = change(opened, { host: "sftp.other.example" });
+    expect(change(moved, { host: opened.host })).toEqual(opened);
+  });
+
+  test("one typed for the new server stays, on the way back too", () => {
+    const moved = change(opened, { host: "sftp.other.example" });
+    const typed = { ...moved, hostKeyFingerprint: TYPED };
+    expect(change(typed, { host: "sftp.third.example" })).toMatchObject({
+      hostKeyFingerprint: TYPED,
+    });
+    expect(change(typed, { host: opened.host })).toMatchObject({
+      hostKeyFingerprint: TYPED,
+    });
+  });
+
+  test("a change of anything else keeps it", () => {
+    expect(
+      change(opened, { username: "other", remoteDirectory: "/x" }),
+    ).toMatchObject({ hostKeyFingerprint: FINGERPRINT });
   });
 });

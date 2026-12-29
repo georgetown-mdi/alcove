@@ -207,6 +207,8 @@ function stubSftpAccept(
           ) as {
             host?: string;
             port?: number;
+            username?: string;
+            hostKeyFingerprint?: string;
             path?: string;
             inboundPath?: string;
             outboundPath?: string;
@@ -214,6 +216,8 @@ function stubSftpAccept(
           const projection: Record<string, unknown> = {
             configured: true,
             host: parsed.host,
+            username: parsed.username,
+            hostKeyFingerprint: parsed.hostKeyFingerprint,
           };
           if (parsed.port !== undefined) projection.port = parsed.port;
           if (parsed.path !== undefined) projection.path = parsed.path;
@@ -607,6 +611,71 @@ describe("console SFTP accept: the connection the console holds", () => {
     await page.getByRole("button", { name: "Save connection" }).click();
     await expect.element(page.getByText("Ready to try")).toBeInTheDocument();
   }
+
+  test("a server that cannot be reached returns to the connection, filled in, with no new invitation", async () => {
+    const cliMessage = "The SFTP server sftp.partner.example did not answer.";
+    expectConsole("error", `RelayedSelfExplainingError: ${cliMessage}`);
+    const api = stubSftpAccept(undefined, "failed");
+    window.location.hash = await encodeToken({
+      channel: "sftp",
+      host: "sftp.partner.example",
+      path: "/drop",
+    });
+    app.render(createElement(ConsoleAcceptorScreen));
+    await reachColumnsStep();
+    await authorConnection();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: cliMessage,
+      recoveryHint: true,
+      exitCode: 69,
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "sftp.example.gov",
+        port: 22,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+    });
+    api.closeEvents();
+    await expect
+      .element(page.getByText("The SFTP server could not be reached"))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Try again" }))
+      .toBeEnabled();
+    await page.getByRole("button", { name: "Back to your columns" }).click();
+    await page.getByRole("button", { name: "Edit connection" }).click();
+    await expect
+      .element(page.getByLabelText("Username"))
+      .toHaveValue("linkage");
+    await expect
+      .element(page.getByLabelText("Server fingerprint"))
+      .toHaveValue(FINGERPRINT);
+  });
+
+  test("the invitation's server fills in no username and no fingerprint", async () => {
+    stubSftpAccept();
+    window.location.hash = await encodeToken({
+      channel: "sftp",
+      host: "sftp.partner.example",
+      path: "/drop",
+    });
+    app.render(createElement(ConsoleAcceptorScreen));
+    await reachColumnsStep();
+    await page.getByRole("button", { name: "Set up connection" }).click();
+    await expect
+      .element(page.getByLabelText("SFTP server address"))
+      .toHaveValue("sftp.partner.example");
+    await expect.element(page.getByLabelText("Username")).toHaveValue("");
+    await expect
+      .element(page.getByLabelText("Server fingerprint"))
+      .toHaveValue("");
+  });
 
   test("accepting a new invitation clears the connection held for the last one", async () => {
     const api = stubSftpAccept();

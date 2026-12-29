@@ -2780,6 +2780,39 @@ describe("fetchSftpConnection", () => {
     });
   });
 
+  test("keeps a well-formed username and fingerprint, and drops any other", async () => {
+    const fingerprint = `SHA256:${"A".repeat(43)}`;
+    const answered = (fields: Record<string, unknown>) =>
+      fetchSftpConnection(
+        jsonResponse({ configured: true, host: "h", ...fields }),
+      );
+    for (const hostKeyFingerprint of [
+      fingerprint,
+      [fingerprint, `SHA256:${"E".repeat(43)}`],
+    ])
+      await expect(
+        answered({ username: "linkage", hostKeyFingerprint }),
+      ).resolves.toEqual({
+        connection: {
+          host: "h",
+          username: "linkage",
+          hostKeyFingerprint,
+          credentialWarnings: [],
+        },
+      });
+    for (const fields of [
+      { username: "" },
+      { username: 7 },
+      { hostKeyFingerprint: "MD5:00" },
+      { hostKeyFingerprint: [] },
+      { hostKeyFingerprint: [fingerprint, 7] },
+      { password: "s3cret", passwordRef: "@/secrets/pw" },
+    ])
+      await expect(answered(fields)).resolves.toEqual({
+        connection: { host: "h", credentialWarnings: [] },
+      });
+  });
+
   test("returns a whole split-directory pair", async () => {
     await expect(
       fetchSftpConnection(

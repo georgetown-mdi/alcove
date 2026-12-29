@@ -4,6 +4,7 @@ import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
 import {
   fingerprintErrorFor,
   hostKeyFingerprintEntries,
+  hostKeyFingerprintField,
   sftpPortError,
   sftpServerAddressError,
   sftpUsernameError,
@@ -14,6 +15,7 @@ import type {
   AuthoredCredential,
   FieldCredential,
   OpenedSftpServerChange,
+  SftpConnectionProjection,
 } from "@alcove/console-job-api/sftpConnection";
 import type {
   AuthoredSftpConnectionRequest,
@@ -250,6 +252,60 @@ export function sftpFormFromLocator(
     port: locator.port !== undefined ? String(locator.port) : "",
     ...locatorDirectories(locator),
   };
+}
+
+/** The form for editing `connection`, the operator's own saved one. Its
+ * credential never reaches the browser, so an edit chooses it again. */
+export function sftpFormFromConnection(
+  connection: SftpConnectionProjection,
+): SftpConnectionFormValues {
+  return {
+    ...EMPTY_SFTP_FORM,
+    host: connection.host,
+    port: connection.port !== undefined ? String(connection.port) : "",
+    username: connection.username ?? "",
+    hostKeyFingerprint: hostKeyFingerprintField(connection.hostKeyFingerprint),
+    remoteDirectory: connection.inboundPath ?? connection.path ?? "",
+    outboundDirectory: connection.outboundPath,
+  };
+}
+
+/** Whether two forms name the same host and port. */
+export function sameSftpServer(
+  a: Pick<SftpConnectionFormValues, "host" | "port">,
+  b: Pick<SftpConnectionFormValues, "host" | "port">,
+): boolean {
+  const [first, second] = [a, b].map(({ host, port }) => ({
+    host: host.trim().toLowerCase(),
+    port: port.trim() === "" ? "22" : port.trim(),
+  }));
+  return first.host === second.host && first.port === second.port;
+}
+
+/**
+ * `next` with the fingerprints the form opened with (`opened`) kept to the
+ * server they belong to: an edit from `current` that names another host or port
+ * takes them out of the field, and one that names the first server again puts
+ * them back into an empty field. A fingerprint the operator typed stays.
+ */
+export function withFingerprintsOfItsServer(
+  current: SftpConnectionFormValues,
+  next: SftpConnectionFormValues,
+  opened: SftpConnectionFormValues,
+): SftpConnectionFormValues {
+  const was = sameSftpServer(current, opened);
+  const is = sameSftpServer(next, opened);
+  if (was === is) return next;
+  const entries = hostKeyFingerprintEntries(next.hostKeyFingerprint);
+  if (is)
+    return entries.length === 0
+      ? { ...next, hostKeyFingerprint: opened.hostKeyFingerprint }
+      : next;
+  const saved = hostKeyFingerprintEntries(opened.hostKeyFingerprint);
+  const typed = entries.filter((entry) => !saved.includes(entry));
+  return typed.length === entries.length
+    ? next
+    : { ...next, hostKeyFingerprint: hostKeyFingerprintField(typed) };
 }
 
 /** The accepted invitation as the accept side's form compares with it: its

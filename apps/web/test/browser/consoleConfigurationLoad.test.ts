@@ -3832,9 +3832,11 @@ describe("the open configuration over the files it is derived across", () => {
     hostKeyFingerprint: `SHA256:${"A".repeat(43)}`,
     credentialMethod: "password",
   };
+  /** The fingerprint entered for a server that takes its place. */
+  const NEW_SERVER_FINGERPRINT = `SHA256:${"E".repeat(43)}`;
 
   /** Review an opened sftp configuration naming {@link PINNED_SERVER} and
-   * enter `host` for its server, not yet saved. */
+   * enter `host` and its fingerprint for its server, not yet saved. */
   async function editOpenedHost(
     host: string,
     answered: Record<string, unknown> = {},
@@ -3861,6 +3863,12 @@ describe("the open configuration over the files it is derived across", () => {
     );
     await page.getByRole("button", { name: "Edit connection" }).click();
     await page.getByLabelText("SFTP server address").fill(host);
+    await expect
+      .element(page.getByLabelText("Server fingerprint"))
+      .toHaveValue("");
+    await page
+      .getByLabelText("Server fingerprint")
+      .fill(NEW_SERVER_FINGERPRINT);
     await page.getByRole("button", { name: "Use this connection" }).click();
     await expect
       .element(page.getByText(OPENED_SFTP_SERVER_EDITED_NOTE))
@@ -3891,6 +3899,9 @@ describe("the open configuration over the files it is derived across", () => {
   const editServer = async (): Promise<void> => {
     await page.getByRole("button", { name: "Edit connection" }).click();
     await page.getByLabelText("SFTP server address").fill("other.example.org");
+    await page
+      .getByLabelText("Server fingerprint")
+      .fill(NEW_SERVER_FINGERPRINT);
     await page.getByRole("button", { name: "Use this connection" }).click();
   };
   const signalingHost = (host: string) =>
@@ -4280,7 +4291,12 @@ describe("the open configuration over the files it is derived across", () => {
       .click();
     await expect.element(page.getByText(SETTINGS_SAVED)).toBeInTheDocument();
     expect(savedBodies).toEqual([
-      { server: { host: "sftp2.partner.example" } },
+      {
+        server: {
+          host: "sftp2.partner.example",
+          hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+        },
+      },
     ]);
     await expect
       .element(page.getByText(/Connects to sftp2\.partner\.example as county/))
@@ -4298,7 +4314,12 @@ describe("the open configuration over the files it is derived across", () => {
     await vi.waitFor(() => expect(createdBodies).toHaveLength(1));
     expect(writes).toEqual(["save", "create"]);
     expect(savedBodies).toEqual([
-      { server: { host: "sftp2.partner.example" } },
+      {
+        server: {
+          host: "sftp2.partner.example",
+          hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+        },
+      },
     ]);
   });
 
@@ -5122,7 +5143,12 @@ describe("the open configuration over the files it is derived across", () => {
       .element(page.getByText(reopenRefusal, { exact: false }))
       .toBeVisible();
     expect(savedBodies).toEqual([
-      { server: { host: "new-server.example.org" } },
+      {
+        server: {
+          host: "new-server.example.org",
+          hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+        },
+      },
     ]);
     await expect
       .element(page.getByRole("button", { name: "Undo connection changes" }))
@@ -5192,7 +5218,7 @@ describe("the open configuration over the files it is derived across", () => {
     name: string;
     label: RegExp;
     value: string;
-    server: Record<string, string>;
+    server: { host?: string; path?: string; hostKeyFingerprint?: string };
     taken: boolean;
     reopenRefusal?: string;
   }>([
@@ -5200,14 +5226,20 @@ describe("the open configuration over the files it is derived across", () => {
       name: "ignored once a new host is saved",
       label: /^SFTP server address/,
       value: "sftp2.partner.example",
-      server: { host: "sftp2.partner.example" },
+      server: {
+        host: "sftp2.partner.example",
+        hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+      },
       taken: false,
     },
     {
       name: "ignored once a new host is saved and not reopened",
       label: /^SFTP server address/,
       value: "sftp2.partner.example",
-      server: { host: "sftp2.partner.example" },
+      server: {
+        host: "sftp2.partner.example",
+        hostKeyFingerprint: NEW_SERVER_FINGERPRINT,
+      },
       taken: false,
       reopenRefusal: "alcove.yaml could not be read",
     },
@@ -5258,6 +5290,10 @@ describe("the open configuration over the files it is derived across", () => {
       await vi.waitFor(() => expect(credentialSupplyHold.requests).toBe(1));
       await page.getByRole("button", { name: "Edit connection" }).click();
       await page.getByLabelText(label).fill(value);
+      if (server.hostKeyFingerprint !== undefined)
+        await page
+          .getByLabelText("Server fingerprint")
+          .fill(server.hostKeyFingerprint);
       await page.getByRole("button", { name: "Use this connection" }).click();
       await page
         .getByRole("button", { name: "Save changes to alcove.yaml" })

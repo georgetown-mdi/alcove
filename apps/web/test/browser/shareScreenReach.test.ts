@@ -17,7 +17,9 @@ import {
   REPLACE_INVITATION_BODY,
   REPLACE_INVITATION_LABEL,
 } from "@exchange/InviterExchangeSection";
+import { INVITATION_FILE_DOWNLOAD_LABEL } from "@exchange/invitationFile";
 import { OPENED_EXCHANGE_CONTINUES } from "@console/mountedConfiguration";
+import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { WebInviterExchangeSection } from "@web/WebInviterExchangeSection";
 import { initialRun } from "@exchange/exchangeRun";
@@ -69,6 +71,13 @@ function renderShareScreen(origin: string, partnerAcceptsByCli = false): void {
       onAbandon: () => {},
     }),
   );
+}
+
+/** Expect each of `texts` on the page, after the one before it. */
+function expectInOrder(...texts: Array<string>): void {
+  const places = texts.map((text) => app.container.textContent.indexOf(text));
+  expect(places).not.toContain(-1);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
 }
 
 describe("share screen reach warning", () => {
@@ -129,6 +138,29 @@ describe("share screen reach warning", () => {
       "The link opens only on this device.",
     );
     expect(app.container.textContent).not.toContain("only works on");
+    expectInOrder(
+      "Invitation as text",
+      INVITATION_FILE_DOWNLOAD_LABEL,
+      "Invitation as a link",
+    );
+  });
+
+  test("a command-line partner who can open the link has it first", async () => {
+    renderShareScreen("https://psi.alcoveproject.org", true);
+    await expect
+      .element(page.getByText("Invitation as a link"))
+      .toBeInTheDocument();
+    expectInOrder("Invitation as a link", "Invitation as text");
+  });
+
+  test("the web app's own run asks for the tab to stay open", async () => {
+    renderShareScreen("https://psi.alcoveproject.org");
+    await expect
+      .element(page.getByText("Keep this tab open.", { exact: true }))
+      .toBeVisible();
+    expect(app.container.textContent).toContain(
+      "Keep this tab open while your partner accepts.",
+    );
   });
 
   test("a shared link comes with one line on mail that rewrites links", async () => {
@@ -229,6 +261,11 @@ describe("share screen for a console WebRTC invitation", () => {
     await expect.element(page.getByText(peerWindowBody)).toBeVisible();
     await expect
       .element(page.getByText(CONSOLE_REPLACE_INVITATION_BODY))
+      .toBeVisible();
+    // The console runs it, so the page need not stay open.
+    expect(app.container.textContent).not.toContain("Keep this tab open");
+    await expect
+      .element(page.getByText(SERVER_JOB_KEEP_OPEN_BODY))
       .toBeVisible();
   });
 

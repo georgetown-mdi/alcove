@@ -2022,7 +2022,7 @@ describe("GET /api/jobs/sftp", () => {
     },
   );
 
-  test("the projection has only {host, port, path} and no @ ref or fingerprint", async () => {
+  test("the projection has the locator, the username and the fingerprint, and no @ ref", async () => {
     enableJobApiWithSftpServer();
     const response = (await handlersOf(SftpRoute).GET({
       request: jobRequest("http://localhost/api/jobs/sftp"),
@@ -2031,9 +2031,7 @@ describe("GET /api/jobs/sftp", () => {
     expect(response.status).toBe(200);
 
     const body = await response.text();
-    // No credential reference and no fingerprint survives serialization.
     expect(body).not.toContain("@");
-    expect(body).not.toContain("SHA256");
 
     const item = JSON.parse(body) as Record<string, unknown>;
     for (const key of Object.keys(item))
@@ -2041,6 +2039,8 @@ describe("GET /api/jobs/sftp", () => {
         "configured",
         "host",
         "port",
+        "username",
+        "hostKeyFingerprint",
         "path",
         "credentialWarnings",
       ]).toContain(key);
@@ -2048,6 +2048,8 @@ describe("GET /api/jobs/sftp", () => {
       configured: true,
       host: "sftp.example.org",
       port: 2222,
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       path: "/exchange",
       // The armed credential lives outside the data root, so no warning.
       credentialWarnings: [],
@@ -2394,25 +2396,30 @@ describe("PUT/DELETE /api/jobs/sftp (authoring the connection)", () => {
   test("authors a connection GET then reports, credential-free", async () => {
     enableJobApi();
     const ref = secretFileOutside();
-    const put = await putSftp(authoredBody(ref, { port: 2022, path: "/drop" }));
+    const put = await putSftp(
+      authoredBody(ref, { port: 2022, username: "linkage", path: "/drop" }),
+    );
     expect(put.status).toBe(200);
     expect(await put.json()).toEqual({
       configured: true,
       host: "authored.partner.example",
       port: 2022,
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       path: "/drop",
       credentialWarnings: [],
     });
 
     const get = await getSftp();
     const body = await get.text();
-    // No credential reference or fingerprint survives the projection.
     expect(body).not.toContain("@");
-    expect(body).not.toContain("SHA256");
+    expect(body).not.toContain(ref);
     expect(JSON.parse(body)).toEqual({
       configured: true,
       host: "authored.partner.example",
       port: 2022,
+      username: "linkage",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       path: "/drop",
       credentialWarnings: [],
     });
@@ -2489,6 +2496,7 @@ describe("PUT/DELETE /api/jobs/sftp (authoring the connection)", () => {
     expect(JSON.parse(body)).toEqual({
       configured: true,
       host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credentialWarnings: [],
     });
   });
@@ -2567,6 +2575,7 @@ describe("PUT/DELETE /api/jobs/sftp (authoring the connection)", () => {
     expect(await (await getSftp()).json()).toEqual({
       configured: true,
       host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       port: 2099,
       credentialWarnings: [],
     });
@@ -2628,6 +2637,7 @@ describe("PUT/DELETE /api/jobs/sftp (authoring the connection)", () => {
     expect(JSON.parse(body)).toEqual({
       configured: true,
       host: "authored.partner.example",
+      hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
       credentialWarnings: [],
     });
     // The value exists at rest ONLY as the scratch file, owner-only.
@@ -2655,6 +2665,7 @@ describe("PUT/DELETE /api/jobs/sftp (authoring the connection)", () => {
       expect(JSON.parse(answer)).toEqual({
         configured: true,
         host: "authored.partner.example",
+        hostKeyFingerprint: TEST_HOST_KEY_FINGERPRINT,
         credentialWarnings: [],
       });
     const held = fs.readdirSync(scratch);

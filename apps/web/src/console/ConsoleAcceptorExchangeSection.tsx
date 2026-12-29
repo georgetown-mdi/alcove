@@ -64,6 +64,7 @@ export function ConsoleAcceptorExchangeSection({
       {...parts}
       // A console accept runs `alcove accept` inside the create, and the job has
       // no record to recover until that create returns its id.
+      runOutlivesPage={jobId !== undefined}
       keepOpen={
         jobId === undefined
           ? [CONSOLE_ACCEPT_CHECK_BODY]

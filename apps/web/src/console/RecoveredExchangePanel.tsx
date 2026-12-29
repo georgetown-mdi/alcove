@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Group, Modal, VisuallyHidden } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
+import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
+
 import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
@@ -20,6 +22,7 @@ import {
 
 import { appendSanitizedRunWarning } from "@psi/runWarnings";
 import { fetchJobFolder } from "@psi/jobClient/jobFolder";
+import { fetchWorkingFolderSettings } from "@psi/jobClient/workingFolderSettingsClient";
 
 import { AnswerInPlace } from "@components/AnswerInPlace";
 import { BusyButton } from "@components/BusyButton";
@@ -55,6 +58,7 @@ import { StatusPanel } from "@exchange/StatusPanel";
 import { useJobExchangeRecordOffer } from "@exchange/useJobExchangeRecordOffer";
 
 import { DiagnosticLogPanel } from "./DiagnosticLogPanel";
+import { OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE } from "./mountedConfiguration";
 import { PartnerCertificateTrust } from "./PartnerCertificateTrust";
 import { ReceiptDownload } from "./ReceiptDownload";
 import { RecurringHandoff } from "./RecurringHandoff";
@@ -164,6 +168,15 @@ const FOLDER_KEPT = "The folder was kept.";
 /** The heading over a folder a restart left behind. */
 const LEFTOVER_FOLDER_HEADING = "Files from an exchange before a restart";
 
+/** The way on where the working folder still holds alcove.yaml and
+ * .alcove.key after a restart. */
+export const EXCHANGE_FILES_KEPT_STEP =
+  "Your working folder still has alcove.yaml and .alcove.key. If they are " +
+  "this exchange's, you can run it again: " +
+  `${OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE}. An invitation your ` +
+  "partner has not used yet still works until it expires, so do not create " +
+  "a new one.";
+
 /**
  * A folder an exchange this browser started left behind when the console
  * restarted: the console no longer runs or serves that exchange, and its files
@@ -174,12 +187,16 @@ const LEFTOVER_FOLDER_HEADING = "Files from an exchange before a restart";
 function LeftoverFolderNotice({
   folder,
   adoptedFromProbe,
+  exchangeFilesKept,
   onKeep,
   onDiscard,
 }: {
   folder: DiscardFolder;
   /** Whether another browser may have started the exchange. */
   adoptedFromProbe: boolean;
+  /** Whether the working folder holds an exchange's configuration and key
+   * file, which may be this exchange's or another's. */
+  exchangeFilesKept: boolean;
   onKeep: () => void;
   onDiscard: () => Promise<boolean>;
 }) {
@@ -206,6 +223,9 @@ function LeftoverFolderNotice({
         this console can no longer show or download them. Keep the folder to
         copy files out of it yourself, or discard it.
       </p>
+      {exchangeFilesKept && (
+        <p className={styles.small}>{EXCHANGE_FILES_KEPT_STEP}</p>
+      )}
       {discardFailed && (
         <Alert
           role="alert"
@@ -408,6 +428,7 @@ export function RecoveredExchangePanel({
   // A folder a restart left behind for the stored exchange, shown until the
   // operator keeps or discards it.
   const [leftover, setLeftover] = useState<DiscardFolder>();
+  const [exchangeFilesKept, setExchangeFilesKept] = useState(false);
   // What is spoken of the control that took the panel away.
   const [gone, setGone] = useState<string>();
 
@@ -441,8 +462,17 @@ export function RecoveredExchangePanel({
         if (aborted()) return;
         if (folder.kind === "present" && !folder.live) {
           const keepable = discardFolderFor(target.jobId, folder);
-          if (keepable !== undefined) setLeftover(keepable);
-          else clearAttachment();
+          if (keepable !== undefined) {
+            setLeftover(keepable);
+            void fetchWorkingFolderSettings().then(({ filesKept }) => {
+              if (aborted()) return;
+              setExchangeFilesKept(
+                [JOB_FILE_NAMES.config, JOB_FILE_NAMES.key].every(
+                  (name) => filesKept?.includes(name) === true,
+                ),
+              );
+            });
+          } else clearAttachment();
         } else if (folder.kind === "absent") clearAttachment();
         setAttachment(null);
       };
@@ -600,6 +630,7 @@ export function RecoveredExchangePanel({
               <LeftoverFolderNotice
                 folder={leftover}
                 adoptedFromProbe={adoptedFromProbe}
+                exchangeFilesKept={exchangeFilesKept}
                 onKeep={() => leaveFolder(FOLDER_KEPT)}
                 onDiscard={async () => {
                   try {

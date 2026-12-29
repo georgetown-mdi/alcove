@@ -8,11 +8,11 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { BusyButton } from "@components/BusyButton";
 import styles from "@styles/app.module.css";
 
+import { EMPTY_SFTP_FORM, sftpFormFromConnection } from "./sftpConnectionForm";
 import {
   SavedConnectionAnnouncement,
   SftpCredentialWarnings,
 } from "./SftpCredentialWarnings";
-import { EMPTY_SFTP_FORM } from "./sftpConnectionForm";
 import { SftpAuthoringForm } from "./SftpAuthoringForm";
 import { quickExchangeSftpRefusal } from "./quickExchangeSftpRefusal";
 import { sftpConnectionLabel } from "./sftpConnectionChoice";
@@ -184,7 +184,11 @@ export function SftpConnectionCard({
     <Stack gap={0}>
       {announcement}
       <SftpAuthoringForm
-        initial={initialFormFor(connection, loadedForm)}
+        initial={
+          connection !== null
+            ? sftpFormFromConnection(connection)
+            : (loadedForm ?? EMPTY_SFTP_FORM)
+        }
         isEdit={connection !== null}
         onWindows={onWindows}
         probeCeremony={probeCeremony}
@@ -198,22 +202,4 @@ export function SftpConnectionCard({
       />
     </Stack>
   );
-}
-
-/** Seed the form from an existing connection's locator (host, port, and whichever
- * remote-directory form it holds -- the shared `path`, or the split pair, whose
- * inbound half seeds the remote-directory field); the username and credential are
- * not recoverable from the credential-free projection, so an edit re-enters them. */
-function initialFormFor(
-  connection: SftpConnectionProjection | null,
-  loadedForm: SftpConnectionFormValues | undefined,
-): SftpConnectionFormValues {
-  if (connection === null) return loadedForm ?? EMPTY_SFTP_FORM;
-  return {
-    ...EMPTY_SFTP_FORM,
-    host: connection.host,
-    port: connection.port !== undefined ? String(connection.port) : "",
-    remoteDirectory: connection.inboundPath ?? connection.path ?? "",
-    outboundDirectory: connection.outboundPath,
-  };
 }

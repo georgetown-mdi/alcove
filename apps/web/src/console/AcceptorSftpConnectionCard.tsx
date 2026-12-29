@@ -12,15 +12,15 @@ import {
   SftpAuthoringForm,
 } from "./SftpAuthoringForm";
 import {
-  EMPTY_SFTP_FORM,
-  sftpDirectoriesMismatch,
-  sftpFormFromLocator,
-  withLocatorDirectories,
-} from "./sftpConnectionForm";
-import {
   SavedConnectionAnnouncement,
   SftpCredentialWarnings,
 } from "./SftpCredentialWarnings";
+import {
+  sftpDirectoriesMismatch,
+  sftpFormFromConnection,
+  sftpFormFromLocator,
+  withLocatorDirectories,
+} from "./sftpConnectionForm";
 import { sftpConnectionLabel } from "./sftpConnectionChoice";
 import { usePickerFocus } from "./stageFocus";
 
@@ -29,20 +29,6 @@ import type {
   SftpEndpointLocator,
 } from "./sftpConnectionForm";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
-
-/** The form's locator fields as an authored connection holds them; its
- * credential is not readable, so an edit re-enters it. */
-function formFromConnection(
-  connection: SftpConnectionProjection,
-): SftpConnectionFormValues {
-  return {
-    ...EMPTY_SFTP_FORM,
-    host: connection.host,
-    port: connection.port !== undefined ? String(connection.port) : "",
-    remoteDirectory: connection.inboundPath ?? connection.path ?? "",
-    outboundDirectory: connection.outboundPath,
-  };
-}
 
 /**
  * The accept-side SFTP connection surface: the operator sets up their own
@@ -129,7 +115,10 @@ export function AcceptorSftpConnectionCard({
             mismatch={mismatch}
             onUseInvitation={() =>
               openForm(
-                withLocatorDirectories(formFromConnection(connection), locator),
+                withLocatorDirectories(
+                  sftpFormFromConnection(connection),
+                  locator,
+                ),
               )
             }
           />
@@ -143,7 +132,7 @@ export function AcceptorSftpConnectionCard({
             ref={triggerRef}
             size="xs"
             variant="default"
-            onClick={() => openForm(formFromConnection(connection))}
+            onClick={() => openForm(sftpFormFromConnection(connection))}
           >
             Edit connection
           </Button>

@@ -1178,6 +1178,9 @@ export function untakenRecordConfirm(
  */
 export const CHANGE_SFTP_CONNECTION_LABEL = "Change SFTP connection";
 
+/** Around a recovery, which stands beside or under another. */
+const RECOVERY_SPACING = { mt: "sm", mr: "xs" } as const;
+
 /**
  * One recovery a failure surface offers -- Try again, Start over, Back to
  * your columns -- with the confirm the console's discard hazard calls for.
@@ -1233,14 +1236,14 @@ export function FailureRecoveryButton({
   const heldLine = heldReason !== undefined && (
     <p id={heldReasonId}>{heldReason}</p>
   );
-  const commit = (marginTop: string | undefined) =>
+  const commit = (spacing: typeof RECOVERY_SPACING | undefined) =>
     to === undefined ? (
       <Button
         {...hold}
         color="error"
         variant="light"
         className={styles.wrapLabel}
-        mt={marginTop}
+        {...spacing}
         onClick={() => onAct()}
       >
         {label}
@@ -1252,7 +1255,7 @@ export function FailureRecoveryButton({
         color="error"
         variant="light"
         className={styles.wrapLabel}
-        mt={marginTop}
+        {...spacing}
         onClick={() => onAct()}
       >
         {label}
@@ -1261,7 +1264,7 @@ export function FailureRecoveryButton({
   if (recordConfirm === undefined && !confirming)
     return (
       <>
-        {commit("sm")}
+        {commit(RECOVERY_SPACING)}
         {heldLine}
       </>
     );
@@ -1279,7 +1282,7 @@ export function FailureRecoveryButton({
         color="error"
         variant="light"
         className={styles.wrapLabel}
-        mt="sm"
+        {...RECOVERY_SPACING}
         data-asks-first
         onClick={() => setConfirming(true)}
       >

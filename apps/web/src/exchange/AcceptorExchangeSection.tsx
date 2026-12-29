@@ -79,6 +79,7 @@ export function AcceptorExchangeSection({
   runNotice,
   stoppedHeading = "Exchange stopped",
   keepOpen,
+  runOutlivesPage = false,
   failureLead,
   beforeRetry,
   afterRetry,
@@ -103,13 +104,14 @@ export function AcceptorExchangeSection({
     new Date(),
   );
   const retryable = failure?.retry === "offered" && invitationRuns;
-  // A shared name is changed on the columns step too, so it returns there
-  // beside the retry while the invitation can still run.
+  // A shared name and the SFTP connection are changed on the columns step too,
+  // so each returns there beside the retry while the invitation can still run.
   const columnsCanResolve =
     (failure?.category === "config" &&
       failure.settingsCannotResolve !== true &&
       failure.changeTurnKeyStep === undefined) ||
-    (failure?.sharedName === true && retryable);
+    ((failure?.sharedName === true || failure?.connectionMayResolve === true) &&
+      retryable);
   const offersFreshInvitation =
     failure !== undefined &&
     !retryable &&
@@ -171,8 +173,9 @@ export function AcceptorExchangeSection({
               {afterRetry}
             </>
           )}
-          {/* A prepare-time fault in this party's own settings, or a name it
-              likely shares with its partner: the acceptor changes it on the
+          {/* A prepare-time fault in this party's own settings, a name it
+              likely shares with its partner, or an SFTP connection that may
+              be wrong: the acceptor changes it on the
               confirm-columns step with every input intact. */}
           {columnsCanResolve && (
             <FailureRecoveryButton
@@ -211,7 +214,9 @@ export function AcceptorExchangeSection({
           torn down), so it outlives no failure. */}
       {phase === "running" && failure === undefined && !recovering && (
         <div className={styles.callout}>
-          <p className={styles.calloutLead}>Keep this tab open.</p>
+          {!runOutlivesPage && (
+            <p className={styles.calloutLead}>Keep this tab open.</p>
+          )}
           {keepOpen.map((paragraph, index) => (
             <p key={index} className={styles.small}>
               {paragraph}

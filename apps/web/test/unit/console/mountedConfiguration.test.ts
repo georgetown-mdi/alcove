@@ -1286,7 +1286,10 @@ describe("an opened configuration whose key file would refuse its run", () => {
           "if the key file is somewhere else, run the configuration with " +
             "Alcove on the command line there",
         );
-        expect(notice?.message).toContain("start again with alcove invite");
+        expect(notice?.message).toMatch(
+          /make a new invitation for your partner to accept: choose "Close this configuration", then "Create invitation" on the Review & create step\. It uses the settings in your alcove\.yaml\.$/,
+        );
+        expect(notice?.message).not.toContain("alcove invite");
         expect(notice?.message).toContain(
           fault === "absent"
             ? "Put that key file, not an older copy, back beside alcove.yaml"

@@ -56,6 +56,9 @@ export interface RunSectionParts extends RunTailParts {
   stoppedHeading?: string;
   /** What the callout under "Keep this tab open." says, by paragraph. */
   keepOpen: ReadonlyArray<string>;
+  /** Whether the run goes on once this page is left, as one the console
+   * runs does: the page then does not ask to be kept open. */
+  runOutlivesPage?: boolean;
   /** What stands first under the failure alert. */
   failureLead?: ReactNode;
   /** Shown above and below the retry, only while it is offered. */

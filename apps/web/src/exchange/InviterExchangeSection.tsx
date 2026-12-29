@@ -146,6 +146,7 @@ export function InviterExchangeSection({
   runNotice,
   stoppedHeading = "Exchange stopped",
   keepOpen,
+  runOutlivesPage = false,
   failureLead,
   beforeRetry,
   afterRetry,
@@ -204,6 +205,7 @@ export function InviterExchangeSection({
     failure.stepOutsideApp !== true &&
     (!retryable ||
       failure.freshInvitationBesideRetry === true ||
+      failure.connectionMayResolve === true ||
       failure.sharedName === true) &&
     failure.category !== "output";
   const recovery = { recordConfirm, folder: discardFolder };
@@ -222,6 +224,15 @@ export function InviterExchangeSection({
     minted !== undefined &&
     (failure === undefined || retryable || connectionLost) &&
     !recovering;
+  // A link the partner may not be able to open comes after what they can use.
+  const linkRow = shareLink && minted !== undefined && (
+    <CopyRow label="Invitation as a link" value={minted.deepLink} />
+  );
+  const linkLast =
+    partnerAcceptsByCli &&
+    minted !== undefined &&
+    invitationReach(minted.deepLink) !== "anywhere";
+
   const title =
     heldRun?.heading ??
     (phase === "done"
@@ -307,8 +318,9 @@ export function InviterExchangeSection({
               {shareLink
                 ? "Send one of these to your partner over a trusted channel (for example, secure email)."
                 : "Send this invitation to your partner over a trusted channel (for example, secure email)."}{" "}
-              It contains a one-time secret, so treat it as confidential. Keep
-              this tab open while your partner accepts.
+              It contains a one-time secret, so treat it as confidential.
+              {!runOutlivesPage &&
+                " Keep this tab open while your partner accepts."}
             </p>
           ) : (
             <p>
@@ -319,9 +331,7 @@ export function InviterExchangeSection({
               while your partner accepts.
             </p>
           )}
-          {shareLink && (
-            <CopyRow label="Invitation as a link" value={minted.deepLink} />
-          )}
+          {!linkLast && linkRow}
           {messageToSend}
           {partnerAcceptsByCli && (
             <CopyRow
@@ -338,6 +348,7 @@ export function InviterExchangeSection({
                 : minted.encoded
             }
           />
+          {linkLast && linkRow}
           {shareLink && (
             <p className={styles.small}>{LINK_REWRITING_MAIL_NOTE}</p>
           )}
@@ -397,7 +408,9 @@ export function InviterExchangeSection({
           one. */}
       {phase !== "done" && failure === undefined && !recovering && (
         <div className={styles.callout}>
-          <p className={styles.calloutLead}>Keep this tab open.</p>
+          {!runOutlivesPage && (
+            <p className={styles.calloutLead}>Keep this tab open.</p>
+          )}
           {keepOpen.map((paragraph, index) => (
             <p key={index} className={styles.small}>
               {paragraph}

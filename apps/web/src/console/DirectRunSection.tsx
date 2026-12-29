@@ -87,8 +87,9 @@ export function DirectRunSection({
   // A retryable failure is a transport/exchange fault other than an internal
   // fault; the terms mismatch is a config failure, which -- like a security
   // failure -- is not retried as-is but sends the operator back to start over.
-  // A shared name also offers start-over beside the retry: it keeps every
-  // input, and the name is changed on the server step.
+  // A shared name, or a connection that may be wrong, also offers start-over
+  // beside the retry: it keeps every input, and both are changed on the server
+  // step.
   const retryable = failure?.retry === "offered";
   const stoppedOver = (failure?.blankColumns ?? []).map(({ name }) => name);
   // A box unticked here stays while the alert does, so focus is not lost.
@@ -106,7 +107,9 @@ export function DirectRunSection({
   const offersStartOver =
     failure !== undefined &&
     !connectionLost &&
-    (!retryable || failure.sharedName === true) &&
+    (!retryable ||
+      failure.sharedName === true ||
+      failure.connectionMayResolve === true) &&
     failure.category !== "output";
 
   // The console host sends focus to the incoming section's heading on mount.
@@ -177,17 +180,16 @@ export function DirectRunSection({
           )}
         </FailureAlert>
       )}
-      {/* The keep-open callout stands through the whole running run: the console
-          conducts the exchange, so leaving does not stop it (the recovery panel is
-          the way back). The peer-window callout adds, only while the run still waits
-          for the partner, that both consoles must run their halves at once. Both
-          drop the moment the run finishes or fails. */}
+      {/* The callout stands through the whole running run: the console conducts
+          the exchange, so leaving does not stop it (the recovery panel is the way
+          back). The peer-window line adds, only while the run still waits for the
+          partner, that both consoles must run their halves at once. Both drop the
+          moment the run finishes or fails. */}
       {!done &&
         failure === undefined &&
         !reattaching &&
         reattached === undefined && (
           <div className={styles.callout}>
-            <p className={styles.calloutLead}>Keep this tab open.</p>
             <p className={styles.small}>{SERVER_JOB_KEEP_OPEN_BODY}</p>
             {awaiting && <p className={styles.small}>{peerWindowBody}</p>}
           </div>

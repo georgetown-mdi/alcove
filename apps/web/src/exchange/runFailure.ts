@@ -82,8 +82,10 @@ import {
 import {
   NEWER_KEY_FILE_REMEDY,
   NEWER_KEY_FILE_TITLE,
+  OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE,
   SFTP_SERVER_CHANGED_TITLE,
   USE_FILE_IDENTITY_LABEL,
+  newInvitationFromConfigurationStep,
   sftpServerChangedMessage,
 } from "@console/mountedConfiguration";
 import {
@@ -262,6 +264,10 @@ export interface RunFailure {
    * configuration, which has no invitation, set where the remedy is on the
    * review step Start over returns to. */
   freshInvitationBesideRetry?: true;
+  /** Set when a console run's SFTP connection, set on the screen the run
+   * started from, may be the cause of a failure a retry can also get past.
+   * Each seat offers its way back to it beside the retry. */
+  connectionMayResolve?: true;
   /** Set when the fix for a browser SFTP run's failure is in this party's
    * SFTP connection: a server key matching none of the exchange's pins, or, on
    * the acceptor's seat, a password missing or refused. Each seat offers one way back to where it is
@@ -822,8 +828,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "your alcove.yaml set up, under the .alcove.key beside it, and " +
       "there is none in your working folder. Put this exchange's " +
       ".alcove.key, not an older copy, back beside alcove.yaml, then start " +
-      "the run again. If you no longer have it, start again with alcove " +
-      "invite.",
+      "the run again. If you no longer have it, " +
+      newInvitationFromConfigurationStep(true),
   }),
   [MOUNTED_KEY_FILE_INVALID_REFUSAL]: () => ({
     category: "config",
@@ -834,8 +840,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       "read. Check that it is a regular file with read permission, and " +
       "repair it if its contents are damaged. Do not put an older copy in " +
       "its place. Then start the run again. If you cannot repair it, move " +
-      ".alcove.key out of your working folder and start again with alcove " +
-      "invite.",
+      ".alcove.key out of your working folder and " +
+      newInvitationFromConfigurationStep(true),
   }),
   [MOUNTED_KEY_FILE_NEWER_REFUSAL]: () => ({
     category: "config",
@@ -1322,7 +1328,15 @@ function relayedTerminalContent(
       title: "Exchange cancelled",
       message:
         "This exchange was cancelled before it finished. Run it again when " +
-        "you are ready.",
+        "you are ready." +
+        // An opened configuration's retry reads the folder's files again, and
+        // a quick exchange leaves none.
+        (openedConfiguration !== undefined || quickExchange === true
+          ? ""
+          : " If the console has restarted since, " +
+            `${OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE}, to run the same ` +
+            "exchange. An invitation your partner has not used yet still " +
+            "works until it expires."),
     };
   // A run the parties' terms stopped before any key moved, whichever party
   // refused: the console's own account, with the differences beside it, in
