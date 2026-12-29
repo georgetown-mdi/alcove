@@ -16,19 +16,18 @@ import {
   SFTP_PUT_PROGRESS_CHUNK_BYTES,
   SFTP_STALL_DEADLINE_MS,
 } from "@alcove/core/connection/transportOperationBounds";
-import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
 import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
+import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
+import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
 
 import {
   BrowserSftpConnectTimeoutError,
   BrowserSftpTransport,
   SFTP_TRANSFER_WINDOW,
 } from "@psi/transport/browserSsh/browserSftpTransport";
-import { SIGN_IN_KEY_STEP } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   SftpFailureError,
   SftpNameCountOverCapError,
@@ -38,6 +37,7 @@ import {
 } from "@psi/transport/browserSsh/sftp/sftpErrors";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { SFTP_MAX_READ_BYTES } from "@psi/transport/browserSsh/sftp/sftpClient";
+import { SIGN_IN_KEY_STEP } from "@psi/transport/browserSsh/browserSshErrors";
 import { SftpOpenFlags } from "@psi/transport/browserSsh/sftp/sftpPacket";
 
 import type {
