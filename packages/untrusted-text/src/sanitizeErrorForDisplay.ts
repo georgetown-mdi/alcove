@@ -1,5 +1,6 @@
 import { errorMessage } from "@alcove/errors/errors";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
+import { BIDI_CONTROL_PATTERN } from "./nameControls.ts";
 import {
   displaySpansOf,
   operatorSuppliedSpans,
@@ -443,31 +444,84 @@ export function sanitizeKeepingLineBreaks(
  */
 function renderSpans(
   spans: ReadonlyArray<DisplaySpan>,
+  options: SpanRenderOptions = {},
+): Displayable {
+  return joinedSpans(renderEachSpan(spans, options));
+}
+
+const joinedSpans = (rendered: ReadonlyArray<DisplaySpan>): Displayable =>
+  rendered.map((span) => span.text).join("") as Displayable;
+
+interface SpanRenderOptions {
+  keepsLineBreaks?: boolean;
+  maxLength?: number;
+  redacts?: boolean;
+}
+
+/** {@link renderSpans}, each rendered span on its own. */
+function renderEachSpan(
+  spans: ReadonlyArray<DisplaySpan>,
   {
     keepsLineBreaks = false,
     maxLength = COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
     redacts = true,
-  }: {
-    keepsLineBreaks?: boolean;
-    maxLength?: number;
-    redacts?: boolean;
-  } = {},
-): Displayable {
-  let rendered = "";
-  for (const span of spans) {
-    const room = maxLength - rendered.length;
-    if (room <= 0) break;
-    const text = redacts ? redactPrivateKeyMaterial(span.text) : span.text;
-    const shown = span.operatorSupplied
+  }: SpanRenderOptions,
+): DisplaySpan[] {
+  const rendered: DisplaySpan[] = [];
+  let room = maxLength;
+  for (const { text: raw, operatorSupplied } of spans) {
+    if (raw === "") continue;
+    if (room <= 0) {
+      rendered.push({
+        text: DISPLAY_TRUNCATION_MARKER,
+        operatorSupplied: false,
+      });
+      break;
+    }
+    const text = redacts ? redactPrivateKeyMaterial(raw) : raw;
+    const shown = operatorSupplied
       ? renderOperatorSuppliedSpanText(text, { maxLength: room })
       : keepsLineBreaks
         ? sanitizeKeepingLineBreaks(text, room)
         : sanitizeForDisplay(text, { maxLength: room });
-    rendered += shown;
+    rendered.push({ text: shown, operatorSupplied });
     // The render truncated and marked this span; no room is left for the rest.
     if (shown.length > room) break;
+    room -= shown.length;
   }
-  return rendered as Displayable;
+  return rendered;
+}
+
+/** A rendered text, and the rendered parts that join to it. */
+export interface RenderedSpans {
+  readonly text: Displayable;
+  readonly spans: ReadonlyArray<DisplaySpan>;
+}
+
+/**
+ * {@link sanitizeKeepingLineBreaks} for a text that may mark parts as the
+ * operator's: those are rendered as typed and every other escaped as there,
+ * under the one budget. `spans` are the rendered parts of `text`, each with its
+ * mark, for a boundary that hands the text on to another. A plain string is one
+ * escaped part. An operator's part holding a {@link BIDI_CONTROL_PATTERN}
+ * character is escaped and loses its mark: it can reorder the partner's text
+ * beside it.
+ */
+export function sanitizeSpansKeepingLineBreaks(
+  message: string | MessageWithOperatorText,
+  maxLength: number,
+): RenderedSpans {
+  const parts = displaySpansOf(message).map((span) => ({
+    ...span,
+    operatorSupplied:
+      span.operatorSupplied && !BIDI_CONTROL_PATTERN.test(span.text),
+  }));
+  const spans = renderEachSpan(parts, {
+    keepsLineBreaks: true,
+    maxLength,
+    redacts: false,
+  });
+  return { text: joinedSpans(spans), spans };
 }
 
 /**

@@ -13,8 +13,9 @@ const COMMANDS_TO_COPY = annotationKey<readonly string[]>(
  * shown on a line of its own beneath the rendered message. They are outside
  * the per-link budget `sanitizeErrorForDisplay` cuts a message at, so no cut
  * falls inside one. Each line is display-safe as given: every
- * operator-supplied argument rendered, then quoted for a shell, and nothing
- * renders it again.
+ * operator-supplied argument rendered, then quoted for a shell. It holds only
+ * fixed text and values this party chose, never one a partner or a server
+ * chose: the event stream marks each line as this party's own.
  */
 export function withCommandsToCopy<E extends object>(
   err: E,

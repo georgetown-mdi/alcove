@@ -3241,7 +3241,7 @@ export async function runProtocol(
       const remedy =
         statesHostKeyStep && run.hostKeyStepStated
           ? undefined
-          : remedyAboveSetupStep(reported);
+          : remedyAboveSetupStep(reported)?.text;
       if (statesHostKeyStep) run.hostKeyStepStated = true;
       log.error(
         `error in flight when ${run.signalReceived} arrived: ` +

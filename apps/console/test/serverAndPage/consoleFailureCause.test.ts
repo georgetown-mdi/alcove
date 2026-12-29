@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+  WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import {
@@ -17,6 +19,11 @@ import {
   setOverLimitRemedy,
   turnCredentialNotMintedRemedy,
 } from "@alcove/failure-causes/failureCause";
+import {
+  ERROR_MESSAGE_CHAIN_FIELD,
+  ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
+} from "@alcove/console-job-api/relayErrorChain";
 import {
   PARTNER_REFUSED_EXIT_CODE,
   failureCauseStreamField,
@@ -37,12 +44,12 @@ import {
   keepFirstPartyLineBreaks,
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
+  sanitizeKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   proxyFailureSteps,
   useEnvironmentProxy,
 } from "@alcove/connection-settings/environmentProxy";
-import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { REPRESENTATIVE_FAILURE_CAUSES } from "@alcove/failure-causes/testing/failureCauseSamples";
@@ -548,6 +555,7 @@ function relayed(
 function relayedFromCli({
   report,
   nextStep,
+  nextStepSpans,
   proxySteps,
   cause,
   exitCode,
@@ -557,6 +565,7 @@ function relayedFromCli({
 }: {
   report: string;
   nextStep?: string;
+  nextStepSpans?: unknown;
   proxySteps?: unknown;
   cause?: FailureCause;
   exitCode: number;
@@ -570,6 +579,7 @@ function relayedFromCli({
     category: "exchange",
     message: nextStep === undefined ? report : `${report}\n${nextStep}`,
     ...(nextStep !== undefined && sendNextStep ? { nextStep } : {}),
+    ...(nextStepSpans !== undefined ? { nextStepSpans } : {}),
     ...(proxySteps !== undefined ? { proxySteps } : {}),
     ...(recoveryHint ? { recoveryHint: true } : {}),
     ...(internalFault ? { internalFault: true } : {}),
@@ -3035,6 +3045,134 @@ describe("the CLI's next step, relayed in its own field", () => {
     const error = relayedTerminalErrorOf(event!);
     expect(error.message).toBe(report);
     expect(error.nextStep).toBeUndefined();
+  });
+});
+
+describe("this party's own path in the CLI's next step", () => {
+  const report = "your partner refused the linkage terms";
+  const OWN = "C:\\work\\alcove.yaml";
+  // The CLI escapes a partner's column name where it composes the step.
+  const PARTNER_AS_SENT = "a\\\\b\\u202e";
+  const PARTNER_AS_SHOWN = "a\\\\\\\\\\\\\\\\b\\\\\\\\u202e";
+  const spans = [
+    { text: "Set is_payload in ", operatorSupplied: false },
+    { text: OWN, operatorSupplied: true },
+    { text: `.\nThe column:\n  - ${PARTNER_AS_SENT}`, operatorSupplied: false },
+  ];
+  const nextStep = spans.map(({ text }) => text).join("");
+  const shownWith = (ownPath: string): string =>
+    `Set is_payload in ${ownPath}.\nThe column:\n  - ${PARTNER_AS_SHOWN}`;
+  const AS_ESCAPED = shownWith("C:\\\\\\\\work\\\\\\\\alcove.yaml");
+
+  const sent = (step: string, nextStepSpans?: unknown) =>
+    relayedFromCli({
+      report,
+      nextStep: step,
+      nextStepSpans,
+      exitCode: PARTNER_REFUSED_EXIT_CODE,
+    });
+
+  test("is shown as typed beside a partner's name, which keeps the full escape", () => {
+    const error = sent(nextStep, spans);
+    expect(sanitizedFailureMessage(error)).toBe(`${report}\n${shownWith(OWN)}`);
+    expect(failureFor("output", error).message).toBe(shownWith(OWN));
+  });
+
+  test("is escaped as any other text where an older command line marks none", () => {
+    expect(sanitizedFailureMessage(sent(nextStep))).toBe(
+      `${report}\n${AS_ESCAPED}`,
+    );
+  });
+
+  test.each([
+    ["no list", OWN],
+    ["a list of strings", [OWN]],
+    ["a null part", [null, ...spans]],
+    ["a part with no mark", [{ text: nextStep }]],
+    [
+      "a mark that is not a boolean",
+      [{ text: nextStep, operatorSupplied: "true" }],
+    ],
+    ["parts of another text", [{ text: OWN, operatorSupplied: true }]],
+    ["parts that stop short of the step", spans.slice(0, 2)],
+    ["no part of this party's own", [{ ...spans[0], text: nextStep }]],
+  ])("is escaped as any other text where the field holds %s", (_, field) => {
+    const error = sent(nextStep, field);
+    expect(error.nextStep).toBeTypeOf("string");
+    expect(sanitizedFailureMessage(error)).toBe(`${report}\n${AS_ESCAPED}`);
+  });
+
+  test("has its control characters, line separators and lone surrogates replaced", () => {
+    const hostile = "C:\\a\u001b[2J\nb\u0085\u2028\u2029\ud800c";
+    const shown = sanitizedFailureMessage(
+      sent(`Open ${hostile}`, [
+        { text: "Open ", operatorSupplied: false },
+        { text: hostile, operatorSupplied: true },
+      ]),
+    );
+    expect(shown).toBe(
+      `${report}\nOpen C:\\a<1b>[2J<0a>b<85><2028><2029><d800>c`,
+    );
+  });
+
+  test("is escaped whole where it holds a bidi control, which could reorder the partner's name", () => {
+    const hostile = "C:\\a\u202eb";
+    const step = `Open ${hostile}`;
+    const error = sent(step, [
+      { text: "Open ", operatorSupplied: false },
+      { text: hostile, operatorSupplied: true },
+    ]);
+    expect(sanitizedFailureMessage(error)).toBe(
+      sanitizedFailureMessage(sent(step)),
+    );
+    expect(sanitizedFailureMessage(error)).toBe(
+      `${report}\nOpen C:\\\\\\\\a\\\\u202eb`,
+    );
+  });
+
+  test("does not cross on its own where the message does not end with the step", () => {
+    const event = validateAndSanitizeEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: report,
+      nextStep,
+      nextStepSpans: spans,
+      exitCode: 69,
+    });
+    expect(event).not.toHaveProperty(ERROR_NEXT_STEP_FIELD);
+    expect(event).not.toHaveProperty(ERROR_NEXT_STEP_SPANS_FIELD);
+  });
+
+  test("is shown escaped where the console server is older than the page", () => {
+    // Such a server escapes the parts as it does any field it does not know.
+    const error = relayedTerminalErrorOf({
+      v: 1,
+      type: "error",
+      [ERROR_MESSAGE_CHAIN_FIELD]: [report],
+      [ERROR_NEXT_STEP_FIELD]: sanitizeKeepingLineBreaks(
+        nextStep,
+        WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+      ),
+      [ERROR_NEXT_STEP_SPANS_FIELD]: spans.map((span) => ({
+        ...span,
+        text: sanitizeForDisplay(span.text),
+      })),
+      recoveryHint: true,
+      exitCode: 76,
+    });
+    expect(sanitizedFailureMessage(error)).toBe(`${report}\n${AS_ESCAPED}`);
+  });
+
+  test("is cut with a marker at the step's budget, with no text after the cut", () => {
+    const long = "C:\\".padEnd(WARNING_MESSAGE_MAX_DISPLAY_LENGTH, "d");
+    const error = sent(`${long}\nafter`, [
+      { text: long, operatorSupplied: true },
+      { text: "\nafter", operatorSupplied: false },
+    ]);
+    expect(sanitizedFailureMessage(error)).toBe(
+      `${report}\n${long}${DISPLAY_TRUNCATION_MARKER}`,
+    );
   });
 });
 

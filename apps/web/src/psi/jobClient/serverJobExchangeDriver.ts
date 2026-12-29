@@ -58,6 +58,7 @@ import { whenDiagnostic } from "@utils/diagnostics";
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
   ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 
@@ -95,6 +96,7 @@ import type {
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { ReceiptsIntentFields } from "../receiptsModel";
 import type { RefusedColumnName } from "@psi/columnNames";
@@ -454,8 +456,9 @@ export class RelayedTerminalError extends Error {
   exitCode: number | undefined = undefined;
   /** The CLI's next step, apart from the report {@link message} then holds
    * ({@link ERROR_NEXT_STEP_FIELD}): escaped by the relay, and escaped again
-   * where the seat shows it. */
-  nextStep: string | undefined = undefined;
+   * where the seat shows it, save the parts the relay marked as this party's
+   * own ({@link ERROR_NEXT_STEP_SPANS_FIELD}). */
+  nextStep: string | MessageWithOperatorText | undefined = undefined;
   /** The CLI's steps about the network's proxy, which {@link nextStep} or
    * {@link message} ends with too ({@link ERROR_PROXY_STEPS_FIELD}): escaped
    * by the relay, and escaped again where the seat shows them. */
@@ -1472,15 +1475,19 @@ function errorMessageOf(event: RelayEvent): {
 
 /** The relayed event's next step ({@link ERROR_NEXT_STEP_FIELD}), where it is
  * text and the message came from the chain: the flat field already ends with
- * the step. */
+ * the step. It is marked where the event's parts of it are well-formed and join
+ * back to it. */
 function errorNextStepOf(
   event: RelayEvent,
   fromChain: boolean,
-): string | undefined {
+): string | MessageWithOperatorText | undefined {
   const nextStep = event[ERROR_NEXT_STEP_FIELD];
-  return fromChain && typeof nextStep === "string" && nextStep.length > 0
-    ? nextStep
-    : undefined;
+  if (!fromChain || typeof nextStep !== "string" || nextStep.length === 0)
+    return undefined;
+  return (
+    messageFromReceivedSpans(nextStep, event[ERROR_NEXT_STEP_SPANS_FIELD]) ??
+    nextStep
+  );
 }
 
 /**

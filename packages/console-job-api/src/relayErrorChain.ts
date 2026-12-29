@@ -25,6 +25,14 @@ export const ERROR_MESSAGE_CHAIN_FIELD = "messageChain";
 export const ERROR_NEXT_STEP_FIELD = "nextStep";
 
 /**
+ * The field a relayed terminal `error` event holds {@link ERROR_NEXT_STEP_FIELD}
+ * in parts, each saying whether this party chose its bytes, so the page shows
+ * its own paths as typed. The relay derives it from the event's `nextStepSpans`,
+ * and leaves it out where no part is this party's own.
+ */
+export const ERROR_NEXT_STEP_SPANS_FIELD = "nextStepSpans";
+
+/**
  * The field a relayed terminal `error` event holds the CLI's steps about the
  * network's proxy in, as a list of lines (docs/spec/CLI_EVENTS.md, the `error`
  * event). The page shows them beneath its own remedy, which takes the place of

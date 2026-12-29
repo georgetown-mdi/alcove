@@ -65,6 +65,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import {
   keepOperatorSuppliedText,
+  markOwnValues,
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
@@ -101,7 +102,12 @@ import {
   vaultSecretForNewKeyStep,
   type KeyStoreKind,
 } from "./keyStoreWords";
-import { missingDrive, noDriveFact, noDriveStep } from "./missingDrive";
+import {
+  missingDrive,
+  networkPathExample,
+  noDriveFact,
+  noDriveStep,
+} from "./missingDrive";
 import { TRUST_THE_NETWORK_CA } from "./outboundAccess";
 import { CONFIGURED_TERMS_PLAN } from "./termsRefusalRemedy";
 
@@ -1253,28 +1259,75 @@ export function markInactivityLimitRun<E>(err: E, run: InactivityLimitRun): E {
 }
 
 /**
- * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
- * chain, else `undefined`: also for a tagged kind with no row here, since a
- * cause read off an error's tag is typed rather than checked, and for a key
- * file refused by a command whose message states its own step for it.
+ * This party's own paths, and the commands that name one, as the remedy for
+ * `cause` shows them, and the example path a missing drive's step ends with.
+ * Only for a remedy of fixed text and such values: one that also names a
+ * column, a host or a proxy, which a partner or a server can have chosen, has
+ * none.
  */
+function ownPathsInRemedy(
+  cause: FailureCause,
+  { termsApplyCommand, ownKeyArgument }: RemedyContext,
+): string[] {
+  switch (cause.kind) {
+    case "key-file-unusable":
+      return cause.problem === "unreadable"
+        ? [
+            shownPath(
+              cause.accessRefused === true
+                ? cause.path
+                : path.dirname(cause.path),
+            ),
+          ]
+        : [networkPathExample("file")];
+    case "folder-missing":
+      return [networkPathExample("folder")];
+    case "result-file-not-written":
+      return [shownPath(cause.path)];
+    case "terms-change-not-taken":
+      return termsApplyCommand === undefined ? [] : [termsApplyCommand];
+    case "partner-refused-certificate":
+      return ownKeyArgument === undefined ? [] : [ownKeyArgument];
+    default:
+      return [];
+  }
+}
+
+/** {@link markedFailureRemedy} as plain text. */
 export function failureRemedy(err: unknown): string | undefined {
+  return markedFailureRemedy(err)?.text;
+}
+
+/**
+ * The CLI's remedy for the catalog cause `err` holds anywhere in its cause
+ * chain, with this party's own paths marked, else `undefined`: also for a
+ * tagged kind with no row here, since a cause read off an error's tag is typed
+ * rather than checked, and for a key file refused by a command whose message
+ * states its own step for it.
+ */
+export function markedFailureRemedy(
+  err: unknown,
+): MessageWithOperatorText | undefined {
   const cause = failureCauseOf(err);
   if (cause?.kind === "key-file-unusable" && statesItsOwnNextStep(err))
     return undefined;
-  return cause === undefined || !Object.hasOwn(CLI_FAILURE_REMEDIES, cause.kind)
+  if (cause === undefined || !Object.hasOwn(CLI_FAILURE_REMEDIES, cause.kind))
+    return undefined;
+  const context: RemedyContext = {
+    ...DEFAULT_CONTEXT,
+    ...annotationOf(err, REMEDY_CONTEXT),
+    hostKeyTrustForRunOnly:
+      annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
+    termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
+    columnsNotSent: annotationOf(err, COLUMNS_NOT_SENT),
+    ownKeyArgument: annotationOf(err, SIGNING_KEY_ARGUMENT),
+    folderSource: folderSourceOf(err),
+    inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
+  };
+  const remedy = remedyForCause(cause, context);
+  return remedy === undefined
     ? undefined
-    : remedyForCause(cause, {
-        ...DEFAULT_CONTEXT,
-        ...annotationOf(err, REMEDY_CONTEXT),
-        hostKeyTrustForRunOnly:
-          annotationOf(err, HOST_KEY_TRUST_FOR_RUN_ONLY) === true,
-        termsApplyCommand: annotationOf(err, TERMS_APPLY_COMMAND),
-        columnsNotSent: annotationOf(err, COLUMNS_NOT_SENT),
-        ownKeyArgument: annotationOf(err, SIGNING_KEY_ARGUMENT),
-        folderSource: folderSourceOf(err),
-        inactivityRun: annotationOf(err, INACTIVITY_LIMIT_RUN),
-      });
+    : markOwnValues(remedy, ownPathsInRemedy(cause, context));
 }
 
 // Kinds whose remedy answers terms this run did not take, the memory it
@@ -1297,10 +1350,12 @@ const KINDS_REMEDIED_ABOVE_SETUP_STEP: ReadonlySet<FailureCauseKind> = new Set([
  * ({@link keyFileSavedConfigNotWrittenRemedy}) for the cause `err` holds,
  * else `undefined`.
  */
-export function remedyAboveSetupStep(err: unknown): string | undefined {
+export function remedyAboveSetupStep(
+  err: unknown,
+): MessageWithOperatorText | undefined {
   const cause = failureCauseOf(err);
   return cause !== undefined && KINDS_REMEDIED_ABOVE_SETUP_STEP.has(cause.kind)
-    ? failureRemedy(err)
+    ? markedFailureRemedy(err)
     : undefined;
 }
 

@@ -560,7 +560,9 @@ function stubConfigRoute(
     /** The create, counted from 1, from which the console answers that the
      * job holds its slot. */
     busyFrom?: number;
-    /** The status the job answers, `running` by default. */
+    /** The status the job answers: by default `failed` for a run that ends on
+     * `runError`, else `running`. A discard polls a running job for up to 15
+     * seconds and then clears the stored run, a later test's by that time. */
     jobStatus?: "failed";
     /** When the run's exchange record was made; it left none by default. */
     recordCreatedAt?: string;
@@ -850,7 +852,9 @@ function stubConfigRoute(
       }
       if (url === jobRoute)
         return json({
-          status: mount.jobStatus ?? "running",
+          status:
+            mount.jobStatus ??
+            (mount.runError === undefined ? "running" : "failed"),
           recordAvailable: mount.recordCreatedAt !== undefined,
           recordCreatedAt: mount.recordCreatedAt,
           ...mount.runConfiguration,

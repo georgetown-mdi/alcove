@@ -18,7 +18,7 @@ import {
   createPrivateKeyStreamRedactor,
   redactAndFitUnescaped,
   sanitizeErrorChainLinks,
-  sanitizeKeepingLineBreaks,
+  sanitizeSpansKeepingLineBreaks,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { LOG_LINE_PREFIX } from "@alcove/untrusted-text/logger";
 import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -43,6 +43,7 @@ import {
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
+  ERROR_NEXT_STEP_SPANS_FIELD,
   ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
 import { WARNING_FINISHED_MESSAGE_FIELD } from "@alcove/console-job-api/relayedNoticeSources";
@@ -692,7 +693,8 @@ function unknownCliEventNotice(value: unknown): string {
  *
  * Where the event's `nextStep` is the text its `message` ends with after a line
  * break, the chain is split from the report before that break and the step
- * crosses on its own ({@link relayedErrorReport}). Its `proxySteps` cross as a
+ * crosses on its own, in parts too where one is this party's own
+ * ({@link relayedErrorReport}). Its `proxySteps` cross as a
  * short list of lines ({@link relayedProxySteps}).
  *
  * A terminal `error` event's `cause` and `termsChange` are rebuilt from their
@@ -731,7 +733,12 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
       outKey === WARNING_FINISHED_MESSAGE_FIELD
     )
       continue;
-    if (type === "error" && outKey === ERROR_NEXT_STEP_FIELD) continue;
+    if (
+      type === "error" &&
+      (outKey === ERROR_NEXT_STEP_FIELD ||
+        outKey === ERROR_NEXT_STEP_SPANS_FIELD)
+    )
+      continue;
     if (type === "error" && outKey === ERROR_PROXY_STEPS_FIELD) {
       const steps = relayedProxySteps(field);
       if (steps !== undefined) sanitized[outKey] = steps;
@@ -811,6 +818,10 @@ export function validateAndSanitizeEvent(value: unknown): RelayEvent | null {
  * from the report alone. Otherwise the whole `message` is split and no step
  * crosses.
  *
+ * A part of the step the event's `nextStepSpans` mark as this party's own is
+ * rendered as typed, and crosses marked in {@link ERROR_NEXT_STEP_SPANS_FIELD},
+ * only where the spans are well-formed and join back to the step.
+ *
  * The results folder of a `result-file-not-written` `cause` is shown as typed in
  * the chain too.
  */
@@ -827,15 +838,19 @@ function relayedErrorReport(
     return {
       [ERROR_MESSAGE_CHAIN_FIELD]: sanitizeErrorChainLinks(message, ownPath),
     };
+  const { text, spans } = sanitizeSpansKeepingLineBreaks(
+    messageFromReceivedSpans(step, record[ERROR_NEXT_STEP_SPANS_FIELD]) ?? step,
+    WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
+  );
   return {
     [ERROR_MESSAGE_CHAIN_FIELD]: sanitizeErrorChainLinks(
       message.slice(0, message.length - step.length - 1),
       ownPath,
     ),
-    [ERROR_NEXT_STEP_FIELD]: sanitizeKeepingLineBreaks(
-      step,
-      WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-    ),
+    [ERROR_NEXT_STEP_FIELD]: text,
+    ...(spans.some((span) => span.operatorSupplied) && {
+      [ERROR_NEXT_STEP_SPANS_FIELD]: spans,
+    }),
   };
 }
 

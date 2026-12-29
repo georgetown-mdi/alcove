@@ -296,6 +296,13 @@ export interface ErrorEvent extends EventBase {
    */
   nextStep?: string;
   /**
+   * {@link nextStep} in parts, for a consumer that escapes the step again. A
+   * part is marked where no partner or server chose it and it is to be shown
+   * as given: this party's paths, the command lines the step begins with, and
+   * the example network path. Present only where one part is.
+   */
+  nextStepSpans?: ReadonlyArray<DisplaySpan>;
+  /**
    * What to check about the network's proxy: the last lines of
    * {@link nextStep}, one entry each, for a supervisor that shows its own
    * copy in place of that step. Never emitted empty.
