@@ -2457,7 +2457,12 @@ describe("a key file readable by others on a run that saves the next secret", ()
     },
   );
 
-  test.each(platforms)(
+  // The POSIX save flushes the folder, which Windows refuses.
+  test.each(
+    platforms.filter(
+      ([, platform]) => platform === "win32" || process.platform !== "win32",
+    ),
+  )(
     "%s, is not warned about where the run saved it",
     (_label, platform, replies) => {
       withPlatform(platform, () => {
@@ -2472,16 +2477,37 @@ describe("a key file readable by others on a run that saves the next secret", ()
     },
   );
 
-  test("is checked again, so one restricted or removed since is not warned about", () => {
+  // A mode cannot be narrowed to its owner on Windows, where chmod sets only
+  // the read-only bit.
+  test.skipIf(process.platform === "win32")(
+    "by its mode, is checked again, so one restricted since is not warned about",
+    () => {
+      withPlatform("linux", () => {
+        const { keyFile, warnings } = loadReadable(platforms[0][2]);
+        fs.chmodSync(keyFile, 0o600);
+        warnOfKeyFilesLeftReadable();
+        expect(warnings).toEqual([]);
+      });
+    },
+  );
+
+  test("by its access list, is checked again, so one restricted since is not warned about", () => {
+    withPlatform("win32", () => {
+      const { warnings } = loadReadable(platforms[1][2]);
+      answerAclCommands({
+        powershell: aclListing([[OWNER_SID, FULL_CONTROL_RIGHTS, ALLOW]]),
+      });
+      warnOfKeyFilesLeftReadable();
+      expect(execFile.commands.map(([file]) => file)).toEqual([POWERSHELL]);
+      expect(warnings).toEqual([]);
+    });
+  });
+
+  test("by its mode, is checked again, so one removed since is not warned about", () => {
     withPlatform("linux", () => {
       const { keyFile, warnings } = loadReadable(platforms[0][2]);
-      fs.chmodSync(keyFile, 0o600);
-      warnOfKeyFilesLeftReadable();
-
-      loadReadable(platforms[0][2]);
       fs.rmSync(keyFile);
       warnOfKeyFilesLeftReadable();
-
       expect(warnings).toEqual([]);
     });
   });
@@ -2549,6 +2575,8 @@ describe("an operator's own path in a warning or refusal", () => {
     const p = backslashedPath();
     fs.writeFileSync(p, "x");
     fs.chmodSync(p, 0o644);
+    // The mode Windows reports for any file that is not read-only.
+    const mode = process.platform === "win32" ? "0666" : "0644";
     const log = getLogger("file-utils");
     const warnings = captureWarnings(log);
     const info = vi.spyOn(log, "info").mockImplementation(() => {});
@@ -2560,7 +2588,7 @@ describe("an operator's own path in a warning or refusal", () => {
     expect(warnings).toEqual([]);
     expect(info.mock.calls).toEqual([
       [
-        `${p} has permissions 0644; the exchange sets them to 0600 ` +
+        `${p} has permissions ${mode}; the exchange sets them to 0600 ` +
           "(owner-read-only) when it saves the next shared secret",
       ],
     ]);

@@ -36,13 +36,12 @@ test("openInputSource: a missing file is named with the folder it belongs in", (
       }
       throw new Error("a missing input was opened");
     };
-    const shown = sanitizeErrorForDisplay(folder);
     expect(refusal(path.join(folder, "in.csv"))).toBe(
-      `The folder "${shown}" has no file named in.csv. Put your input there ` +
+      `The folder "${folder}" has no file named in.csv. Put your input there ` +
         "as in.csv, or name another file.",
     );
-    const inner = sanitizeErrorForDisplay(path.join(folder, "gone"));
-    expect(refusal(path.join(folder, "gone", "in.csv"))).toBe(
+    const inner = path.join(folder, "gone");
+    expect(refusal(path.join(inner, "in.csv"))).toBe(
       `There is no folder "${inner}". Create or mount it and put your input ` +
         "there as in.csv, or name another file.",
     );

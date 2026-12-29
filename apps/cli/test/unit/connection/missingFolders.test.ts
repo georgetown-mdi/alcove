@@ -21,15 +21,19 @@ import {
 } from "../../../src/connection/missingFolders";
 import { captureStdio } from "../../loggingTestSupport";
 import { captureProcessExit } from "../../exitCapture";
+import { sharedFolderAsOpened } from "../../platformPaths";
 
 let dir: string;
 let present: string;
 let absent: string;
+/** `absent` as the run opens it, which is how a refusal names it. */
+let shownAbsent: string;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-missing-folder-"));
   present = path.join(dir, "present");
   absent = path.join(dir, "absent");
+  shownAbsent = sharedFolderAsOpened(absent);
   fs.mkdirSync(present);
 });
 
@@ -52,11 +56,14 @@ describe("refuseMissingFolders", () => {
       { channel: "filedrop", inboundPath: present, outboundPath: absent },
     ] as const) {
       const error = await raised(
-        refuseMissingFolders(connection, new Map([[absent, "the source"]])),
+        refuseMissingFolders(
+          connection,
+          new Map([[shownAbsent, "the source"]]),
+        ),
       );
       expect(failureCauseOf(error)).toMatchObject({
         kind: "folder-missing",
-        path: absent,
+        path: shownAbsent,
         code: "ENOENT",
       });
       expect(folderSourceOf(error)).toBe("the source");
@@ -167,7 +174,9 @@ describe("a command given a folder that is not there", () => {
     const output = await refusedOutput(() =>
       exchangeHandler({ ...argv, input: input() } as unknown as Arguments),
     );
-    expect(output).toContain(`The folder ${absent} does not exist (ENOENT).`);
+    expect(output).toContain(
+      `The folder ${shownAbsent} does not exist (ENOENT).`,
+    );
     expect(output).toContain("correct connection.path");
     expect(output).not.toContain("linkage keys");
   });
@@ -179,7 +188,9 @@ describe("a command given a folder that is not there", () => {
         _: [url(), input()],
       } as unknown as Arguments),
     );
-    expect(output).toContain(`The folder ${absent} does not exist (ENOENT).`);
+    expect(output).toContain(
+      `The folder ${shownAbsent} does not exist (ENOENT).`,
+    );
     expect(output).toContain("correct the file:// URL");
     expect(output).not.toContain("linkage keys");
   });
@@ -192,7 +203,9 @@ describe("a command given a folder that is not there", () => {
         args: [url(), input()],
       } as unknown as Arguments),
     );
-    expect(output).toContain(`The folder ${absent} does not exist (ENOENT).`);
+    expect(output).toContain(
+      `The folder ${shownAbsent} does not exist (ENOENT).`,
+    );
     expect(output).not.toContain("linkage keys");
     expect(output).not.toContain("eyJ");
   });
@@ -217,7 +230,9 @@ describe("a command given a folder that is not there", () => {
         args: [url(), invitation, input()],
       } as unknown as Arguments),
     );
-    expect(output).toContain(`The folder ${absent} does not exist (ENOENT).`);
+    expect(output).toContain(
+      `The folder ${shownAbsent} does not exist (ENOENT).`,
+    );
     expect(output).not.toContain("linkage keys");
   });
 });

@@ -63,6 +63,7 @@ The relay checks them and passes them on as `messageSpans` ([SERVER_JOB_SUBPROCE
 Where redaction changes the joined text of a warning, as for a private-key block that begins in one span and goes on in the next, `redactAndRenderWarning` redacts and escapes the whole warning and renders no span as typed, so a private-key marker with no end in this party's own path takes the rest of that warning with it.
 Both the CLI and the relay hold the mark to `WARNING_SOURCES_WITH_OWN_TEXT` (`packages/cli-contract/src/warningSources.ts`), the sources whose message marks a path only this party chose; on any other source, and wherever the spans do not join back to the text, the whole message is escaped.
 A folder an invitation can have named stays unmarked in the same message: the warning that a run's files are inside the shared folder shows this party's own path as typed and escapes the shared folder's.
+That warning writes the shared folder as the run opens it, with forward slashes, so on Windows its separators are not doubled.
 
 The terminal error's NEXT STEP crosses to the console the same way.
 The CLI composes the step from fixed text and its own rendered paths, marks each path and each command line where it does so (`markedNextStepBeneathFailure`, `apps/cli/src/util/exit.ts`), and states the parts in `nextStepSpans` ([CLI_EVENTS.md](CLI_EVENTS.md#the-next-step)).
