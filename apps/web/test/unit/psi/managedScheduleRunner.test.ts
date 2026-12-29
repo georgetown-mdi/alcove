@@ -94,6 +94,7 @@ import type {
   ManagedScheduleAttempt,
   ManagedScheduleTickEntry,
   ManagedScheduleTickSeams,
+  ManagedWindowSignInRegistry,
 } from "@psi/managed/managedScheduleRunner";
 import type { DefaultRelayRefusal } from "@psi/transport/defaultRelayRefusal";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
@@ -1686,6 +1687,143 @@ describe("a window whose SFTP sign-in failed", () => {
       "2026-01-13T14:00:00.000Z",
     );
     expect(noticeOf(runner, record.id, entry)?.kind).toBe("sftp-sign-in");
+  });
+
+  /** `runner`'s ticks at `wakes` wakes a minute apart, on one registry. */
+  async function wakes(
+    runner: Harness,
+    count: number,
+    signIns: ManagedWindowSignInRegistry,
+  ): Promise<Array<ManagedScheduleTickEntry>> {
+    const entries: Array<ManagedScheduleTickEntry> = [];
+    for (let wake = 0; wake < count; wake += 1) {
+      const [entry] = await tickManagedSchedules(
+        runner.seams,
+        new Set(),
+        undefined,
+        signIns,
+      );
+      entries.push(entry);
+      runner.advanceClock(60_000);
+    }
+    return entries;
+  }
+
+  test.each([
+    ["the server refused", refused, 1],
+    ["the server ended", serverEnded, 1],
+    ["this browser could not sign", keyUnusable, 1],
+    ["ended with the server not known to have ended it", ended, 2],
+  ] as const)(
+    "over a store that refuses writes, a sign-in %s keeps its bound for the window",
+    async (_, error, attempts) => {
+      const record = recordWith(SFTP_RECORD_FIELDS);
+      const signIns: ManagedWindowSignInRegistry = new Map();
+      const refusing = (held: ManagedExchangeRecord) =>
+        harness({
+          records: [held],
+          startAt: OPENS_AT,
+          script: fail(error()),
+          failAdvanceFor: held.id,
+        });
+      const runner = refusing(record);
+
+      const entries = await wakes(runner, 10, signIns);
+
+      expect(runner.attempts).toHaveLength(attempts);
+      expect(entries.map(({ skipped }) => skipped)).toEqual(
+        Array(10).fill("bookkeeping-failed"),
+      );
+      expect(entries.at(-1)).toMatchObject({
+        attempts: 0,
+        disposition: "failed",
+      });
+
+      const other = refusing(recordWith(SFTP_RECORD_FIELDS));
+      await wakes(other, 10, signIns);
+      expect(other.attempts).toHaveLength(attempts);
+    },
+  );
+
+  test("the window after one whose store refused writes starts at zero", async () => {
+    const record = recordWith(SFTP_RECORD_FIELDS);
+    const signIns: ManagedWindowSignInRegistry = new Map();
+    const options: Parameters<typeof harness>[0] = {
+      records: [record],
+      startAt: OPENS_AT,
+      script: fail(ended()),
+      failAdvanceFor: record.id,
+    };
+    const runner = harness(options);
+    await wakes(runner, 10, signIns);
+    expect(runner.attempts).toHaveLength(2);
+
+    delete options.failAdvanceFor;
+    runner.advanceClock(at("2026-01-13T14:00:00.000Z") - runner.nowMs());
+    await wakes(runner, 10, signIns);
+
+    expect(runner.attempts).toHaveLength(4);
+
+    runner.advanceClock(at("2026-01-13T17:00:00.000Z") - runner.nowMs());
+    await wakes(runner, 1, signIns);
+    expect(signIns.size).toBe(0);
+  });
+
+  test("a store that takes writes again closes the window with the failure, once", async () => {
+    const record = recordWith(SFTP_RECORD_FIELDS);
+    const signIns: ManagedWindowSignInRegistry = new Map();
+    const options: Parameters<typeof harness>[0] = {
+      records: [record],
+      startAt: OPENS_AT,
+      script: fail(refused()),
+      failAdvanceFor: record.id,
+    };
+    const runner = harness(options);
+    await wakes(runner, 3, signIns);
+    expect(runner.stored.get(record.id)?.lastRun).toBeUndefined();
+
+    delete options.failAdvanceFor;
+    const [entry] = await wakes(runner, 1, signIns);
+
+    expect(runner.attempts).toHaveLength(1);
+    const stored = runner.stored.get(record.id);
+    expect(stored?.recentRuns).toEqual([{ at: OPENS_AT, ...signInFailed }]);
+    expect(stored?.schedule?.nextWindow).toBe("2026-01-13T14:00:00.000Z");
+    expect(noticeOf(runner, record.id, entry)?.kind).toBe("sftp-sign-in");
+  });
+
+  test("a window write refused after the run's entry landed does not list the run twice", async () => {
+    const record = recordWith(SFTP_RECORD_FIELDS);
+    const signIns: ManagedWindowSignInRegistry = new Map();
+    const before = stampedRunner(record, fail(refused()), {
+      failAdvanceFor: record.id,
+    });
+    await wakes(before, 1, signIns);
+
+    const after = stampedRunner(
+      before.stored.get(record.id)!,
+      fail(refused()),
+      { startAt: new Date(before.nowMs()).toISOString() },
+    );
+    const [entry] = await wakes(after, 1, signIns);
+
+    expect(after.attempts).toHaveLength(0);
+    expect(entry.disposition).toBe("failed");
+    expect(after.stored.get(record.id)?.recentRuns).toHaveLength(1);
+  });
+
+  test("an entry an edited backup stamped between two attempts does not start the count again", async () => {
+    const record = recordWith({
+      ...SFTP_RECORD_FIELDS,
+      lastRun: { at: "2026-01-06T14:00:30.000Z", outcome: "missed" },
+    });
+    const runner = stampedRunner(record, fail(ended()), {
+      startAt: "2026-01-06T14:00:10.000Z",
+    });
+
+    const [entry] = await tickManagedSchedules(runner.seams);
+
+    expect(entry.attempts).toBe(2);
   });
 
   test("the next window starts its own count, and its notice repeats the first one's tag", async () => {

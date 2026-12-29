@@ -1400,6 +1400,26 @@ describe("the host that wakes the tick", () => {
     expect(tick).toHaveBeenCalledTimes(3);
   });
 
+  test("hands every wake the one registry of failed sign-ins", async () => {
+    vi.useFakeTimers();
+    const handed: Array<unknown> = [];
+    startManagedScheduleRuntime({
+      signal: new AbortController().signal,
+      intervalMs: 1000,
+      tick: (_seams, _inFlight, _onSettled, signIns) => {
+        handed.push(signIns);
+        return Promise.resolve([]);
+      },
+      seams,
+    });
+
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(handed).toHaveLength(3);
+    expect(handed[0]).toBeInstanceOf(Map);
+    expect(new Set(handed).size).toBe(1);
+  });
+
   test("keeps waking while a window is occupied, on one registry the guard spans", async () => {
     vi.useFakeTimers();
     const { tick, registries, release } = pausedTick();

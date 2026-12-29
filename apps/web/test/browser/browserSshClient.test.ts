@@ -476,6 +476,50 @@ sshTest.for([1000, 4000])(
   },
 );
 
+/** Dial options whose socket the relay is closing as the credential is written:
+ * the write fails, and the close event with `code` comes `afterMs` later, or
+ * never where that is undefined. */
+function closingAtSignIn(code: number, afterMs: number | undefined) {
+  let relay: WebSocket | undefined;
+  return {
+    onSigningIn: (value: boolean) => {
+      if (!value || relay === undefined) return;
+      const socket = relay;
+      Object.defineProperty(socket, "readyState", {
+        value: WebSocket.CLOSING,
+      });
+      if (afterMs !== undefined)
+        setTimeout(
+          () => socket.dispatchEvent(new CloseEvent("close", { code })),
+          afterMs,
+        );
+    },
+    createSocket: (url: string) => (relay = new WebSocket(url)),
+  };
+}
+
+sshTest.for([
+  { code: 1000, afterMs: 300, serverEnded: true },
+  { code: 4000, afterMs: 300, serverEnded: true },
+  { code: 1001, afterMs: 300, serverEnded: false },
+  { code: 1000, afterMs: undefined, serverEnded: false },
+])(
+  "settles who ended a sign-in from the relay's close $code, $afterMs ms after the write failed",
+  async ({ code, afterMs, serverEnded }) => {
+    const target = await startTarget();
+    const { key } = await authorizedKey(target);
+    const failure = await connectBrowserSsh({
+      relayUrl: target.relayUrl,
+      username: target.username,
+      key,
+      onHostKey: () => true,
+      ...closingAtSignIn(code, afterMs),
+    }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(BrowserSshSignInUnfinishedError);
+    expect(failure).toMatchObject({ serverEnded });
+  },
+);
+
 // 1001 is the relay shutting down, 1006 this browser losing its network, and
 // 4002 the relay's control-frame limit.
 sshTest.for([1001, 1006, 4002])(

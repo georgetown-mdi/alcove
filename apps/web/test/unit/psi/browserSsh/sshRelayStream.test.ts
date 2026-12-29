@@ -124,6 +124,68 @@ describe("SshRelayStream", () => {
     expect(stream.targetEnded).toBe(false);
   });
 
+  test.each([
+    [1000, true],
+    [4000, true],
+    [1001, false],
+  ])(
+    "waits for the close event of a socket the relay is closing with %i, over a write that failed and this client's own close",
+    async (code, targetEnded) => {
+      const { socket, stream } = await openStream();
+      socket.readyState = 2;
+      await expect(stream.write(Buffer.from([1]))).rejects.toBeInstanceOf(
+        BrowserSshRelayClosedError,
+      );
+      await stream.close();
+      let settled = false;
+      const settling = stream.relayCloseSettled(60_000).then(() => {
+        settled = true;
+      });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      expect(stream.targetEnded).toBe(false);
+      socket.remoteClose(code);
+      await settling;
+      expect(stream.targetEnded).toBe(targetEnded);
+    },
+  );
+
+  test("stops waiting for a close event at the bound", async () => {
+    vi.useFakeTimers();
+    const { socket, stream } = await openStream();
+    socket.readyState = 2;
+    let settled = false;
+    const settling = stream.relayCloseSettled(500).then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await settling;
+    expect(stream.targetEnded).toBe(false);
+  });
+
+  test.each([
+    ["is open", () => undefined],
+    ["this client closed", (stream: SshRelayStream) => stream.close()],
+    [
+      "has closed",
+      (_stream: SshRelayStream, socket: FakeRelaySocket) =>
+        socket.remoteClose(1001),
+    ],
+    [
+      "a text message ended",
+      (_stream: SshRelayStream, socket: FakeRelaySocket) =>
+        socket.receive("text"),
+    ],
+  ])("waits for no close event of a socket that %s", async (_, end) => {
+    vi.useFakeTimers();
+    const { socket, stream } = await openStream();
+    await end(stream, socket);
+    await stream.relayCloseSettled(60_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   test("fails reads and writes with the relay's close code", async () => {
     const { socket, stream } = await openStream();
     const reading = stream.read(4);

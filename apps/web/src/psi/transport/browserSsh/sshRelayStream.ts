@@ -55,7 +55,7 @@ export class SshRelayStream extends BaseStream {
   #textMessageError: Error | null = null;
   #relayClosed = false;
   #targetEnded = false;
-  /** Whether this client closed the stream before the relay closed it. */
+  /** Whether this client closed the socket before the relay began to. */
   #closedLocally = false;
   /** The server's first bytes, one past the refusal line's length at most, so
    * a longer answer that starts with the line does not equal it. */
@@ -170,6 +170,31 @@ export class SshRelayStream extends BaseStream {
     return !this.disposed && this.socket.readyState === SOCKET_OPEN;
   }
 
+  /**
+   * Wait, `boundMs` at most, for the close event of a socket the relay is
+   * closing, after which {@link targetEnded} says whether the server's
+   * connection ended. Resolves at once for a socket that is not closing, that
+   * this client closed, or whose close event has come.
+   */
+  async relayCloseSettled(boundMs: number): Promise<void> {
+    if (
+      this.#relayClosed ||
+      this.#closedLocally ||
+      this.#textMessageError !== null ||
+      this.#closable()
+    )
+      return;
+    await new Promise<void>((resolve) => {
+      const settle = () => {
+        clearTimeout(timer);
+        this.socket.removeEventListener("close", settle);
+        resolve();
+      };
+      const timer = setTimeout(settle, boundMs);
+      this.socket.addEventListener("close", settle);
+    });
+  }
+
   async write(data: Buffer): Promise<void> {
     for (
       let offset = 0;
@@ -192,8 +217,7 @@ export class SshRelayStream extends BaseStream {
   close(error?: Error): Promise<void> {
     if (!this.disposed) {
       this.disposed = true;
-      this.#closedLocally = !this.#relayClosed;
-      this.#closeSocket();
+      this.#closedLocally = this.#closeSocket();
       this.onError(error ?? new Error("The SSH stream was closed."));
       this.fireOnClose(error);
     }
@@ -202,18 +226,24 @@ export class SshRelayStream extends BaseStream {
 
   override dispose(): void {
     if (!this.disposed) {
-      this.#closedLocally = !this.#relayClosed;
-      this.#closeSocket();
+      this.#closedLocally = this.#closeSocket();
     }
     super.dispose();
   }
 
-  #closeSocket(): void {
-    if (
+  /** Whether the socket is one this client can still close. */
+  #closable(): boolean {
+    return (
       this.socket.readyState === SOCKET_OPEN ||
       this.socket.readyState === SOCKET_CONNECTING
-    )
-      this.socket.close(CLOSE_NORMAL);
+    );
+  }
+
+  /** Close the socket, and tell whether this call is what closed it. */
+  #closeSocket(): boolean {
+    const closable = this.#closable();
+    if (closable) this.socket.close(CLOSE_NORMAL);
+    return closable;
   }
 
   #requireOpen(): void {

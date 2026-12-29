@@ -314,6 +314,11 @@ export interface ManagedScheduleTickEntry {
  * itself. The membership read and the entry into it happen in one synchronous
  * step, so two overlapping wakes cannot both dispatch the same record.
  *
+ * `signIns` holds what each record's open window has met of failed SFTP
+ * sign-ins, owned by the caller in the same way: a wake that occupies a window
+ * again, as after a store that refused its write, goes on with it. A window's
+ * entry is dropped once the window has closed.
+ *
  * `onSettled` is called with each ticked record's entry as that record's tick
  * ends, where the returned entries wait for the last one. It must not throw.
  */
@@ -321,6 +326,7 @@ export async function tickManagedSchedules(
   seams: ManagedScheduleTickSeams,
   inFlight: Set<string> = new Set(),
   onSettled: (entry: ManagedScheduleTickEntry) => void = () => undefined,
+  signIns: ManagedWindowSignInRegistry = new Map(),
 ): Promise<Array<ManagedScheduleTickEntry>> {
   const [{ records, unreadableIds }, localState] = await Promise.all([
     seams.listRecords(),
@@ -335,6 +341,8 @@ export async function tickManagedSchedules(
     }),
   );
   const unreadableLocalState = new Set(localState.unreadableIds);
+  for (const [id, { closesAtMs }] of signIns)
+    if (closesAtMs <= seams.now()) signIns.delete(id);
   const ticked = await Promise.all(
     records.map((record) => {
       // A sibling entry this build cannot parse is one it cannot read the
@@ -354,7 +362,7 @@ export async function tickManagedSchedules(
           skipped: "in-flight" as const,
         };
       inFlight.add(record.id);
-      return tickManagedScheduleRecord(record, seams)
+      return tickManagedScheduleRecord(record, seams, signIns)
         .finally(() => inFlight.delete(record.id))
         .then((entry) => {
           onSettled(entry);
@@ -370,6 +378,7 @@ export async function tickManagedSchedules(
 async function tickManagedScheduleRecord(
   record: ManagedExchangeRecord,
   seams: ManagedScheduleTickSeams,
+  signIns: ManagedWindowSignInRegistry,
 ): Promise<ManagedScheduleTickEntry> {
   // Filled in as the tick learns each field rather than rebuilt at every return,
   // so the catch below reports the attempts and disposition that actually
@@ -383,7 +392,7 @@ async function tickManagedScheduleRecord(
   if (schedule === undefined) return { ...entry, skipped: "no-schedule" };
   if (seams.stopped()) return { ...entry, skipped: "stopped" };
   try {
-    return await occupyDueWindow(record, schedule, entry, seams);
+    return await occupyDueWindow(record, schedule, entry, seams, signIns);
   } catch (error) {
     // An unusable stored schedule (the arithmetic's RangeError) and a failed
     // store write land here alike: neither is this window's outcome to record,
@@ -399,6 +408,7 @@ async function occupyDueWindow(
   stored: ManagedExchangeSchedule,
   entry: ManagedScheduleTickEntry,
   seams: ManagedScheduleTickSeams,
+  signIns: ManagedWindowSignInRegistry,
 ): Promise<ManagedScheduleTickEntry> {
   const { blocker } = managedWindowReadiness(record);
   const held = blocker === "setting-held";
@@ -464,18 +474,25 @@ async function occupyDueWindow(
   const heldAppUpdate = heldAppUpdateOf(update, seams.now());
   let defaultRelayRefusal: ManagedDefaultRelayRefusalField =
     NO_DEFAULT_RELAY_REFUSAL;
-  const occupancy = await occupyWindow(claimed.id, planned, due, seams, {
-    onDefaultRelayEnrollment: (refusal) => {
-      defaultRelayRefusal =
-        refusal === undefined
-          ? NO_DEFAULT_RELAY_REFUSAL
-          : {
-              kind: "refused",
-              at: new Date(seams.now()).toISOString(),
-              ...refusal,
-            };
+  const occupancy = await occupyWindow(
+    claimed.id,
+    planned,
+    due,
+    seams,
+    signInsOfWindow(signIns, claimed.id, due),
+    {
+      onDefaultRelayEnrollment: (refusal) => {
+        defaultRelayRefusal =
+          refusal === undefined
+            ? NO_DEFAULT_RELAY_REFUSAL
+            : {
+                kind: "refused",
+                at: new Date(seams.now()).toISOString(),
+                ...refusal,
+              };
+      },
     },
-  });
+  );
   entry.attempts = occupancy.attempts;
   if (occupancy.ended !== undefined)
     return { ...entry, skipped: occupancy.ended };
@@ -533,7 +550,9 @@ interface WindowOccupancy {
    * own write; absent when none did. */
   standingCondition?: ManagedStandingCondition;
   /** The entry of an attempt that ended with no direct connection, where a later
-   * attempt's stamp replaced it, stamped as that later attempt ended. */
+   * attempt's stamp replaced it, stamped as that later attempt ended; or the
+   * entry of the sign-in that ended the window at an earlier wake, where the
+   * record does not list it. */
   lastRun?: ManagedExchangeLastRun;
   /** The secret the last attempt reported it last stored, else the one of the
    * record read before that attempt: the secret the window's `lastRun` and
@@ -606,8 +625,11 @@ interface InputSearch {
  *
  * A failed SFTP sign-in is tried once more at most ({@link
  * MAX_WINDOW_FAILED_SIGN_INS}), counted from the record's runs in this window
- * as well as from this occupancy, so a runtime started again inside the window
- * goes on with the count. A run known to have signed in starts it again.
+ * as well as in `signIns`, which holds the count over the wakes of one runtime.
+ * The record's lets a runtime started again inside the window go on with it. A
+ * run known to have signed in starts it again; the one in `signIns` only where
+ * this runner made that run, so no stored entry lowers it. A window a sign-in
+ * ended makes no further attempt, whether or not its write landed.
  *
  * The first standing condition an attempt raises is carried out with the
  * disposition, for the window's own write to persist. Each attempt's run already
@@ -630,10 +652,10 @@ async function occupyWindow(
   planned: ManagedExchangeSchedule,
   window: ManagedScheduleWindow,
   seams: ManagedScheduleTickSeams,
+  signIns: ManagedWindowSignIns,
   attemptSinks: Pick<ManagedScheduleAttempt, "onDefaultRelayEnrollment">,
 ): Promise<WindowOccupancy> {
   let attempts = 0;
-  let signIns = NO_SIGN_INS;
   let partnerWasAbsent = false;
   let contactWasProven = false;
   let disposition: ManagedScheduleWindowDisposition | undefined;
@@ -686,12 +708,23 @@ async function occupyWindow(
     const readiness = managedWindowReadiness(stored);
     if (readiness.blocker !== undefined)
       return { attempts, ended: readiness.blocker };
-    signIns = laterSignIns(
-      signIns,
-      recordedSignIns(stored, window, startedAtMs),
+    if (signIns.ended !== undefined) {
+      const {
+        lastRun,
+        startedAtMs: endedRunStartedAtMs,
+        ...rest
+      } = signIns.ended;
+      return {
+        attempts,
+        ...rest,
+        ...(listsRun(stored, lastRun, endedRunStartedAtMs) ? {} : { lastRun }),
+      };
+    }
+    signIns.failed = Math.max(
+      signIns.failed,
+      recordedFailedSignIns(stored, window, startedAtMs, signIns.workedAtMs),
     );
-    if (signIns.failedAtMs.length >= MAX_WINDOW_FAILED_SIGN_INS)
-      return folded("failed");
+    if (signIns.failed >= MAX_WINDOW_FAILED_SIGN_INS) return folded("failed");
     // No disposition yet is this occupancy's first read of the record.
     if (disposition === undefined) {
       if (searchUnderWay(stored, window, startedAtMs)) {
@@ -767,30 +800,36 @@ async function occupyWindow(
             kind: verdict.standing,
           };
         const endedAtMs = seams.now();
-        if (verdict.disposition === "missed")
-          signIns = { workedAtMs: endedAtMs, failedAtMs: [] };
-        else if (verdict.failedSignIn)
-          signIns = {
-            ...signIns,
-            failedAtMs: [...signIns.failedAtMs, endedAtMs],
-          };
-        if (
-          !verdict.retryable ||
-          signIns.failedAtMs.length >= MAX_WINDOW_FAILED_SIGN_INS
-        )
-          return folded(verdict.disposition);
-        disposition = verdict.disposition;
-        search = isManagedInputMissing(error) ? {} : undefined;
-        if (search !== undefined && !inputMissingTold) {
-          inputMissingTold = true;
-          seams.onInputMissing(id, window.closesAtMs);
-        }
         const stamped = rerunFailureLastRun(
           error,
           endedAtMs,
           false,
           dataExchangeStarted,
         );
+        if (verdict.disposition === "missed") {
+          signIns.workedAtMs = endedAtMs;
+          signIns.failed = 0;
+        } else if (verdict.signIn === "failed") signIns.failed += 1;
+        if (
+          !verdict.retryable ||
+          signIns.failed >= MAX_WINDOW_FAILED_SIGN_INS
+        ) {
+          const occupancy = folded(verdict.disposition);
+          if (verdict.signIn !== undefined && stamped !== undefined)
+            signIns.ended = {
+              disposition: occupancy.disposition,
+              evidenceSharedSecret,
+              lastRun: stamped,
+              startedAtMs,
+            };
+          return occupancy;
+        }
+        disposition = verdict.disposition;
+        search = isManagedInputMissing(error) ? {} : undefined;
+        if (search !== undefined && !inputMissingTold) {
+          inputMissingTold = true;
+          seams.onInputMissing(id, window.closesAtMs);
+        }
         if (stamped?.failureKind === "no-direct-connection") {
           noDirectConnection = { record: stored, lastRun: stamped };
           replacedAtMs = undefined;
@@ -859,18 +898,65 @@ async function paceFrom(
   );
 }
 
-/** The SFTP sign-ins of one window's runs. */
-interface WindowSignIns {
-  /** When the latest run known to have signed in ended, or -Infinity. */
+/** What one runtime's attempts at one window met of failed SFTP sign-ins. */
+interface ManagedWindowSignIns {
+  opensAtMs: number;
+  closesAtMs: number;
+  /** When this runner's latest attempt known to have signed in ended, or
+   * -Infinity. */
   workedAtMs: number;
-  /** When each run whose sign-in failed since then ended. */
-  failedAtMs: ReadonlyArray<number>;
+  /** How many sign-ins in a row have failed since then. */
+  failed: number;
+  /** Set once a sign-in ended the window: what its write records, for a later
+   * wake to write where the store refused it. */
+  ended?: {
+    disposition: ManagedScheduleWindowDisposition | undefined;
+    evidenceSharedSecret: string | undefined;
+    lastRun: ManagedExchangeLastRun;
+    /** When the attempt behind `lastRun` started. */
+    startedAtMs: number;
+  };
 }
 
-const NO_SIGN_INS: WindowSignIns = {
-  workedAtMs: Number.NEGATIVE_INFINITY,
-  failedAtMs: [],
-};
+/** The {@link ManagedWindowSignIns} of each record's open window, by record
+ * id, which a runtime holds across its wakes. */
+export type ManagedWindowSignInRegistry = Map<string, ManagedWindowSignIns>;
+
+/** The entry `registry` holds for `window` of the record `id`, a new one where
+ * it holds none or one of another window. */
+function signInsOfWindow(
+  registry: ManagedWindowSignInRegistry,
+  id: string,
+  { opensAtMs, closesAtMs }: ManagedScheduleWindow,
+): ManagedWindowSignIns {
+  const held = registry.get(id);
+  if (held?.opensAtMs === opensAtMs) {
+    held.closesAtMs = closesAtMs;
+    return held;
+  }
+  const fresh = {
+    opensAtMs,
+    closesAtMs,
+    workedAtMs: Number.NEGATIVE_INFINITY,
+    failed: 0,
+  };
+  registry.set(id, fresh);
+  return fresh;
+}
+
+/** Whether `record` lists `run`, or another of its kind that ended after
+ * `startedAtMs`: the run stamps its own entry, a moment before the runner
+ * makes one for it. */
+function listsRun(
+  record: ManagedExchangeRecord,
+  run: ManagedExchangeLastRun,
+  startedAtMs: number,
+): boolean {
+  return recentRunsOf(record).some(
+    ({ failureKind, at }) =>
+      failureKind === run.failureKind && parseStoredInstant(at) >= startedAtMs,
+  );
+}
 
 /** Whether `run`'s entry proves that the run signed in: it waited for the
  * partner, or completed. No other failure counts as proof. */
@@ -881,13 +967,15 @@ function provesSignIn(run: ManagedExchangeLastRun): boolean {
   );
 }
 
-/** The {@link WindowSignIns} of the runs `record` lists, by a person or a
- * schedule, inside `window` and not after `nowMs`. */
-function recordedSignIns(
+/** How many of the runs `record` lists, by a person or a schedule, inside
+ * `window` and not after `nowMs`, failed at the sign-in since `workedAtMs` and
+ * since the latest of them known to have signed in. */
+function recordedFailedSignIns(
   record: ManagedExchangeRecord,
   window: ManagedScheduleWindow,
   nowMs: number,
-): WindowSignIns {
+  workedAtMs: number,
+): number {
   const endedAtMs = (counts: (run: ManagedExchangeLastRun) => boolean) =>
     recentRunsOf(record)
       .filter(counts)
@@ -896,23 +984,10 @@ function recordedSignIns(
         (atMs) =>
           atMs >= window.opensAtMs && atMs < window.closesAtMs && atMs <= nowMs,
       );
-  return {
-    workedAtMs: Math.max(NO_SIGN_INS.workedAtMs, ...endedAtMs(provesSignIn)),
-    failedAtMs: endedAtMs(({ failureKind }) => failureKind === "sftp-sign-in"),
-  };
-}
-
-/** Two readings of one window's sign-ins as one: the later sign-in that worked,
- * and the longer list of failures since it, as the two can hold the same run. */
-function laterSignIns(one: WindowSignIns, other: WindowSignIns): WindowSignIns {
-  const workedAtMs = Math.max(one.workedAtMs, other.workedAtMs);
-  const [ones, others] = [one, other].map(({ failedAtMs }) =>
-    failedAtMs.filter((atMs) => atMs >= workedAtMs),
-  );
-  return {
-    workedAtMs,
-    failedAtMs: ones.length >= others.length ? ones : others,
-  };
+  const sinceMs = Math.max(workedAtMs, ...endedAtMs(provesSignIn));
+  return endedAtMs(({ failureKind }) => failureKind === "sftp-sign-in").filter(
+    (atMs) => atMs >= sinceMs,
+  ).length;
 }
 
 /** Whether `record`'s latest run left a search for a missing input file open:
@@ -1004,9 +1079,10 @@ interface ManagedScheduleWindowVerdict {
    * which is what keeps an earlier attempt's absence from folding the window to
    * `"missed"` (see {@link attemptProvesContact}). */
   provesContact: boolean;
-  /** Set where the attempt's SFTP sign-in failed after it may have been
-   * offered, which counts toward {@link MAX_WINDOW_FAILED_SIGN_INS}. */
-  failedSignIn?: true;
+  /** Set where the attempt ended at its SFTP sign-in: `"failed"` where the
+   * credential may have been offered, which counts toward {@link
+   * MAX_WINDOW_FAILED_SIGN_INS}. */
+  signIn?: "failed" | "key-unusable";
   /** The standing condition this failure raises, absent for a failure that
    * raises none. The attempt's own run stamps it too, best-effort; the window
    * carries it so a store that refused that stamp and then recovered still
@@ -1164,7 +1240,7 @@ function managedScheduleWindowVerdict(
       disposition: "failed",
       retryable: retryable && signInFailure === "ended",
       provesContact,
-      ...(signInFailure === "key-unusable" ? {} : { failedSignIn: true }),
+      signIn: signInFailure === "key-unusable" ? "key-unusable" : "failed",
     };
   return { disposition: "failed", retryable, provesContact };
 }

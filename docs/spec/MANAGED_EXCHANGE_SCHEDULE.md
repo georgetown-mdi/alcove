@@ -360,9 +360,17 @@ follows one depends on what is known of its end
 - **A window makes no attempt after two failed sign-ins in a row**
   (`MAX_WINDOW_FAILED_SIGN_INS`): those since the window's last run known to have
   signed in, which shows that the credential works. The count is the larger of
-  this occupancy's own and the number of `"sftp-sign-in"` entries `recentRuns`
-  holds from inside the window, so an app started again in the window goes on
-  with it. A run a person started inside the window counts too.
+  the one the app holds in memory and the number of `"sftp-sign-in"` entries
+  `recentRuns` holds from inside the window, so an app started again in the
+  window goes on with it. A stored run a person started inside the window counts
+  too.
+- **The count in memory** is kept per record and scheduled window for as long as
+  the app stays open, so it holds where the store refuses writes. Only a
+  scheduled attempt the app made itself starts it again: no stored entry lowers
+  it.
+- **A sign-in that ended the window** is held in memory the same way. Where the
+  store refused the window's own write, a later wake makes no attempt and tries
+  that write again, with the run's entry where the record does not list it.
 - **A run is known to have signed in** where it waited for the partner
   (`"missed"`, without `appNotRunning`) or completed (`"succeeded"`). Any other
   attempt, a general connection failure included, leaves the count as it is.
@@ -372,12 +380,31 @@ follows one depends on what is known of its end
   `"sftp-sign-in"` or `"sftp-sign-in-key-unusable"`
   ([The failure kinds](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
 
-Four limits. The entry does not hold who ended the sign-in, so an app started
-again after a sign-in the server refused, and before the window's own write,
-makes one more attempt. `recentRuns` holds the latest ten runs, so ten later
-entries inside the window followed by a restart lose the count. Two app windows
-that each read the record before the other's entry is written can together make a
-third attempt. A run a person starts is not held back by the count.
+The limits of this rule:
+
+- **A person's run** is not held back by the count.
+- **An app started again after a refusal.** The entry does not hold who ended
+  the sign-in, so an app started again after a sign-in the server refused, and
+  before the window's own write, makes one more attempt.
+- **An app started again over a store that refused the entries** starts from
+  zero, as does one started again after ten later entries in the window, since
+  `recentRuns` holds the latest ten runs.
+- **An attempt cut off** by a reload or a crash while the sign-in is under way
+  stores no entry and is not counted.
+- **An attempt stopped** by a new invitation or a relay enrollment is not
+  counted.
+- **Two app windows** hold a count each. Where each reads the record before the
+  other's entry is written, or the store refuses the entries, together they make
+  more attempts than one may.
+- **A server's close that is not seen in time.** Where the relay's close event
+  does not come within the wait [SFTP_CONNECTION.md](SFTP_CONNECTION.md) states,
+  the server is not known to have ended the sign-in, and one more attempt
+  follows.
+- **An exchange removed and imported again** is a new record, whose count starts
+  from the one entry the backup file holds.
+- **An edited backup file**, which is in the operator's own hands, can hold an
+  entry with a later time. That entry can allow one more attempt after a
+  restart, or hide one failure.
 
 #### A window whose input file is missing
 
@@ -447,7 +474,7 @@ is decided [by its own rule](#a-window-whose-input-file-is-missing) instead:
 | ----------- | ---------- | ------------------- | --------------------------- |
 | `"succeeded"` | an attempt completed the exchange, or another context recorded a success inside the window | reset to 0 | no -- the run recorded its own |
 | `"missed"` | none did, at least one found the partner absent, and none failed in a way that proves the partner was met | incremented | no -- the run recorded its own |
-| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met. A window that closed with no input file is one of these | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below); otherwise the run recorded its own |
+| `"failed"` | its attempts failed, none of them on an absent partner -- or one of them proved the partner was met. A window that closed with no input file is one of these | unchanged | only for a `"no-direct-connection"` entry a later attempt replaced (below), or the entry of a sign-in that ended the window at an earlier wake, where the record does not list it ([A sign-in that failed](#a-sign-in-that-failed)); otherwise the run recorded its own |
 | `"unattempted"` | it closed with every attempt refused the single-writer lock, held by another context, or it elapsed while a setting held the runs | unchanged | no -- the window has no bookkeeping |
 
 The `"missed"` row folds rather than reading the last attempt because an attempt

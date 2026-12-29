@@ -144,6 +144,10 @@ function connectSession(
   return connecting;
 }
 
+/** How long a failed sign-in waits for the close event of a relay socket that
+ * is already closing, which says who ended the connection. */
+const RELAY_CLOSE_SETTLE_MS = 2_000;
+
 /** SSH_MSG_DISCONNECT (RFC 4253, section 11.1). */
 const DISCONNECT_MESSAGE_TYPE = 1;
 /** SSH_MSG_USERAUTH_REQUEST (RFC 4252, section 5). */
@@ -326,6 +330,12 @@ export async function connectBrowserSsh(
     // Read ahead of the disposals, which end both.
     const offeredNothing =
       !session.signInSent && !session.isClosed && stream.isOpen;
+    // A write to a socket the relay is closing fails before the close event.
+    if (signingIn && !session.serverDisconnected && signal?.aborted !== true)
+      await untilAborted(
+        stream.relayCloseSettled(RELAY_CLOSE_SETTLE_MS),
+        signal,
+      ).catch(() => undefined);
     const serverEnded = session.serverDisconnected || stream.targetEnded;
     session.dispose();
     stream.dispose();

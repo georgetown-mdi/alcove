@@ -125,6 +125,7 @@ import type {
   ManagedScheduleAttempt,
   ManagedScheduleTickEntry,
   ManagedScheduleTickSeams,
+  ManagedWindowSignInRegistry,
 } from "./managedScheduleRunner";
 
 const log = getLogger("managedScheduleRuntime");
@@ -180,12 +181,14 @@ export interface ManagedScheduleRuntimeOptions {
   /** Overrides {@link SCHEDULE_TICK_INTERVAL_MS}. */
   intervalMs?: number;
   /** Overrides the tick. Defaults to {@link tickManagedSchedules}, and is
-   * handed the runtime's one in-flight registry on every wake, and the call
-   * that raises a record's notice as its tick ends. */
+   * handed the runtime's one in-flight registry on every wake, the call that
+   * raises a record's notice as its tick ends, and the runtime's one registry
+   * of failed sign-ins. */
   tick?: (
     seams: ManagedScheduleTickSeams,
     inFlight: Set<string>,
     onSettled: (entry: ManagedScheduleTickEntry) => void,
+    signIns: ManagedWindowSignInRegistry,
   ) => Promise<Array<ManagedScheduleTickEntry>>;
   /** Overrides the platform boundary. Defaults to the store, the clock, and the
    * browser run driver. */
@@ -252,6 +255,7 @@ export function startManagedScheduleRuntime(
     );
   const checkForAppUpdate = options.checkForAppUpdate ?? checkForAppShellUpdate;
   const inFlight = new Set<string>();
+  const signIns: ManagedWindowSignInRegistry = new Map();
   const announced = new Map<string, string>();
   let lastAppUpdateCheckMs = Date.now();
   const wake = async (): Promise<void> => {
@@ -265,6 +269,7 @@ export function startManagedScheduleRuntime(
         seams,
         inFlight,
         (entry) => void raiseBetweenVisitNotice(entry, announced, notices),
+        signIns,
       );
       reportTick(entries);
     } catch (error) {
