@@ -437,7 +437,6 @@ test("a change from a partner whose deduplicate is on, held to no value, states 
       payload: { receive: columns("note") },
       onTermsChange: async (change) => {
         changes.push(change);
-        return change.adoptedTerms;
       },
     },
   );

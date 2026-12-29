@@ -3381,10 +3381,7 @@ describe("InvitationTerms: the accepting party's own deduplicate", () => {
     renderWithControl(false, { deduplicate: false });
     await expect.element(toggle("Other details")).toBeInTheDocument();
     const collapse = await readyCollapse("Other details");
-    const outside = (app.container.textContent ?? "").replace(
-      collapse.textContent ?? "",
-      "",
-    );
+    const outside = app.container.textContent.replace(collapse.textContent, "");
     expect(outside).not.toMatch(/may match|can match one partner record/);
   });
 
