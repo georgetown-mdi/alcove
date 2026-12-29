@@ -128,6 +128,9 @@ export interface ConsoleJobApiOptions {
   /** The input columns `POST /api/jobs/inputs/coverage` finds no value in, for
    * each field that reads one; unset, it answers no field's coverage. */
   blankColumns?: ReadonlyArray<string>;
+  /** The fields that answer no value from a column holding only the last four
+   * digits of a Social Security number. Read where `blankColumns` is set. */
+  lastFourOnlyFields?: ReadonlyArray<string>;
   /** The connection `GET /api/jobs/sftp` reports. */
   sftp?: unknown;
   /** A status `PUT /api/jobs/sftp` answers with no body; unset, the PUT
@@ -177,9 +180,13 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 /** The coverage of each field the request `body` cleans, over two rows whose
- * `blankColumns` hold no value. */
+ * `blankColumns` hold no value and whose `lastFourOnlyFields` hold only last
+ * fours. */
 function ratesOver(
-  blankColumns: ReadonlyArray<string> | undefined,
+  {
+    blankColumns,
+    lastFourOnlyFields = [],
+  }: Pick<ConsoleJobApiOptions, "blankColumns" | "lastFourOnlyFields">,
   body: string | undefined,
 ): Array<FieldValueCoverage> {
   if (blankColumns === undefined) return [];
@@ -187,8 +194,10 @@ function ratesOver(
     standardization: Array<{ output: string; input: string }>;
   };
   return standardization.map(({ output, input }) => {
-    const produced = blankColumns.includes(input) ? 0 : 2;
+    const lastFourOnly = lastFourOnlyFields.includes(output);
+    const produced = lastFourOnly || blankColumns.includes(input) ? 0 : 2;
     return {
+      ...(lastFourOnly ? { lastFourOnly: true as const } : {}),
       output,
       input,
       total: 2,
@@ -267,7 +276,7 @@ export function stubConsoleJobApi(
     if (url.startsWith("/api/jobs/inputs/profile"))
       return jsonResponse(options.profile ?? CLIENTS_PROFILE);
     if (url === "/api/jobs/inputs/coverage")
-      return jsonResponse({ rates: ratesOver(options.blankColumns, body) });
+      return jsonResponse({ rates: ratesOver(options, body) });
     if (url === "/api/jobs/sftp") {
       if (method === "PUT") {
         if (options.sftpPutStatus !== undefined)

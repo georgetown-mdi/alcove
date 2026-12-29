@@ -116,6 +116,7 @@ describe("computeFieldCoverage: the silent-empty defense", () => {
     [["***-**-8924", ""], true],
     [["", ""], undefined],
     [["8924", "912-34-5678"], undefined],
+    [["8924", "078-05-XXXX"], undefined],
     [["8924", "078-05-1121"], undefined],
   ])(
     "whether a column of %j holds only the last four digits",

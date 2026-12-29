@@ -80,19 +80,28 @@ export function blankMatchingColumns(params: {
 export interface LastFourOnlyScan {
   add: (cell: string | undefined) => void;
   /** Whether some cell added gives the last four digits of a Social Security
-   * number and none that does holds more of the number. */
+   * number and none holds more than four digits. */
   result: () => boolean;
 }
 
-/** The digits of a cell but for leading zeros, which pad or mask it. */
-const significantDigits = (cell: string): string =>
-  cell.replace(/[^0-9]/g, "").replace(/^0+/, "");
+// A cell whose last character, spaces and dashes aside, is a digit.
+const ENDS_IN_DIGIT = /\p{Nd}[\s\p{Pd}\u2212]*$/u;
+
+/** How many digits a cell holds. Leading zeros pad or mask the front of a
+ * number and are not counted, unless a mask follows the digits (078-05-XXXX):
+ * they are then digits of the number. */
+function digitCount(cell: string): number {
+  const digits = cell.replace(/\P{Nd}/gu, "");
+  return ENDS_IN_DIGIT.test(cell)
+    ? digits.replace(/^0+/, "").length
+    : digits.length;
+}
 
 /**
- * Start a {@link LastFourOnlyScan}. A cell gives the last four digits where
- * the default cleaning that derives them from an `ssn` column does, whatever
- * steps the run's own terms apply. A number the `ssn` cleaning drops whole, one
- * with a 900 area say, gives them too, but holds more digits than four.
+ * Start a {@link LastFourOnlyScan}. A cell of more than four digits holds more
+ * than the last four, whatever any cleaning does with it. One of four or fewer
+ * gives them where the default cleaning that derives them from an `ssn` column
+ * does, whatever steps the run's own terms apply.
  */
 export function lastFourOnlyScan(): LastFourOnlyScan {
   const lastFour = new StandardizedField("ssn4", "c", SSN4_FROM_SSN_STEPS, []);
@@ -101,14 +110,14 @@ export function lastFourOnlyScan(): LastFourOnlyScan {
   let holdsMore = false;
   return {
     add(cell) {
-      if (holdsMore || cell === undefined || cell === "" || tried.has(cell))
+      if (holdsMore || cell === undefined || cell === "") return;
+      if (digitCount(cell) > 4) {
+        holdsMore = true;
         return;
-      const more = significantDigits(cell).length > 4;
-      if (found && !more) return;
+      }
+      if (found || tried.has(cell)) return;
       if (tried.size < TRIED_CELLS_MAX) tried.add(cell);
-      if (lastFour.evaluateRow({ c: cell }).length === 0) return;
-      if (more) holdsMore = true;
-      else found = true;
+      found = lastFour.evaluateRow({ c: cell }).length > 0;
     },
     result: () => found && !holdsMore,
   };

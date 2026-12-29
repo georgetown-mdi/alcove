@@ -212,15 +212,34 @@ describe("which columns are reported", () => {
   test.each([
     ["8924 in every row", ["8924", "1234"]],
     ["a mask over the first five digits", ["***-**-8924", "XXX-XX-0012"]],
+    ["a masked cell beside a bare one", ["***-**-8924", "8924"]],
     ["zeros over the first five digits", ["000-00-8924"]],
     ["a last four that lost its leading zero", ["924"]],
     ["some rows blank, first and last", ["", "8924", " ", "***-**-1234", ""]],
-    ["some rows no cleaning reads", ["N/A", "8924", "078-05-XXXX"]],
+    ["some rows no cleaning reads", ["N/A", "8924", "XXX-XX-XXXX"]],
   ])("a column of %s holds only the last four digits", (_, cells) => {
     expect(ssnColumn(...cells)).toEqual([
       { name: "S", types: ["ssn"], lastFourOnly: true },
     ]);
   });
+
+  test.each([
+    "123-45-6789",
+    "078-05-1120",
+    "999-99-9999",
+    "123-45-0000",
+    "078-05-XXXX",
+    "078-05-####",
+    "XXX-05-1120",
+    "\uff11\uff12\uff13-45-6789",
+  ])(
+    "%s among last fours holds more than four digits: blank as an empty column is",
+    (cell) => {
+      const blank = [{ name: "S", types: ["ssn"] }];
+      expect(ssnColumn(cell, "8924")).toEqual(blank);
+      expect(ssnColumn("8924", cell)).toEqual(blank);
+    },
+  );
 
   test.each([
     ["last", ["", "8924", "***-**-1234", "078-05-1121"]],
