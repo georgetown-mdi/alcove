@@ -20,12 +20,12 @@ import {
   fetchSlotOccupancy,
   unknownFrameNotice,
 } from "@psi/jobClient/serverJobExchangeDriver";
+import { initialRun, runWithStage, runWithStages } from "@exchange/exchangeRun";
 import { FD3_LINE_CAP } from "@jobs/cliDriver";
 import { MAX_JOB_STATUS_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
 import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { completionOutcome } from "@exchange/RunSurface";
-import { initialRun, runWithStage, runWithStages } from "@exchange/exchangeRun";
 
 import { VALID_SHARED_SECRET, validLinkageTerms } from "../utils/jobFixtures";
 
