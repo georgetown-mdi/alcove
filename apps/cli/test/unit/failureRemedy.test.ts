@@ -1833,13 +1833,13 @@ const exchangeStep = (cause: FailureCause, options: string[]): string =>
 test.each<[string, FailureCause, string[], string]>([
   [
     "a refused password",
-    { kind: "sftp-sign-in-refused", credential: "password", user: "u" },
+    { kind: "sftp-sign-in-refused", credential: "password", username: "u" },
     ["--server-password"],
     "(connection.server.username and --server-password)",
   ],
   [
     "a refused username",
-    { kind: "sftp-sign-in-refused", credential: "key", user: "u" },
+    { kind: "sftp-sign-in-refused", credential: "key", username: "u" },
     ["--server-username"],
     "(--server-username and connection.server.private_key)",
   ],
@@ -1848,20 +1848,20 @@ test.each<[string, FailureCause, string[], string]>([
     {
       kind: "sftp-sign-in-refused",
       credential: "password-and-key",
-      user: "u",
+      username: "u",
     },
     ["--server-username", "--server-password", "--server-private-key"],
     "(--server-username, --server-password and --server-private-key)",
   ],
   [
     "a sign-in the server did not finish",
-    { kind: "sftp-sign-in-unfinished", credential: "password", user: "u" },
+    { kind: "sftp-sign-in-unfinished", credential: "password", username: "u" },
     ["--server-password"],
     "(connection.server.username and --server-password)",
   ],
   [
     "a port that takes no connection",
-    { kind: "sftp-server-unreachable", failure: "no-connection" },
+    SAMPLES["sftp-server-unreachable"][0],
     ["--server-port"],
     "the server's host (connection.server.host) and port (--server-port)",
   ],
