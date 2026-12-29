@@ -80,6 +80,12 @@ const PROJECT_DIRS = {
 };
 
 /**
+ * The TypeScript 7 compiler every type check runs. `npx tsc` is the 6 that the
+ * lint, build and script tooling needs (CONTRIBUTING.md, Code Conventions).
+ */
+export const TYPECHECK_TSC = "node_modules/typescript-7/bin/tsc";
+
+/**
  * The tsc projects `npm run typecheck` runs, in build order. `dirs` is the
  * workspaces whose files the project holds.
  */
@@ -97,7 +103,7 @@ export const TYPECHECK_PROJECTS = [
 ].map(([tsconfig, ...flags]) => ({
   name: tsconfig,
   dirs: PROJECT_DIRS[tsconfig] ?? [dirname(tsconfig)],
-  command: ["tsc", "-p", tsconfig, ...flags],
+  command: ["node", TYPECHECK_TSC, "-p", tsconfig, ...flags],
 }));
 
 /** The files naming the dependency tree the tools run from. */
@@ -270,7 +276,6 @@ export const eslintCommand = (cache, { targets }, flags = []) => [
 ];
 
 export const typecheckCommand = (cache, project) => [
-  "npx",
   ...project.command,
   "--incremental",
   "--tsBuildInfoFile",
