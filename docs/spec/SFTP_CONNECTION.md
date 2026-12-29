@@ -326,7 +326,7 @@ A failure with none of this evidence, a disconnect before the key exchange inclu
 A disconnect with reason 11 raises no error in ssh2, so where the server also keeps the socket open the dial ends on the connect timer and is reported as the connect timer's ending.
 
 An exchange directory the server answers no such file for takes `sftp-folder-missing`.
-Each keeps the stack's rejection as its cause link, and all of them exit 69.
+Each keeps the stack's rejection as its cause link, without the server's own text where a sign-in was under way (below), and all of them exit 69.
 The connect loop tries a server that was not reached again; a failed sign-in ends the attempts, as the next paragraph states.
 `sftp-server-unreachable` is for a run's first connection only.
 Once the run has connected, a re-dial that does not reach the server takes no cause, and the run ends with the account of a lost server instead ([SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#sftp-mid-exchange-session-recovery)).
@@ -343,8 +343,19 @@ The rule is the same at a run's first connection, at a re-dial after a lost sess
 - **A connection dropped before the key exchange completes is tried again**, since no credential was offered on it, whatever a disconnect there says, a server's limit on connections that have not signed in included (`MaxStartups` and `PerSourceMaxStartups`, measured on OpenSSH 9.2).
 - **A refusal for another reason than the credential** cannot be told apart where the server answers it as a refused sign-in, and it ends the attempts too. The next run signs in afresh.
 
-Two limits. One sign-in can offer the password twice, once under each method, where `keyboard_interactive` is set.
-The `caused by:` line of the message and of the `error` event shows the server's own disconnect text, escaped.
+One limit: one sign-in can offer the password twice, once under each method, where `keyboard_interactive` is set.
+
+**The server's text during a sign-in.**
+On the command line the server's own text is not shown while a sign-in is under way: from the key exchange's completion until the sign-in succeeds, and for a dial that failed in between, until the next dial (`apps/cli/src/connection/sftpSignInText.ts`).
+Fixed words of this side stand in its place on the `caused by:` line, in the `error` event, and in every log line, the SSH trace at `--log-level trace` included:
+
+- **A disconnect** is shown by its reason number, as a fixed phrase for each number RFC 4250 defines, so `caused by: the server disconnected: too many connections`. A number it does not define is not shown. OpenSSH sends its description for too many refusals, `Too many authentication failures`, under the number for a protocol error, so a description equal to that one is shown as `too many authentication failures`.
+- **An error ssh2 words over the server's bytes**, from a second key exchange or a message that breaks the protocol, is shown as one of two fixed sentences. An error of this host's socket, the connect timer, a signing key, or ssh2's own word for a refused sign-in is shown as it is, and so is a host key this side refused.
+- **The SSH trace** shows the stack's own lines whole, each packet by its message's name, the sign-in methods the server names that this side knows, in a fixed order, and a fixed line for anything else. A server's debug message, service name, request name, channel type and algorithm lists are therefore not shown.
+- **A banner, a password-change request, and a keyboard-interactive prompt** are read by nothing that shows them; the trace names the message.
+
+Before the key exchange completes and after the sign-in has succeeded, the server's text is shown, escaped.
+Held by `apps/cli/test/integration/signInServerText.test.ts`, against a server that puts its text in each of these places, and by `apps/cli/test/integration/droppedSignIn.test.ts` for what a real `sshd` sends at `MaxAuthTries`.
 
 Held by `apps/cli/test/integration/sftpFailureCauses.test.ts` (the whole command on both server backends, by connections made), `apps/cli/test/integration/refusedSignIn.test.ts` (each of the three places, for a refusal and a dropped connection, the server that never answers, the key that cannot sign, and the host key changed at a second key exchange, by passwords the server was offered) and `apps/cli/test/integration/droppedSignIn.test.ts` (a real `sshd` with `MaxAuthTries 1` at each of the three places, by the sign-ins it logged, and a connection lost before the key exchange, which is tried again); the server's words, by `apps/cli/test/unit/connection/sftpServerLost.test.ts`.
 

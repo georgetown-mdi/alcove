@@ -6,6 +6,8 @@
 
 import type { ConnectConfig } from "ssh2";
 
+import { signInErrorWithoutServerText } from "./sftpSignInText";
+
 /**
  * Why a dial ended, by this side's own evidence:
  *
@@ -115,6 +117,10 @@ export interface DialEndingWatch {
   /** Whether the key exchange completed and the sign-in did not succeed,
    * whatever ended the dial: a credential may have been offered on it. */
   signInUnfinished(): boolean;
+  /** The dial's `rejection` as it may be reported: an error without the
+   * server's own text in its place, where ssh2 ended the dial during the sign-in
+   * on one that can hold some. */
+  reportable(rejection: unknown): unknown;
   /** Required on every path: the `Client` outlives the dial. */
   cancel(): void;
 }
@@ -134,6 +140,7 @@ export function watchDialEnding(
   const checks = hostVerifier && recordingAnswers(hostVerifier);
   let keyExchanged = false;
   let signedIn = false;
+  let withoutServerText: Error | undefined;
   const signInUnfinished = (): boolean => keyExchanged && !signedIn;
   const hostKeyRefused = async (): Promise<boolean> =>
     (await checks?.refused()) ?? false;
@@ -144,6 +151,8 @@ export function watchDialEnding(
     signedIn = true;
   };
   const onError = (detail: unknown): void => {
+    if (signInUnfinished())
+      withoutServerText = signInErrorWithoutServerText(detail);
     const { level, code } = (detail ?? {}) as {
       level?: unknown;
       code?: unknown;
@@ -170,6 +179,7 @@ export function watchDialEnding(
     },
     hostKeyRefused,
     signInUnfinished,
+    reportable: (rejection) => withoutServerText ?? rejection,
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
       client?.removeListener?.("ready", onReady);

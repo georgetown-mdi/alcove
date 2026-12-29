@@ -446,6 +446,74 @@ describe.each(["declaredOnly", "direct"] as const)(
 );
 
 describe.each(["declaredOnly", "direct"] as const)(
+  "%s mode: a # before an id name written as one word is left out",
+  (mode) => {
+    test.each([
+      ...[...NAMED_IDENTIFIER_LOOKUP_KEYS].map((key) => `#${key}`),
+      "#CaseID",
+      "# CaseID",
+      " #CaseID",
+      "##CaseID",
+      "(#CaseID)",
+      "#MRN",
+      // Ends in `_id`, whatever comes before it.
+      "# Case ID",
+      "#Case_ID",
+      "#ID",
+    ])("%j", (name) => {
+      const metadata = inferMetadata(["case_number", name, "notes"], [], {
+        mode,
+      });
+      expect(metadata.find((column) => column.name === name)).toEqual({
+        name,
+        type: "identifier",
+        role: "identifier",
+        isPayload: false,
+      });
+      expect(disclosedColumnNames(metadata)).toEqual(
+        mode === "direct" ? ["notes"] : [],
+      );
+    });
+  },
+);
+
+test("a # elsewhere in a name, or before any other name, reads as it does without the rule", () => {
+  const typeOf = (name: string) => {
+    const [{ type }] = inferMetadataForEveryColumn([name], [], {
+      mode: "direct",
+    });
+    return type;
+  };
+  expect(typeOf("SSN #")).toBe("ssn");
+  expect(typeOf("SS#")).toBe("ssn");
+  expect(typeOf("Apt #")).toBe("unit");
+  expect(typeOf("Case #")).toBe("identifier");
+
+  const shared = [
+    "#",
+    "# ",
+    "#1",
+    "#2 pencil",
+    "#Visits",
+    "# of Visits",
+    "#VisitID",
+    "Visit #1",
+    "Room #2 Notes",
+    "CaseID #1",
+    "Room#CaseID",
+    "1#CaseID",
+    "Number CaseID",
+    "number_caseid",
+    "Number MRN",
+    "#CaseID Notes",
+    "#CaseIDs",
+  ];
+  expect(
+    disclosedColumnNames(inferMetadata(shared, [], { mode: "direct" })),
+  ).toEqual(shared);
+});
+
+describe.each(["declaredOnly", "direct"] as const)(
   "%s mode: a record identifier spelling infers as a client_id column does",
   (mode) => {
     const inferredAlone = (name: string) =>

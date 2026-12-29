@@ -102,12 +102,12 @@ describe("sshWireTrace", () => {
       logLibrary.levels.ERROR,
       logLibrary.levels.SILENT,
     ])
-      expect(sshWireTrace(recordingLogger(level))).toBeUndefined();
+      expect(sshWireTrace(recordingLogger(level), () => false)).toBeUndefined();
   });
 
   test("traces every line escaped at the trace level", () => {
     const log = recordingLogger(logLibrary.levels.TRACE);
-    const trace = sshWireTrace(log);
+    const trace = sshWireTrace(log, () => false);
     expect(trace).toBeDefined();
     trace!.emit("Remote ident: 'SSH-2.0-\x1b[31mred'");
     trace!.emit("Handshake completed");
@@ -119,7 +119,7 @@ describe("sshWireTrace", () => {
 
   test("traces nothing once detached, however often it is called", () => {
     const log = recordingLogger(logLibrary.levels.TRACE);
-    const trace = sshWireTrace(log)!;
+    const trace = sshWireTrace(log, () => false)!;
     trace.emit("Handshake completed");
     trace.detach();
     trace.emit("Socket ended");
@@ -146,7 +146,7 @@ describe("the logger the trace rides", () => {
     setLogLevel(level);
     const log = getLogger(SSH_WIRE_TRACE_LOGGER_NAME);
     expect(log.getLevel()).toBe(level);
-    expect(sshWireTrace(log) !== undefined).toBe(
+    expect(sshWireTrace(log, () => false) !== undefined).toBe(
       level === logLibrary.levels.TRACE,
     );
   });
@@ -158,7 +158,7 @@ describe("the logger the trace rides", () => {
       const log = getLogger(SSH_WIRE_TRACE_LOGGER_NAME);
       expect(adapterLog.getLevel()).toBeGreaterThan(logLibrary.levels.TRACE);
       expect(log.getLevel()).toBe(logLibrary.levels.TRACE);
-      expect(sshWireTrace(log)).toBeDefined();
+      expect(sshWireTrace(log, () => false)).toBeDefined();
     }
   });
 
@@ -167,7 +167,7 @@ describe("the logger the trace rides", () => {
     getLoggerForVerbosity("sftp-adapter", 2);
     const log = getLogger(SSH_WIRE_TRACE_LOGGER_NAME);
     expect(log.getLevel()).toBe(logLibrary.levels.DEBUG);
-    expect(sshWireTrace(log)).toBeUndefined();
+    expect(sshWireTrace(log, () => false)).toBeUndefined();
   });
 });
 
@@ -181,7 +181,10 @@ describe("a trace left attached after the --log-file closes", () => {
       setDiagnosticSink(undefined);
       const sink = configureLogFile(logPath);
       setLogLevel(logLibrary.levels.TRACE);
-      const trace = sshWireTrace(getLogger(SSH_WIRE_TRACE_LOGGER_NAME))!;
+      const trace = sshWireTrace(
+        getLogger(SSH_WIRE_TRACE_LOGGER_NAME),
+        () => false,
+      )!;
       trace.emit("Handshake completed");
       sink.close();
       const fileAtClose = fs.readFileSync(logPath, "utf8");

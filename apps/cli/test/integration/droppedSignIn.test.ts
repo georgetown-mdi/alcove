@@ -143,6 +143,9 @@ test.skipIf(!nativeBaseline || !nativeSshdPasswordSupported())(
     expect((failure as Error).message).toBe(
       `The connection to the SFTP server ended during the sign-in for user ${username}.`,
     );
+    expect((failure as Error).cause).toMatchObject({
+      message: "the server disconnected: too many authentication failures",
+    });
     expect(await failureOf(adapter.connect(options))).toBe(failure);
     expect(endpoint.connections()).toBe(1);
     await vi.waitFor(() => expect(signInsDropped(server)).toBe(1));

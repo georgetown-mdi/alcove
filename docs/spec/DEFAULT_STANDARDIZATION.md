@@ -2307,6 +2307,8 @@ block, and an invitation composed from an input file.
   So does a name whose lookup key is on the id-name list below, such as
   `ClientID`, `CaseID`, `StudentID`, the HMIS CSV export's `PersonalID`, or
   `MRN`.
+  For this list alone, a `#` before the first letter or digit of a name is left
+  out rather than read as `number`, so `#CaseID` is on it.
   So does a record number: a name whose lookup key ends in `_number`, `_no`, or
   `number` after at least one other character, such as `case_number`,
   `Record No`, or `CaseNumber`, or whose header, less any characters that are not letters or digits at its

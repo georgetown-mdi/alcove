@@ -211,13 +211,18 @@ test("a poll cycle's sign-in this side's own close cut short skips the cycle", a
 
 describe.each([
   ["refused", signInRefused, { kind: "sftp-sign-in-refused" }],
-  ["dropped", disconnected, { kind: "sftp-sign-in-unfinished" }],
+  [
+    "dropped",
+    disconnected,
+    { kind: "sftp-sign-in-unfinished" },
+    "the server disconnected: protocol error",
+  ],
   [
     "unanswered",
     signInTimedOut,
     { kind: "sftp-sign-in-unfinished", timedOutMs: SERVER.readyTimeout },
   ],
-])("a %s sign-in", (_, failedDial, cause) => {
+])("a %s sign-in", (_, failedDial, cause, inPlaceOfServerText?: string) => {
   test.each([
     ["a first connection", { connected: false, ephemeral: false }, 0],
     [
@@ -245,7 +250,12 @@ describe.each([
       username: "ana",
       credential: "password",
     });
-    expect(failure).toMatchObject({ cause: dial.rejection });
+    expect(failure).toMatchObject({
+      cause:
+        inPlaceOfServerText === undefined
+          ? dial.rejection
+          : { message: inPlaceOfServerText },
+    });
     expect(connect).toHaveBeenCalledTimes(before + 1);
 
     expect(await attempt()).toBeInstanceOf(Error);
