@@ -7,6 +7,9 @@ export function quotedKeyNames(kept: number): Array<[string, string, string]> {
   const filler = (length: number) => "K".repeat(length);
   const rest = filler(300);
   const marker = "...[truncated]";
+  const armor = (edge: string) => `-----${edge} OPENSSH PRIVATE KEY-----`;
+  const keyBlock = `${armor("BEGIN")}unrepeatable-secret${armor("END")}`;
+  const redacted = "org [redacted private key]";
   const same = (label: string, name: string): [string, string, string] => [
     label,
     name,
@@ -37,6 +40,11 @@ export function quotedKeyNames(kept: number): Array<[string, string, string]> {
       "cut just after an escape",
       `${filler(kept - 6)}\u202e${rest}`,
       `${filler(kept - 6)}\\u202e${marker}`,
+    ],
+    [
+      "cut after a private-key block",
+      `org ${keyBlock}${rest}`,
+      `${redacted}${filler(kept - redacted.length)}${marker}`,
     ],
   ];
 }
