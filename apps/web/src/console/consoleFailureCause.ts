@@ -865,8 +865,11 @@ const CONSOLE_FAILURE_REMEDIES: {
       ? `Set connection.server.key ${IN_WORKING_FOLDER_CONFIGURATION} to ` +
         "the API key this coordination server takes, then " +
         `${afterFileEdit(context, "start over")}.`
-      : context.seat === "acceptor" || context.quickExchange === true
-        ? `Set ${USABLE_COORDINATION_SERVER}, then start over.`
+      : context.seat === "acceptor"
+        ? // The accepting console takes the server the invitation names.
+          "Ask your partner for an invitation that names " +
+          `${USABLE_COORDINATION_SERVER}. Before you accept it, ` +
+          `${moveOutOfWorkingFolderStep()}.`
         : `Start over, ${moveOutOfWorkingFolderStep()}, set ` +
           `${USABLE_COORDINATION_SERVER}, then create a fresh invitation.`,
     ...(usesOperatorsFile(context) ? opensFilesFromStartPage(context) : {}),

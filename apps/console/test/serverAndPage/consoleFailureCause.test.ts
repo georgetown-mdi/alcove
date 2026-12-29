@@ -1621,6 +1621,16 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
+  test("a refused coordination key has the acceptor ask for an invitation that names a usable server", () => {
+    const [cause] = SAMPLES["coordination-key-refused"];
+    expect(consoleFailureForCause(cause, { seat: "acceptor" })?.message).toBe(
+      `${failureCauseSentence(cause)} Ask your partner for an invitation ` +
+        "that names a coordination server this console can use, such as the " +
+        "one the public Alcove web app names. Before you accept it, move " +
+        "alcove.yaml and .alcove.key out of your working folder.",
+    );
+  });
+
   const OPEN_IT =
     "discard this run on the start page, choose Create an invitation there, " +
     'and choose "Open configuration in my folder". ';
