@@ -945,8 +945,7 @@ export type FailureCause =
       readonly username: string;
       /** What the run had to offer; absent where it had no credential. */
       readonly credential?: SftpSignInCredential;
-      /** The connect timeout that ended it; absent where the server closed the
-       * connection. */
+      /** The connect timeout that ended it; absent where something else did. */
       readonly timedOutMs?: number;
     }
   | {

@@ -1,5 +1,6 @@
 import {
   failureCauseSentence,
+  formatWaitDuration,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 
@@ -80,8 +81,14 @@ export class BrowserSshHostKeyRefusedError extends Error {
   }
 }
 
+/** The step after a sign-in with this browser's key that did not succeed. */
+export const SIGN_IN_KEY_STEP =
+  "Before you run the exchange again, check with the SFTP server's " +
+  "administrator that the authorized_keys line for this browser's sign-in " +
+  "key is on the account: repeated failed sign-ins can lock the account.";
+
 /** The server refused the client's key, tagged with the
- * `sftp-sign-in-refused` cause its message states. */
+ * `sftp-sign-in-refused` cause its message states before the step. */
 export class BrowserSshAuthenticationRefusedError extends Error {
   override readonly name = "BrowserSshAuthenticationRefusedError";
   constructor(readonly username: string) {
@@ -90,7 +97,7 @@ export class BrowserSshAuthenticationRefusedError extends Error {
       username,
       credential: "key",
     };
-    super(failureCauseSentence(cause));
+    super(`${failureCauseSentence(cause)} ${SIGN_IN_KEY_STEP}`);
     markFailureCause(this, cause);
   }
 }
@@ -115,16 +122,23 @@ export class BrowserSshPasswordRefusedError extends Error {
 
 /**
  * The connection ended after the host key was accepted and before the sign-in
- * had succeeded: closed at the server's end, or by the connect deadline of
- * `timedOutMs`. Tagged with the `sftp-sign-in-unfinished` cause its message
- * states, before the step where a password was typed.
+ * had succeeded, tagged with the `sftp-sign-in-unfinished` cause. The message
+ * states that cause only where `serverEnded`: the server disconnected, or the
+ * relay reported that the server's connection ended. Otherwise the relay, this
+ * browser's network or the connect deadline of `timedOutMs` ended it, and the
+ * message says only that the connection ended, with the relay's account as the
+ * `cause` link.
  */
 export class BrowserSshSignInUnfinishedError extends Error {
   override readonly name = "BrowserSshSignInUnfinishedError";
   constructor(
     readonly username: string,
     readonly credential: "password" | "key",
-    { timedOutMs, ...options }: ErrorOptions & { timedOutMs?: number } = {},
+    {
+      serverEnded = false,
+      timedOutMs,
+      ...options
+    }: ErrorOptions & { serverEnded?: boolean; timedOutMs?: number } = {},
   ) {
     const cause: FailureCause = {
       kind: "sftp-sign-in-unfinished",
@@ -132,13 +146,20 @@ export class BrowserSshSignInUnfinishedError extends Error {
       credential,
       ...(timedOutMs === undefined ? {} : { timedOutMs }),
     };
+    const ended = serverEnded
+      ? failureCauseSentence(cause)
+      : "The connection to the SFTP server ended during the sign-in for " +
+        `user ${username}` +
+        (timedOutMs === undefined
+          ? "."
+          : `: the sign-in did not finish within ${formatWaitDuration(timedOutMs)}.`);
     super(
-      failureCauseSentence(cause) +
+      `${ended} ` +
         (credential === "password"
-          ? " Check the username and password before you run the exchange " +
+          ? "Check the username and password before you run the exchange " +
             "again: a server can refuse a wrong one this way, and repeats can " +
             "lock the account."
-          : ""),
+          : SIGN_IN_KEY_STEP),
       options,
     );
     markFailureCause(this, cause);

@@ -104,7 +104,7 @@ describe("a browser SFTP sign-in refusal", () => {
       stepOutsideApp: undefined,
     },
     {
-      name: "a password sign-in the server closed the connection in",
+      name: "a password sign-in whose connection ended",
       error: () => new BrowserSshSignInUnfinishedError("ana", "password"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       step: passwordStep,

@@ -144,21 +144,39 @@ function connectSession(
   return connecting;
 }
 
+/** SSH_MSG_DISCONNECT (RFC 4253, section 11.1). */
+const DISCONNECT_MESSAGE_TYPE = 1;
+/** SSH_MSG_USERAUTH_REQUEST (RFC 4252, section 5). */
+const USERAUTH_REQUEST_MESSAGE_TYPE = 50;
 /** SSH_MSG_USERAUTH_FAILURE (RFC 4252, section 5.1). */
 const USERAUTH_FAILURE_MESSAGE_TYPE = 51;
 
 /**
- * A client session that keeps the sign-in methods the server's last
- * authentication failure named, which tell a refused password from a server
- * that takes none.
+ * A client session that keeps what an error cannot say: the sign-in methods the
+ * server's last authentication failure named, which tell a refused password
+ * from a server that takes none; whether the server disconnected; and whether
+ * a sign-in request was sent.
  */
 class BrowserSshClientSession extends SshClientSession {
   methodsServerOffered: ReadonlyArray<string> | undefined;
+  serverDisconnected = false;
+  signInSent = false;
+
+  override sendMessage(
+    ...args: Parameters<SshClientSession["sendMessage"]>
+  ): ReturnType<SshClientSession["sendMessage"]> {
+    // Set before the send: one that fails part way may have reached the server.
+    if (args[0].messageType === USERAUTH_REQUEST_MESSAGE_TYPE)
+      this.signInSent = true;
+    return super.sendMessage(...args);
+  }
 
   protected override handleMessage(
     ...args: Parameters<SshClientSession["handleMessage"]>
   ): ReturnType<SshClientSession["handleMessage"]> {
     const [message] = args;
+    if (message.messageType === DISCONNECT_MESSAGE_TYPE)
+      this.serverDisconnected = true;
     if (message.messageType === USERAUTH_FAILURE_MESSAGE_TYPE)
       this.methodsServerOffered = (
         message as { methodNames?: ReadonlyArray<string> }
@@ -305,6 +323,10 @@ export async function connectBrowserSsh(
   try {
     ({ channel, acceptedHostKey } = await untilAborted(establish(), signal));
   } catch (error) {
+    // Read ahead of the disposals, which end both.
+    const offeredNothing =
+      !session.signInSent && !session.isClosed && stream.isOpen;
+    const serverEnded = session.serverDisconnected || stream.targetEnded;
     session.dispose();
     stream.dispose();
     if (signal?.aborted) throw signal.reason as Error;
@@ -312,11 +334,13 @@ export async function connectBrowserSsh(
     // the page as a failed target.
     if (stream.connectionsRefused)
       throw new BrowserSshConnectionsRefusedError({ cause: error });
-    if (signingIn)
+    // With nothing offered and the connection standing, the failure is this
+    // side's own, a key it cannot sign with, and is reported as itself.
+    if (signingIn && !offeredNothing)
       throw new BrowserSshSignInUnfinishedError(
         options.username,
         options.key === undefined ? "password" : "key",
-        { cause: stream.closeError ?? error },
+        { serverEnded, cause: stream.endError ?? error },
       );
     throw noCommonAlgorithmError(error) ?? stream.closeError ?? error;
   }

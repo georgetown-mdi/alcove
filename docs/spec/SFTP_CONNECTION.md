@@ -343,7 +343,7 @@ The rule is the same at a run's first connection, at a re-dial after a lost sess
 
 One limit: one sign-in can offer the password twice, once under each method, where `keyboard_interactive` is set.
 
-Held by `apps/cli/test/integration/sftpFailureCauses.test.ts` (the whole command on both server backends, by connections made) `apps/cli/test/integration/refusedSignIn.test.ts` (each of the three places, for a refusal and a dropped connection, the server that never answers, and the key that cannot sign, by passwords the server was offered) and `apps/cli/test/integration/droppedSignIn.test.ts` (a real `sshd` with `MaxAuthTries 1` at each of the three places, by the sign-ins it logged, and a connection lost before the key exchange, which is tried again); the server's words, by `apps/cli/test/unit/connection/sftpServerLost.test.ts`.
+Held by `apps/cli/test/integration/sftpFailureCauses.test.ts` (the whole command on both server backends, by connections made), `apps/cli/test/integration/refusedSignIn.test.ts` (each of the three places, for a refusal and a dropped connection, the server that never answers, and the key that cannot sign, by passwords the server was offered) and `apps/cli/test/integration/droppedSignIn.test.ts` (a real `sshd` with `MaxAuthTries 1` at each of the three places, by the sign-ins it logged, and a connection lost before the key exchange, which is tried again); the server's words, by `apps/cli/test/unit/connection/sftpServerLost.test.ts`.
 
 What the operator is told partitions by chooser, as the refusals above do: the diagnosis sentence is the message, the catalog's sentence for the `sftp-server-not-ssh` or `sftp-connections-refused` cause the failure is tagged with, and the recovery step is the CLI's remedy for that cause, beneath the chain rather than a link of it; the configured endpoint is a link of its own (unbounded in the config schema and, on the acceptor route, copied from the partner's invitation).
 **The peer's excerpt is a link of its own** -- adversary-chosen bytes, which the display boundary escapes and caps within that link alone (see [Message display budgets](DISPLAY_REDACTION.md#message-display-budgets)).
@@ -463,12 +463,20 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   Neither offers a fresh invitation without that change, since one alone would pin the same key.
 - **A refused sign-in.**
   Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the generic copy (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
-  An empty or refused password, and a password sign-in the server did not finish, takes the title "Could not sign in to the SFTP server" and the mismatch's one action, since the fix is in the SFTP connection.
+  An empty or refused password, and a password sign-in that ended before it succeeded, takes the title "Could not sign in to the SFTP server" and the mismatch's one action, since the fix is in the SFTP connection.
   Each seat's alert takes the password again beside Try again, on the same invitation, since the password is typed at the run and dropped when it ends.
   A server that takes no password takes the same title.
   The acceptor's alert offers no action, since its message names the command-line tool.
   The inviter's shows its own message in place of the refusal's, saying the invitation cannot run in the browser, and offers "Start over with a fresh invitation", from which an exchange file saved for the command-line tool comes with a new invitation.
   A first-use question the operator declined or cancelled is not marked so: it is tagged with the catalog's `sftp-host-key-not-trusted` cause, and its alert states the catalog's sentence for it and the browser's remedy, under the title "The SFTP server's key was not trusted" and with Try again, which asks it again.
+- **A sign-in that ends before it succeeds.**
+  `connectBrowserSsh` and the transport's connect deadline reject with `BrowserSshSignInUnfinishedError`, tagged `sftp-sign-in-unfinished`, whatever ended the connection after the host key was accepted, since the credential may have been offered.
+  Its message is the catalog's sentence, that the SFTP server closed the connection, only where the server sent an SSH disconnect or the relay closed with 1000 or 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes), Close codes).
+  Every other end, another relay close, a lost network, or the connect deadline, is stated as the connection to the SFTP server ending during the sign-in, with the relay's close as the cause link or the deadline in the sentence.
+  A failure on this side with no sign-in offered and the connection still open, a key the browser cannot sign with, is reported as itself.
+  Where the sign-in is with a key, this error and `BrowserSshAuthenticationRefusedError` end with the step to check with the server's administrator that the key is on the account.
+  A saved exchange a person runs shows either under the title "Could not sign in to the SFTP server", with no Try again.
+  The run is recorded as a `"transport"` failure, so a later visit and a scheduled run's history do not say that the sign-in failed.
 - **A refused connection.**
   A server whose whole answer is OpenSSH's refusal line makes `connectBrowserSsh` reject with `BrowserSshConnectionsRefusedError`, tagged with the catalog's `sftp-connections-refused` cause, in place of the relay's close (`browserSshClient.ts`).
   A one-off exchange's alert, on either seat, takes the title "The SFTP server is refusing connections", states the catalog's sentence for the cause and the browser's remedy, which says that the refused address is the SFTP relay's, and offers Try again.

@@ -99,6 +99,7 @@ import { unusablePartnerDataRun } from "@psi/managed/managedRecordLastRun";
 
 import {
   RELAY_KEY_NOT_REGISTERED_TITLE,
+  SFTP_SIGN_IN_REFUSED_TITLE,
   webFailureMessage,
   webRemedyForCause,
 } from "@exchange/webFailureRemedy";
@@ -650,6 +651,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "earlier-attempt-file": "withheld",
   "other-run-files": "withheld",
   "sftp-connections-refused": "withheld",
+  "sftp-sign-in": "withheld",
   "role-taken": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
@@ -972,6 +974,16 @@ function classifyLaunchState(
   const cause = failureCauseOf(error);
   if (liveTransport && cause?.kind === "sftp-connections-refused")
     return recorded("sftp-connections-refused");
+  // The error states its own step, which the generic "Try again" would undo.
+  if (
+    liveTransport &&
+    (cause?.kind === "sftp-sign-in-refused" ||
+      cause?.kind === "sftp-sign-in-unfinished")
+  )
+    return failureState("sftp-sign-in", {
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      ...wholeMessage(webFailureMessage(error)),
+    });
   if (liveTransport && cause?.kind === "role-taken")
     return failureState(cause.kind, {
       cause: failureCauseSentence(cause),

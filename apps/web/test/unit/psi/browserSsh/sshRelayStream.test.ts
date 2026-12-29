@@ -98,6 +98,30 @@ describe("SshRelayStream", () => {
     expect(stream.closeError).toBeNull();
   });
 
+  test.each([
+    [1000, true],
+    [4000, true],
+    [1001, false],
+    [1006, false],
+    [4002, false],
+  ])(
+    "tells whether the relay's close %i reports the server's end",
+    async (code, targetEnded) => {
+      const { socket, stream } = await openStream();
+      expect(stream.isOpen).toBe(true);
+      socket.remoteClose(code);
+      expect(stream.targetEnded).toBe(targetEnded);
+      expect(stream.isOpen).toBe(false);
+    },
+  );
+
+  test("reads no server's end into the close that answers this client's own", async () => {
+    const { socket, stream } = await openStream();
+    await stream.close();
+    socket.remoteClose(1000);
+    expect(stream.targetEnded).toBe(false);
+  });
+
   test("fails reads and writes with the relay's close code", async () => {
     const { socket, stream } = await openStream();
     const reading = stream.read(4);

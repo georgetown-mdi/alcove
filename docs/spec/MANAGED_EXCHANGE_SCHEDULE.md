@@ -328,7 +328,7 @@ Within those, an attempt is re-made only for a partner who never arrived, which
 includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for
 a file with this side's own name in the exchange folder, for networks that let no direct connection open, for a failure with no
 determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
-run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a blank column the keys match on, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a sign-in the SFTP server refused or did not finish, a failed rotation
+run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a blank column the keys match on, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a sign-in the SFTP server refused, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
 A missing input file has a rule of its own
@@ -336,9 +336,10 @@ A missing input file has a rule of its own
 An SFTP message write that was not confirmed ends it too, since a run in a
 folder that may hold an unconfirmed message cannot go on from it; a
 failed-closed handshake that wraps one is treated as the handshake.
-The failed sign-in is offered once in a window for a second reason: repeated
-refusals can lock the account, and a server can refuse one by closing the
-connection.
+The refused sign-in is offered once in a window for a second reason: repeated
+refusals can lock the account. A sign-in that ended before it succeeded ends
+the occupancy too, whatever ended it, since the credential may have been
+offered and a server can refuse one by closing the connection.
 
 Networks that let no direct connection open are tried again although a relay is
 what usually clears them: a partner whose app reloaded as the connection opened

@@ -18,13 +18,17 @@ import {
 } from "@alcove/core/connection/transportOperationBounds";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
 import { MAX_FILE_NAME_BYTES } from "@alcove/core/connection/fileSyncRendezvous";
-import { failureCauseOf } from "@alcove/failure-causes/failureCause";
+import {
+  failureCauseOf,
+  failureCauseSentence,
+} from "@alcove/failure-causes/failureCause";
 
 import {
   BrowserSftpConnectTimeoutError,
   BrowserSftpTransport,
   SFTP_TRANSFER_WINDOW,
 } from "@psi/transport/browserSsh/browserSftpTransport";
+import { SIGN_IN_KEY_STEP } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   SftpFailureError,
   SftpNameCountOverCapError,
@@ -604,6 +608,10 @@ describe("connect", () => {
         credential: "key",
         timedOutMs: CONNECT_OPTIONS.readyTimeout,
       },
+      message:
+        "The connection to the SFTP server ended during the sign-in for user " +
+        "alice: the sign-in did not finish within 30 seconds. " +
+        SIGN_IN_KEY_STEP,
     },
     {
       when: "once the server has accepted the sign-in",
@@ -613,22 +621,32 @@ describe("connect", () => {
         phase: "handshake",
         timedOutMs: CONNECT_OPTIONS.readyTimeout,
       },
+      message: failureCauseSentence({
+        kind: "sftp-connect-timed-out",
+        phase: "handshake",
+        timedOutMs: 30_000,
+      }),
     },
-  ])("states a deadline that runs out $when", async ({ states, cause }) => {
-    const { transport } = harness({
-      dial: (options) => {
-        for (const signingIn of states) options.onSigningIn?.(signingIn);
-        return new Promise((_, reject) =>
-          options.signal?.addEventListener("abort", () =>
-            reject(options.signal?.reason as Error),
-          ),
-        );
-      },
-    });
-    const connecting = failure(transport.connect(CONNECT_OPTIONS));
-    await vi.advanceTimersByTimeAsync(CONNECT_OPTIONS.readyTimeout);
-    expect(failureCauseOf(await connecting)).toEqual(cause);
-  });
+  ])(
+    "states a deadline that runs out $when",
+    async ({ states, cause, message }) => {
+      const { transport } = harness({
+        dial: (options) => {
+          for (const signingIn of states) options.onSigningIn?.(signingIn);
+          return new Promise((_, reject) =>
+            options.signal?.addEventListener("abort", () =>
+              reject(options.signal?.reason as Error),
+            ),
+          );
+        },
+      });
+      const connecting = failure(transport.connect(CONNECT_OPTIONS));
+      await vi.advanceTimersByTimeAsync(CONNECT_OPTIONS.readyTimeout);
+      const error = await connecting;
+      expect(failureCauseOf(error)).toEqual(cause);
+      expect((error as Error).message).toBe(message);
+    },
+  );
 
   test("bounds the SFTP protocol start by the same window and closes the session", async () => {
     const opened = harness({ startSftp: never });
