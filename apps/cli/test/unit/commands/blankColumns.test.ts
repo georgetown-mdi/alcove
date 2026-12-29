@@ -47,8 +47,13 @@ import {
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
 import { runProtocol } from "../../../src/protocol";
 import { exitCodeForError } from "../../../src/util/exit";
-import { captureProcessExit } from "../../exitCapture";
-import { FUTURE, sampleToken } from "../../invitationDisplayTestSupport";
+import { captureFd3 } from "../../eventStreamTestSupport";
+import { captureProcessExit, runToExit } from "../../exitCapture";
+import {
+  FUTURE,
+  sampleTerms,
+  sampleToken,
+} from "../../invitationDisplayTestSupport";
 import { captureStdio } from "../../loggingTestSupport";
 import { platformFileUrl } from "../../platformPaths";
 
@@ -599,6 +604,95 @@ describe("alcove accept", () => {
     await expect(accept("offline")).resolves.toBeDefined();
     const ready = await accept("offline", ["ssn"]);
     expect(ready.dataSpec.allowedBlankColumns).toEqual(["ssn"]);
+  });
+
+  /** Run the command itself over the input, answering its consent question
+   * in advance, beside a configuration at `configFile`. */
+  const runCommand = async (configFile: string, ...extra: string[]) => {
+    const exit = captureProcessExit();
+    const stdio = captureStdio();
+    const { lines } = await captureFd3(() =>
+      runToExit(() =>
+        buildCli([
+          "accept",
+          "--identity=Agency B",
+          "--consent-to-terms",
+          "--no-record",
+          `--config-file=${configFile}`,
+          `--key-file=${path.join(dir, "accepted.key")}`,
+          ...extra,
+          input,
+        ]).parseAsync(),
+      ),
+    );
+    const code = exit.mock.calls.at(-1)?.[0];
+    const stderr = stdio.stderrWrites.join("");
+    stdio.restore();
+    exit.mockRestore();
+    return { code, stderr, events: lines };
+  };
+  const NO_EFFECT = "--allow-blank-column has no effect";
+
+  test("the command writes the column into a new configuration, and says it has no effect on a kept one", async () => {
+    const invitation = await encodeInvitation(sampleToken(FUTURE()));
+    const written = path.join(dir, "new.yaml");
+    const fresh = await runCommand(
+      written,
+      "--allow-blank-column=ssn",
+      invitation,
+    );
+    expect(fresh.code).toBeUndefined();
+    expect(YAML.parse(fs.readFileSync(written, "utf8"))).toMatchObject({
+      allowed_blank_columns: ["ssn"],
+    });
+    expect(fresh.stderr).not.toContain(NO_EFFECT);
+
+    fs.rmSync(path.join(dir, "accepted.key"));
+    const kept = path.join(dir, "kept.yaml");
+    saveConfig(kept, {
+      connection: { channel: "filedrop", path: shared },
+      linkageTerms: sampleTerms("Agency B"),
+    });
+    const over = await runCommand(kept, "--allow-blank-column=ssn", invitation);
+    expect(over.code).toBeUndefined();
+    expect(over.stderr).toContain(NO_EFFECT);
+    expect(over.stderr).toContain(kept);
+    expect(YAML.parse(fs.readFileSync(kept, "utf8"))).not.toHaveProperty(
+      "allowed_blank_columns",
+    );
+    fs.rmSync(path.join(dir, "accepted.key"));
+    const plain = await runCommand(kept, invitation);
+    expect(plain.code).toBeUndefined();
+    expect(plain.stderr).not.toContain(NO_EFFECT);
+  });
+
+  test("the command reports the blank column on the event stream", async () => {
+    const { code, events } = await runCommand(
+      path.join(dir, "new.yaml"),
+      "--event-stream",
+      platformFileUrl(shared).href,
+      await encodeInvitation(sampleToken(FUTURE())),
+    );
+    expect(code).toBe(64);
+    expect(events.at(-1)).toMatchObject({
+      type: "error",
+      cause: {
+        kind: "matching-column-blank",
+        columns: [{ name: "ssn", type: "ssn" }],
+      },
+    });
+    expect(runOnlineBootstrap).not.toHaveBeenCalled();
+  });
+
+  test("online over a kept configuration, the step names that file's setting", async () => {
+    saveConfig(options().configFile, {
+      connection: { channel: "filedrop", path: shared },
+      linkageTerms: sampleTerms("Agency A"),
+    });
+    const error = await errorOf(() => accept("online"));
+    expect(failureRemedy(error)).toContain(
+      "add it to allowed_blank_columns in alcove.yaml",
+    );
   });
 
   test("refuses a name the input lacks", async () => {

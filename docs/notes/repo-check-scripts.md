@@ -716,7 +716,7 @@ and every key referencing it is dropped from a zero-setup party's terms whatever
 Stryker's own `thresholds.break` is whole-run, so a file whose tests were gutted can be offset by the others,
 and the score this leg exists to defend is each file's own.
 The score follows the mutation-testing report definition; mutants Stryker could not run, compile errors, runtime errors and ignored ones, are outside both sides of the ratio.
-The CLI floors are the scores of 2026-12-27 rounded down: 81.78% for `accept.ts` and 89.08% for `acceptSigning.ts`, up from 77.26% and 86.73% on 2026-12-26 after changes to both files and their tests.
+The CLI floors are measured scores rounded down: 85.39% for `accept.ts` on 2026-12-29, up from 81.78% on 2026-12-27 after more tests of it, and 89.08% for `acceptSigning.ts` on 2026-12-27, up from 86.73% on 2026-12-26 after changes to both files and their tests.
 
 ### Why the CLI leg is split
 

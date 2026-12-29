@@ -1805,7 +1805,7 @@ export async function validateAccept(params: {
   if (
     keptConfig !== undefined &&
     ownDeduplicate !== undefined &&
-    ownDeduplicate !== (keptConfig.linkageTerms.deduplicate ?? false)
+    ownDeduplicate !== keptConfig.linkageTerms.deduplicate
   )
     log.warn(
       `--deduplicate has no effect on this acceptance: it keeps the ` +

@@ -1249,6 +1249,97 @@ describe("linkage pre-flight (block vs warn)", () => {
       ]);
     });
 
+    /** What the handler prints accepting `token` over `columns`, online
+     * where `url` is set, and the configuration file it writes. */
+    async function printedAccepting(params: {
+      columns: string[];
+      token?: InvitationToken;
+      url?: boolean;
+    }): Promise<{ stderr: string; configFile: string }> {
+      const { dir, configFile, keyFile } = offlineAcceptFixture();
+      const input = writeInputCSV(params.columns);
+      const exit = captureProcessExit();
+      const stdio = captureStdio();
+      try {
+        const encoded = await encodeInvitation(params.token ?? COMMON_ID_TOKEN);
+        await acceptHandler({
+          _: [],
+          $0: "alcove",
+          identity: "Agency B",
+          args: [
+            ...(params.url === true
+              ? [platformFileUrl("/mnt/share").href]
+              : []),
+            encoded,
+            input,
+          ],
+          "consent-to-terms": true,
+          "config-file": configFile,
+          "key-file": keyFile,
+          "log-level": "info",
+          record: false,
+        } as unknown as Arguments);
+        expect(exit).not.toHaveBeenCalled();
+        expect(fs.existsSync(configFile)).toBe(true);
+        return { stderr: stdio.stderrWrites.join(""), configFile };
+      } finally {
+        stdio.restore();
+        exit.mockRestore();
+        fs.rmSync(input, { force: true });
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    const NOT_RUN = "this acceptance did not run the exchange: ";
+    const RUN_NEXT = "Run 'alcove exchange' with your input file to conduct";
+
+    test("the operator is told which type to set on the column to match on, and where", async () => {
+      const columns = ["last_name", "member_number"];
+      const { stderr, configFile } = await printedAccepting({ columns });
+      const step =
+        "the invitation's terms match on a column of type common_id, and no " +
+        "column of your input file has that type. In the metadata block of " +
+        `${configFile}, set type: common_id and role: linkage on the column ` +
+        "to match on, then run 'alcove exchange' with your input file.";
+      expect(stderr).toContain(step);
+      expect(stderr).not.toContain(NOT_RUN);
+
+      const stopped = await printedAccepting({ columns, url: true });
+      expect(stopped.stderr).toContain(
+        NOT_RUN + step.replace(configFile, () => stopped.configFile),
+      );
+      expect(stopped.stderr).not.toContain(RUN_NEXT);
+      expect(runOnlineBootstrap).not.toHaveBeenCalled();
+    });
+
+    test("the operator is told each field whose column to name, and where", async () => {
+      const { stderr, configFile } = await printedAccepting({
+        columns: ["last_name", "member_no", "case_no"],
+        token: TWO_IDS_TOKEN,
+        url: true,
+      });
+      expect(stderr).toContain(
+        `${NOT_RUN}nothing states which column of your input file each of ` +
+          "these common_id fields of the invitation reads:\n" +
+          "  - member_number\n" +
+          "  - case_number\n" +
+          `In ${configFile}, find each field's entry in the standardization ` +
+          "block by its output, and set its input to the name of your " +
+          "column. In the metadata block, set type: common_id and role: " +
+          "linkage on each of those columns. Then run 'alcove exchange' with " +
+          "your input file.",
+      );
+      expect(stderr).not.toContain(RUN_NEXT);
+    });
+
+    test("a detected column leaves the operator no type to set", async () => {
+      const { stderr } = await printedAccepting({
+        columns: ["last_name", "CIN"],
+      });
+      expect(stderr).not.toContain("common_id fields of the invitation");
+      expect(stderr).not.toContain("match on a column of type");
+    });
+
     test("a file with one column for two such fields is refused", async () => {
       expect(
         await refusal({ columns: ["last_name", "CIN"], token: TWO_IDS_TOKEN }),
@@ -3195,6 +3286,19 @@ describe("reconciling a pre-existing config", () => {
           (c) => typeof c[0] === "string" && c[0].includes("matches"),
         ),
       ).toBe(false);
+      const lines = infoSpy.mock.calls.map(([line]) => String(line));
+      expect(lines).toContainEqual(
+        expect.stringContaining(
+          "the connection details you specified differ from the saved " +
+            `configuration at ${configFile}; they apply to this exchange ` +
+            "only and the saved config is left unchanged:\n  - ",
+        ),
+      );
+      expect(lines).toContain(
+        `the existing configuration at ${configFile} will be reused with its ` +
+          "connection and linkage settings unchanged; the connection " +
+          "differences above apply to this exchange only.",
+      );
     } finally {
       stdio.restore();
       infoSpy.mockRestore();
@@ -4492,7 +4596,9 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
         expect(exit).not.toHaveBeenCalled();
         const stderr = stdio.stderrWrites.join("");
         expect(stderr).toContain(
-          "which names each folder without its path; set each path in the " +
+          `wrote config to ${configFile}, seeding the connection block ` +
+            "from the invitation's endpoint, " +
+            "which names each folder without its path; set each path in the " +
             "connection block to the absolute path of your own folder of " +
             "that name before running 'alcove exchange'.",
         );
@@ -4648,6 +4754,54 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
       expect(passed.connection.options?.peerTimeoutMs).toBe(10_000);
       expect(passed.connection.options?.inactivityTimeoutMs).toBe(7_200_000);
       expect(passed.issueInvitation).toBeUndefined();
+    } finally {
+      exit.mockRestore();
+      runOnlineBootstrapMock.mockReset();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("handler: the matching key flags reach the one-command run, and a sweep flag it cannot honor is refused", async () => {
+    const { dir, input, configFile, keyFile } = offlineAcceptFixture();
+    const runOnlineBootstrapMock = vi.mocked(runOnlineBootstrap);
+    const exit = captureProcessExit();
+    try {
+      const encoded = await encodeInvitation(
+        sampleToken(FUTURE(), {
+          channel: "webrtc",
+          host: "peer.example.org",
+          path: "/psi",
+        }),
+      );
+      const accept = (flags: Record<string, unknown>) => {
+        runOnlineBootstrapMock.mockReset();
+        runOnlineBootstrapMock.mockResolvedValue({ outcome: "completed" });
+        return acceptHandler({
+          _: [],
+          $0: "alcove",
+          identity: "Agency B",
+          args: [encoded, input],
+          "consent-to-terms": true,
+          "config-file": configFile,
+          "key-file": keyFile,
+          "log-level": "silent",
+          record: false,
+          ...flags,
+        } as unknown as Arguments);
+      };
+      for (const [flags, included] of [
+        [{ "include-matching-key": true }, true],
+        [{ "include-matching-key": false }, false],
+        [{}, undefined],
+      ] as const) {
+        await accept(flags);
+        expect(exit).not.toHaveBeenCalled();
+        const [params] = runOnlineBootstrapMock.mock.calls[0];
+        expect(params.prepared.includeMatchingKey).toBe(included);
+      }
+      await expect(accept({ "force-retain-sweep": true })).rejects.toThrow();
+      expect(exit).toHaveBeenCalledWith(64);
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
     } finally {
       exit.mockRestore();
       runOnlineBootstrapMock.mockReset();

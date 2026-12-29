@@ -358,6 +358,23 @@ describe("alcove accept over a kept configuration and its key file", () => {
         `replaced the shared secret in ${files.keyFile} with the ` +
         `invitation's, which expires ${localTimeText(token.expires!)}`,
     );
+    expect(stderr).toContain(
+      "Run 'alcove exchange' before the new secret expires.",
+    );
+    expect(stderr).not.toContain("the configuration keeps its own");
+  });
+
+  test("a taken invitation with no expiry is reported as not expiring", async () => {
+    const files = keptFiles();
+    const { exitCalls, stderr } = await accept(
+      files,
+      takeToken({ expires: undefined }),
+    );
+    expect(exitCalls).toEqual([]);
+    expect(storedKey(files).expires).toBeUndefined();
+    expect(stderr).toContain("invitation's, which does not expire;");
+    expect(stderr).toContain("Run 'alcove exchange' to use the new secret.");
+    expect(stderr).not.toContain("before the new secret expires");
   });
 
   test.each([
@@ -591,6 +608,19 @@ describe("alcove accept over a kept configuration and its key file", () => {
     },
   );
 
+  test("an ignored step setting under terms of another date is told to delete it, the dates named once", async () => {
+    const files = keptFiles({
+      extra: {
+        linkageTerms: { ...termsWithIgnoredSetting(), date: "2020-01-01" },
+      },
+    });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toEqual([[64]]);
+    expect(stderr).toContain(DELETE_IGNORED);
+    expect(stderr.split("linkage-terms date (2020-01-01)")).toHaveLength(2);
+    expectUnchanged(files);
+  });
+
   test("an ignored step setting beside another difference keeps the usual next step", async () => {
     const terms = termsWithIgnoredSetting();
     terms.algorithm = "psi-c";
@@ -618,6 +648,29 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(stderr).toContain("This invitation is not taken into it");
     expectUnchanged(files);
   });
+
+  test.each([
+    ["beside its key file", true],
+    ["with no key file", false],
+  ])(
+    "an ignored step setting in a configuration %s, beside a URL naming another server, keeps the usual next step",
+    async (_label, keyFile) => {
+      const files = keptFiles({
+        extra: { linkageTerms: termsWithIgnoredSetting() },
+        keyFile,
+      });
+      const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+        url: "sftp://other.example.org/drop",
+        input: inputFile(),
+      });
+      expect(exitCalls).toEqual([[64]]);
+      expect(stderr).toContain("other.example.org");
+      expect(stderr).toContain("linkage_keys: existing");
+      expect(stderr).not.toContain("Delete every setting");
+      expect(stderr).not.toContain("is not taken into it");
+      expect(fs.readFileSync(files.configFile, "utf8")).toBe(files.config);
+    },
+  );
 
   test("an invitation the configuration's runs would meet as a terms change is refused and writes nothing", async () => {
     // The configuration records the partner's deduplicate as true; the
@@ -868,6 +921,28 @@ describe("alcove accept over a kept configuration and its key file", () => {
     expect(stderr).toContain("disk full");
     expect(stderr).not.toContain("took this invitation");
     expectUnchanged(files);
+  });
+
+  test("a configuration that cannot be written back after a failed key write is named, with what to do", async () => {
+    const files = keptFiles();
+    saveKeyFileMock.mockImplementationOnce(() => {
+      fs.rmSync(files.configFile);
+      fs.mkdirSync(files.configFile);
+      throw new Error("disk full");
+    });
+    const { exitCalls, stderr } = await accept(files, takeToken());
+    expect(exitCalls).toHaveLength(1);
+    expect(exitCalls[0]).not.toEqual([0]);
+    expect(stderr).toContain("disk full");
+    expect(stderr).toContain(
+      `could not write the configuration at ${files.configFile} back as it was (`,
+    );
+    expect(stderr).toContain(
+      "so it may hold records of this invitation while its key holds the " +
+        "secret it replaced. Accept the invitation again to finish taking it " +
+        "in, before running 'alcove exchange'.",
+    );
+    expect(fs.readFileSync(files.keyFile, "utf8")).toBe(files.key);
   });
 
   /** Move the kept configuration into a `managed` folder at `mode`, linked to
@@ -1444,6 +1519,11 @@ describe("alcove accept over a kept configuration and its key file", () => {
               `${srv.handle.hostKeyFingerprint}, which does not match the ` +
               "pinned fingerprint.",
           );
+          expect(stderr).toContain(
+            "add the new fingerprint to " +
+              "connection.server.host_key_fingerprint",
+          );
+          expect(stderr).not.toContain("pass the new fingerprint as");
           expect(hostKeyConfirmMock).not.toHaveBeenCalled();
           expect(srv.authenticationEvents()).toBe(0);
           expectNothingWritten(files);
@@ -1527,10 +1607,14 @@ describe("alcove accept over a kept configuration and its key file", () => {
           const files = keptForServer(srv.handle.hostKeyFingerprint, {
             keyFile: false,
           });
-          const { exitCalls } = await acceptFirst(files, unattended, {
+          const { exitCalls, stderr } = await acceptFirst(files, unattended, {
             "server-host-key-fingerprint": OTHER_PIN,
           });
           expect(exitCalls).toEqual([[77]]);
+          expect(stderr).toContain(
+            "pass the new fingerprint as --server-host-key-fingerprint " +
+              "(beside or in place of the old one), then run again.",
+          );
           expect(hostKeyConfirmMock).not.toHaveBeenCalled();
           expect(srv.authenticationEvents()).toBe(0);
           expectNothingWritten(files);
@@ -2603,6 +2687,157 @@ describe("alcove accept over a kept configuration and its key file", () => {
       );
     });
   });
+
+  describe("a first online run over a kept configuration, with no key stored yet", () => {
+    /** Accept over `files`, returning what the run was given. */
+    async function runGiven(
+      files: KeptFiles,
+      flags: Record<string, unknown> = {},
+    ) {
+      runOnlineBootstrapMock.mockClear();
+      runOnlineBootstrapMock.mockResolvedValue({ outcome: "completed" });
+      const { exitCalls, stderr } = await accept(
+        files,
+        takeToken(),
+        "yes",
+        { url: "sftp://sftp.example.org/drop", input: inputFile() },
+        flags,
+      );
+      expect(exitCalls, stderr).toEqual([]);
+      expect(runOnlineBootstrapMock).toHaveBeenCalledTimes(1);
+      return { given: runOnlineBootstrapMock.mock.calls[0][0], stderr };
+    }
+
+    test("the key it saves is bound by the kept token_max_age_days", async () => {
+      const bound = keptFiles({
+        keyFile: false,
+        extra: { authentication: { tokenMaxAgeDays: 30 } },
+      });
+      expect((await runGiven(bound)).given.tokenMaxAgeDays).toBe(30);
+      const unbound = keptFiles({ keyFile: false });
+      expect((await runGiven(unbound)).given.tokenMaxAgeDays).toBeUndefined();
+    });
+
+    test("the matching key is in the result where the flag asks for it, and only there", async () => {
+      const files = keptFiles({ keyFile: false });
+      const included = async (flags: Record<string, unknown>) =>
+        (await runGiven(files, flags)).given.prepared.includeMatchingKey;
+      expect(await included({ "include-matching-key": true })).toBe(true);
+      expect(await included({ "include-matching-key": false })).toBe(false);
+      expect(await included({})).toBeUndefined();
+    });
+
+    test("it may ask questions at a terminal, and not under --consent-to-terms", async () => {
+      const files = keptFiles({ keyFile: false });
+      const attended = { "consent-to-terms": false };
+      const unattended = { "consent-to-terms": true };
+      expect((await runGiven(files, attended)).given.interactive).toBe(true);
+      expect((await runGiven(files, unattended)).given.interactive).toBe(false);
+    });
+
+    test("it is given the signing key path as the kept configuration writes it", async () => {
+      const identityFile = await signingKeyFor("Agency B");
+      const files = keptFiles({
+        keyFile: false,
+        extra: { signing: { mode: "certificate", identityFile } },
+      });
+      const { signing } = keptConfig(files) as {
+        signing: { identity_file: string };
+      };
+      expect((await runGiven(files)).given.keptIdentityFile).toBe(
+        signing.identity_file,
+      );
+    });
+
+    test("--folder-path is reported as having no effect", async () => {
+      const files = keptFiles({ keyFile: false });
+      const { stderr } = await runGiven(files, {
+        "folder-path": platformAbsolutePath("/mnt/share"),
+      });
+      expect(stderr).toContain("--folder-path has no effect");
+      expect((await runGiven(files)).stderr).not.toContain("--folder-path");
+    });
+
+    test.each([
+      { kept: false, flag: true, differs: true },
+      { kept: true, flag: false, differs: true },
+      { kept: true, flag: true, differs: false },
+      { kept: false, flag: false, differs: false },
+      { kept: true, flag: undefined, differs: false },
+    ])(
+      "with deduplicate $kept in the file, --deduplicate $flag is reported as having no effect: $differs",
+      async ({ kept, flag, differs }) => {
+        const files = keptFiles({
+          keyFile: false,
+          extra: {
+            linkageTerms: { ...sampleTerms("Agency B"), deduplicate: kept },
+          },
+        });
+        const { given, stderr } = await runGiven(
+          files,
+          flag === undefined ? {} : { deduplicate: flag },
+        );
+        expect(given.prepared.linkageTerms.deduplicate).toBe(kept);
+        expect(
+          stderr.includes(
+            "--deduplicate has no effect on this acceptance: it keeps the " +
+              `configuration at ${files.configFile}, whose ` +
+              "linkage_terms.deduplicate governs. Change it there.",
+          ),
+        ).toBe(differs);
+        expect(stderr.includes("--deduplicate")).toBe(differs);
+      },
+    );
+  });
+
+  test.each([
+    { form: "a first online run", webrtc: false, url: true, keyFile: false },
+    { form: "a kept webrtc run", webrtc: true, url: false, keyFile: true },
+  ])(
+    "$form refuses exchange-only flags it cannot honor before the question, writing nothing",
+    async ({ webrtc, url, keyFile }) => {
+      const run = {
+        ...(url && { url: "sftp://sftp.example.org/drop" }),
+        input: inputFile(),
+      };
+      const endpoint: Partial<InvitationToken> = webrtc
+        ? { connectionEndpoint: { channel: "webrtc", ...KEPT_SERVER } }
+        : {};
+      const files = keptFiles({ webrtc, keyFile });
+      const sweep = await accept(files, takeToken(endpoint), "yes", run, {
+        "force-retain-sweep": true,
+      });
+      expect(sweep.exitCalls).toEqual([[64]]);
+      expect(sweep.stderr).toContain("--force-retain-sweep requires");
+
+      const singlePass = (identity: string): LinkageTerms => ({
+        ...sampleTerms(identity),
+        linkageStrategy: "single-pass",
+      });
+      const onePass = keptFiles({
+        webrtc,
+        keyFile,
+        extra: { linkageTerms: singlePass("Agency B") },
+      });
+      const matchingKey = await accept(
+        onePass,
+        takeToken({ ...endpoint, linkageTerms: singlePass("Inviter Org") }),
+        "yes",
+        run,
+        { "include-matching-key": true },
+      );
+      expect(matchingKey.exitCalls).toEqual([[64]]);
+      expect(matchingKey.stderr).toContain(
+        "--include-matching-key is set on a single-pass exchange",
+      );
+
+      expect(promptConfirmMock).not.toHaveBeenCalled();
+      expect(runOnlineBootstrapMock).not.toHaveBeenCalled();
+      expect(runExchangeMock).not.toHaveBeenCalled();
+      expect(fs.readFileSync(onePass.configFile, "utf8")).toBe(onePass.config);
+      expect(fs.existsSync(onePass.keyFile)).toBe(keyFile);
+    },
+  );
 
   test("a key file with no configuration beside it is refused as before", async () => {
     const files = keptFiles();
@@ -5707,6 +5942,35 @@ describe("alcove accept over a kept configuration naming a key_store", () => {
         "at https://vault.example.org:8200.",
     );
     expect(stderr).not.toContain("holds no key yet");
+  });
+
+  test("a first online run over an empty store saves its key there, and says so", async () => {
+    const files = keptFiles({ keyFile: false });
+    const vault = fakeVault();
+    keyInVault(files, vault);
+    const input = path.join(dir, "input.csv");
+    fs.writeFileSync(
+      input,
+      "first_name,last_name,dob,ssn\nAlice,Smith,1990-01-02,223456789\n",
+    );
+    const rotated = { sharedSecret: generateSharedSecret() };
+    runOnlineBootstrapMock.mockImplementation(async ({ keyStore }) => {
+      await keyStore?.save(rotated);
+      return { outcome: "completed" };
+    });
+    const { exitCalls, stderr } = await accept(files, takeToken(), "yes", {
+      url: "sftp://sftp.example.org/drop",
+      input,
+    });
+    expect(exitCalls, stderr).toEqual([]);
+    expect(
+      KeyFileSchema.parse(JSON.parse(vault.stored() ?? "null")).sharedSecret,
+    ).toBe(rotated.sharedSecret);
+    expect(stderr).toContain(
+      "saved the rotated key in the Vault secret secret/alcove/agency-b at " +
+        "https://vault.example.org:8200.",
+    );
+    expect(stderr).not.toContain(files.keyFile);
   });
 
   test.each([
