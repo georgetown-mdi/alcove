@@ -134,11 +134,11 @@ export const QUICK_EXCHANGE_USAGE =
   "command, alcove runs a quick exchange through the server or shared\n" +
   "folder at URL; the options below are the quick exchange's. A quick\n" +
   "exchange never sends a column Alcove recognizes as a linkage key or\n" +
-  "an id, such as ssn, phone, id, or case_number. It sends your partner\n" +
-  "every other column for each matched record. The display before the\n" +
-  "run lists the columns sent and the ones held back. Each step waits\n" +
-  "up to one poll interval (--polling-frequency), so even a small\n" +
-  "practice run takes a minute or more.";
+  "an id, such as ssn, #ssn, phone, id, or case_number. It sends your\n" +
+  "partner every other column for each matched record. The display\n" +
+  "before the run lists the columns sent and the ones held back. Each\n" +
+  "step waits up to one poll interval (--polling-frequency), so even a\n" +
+  "small practice run takes a minute or more.";
 
 /**
  * The refusal of a quick exchange at a `ws://` or `wss://` URL: the parties
@@ -195,10 +195,11 @@ export function builder(cmd: Argv): Argv {
               "Linkage terms are inferred from each party's input file. No\n" +
               "configuration files are required or written unless --save is given.\n" +
               "A quick exchange never sends a column Alcove recognizes as a\n" +
-              "linkage key or an id, such as ssn, phone, id, or case_number. It\n" +
-              "sends your partner every other column for each matched record.\n" +
-              "The display before the run lists the columns sent and the ones\n" +
-              "held back. To choose the columns sent, write a configuration with\n" +
+              "linkage key or an id, such as ssn, #ssn, phone, id, or\n" +
+              "case_number. It sends your partner every other column for each\n" +
+              "matched record. The display before the run lists the columns sent\n" +
+              "and the ones held back. To choose the columns sent, write a\n" +
+              "configuration with\n" +
               "'alcove init URL INPUT_FILE' and run 'alcove exchange'. Each step\n" +
               "waits up to one poll interval (--polling-frequency), so even a\n" +
               "small practice run takes a minute or more.\n" +

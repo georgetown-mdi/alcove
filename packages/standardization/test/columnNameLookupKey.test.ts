@@ -8,6 +8,7 @@ import {
   inferMetadata,
   ownResultColumnNames,
 } from "@alcove/linkage-terms/metadata";
+import { getDefaultLinkageTerms } from "../src/builtInLinkageTerms.ts";
 import { getDefaultStandardization } from "../src/builtInStandardization.ts";
 
 import type {
@@ -156,6 +157,20 @@ describe("columnNameLookupKey", () => {
     for (const name of Object.keys(ALIAS_TYPE_META_MAP))
       expect(columnNameLookupKey(name)).toBe(name);
   });
+});
+
+test("a column named for an identifier behind a # adds nothing to the linkage terms", () => {
+  const termsOf = (columns: string[]) => {
+    const { linkageFields, linkageKeys } = getDefaultLinkageTerms(
+      "",
+      inferMetadata(columns, [], { mode: "direct" }),
+    );
+    return { linkageFields, linkageKeys };
+  };
+  const header = ["first_name", "last_name", "dob", "notes"];
+  expect(termsOf(["#ssn", "#phone", "#email", "#RECORDNO", ...header])).toEqual(
+    termsOf(header),
+  );
 });
 
 describe("the recognized names", () => {

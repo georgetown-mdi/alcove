@@ -2296,7 +2296,7 @@ sent:
 
 ### Names outside the tables
 
-Two rules sit outside the tables, and only the second depends on the inference mode.
+Three rules sit outside the tables, and the last two depend on the inference mode.
 Direct mode is a run on an input file with no invitation and no
 configuration: the CLI's zero-setup run and the console's quick exchange.
 Every other inference is declared-only: a configuration with no `metadata`
@@ -2307,8 +2307,8 @@ block, and an invitation composed from an input file.
   So does a name whose lookup key is on the id-name list below, such as
   `ClientID`, `CaseID`, `StudentID`, the HMIS CSV export's `PersonalID`, or
   `MRN`.
-  For this list alone, a `#` before the first letter or digit of a name is left
-  out rather than read as `number`, so `#CaseID` is on it.
+  For this list, a `#` before the first letter or digit of a name is left
+  out rather than read as `number` in both modes, so `#CaseID` is on it.
   So does a record number: a name whose lookup key ends in `_number`, `_no`, or
   `number` after at least one other character, such as `case_number`,
   `Record No`, or `CaseNumber`, or whose header, less any characters that are not letters or digits at its
@@ -2321,6 +2321,21 @@ block, and an invitation composed from an input file.
   `Consent Yes No`.
   The tables are looked up first, so a name they list, such as `Medicaid ID` or
   `StreetNo`, keeps its table type and is neither an `_id` name nor a record number.
+- In direct mode, a name that neither the tables nor the rule above recognizes is
+  read again with a `#` before its first letter or digit left out, and with it
+  anything else before that letter or digit.
+  - Where the rest is an `identifier` name, such as `#RECORDNO` or
+    `#identifier`, the column infers what `RECORDNO` or `identifier` does.
+  - Where the rest is a table name of type `ssn`, `ssn4`, `common_id`,
+    `first_name`, `last_name`, `date_of_birth`, `phone_number`, or
+    `email_address`, such as `#ssn`, the column infers `type: other`,
+    `role: ignored`, `is_payload: false`: it is neither sent nor matched on, so
+    it adds nothing to the linkage terms.
+  - An address type is not read this way, since `# Unit` or `#City` is as often
+    a count.
+
+  Declared-only inference infers nothing from these names, and sends none of
+  them.
 - Any other name absent from the tables infers nothing when declared-only, and
   `type: other`, `role: payload`, `is_payload: true` in direct mode.
 
@@ -2385,10 +2400,10 @@ declared-only inference leaves: the inferred
 metadata has no entry for it, so the run does not index by it or send it, and
 matches on it only when a standardization transform names it as its `input`. What a party sends is exactly what its metadata declares.
 Declared-only, every inferred entry has `is_payload: false`, so the run sends no column until a `metadata` block declares one sent.
-In direct mode a column is sent when neither the tables nor the `identifier` rule above types it, and every other column infers `is_payload: false`.
+In direct mode a column is sent when neither the tables, the `identifier` rule, nor the `#` rule above types it, and every other column infers `is_payload: false`.
 A column is a linkage key only when its lookup key is a name in the tables,
-so in direct mode a linkage column under any other name, such as `Given`
-or `Mailing Zip`, infers `role: payload` and is sent. The
+so in direct mode a linkage column under any other name the `#` rule does not
+hold back, such as `Given` or `Mailing Zip`, infers `role: payload` and is sent. The
 run names its undeclared columns before it connects; the operator-facing
 detail is in [Input metadata](../EXCHANGE_REFERENCE.md#input-metadata).
 
