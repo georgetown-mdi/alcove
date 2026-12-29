@@ -1011,10 +1011,11 @@ test("a send that fails after a queued frame failed its check leaves the reading
   await peer.send(await sealRawBytes("initiator", 1, jsonPlaintext({ n: 1 })));
   await Promise.resolve();
   await peer.close();
-  const sends = [1, 2].map((x) =>
-    enc.send({ x }).catch((error: unknown) => error),
-  );
-  await vi.waitFor(() => expect(failSend).toHaveLength(2));
+  const sends: Array<Promise<unknown>> = [];
+  for (const x of [1, 2]) {
+    sends.push(enc.send({ x }).catch((error: unknown) => error));
+    await vi.waitFor(() => expect(failSend).toHaveLength(x));
+  }
   failSend[0]!();
   expect(await sends[0]).toBe(lost);
   const refusal = await expectRejection(
