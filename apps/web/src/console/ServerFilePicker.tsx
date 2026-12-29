@@ -401,6 +401,7 @@ function ListingView({
         <Table
           highlightOnHover
           withRowBorders={false}
+          className={styles.fileList}
           aria-label={`Files in ${folder}`}
         >
           <Table.Thead>
@@ -421,7 +422,12 @@ function ListingView({
                   <Table.Td className={styles.mono}>
                     {displayName}{" "}
                     {isCommitted && (
-                      <Badge size="xs" color="success" variant="light">
+                      <Badge
+                        size="xs"
+                        color="success"
+                        variant="light"
+                        className={styles.fileListBadge}
+                      >
                         Selected
                       </Badge>
                     )}

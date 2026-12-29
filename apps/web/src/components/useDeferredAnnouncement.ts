@@ -16,6 +16,10 @@ export const AFTER_FILE_NAMED_MS = 2 * AFTER_FILE_DIALOG_MS;
  * columns a page sends are spoken 600 ms after it arrives. */
 export const AFTER_OTHER_LINES_MS = 1000;
 
+/** How long a line waits that says what can only be done now: the lines that
+ * wait {@link AFTER_OTHER_LINES_MS} are spoken first, and do not cut it off. */
+export const AFTER_EVERY_LINE_MS = AFTER_OTHER_LINES_MS + ARRIVAL_DELAY_MS;
+
 /**
  * Defer a polite live-region message so a value already present on MOUNT is
  * still announced. A live region that arrives with its text is treated by

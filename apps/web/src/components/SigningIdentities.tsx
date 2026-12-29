@@ -28,6 +28,10 @@ import {
 
 import styles from "@styles/app.module.css";
 
+import {
+  AFTER_EVERY_LINE_MS,
+  useSpokenAfterOthers,
+} from "./useDeferredAnnouncement";
 import { AsyncConfirmButton } from "./AsyncConfirmButton";
 import { BusyButton } from "./BusyButton";
 import { StatusRegion } from "./StatusRegion";
@@ -100,6 +104,9 @@ export function SigningIdentities({
   const resetFileChoice = useRef<() => void>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const spokenOffer = useSpokenIdentityOffer(
+    outcome.kind === "made" ? outcome : undefined,
+  );
 
   const reload = useCallback(
     () =>
@@ -266,7 +273,7 @@ export function SigningIdentities({
               : `"${outcome.name}" is already in this browser.`}
           </Alert>
         )}
-        {outcome.kind === "made" && <SpokenIdentityOffer {...outcome} />}
+        {spokenOffer !== "" && <VisuallyHidden>{spokenOffer}</VisuallyHidden>}
       </StatusRegion>
       {outcome.kind === "made" && (
         <NewIdentityFileOffer
@@ -418,24 +425,30 @@ function IdentityRow({
 }
 
 /**
- * What a {@link StatusRegion} says of a new identity's offer, which is outside
- * the region: that the key was made and what can only be done now, then each
- * save of its file. The key makes a sentence of the same words a new one.
+ * What a status region says of a new identity's offer, which is outside the
+ * region: that the key was made and what can only be done now, then each save
+ * of its file. The region is empty before each, so that a sentence in the words
+ * of the last one is a change, and the sentence comes after the page's other
+ * lines, such as the one saying that the invitation can be created.
  */
-export function SpokenIdentityOffer({ identity, timesSaved }: OfferedIdentity) {
-  return (
-    <VisuallyHidden key={`${identity.fingerprint} ${timesSaved}`}>
-      {timesSaved === 0
-        ? `The signing key "${identity.name}" was made. To use it outside this browser, save it to a file. You can only do this now.`
-        : `The signing key "${identity.name}" was saved to a file. Keep the file private.`}
-    </VisuallyHidden>
-  );
+export function useSpokenIdentityOffer(
+  offered: OfferedIdentity | undefined,
+): string {
+  const occurrence =
+    offered === undefined
+      ? ""
+      : `${offered.identity.fingerprint} ${offered.timesSaved}`;
+  const due = useSpokenAfterOthers(occurrence, AFTER_EVERY_LINE_MS);
+  if (offered === undefined || due !== occurrence) return "";
+  return offered.timesSaved === 0
+    ? `The signing key "${offered.identity.name}" was made. To use it outside this browser, save it to a file. You can only do this now.`
+    : `The signing key "${offered.identity.name}" was saved to a file. Keep the file private.`;
 }
 
 /**
  * The offer of a new identity's file: saving it, and how the
  * command line uses it once saved. Shown until Done, which drops the file. A
- * status region outside it says what it offers ({@link SpokenIdentityOffer}).
+ * status region outside it says what it offers ({@link useSpokenIdentityOffer}).
  */
 export function NewIdentityFileOffer({
   name,

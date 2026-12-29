@@ -8,6 +8,7 @@ import {
   NativeSelect,
   Stack,
   Text,
+  VisuallyHidden,
 } from "@mantine/core";
 
 import {
@@ -31,11 +32,10 @@ import {
 } from "@components/LoadSigningKey";
 import {
   NewIdentityFileOffer,
-  SpokenIdentityOffer,
+  useSpokenIdentityOffer,
 } from "@components/SigningIdentities";
 import { BusyButton } from "@components/BusyButton";
 import { DisclosureSection } from "@components/DisclosureSection";
-import { StatusRegion } from "@components/StatusRegion";
 import { triggerBlobDownload } from "@components/blobDownload";
 
 import type {
@@ -120,6 +120,9 @@ export function SignedReceiptCard({
   const [noneUsable, setNoneUsable] = useState(false);
   const [making, setMaking] = useState(false);
   const [busy, setBusy] = useState<"choose" | "make" | "load">();
+  const spokenOffer = useSpokenIdentityOffer(
+    choice.kind === "on" ? made : undefined,
+  );
   const offer = useRef<SigningIdentityFileOffer | undefined>(undefined);
   const unmounted = useRef(false);
   const fixedRef = useRef(fixed);
@@ -293,11 +296,7 @@ export function SignedReceiptCard({
       onToggle={setOpen}
       headingOrder={2}
     >
-      <StatusRegion>
-        {choice.kind === "on" && made !== undefined && (
-          <SpokenIdentityOffer {...made} />
-        )}
-      </StatusRegion>
+      <VisuallyHidden role="status">{spokenOffer}</VisuallyHidden>
       <Stack gap="md" mt="sm">
         <Checkbox
           label="Sign a receipt"

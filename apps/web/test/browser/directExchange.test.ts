@@ -1923,8 +1923,8 @@ describe("direct exchange remote directory", () => {
       );
       await page.getByRole("button", { name: "Save connection" }).click();
       await expect
-        .element(page.getByRole("alert").filter({ hasText: message }))
-        .toBeInTheDocument();
+        .element(page.getByLabelText("Folder", { exact: true }))
+        .toHaveAccessibleDescription(expect.stringContaining(message));
       expect(
         api.captured.some(
           (request) =>
@@ -1943,9 +1943,7 @@ test("a quick exchange's separate folders are not saved until the folder to writ
     page.getByLabelText("Folder", { exact: true }),
     "/exchange/in",
   );
-  const missing = page
-    .getByRole("alert")
-    .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+  const missing = page.getByText(SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT);
   await page.getByRole("button", { name: "Use separate folders" }).click();
   await page.getByRole("button", { name: "Save connection" }).click();
   await expect.element(missing).toBeVisible();

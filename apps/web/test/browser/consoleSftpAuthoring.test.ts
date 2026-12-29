@@ -572,6 +572,13 @@ describe("console SFTP connection authoring", () => {
 
     await save.click();
     await expect.element(host).toHaveFocus();
+    await expect
+      .element(host)
+      .toHaveAccessibleDescription(
+        expect.stringContaining("Enter the SFTP server address."),
+      );
+    // An alert beside it would cut off the field the focus reads.
+    expect(page.getByRole("alert").query()).toBeNull();
     for (const field of [
       host,
       username,
@@ -583,6 +590,11 @@ describe("console SFTP connection authoring", () => {
     await expect
       .element(page.getByText("Enter a port number between 1 and 65535."))
       .toBeVisible();
+
+    pasteText(host.element(), "sftp://u:se@cret@host/a?b");
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(UNREADABLE_HOST_PASTE);
 
     await userEvent.fill(host, "sftp://");
     await expect.element(host).not.toBeInvalid();
@@ -611,9 +623,7 @@ describe("console SFTP connection authoring", () => {
       "/exchange",
     );
     const save = page.getByRole("button", { name: "Save connection" });
-    const missing = page
-      .getByRole("alert")
-      .filter({ hasText: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT });
+    const missing = page.getByText(SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT);
 
     await page.getByRole("button", { name: "Use separate folders" }).click();
     await expect
@@ -925,11 +935,7 @@ describe("console SFTP connection authoring", () => {
     const save = page.getByRole("button", { name: "Save connection" });
     await save.click();
     await expect
-      .element(
-        passphrase
-          .getByRole("alert")
-          .filter({ hasText: EMPTY_PASSPHRASE_PASTE }),
-      )
+      .element(passphrase.getByText(EMPTY_PASSPHRASE_PASTE))
       .toBeVisible();
     await userEvent.fill(
       passphrase.getByLabelText("Paste value"),
@@ -966,11 +972,12 @@ describe("console SFTP connection authoring", () => {
     await page.getByRole("button", { name: "Save connection" }).click();
     await expect
       .element(
-        passphrase
-          .getByRole("alert")
-          .filter({ hasText: PASSPHRASE_REQUIRES_PRIVATE_KEY }),
+        passphrase.getByRole("group", {
+          name: PASSPHRASE_REQUIRES_PRIVATE_KEY,
+        }),
       )
-      .toBeVisible();
+      .toHaveFocus();
+    expect(page.getByRole("alert").query()).toBeNull();
     expect(api.captured.some((request) => request.method === "PUT")).toBe(
       false,
     );

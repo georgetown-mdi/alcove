@@ -335,6 +335,7 @@ describe("the coordination server's address, refused", () => {
     await expect
       .element(address)
       .toHaveAccessibleDescription(expect.stringContaining(reason));
+    expect(page.getByRole("alert").query()).toBeNull();
   });
 
   test("leaves the focus in the field moved to while it was checked", async () => {
@@ -363,6 +364,7 @@ describe("the coordination server's address, refused", () => {
       .toHaveAccessibleDescription(expect.stringContaining(reason));
     await flushPendingUpdates();
     await expect.element(relayUrl).toHaveFocus();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(reason);
   });
 
   test("leaves the focus on a relay that does not read", async () => {
@@ -380,6 +382,11 @@ describe("the coordination server's address, refused", () => {
     await userEvent.fill(relay, "not a relay");
     await button(/^Set address/).click();
     await expect.element(relay).toHaveFocus();
+    await expect.element(relay).toBeInvalid();
+    expect(page.getByRole("alert").query()).toBeNull();
+
+    await button("Done").click();
+    await expect.element(page.getByRole("alert")).toBeInTheDocument();
   });
 });
 

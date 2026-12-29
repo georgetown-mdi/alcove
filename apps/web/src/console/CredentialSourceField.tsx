@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import {
   Button,
@@ -54,6 +54,7 @@ function fileReferenceDescription(onWindows: boolean): string {
 export function CredentialSourceField({
   source,
   error,
+  errorTakesFocus = false,
   onWindows,
   pickerOpen,
   onPickerOpen,
@@ -62,6 +63,9 @@ export function CredentialSourceField({
 }: {
   source: SftpCredentialSource | undefined;
   error: string | undefined;
+  /** The form gives its first error the focus, which reads it, so none is an
+   * alert that would cut that off. */
+  errorTakesFocus?: boolean;
   /** Whether the console runs on Windows. */
   onWindows: boolean;
   pickerOpen: boolean;
@@ -78,6 +82,8 @@ export function CredentialSourceField({
   // field where no file is picked. A picked file and a collapsed paste have no
   // control on screen to hold it, so it then renders on its own.
   const pasteActive = source?.kind === "raw";
+  const errorProps = errorTakesFocus ? {} : { role: "alert" };
+  const errorId = useId();
 
   // The paste fallback stays collapsed unless the operator is already using it, so
   // the file-reference path is visually primary. Password auth discloses the
@@ -195,7 +201,7 @@ export function CredentialSourceField({
         classNames={{ input: styles.mono }}
         value={typedRef}
         error={errorOnReference ? error : undefined}
-        errorProps={{ role: "alert" }}
+        errorProps={errorProps}
         onChange={(event) => {
           const ref = event.currentTarget.value;
           onChange(ref === "" ? undefined : { kind: "path", ref });
@@ -249,7 +255,7 @@ export function CredentialSourceField({
             autoComplete="new-password"
             value={pastedValue}
             error={errorOnPaste ? error : undefined}
-            errorProps={{ role: "alert" }}
+            errorProps={errorProps}
             onChange={(event) =>
               onChange({ kind: "raw", value: event.currentTarget.value })
             }
@@ -258,7 +264,16 @@ export function CredentialSourceField({
         </Collapse>
       </div>
       {error !== undefined && !errorOnReference && !errorOnPaste && (
-        <Text size="sm" c="error" role="alert" tabIndex={-1} data-field-error>
+        <Text
+          id={errorId}
+          size="sm"
+          c="error"
+          {...(errorTakesFocus
+            ? { role: "group", "aria-labelledby": errorId }
+            : { role: "alert" })}
+          tabIndex={-1}
+          data-field-error
+        >
           {error}
         </Text>
       )}
