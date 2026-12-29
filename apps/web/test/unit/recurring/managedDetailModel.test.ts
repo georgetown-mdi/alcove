@@ -286,7 +286,7 @@ describe("linkageTermsRows states what a saved exchange runs with", () => {
     })("Cleaning");
     expect(row?.values).toEqual([
       "First name, from column given\\u202e: 1 step, not the built-in ones; " +
-        "keeps every value whatever the last name",
+        "does not drop values beside certain last names",
       "Social Security number, from column ssn: no cleaning",
     ]);
   });
@@ -334,7 +334,7 @@ describe("linkageTermsRows states what a saved exchange runs with", () => {
       "the built-in steps; keeps a value however many people share it",
     );
     expect(cleaningOf("first_name", { nullIfLastName: undefined })).toBe(
-      "the built-in steps; keeps every value whatever the last name",
+      "the built-in steps; does not drop values beside certain last names",
     );
     expect(
       cleaningOf("first_name", {
@@ -358,6 +358,16 @@ describe("linkageTermsRows states what a saved exchange runs with", () => {
         nullIfLastName: { values: [], lastNames: ["DOE"] },
       }),
     ).toBe("no cleaning");
+  });
+
+  test("a value the canonical encoding refuses is not the built-in one", () => {
+    expect(
+      cleaningOf("first_name", {
+        nullIfLastName: { values: ["\ud800"], lastNames: ["DOE"] },
+      }),
+    ).toBe(
+      "the built-in steps; drops certain values beside certain last names",
+    );
   });
 
   test("a field the terms do not declare is named as written, escaped", () => {

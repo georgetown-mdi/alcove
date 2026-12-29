@@ -218,7 +218,7 @@ function cleaningText(
   if (dropsBesideLastName && !(hasSteps && match?.nullIfLastName === true))
     parts.push("drops certain values beside certain last names");
   if (!dropsBesideLastName && hasSteps && match?.nullIfLastName === false)
-    parts.push("keeps every value whatever the last name");
+    parts.push("does not drop values beside certain last names");
   return parts.length === 0 ? "no cleaning" : parts.join("; ");
 }
 

@@ -164,6 +164,7 @@ describe("recording a partner's changed terms in the stored exchange", () => {
     );
     expect(written.exchangeFile.expectedPartnerDeduplicate).toBe(true);
     expect(written.lastRun).toBeUndefined();
+    expect(written.recentRuns).toEqual([record.lastRun]);
   });
 
   test("an apply writes no send-side record", () => {

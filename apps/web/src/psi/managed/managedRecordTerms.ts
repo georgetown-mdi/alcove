@@ -18,6 +18,7 @@ import { z } from "zod";
 import { applyDisclosure } from "../metadataEditing";
 
 import { parseManagedExchangeRecord } from "./managedExchangeRecord";
+import { recentRunsOf } from "./managedRecordLastRun";
 
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type { DisclosureChoice } from "../metadataEditing";
@@ -134,8 +135,10 @@ export function applyManagedExchangeTermsChange(
   )
     delete exchangeFile.includeMatchingKey;
   const next: ManagedExchangeRecord = { ...record, exchangeFile };
-  if (write.scope !== "run" && record.lastRun?.failureKind === "terms-change")
+  if (write.scope !== "run" && record.lastRun?.failureKind === "terms-change") {
+    next.recentRuns = [...recentRunsOf(record)];
     delete next.lastRun;
+  }
   return parseManagedExchangeRecord(next);
 }
 
