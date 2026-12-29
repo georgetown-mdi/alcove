@@ -7,6 +7,7 @@ import {
   BrowserSshConnectionsRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { openSftpRunConnection } from "@psi/transport/sftpRunConnection";
@@ -56,6 +57,10 @@ describe("openSftpRunConnection", () => {
 
   test.each([
     ["a refused password", new BrowserSshPasswordRefusedError("ana")],
+    [
+      "a password sign-in the server did not finish",
+      new BrowserSshSignInUnfinishedError("ana", "password"),
+    ],
     [
       "a server that takes no password",
       new BrowserSshPasswordNotOfferedError("ana"),

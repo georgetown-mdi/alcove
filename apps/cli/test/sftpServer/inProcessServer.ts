@@ -109,6 +109,11 @@ interface SocketBearingConnection {
   _sock?: ControlledSocket;
 }
 
+interface RekeyingConnection {
+  _protocol: { _hostKeys: Record<string, unknown> };
+  rekey(): void;
+}
+
 // @types/ssh2 types sftp.on() with a per-opcode overload, so one counting
 // listener registered across the whole opcode set goes through the plain
 // EventEmitter shape instead.
@@ -164,6 +169,17 @@ function malformedHandlePacket(reqid: number): Buffer {
 // private key"); ecdsa has not reproduced the fault.
 function makeKeyPair(): { private: string; public: string } {
   return generateKeyPairSync("ecdsa", { bits: 256 });
+}
+
+// ssh2's server has no option to change its host key, so the keys this one
+// connection signs its next exchange with are replaced under the protocol.
+function rekeyUnderAnotherHostKey(client: Connection): void {
+  const parsed = ssh2.utils.parseKey(makeKeyPair().private);
+  if (parsed instanceof Error) throw parsed;
+  const key = [parsed].flat()[0]!;
+  const server = client as unknown as RekeyingConnection;
+  server._protocol._hostKeys = { [key.type]: key };
+  server.rekey();
 }
 
 interface InProcessParty {
@@ -260,7 +276,7 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
   // Every userauth request the server has received, of any method and outcome.
   let authenticationEvents = 0;
   let passwordsOffered = 0;
-  let refusingSignIns = false;
+  let refusingSignIns: "refusal" | "drop" | "silence" | "rekey" | undefined;
 
   // Track live connections so stop() can force them closed: server.close() only
   // fires its callback once every connection has ended, so a still-connected
@@ -303,7 +319,13 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
     client.on("authentication", (ctx) => {
       authenticationEvents += 1;
       if (ctx.method === "password") passwordsOffered += 1;
-      if (refusingSignIns) return ctx.reject(["password", "publickey"]);
+      if (refusingSignIns !== undefined) {
+        if (refusingSignIns === "refusal" || ctx.method === "none")
+          ctx.reject(["password", "publickey"]);
+        else if (refusingSignIns === "drop") client.end();
+        else if (refusingSignIns === "rekey") rekeyUnderAnotherHostKey(client);
+        return;
+      }
       const party =
         ctx.username === "usera"
           ? parties.usera
@@ -446,8 +468,8 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
     sessionControls,
     authenticationEvents: () => authenticationEvents,
     passwordsOffered: () => passwordsOffered,
-    refuseSignIns: () => {
-      refusingSignIns = true;
+    refuseSignIns: (how = "refusal") => {
+      refusingSignIns = how;
     },
     acceptedConnectionsClosed(timeoutMs = 5_000): Promise<void> {
       if (clients.size === 0) return Promise.resolve();

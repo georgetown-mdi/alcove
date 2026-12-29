@@ -1199,7 +1199,10 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
 /** A failure that only the run's live error names. The record holds the run as
  * another kind, so no scheduled window's end notifies of one. */
 export type ManagedLiveFailureKind =
-  "partner-file-too-old" | "earlier-attempt-file" | "role-taken";
+  | "partner-file-too-old"
+  | "earlier-attempt-file"
+  | "role-taken"
+  | "sftp-sign-in";
 
 /** The group of every kind of failure, and what its run sent. */
 const LAYOUTS: Readonly<
@@ -1212,6 +1215,7 @@ const LAYOUTS: Readonly<
   "partner-file-too-old": { group: "run-again", sent: "unstated" },
   "earlier-attempt-file": { group: "fix-here", sent: "unstated" },
   "role-taken": { group: "run-again", sent: "unstated" },
+  "sftp-sign-in": { group: "fix-here", sent: "unstated" },
 };
 
 /** A tier's group. */

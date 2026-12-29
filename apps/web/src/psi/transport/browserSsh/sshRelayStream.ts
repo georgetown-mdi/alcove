@@ -24,6 +24,9 @@ const SEND_WINDOW_POLL_INTERVAL_MS = 20;
 const SOCKET_CONNECTING = 0;
 const SOCKET_OPEN = 1;
 const CLOSE_NORMAL = 1000;
+/** The relay's close for a target whose connection failed after it was
+ * accepted (docs/spec/SFTP_RELAY.md, Close codes). */
+const CLOSE_TARGET_FAILED = 4000;
 /** The close code a socket that never opened reports in a browser. */
 const CLOSE_ABNORMAL = 1006;
 
@@ -51,6 +54,7 @@ export class SshRelayStream extends BaseStream {
   #closeError: BrowserSshRelayClosedError | null = null;
   #textMessageError: Error | null = null;
   #relayClosed = false;
+  #targetEnded = false;
   /** Whether this client closed the stream before the relay closed it. */
   #closedLocally = false;
   /** The server's first bytes, one past the refusal line's length at most, so
@@ -78,6 +82,10 @@ export class SshRelayStream extends BaseStream {
     socket.addEventListener("close", (event: CloseEvent) => {
       this.#relayClosed = true;
       if (this.#textMessageError !== null) return;
+      // A 1000 that answers this client's own close says nothing of the target.
+      this.#targetEnded =
+        !this.#closedLocally &&
+        (event.code === CLOSE_NORMAL || event.code === CLOSE_TARGET_FAILED);
       if (event.code === CLOSE_NORMAL) {
         this.onEnd();
         return;
@@ -144,6 +152,22 @@ export class SshRelayStream extends BaseStream {
   /** The relay's close, once the socket has closed with a code other than 1000. */
   get closeError(): BrowserSshRelayClosedError | null {
     return this.#closeError;
+  }
+
+  /** Whether the relay closed to say that the server's connection ended. */
+  get targetEnded(): boolean {
+    return this.#targetEnded;
+  }
+
+  /** What ended the stream from the relay's side: its close with a code other
+   * than 1000, or the text message it sent. */
+  get endError(): Error | null {
+    return this.#textMessageError ?? this.#closeError;
+  }
+
+  /** Whether the relay socket is still open to this client. */
+  get isOpen(): boolean {
+    return !this.disposed && this.socket.readyState === SOCKET_OPEN;
   }
 
   async write(data: Buffer): Promise<void> {

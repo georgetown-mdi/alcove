@@ -424,6 +424,20 @@ const SAMPLES: {
     },
     { kind: "sftp-sign-in-refused", username: "ana" },
   ],
+  "sftp-sign-in-unfinished": [
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+    },
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "key",
+      timedOutMs: 30_000,
+    },
+    { kind: "sftp-sign-in-unfinished", username: "ana" },
+  ],
   "sftp-folder-missing": [
     { kind: "sftp-folder-missing", path: "/exchange/county" },
   ],
@@ -616,6 +630,7 @@ describe("a console run that failed on a catalog cause", () => {
         cause.kind === "partner-channel-not-reliable" ||
         cause.kind === "sftp-host-key-changed" ||
         cause.kind === "sftp-sign-in-refused" ||
+        cause.kind === "sftp-sign-in-unfinished" ||
         cause.kind === "sftp-folder-missing" ||
         (cause.kind === "coordination-certificate-unverified" &&
           cause.check === "failed")

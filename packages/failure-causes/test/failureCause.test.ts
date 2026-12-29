@@ -516,6 +516,20 @@ const SAMPLES: {
     },
     { kind: "sftp-sign-in-refused", username: "ana" },
   ],
+  "sftp-sign-in-unfinished": [
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+    },
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "key",
+      timedOutMs: 30_000,
+    },
+    { kind: "sftp-sign-in-unfinished", username: "ana" },
+  ],
   "sftp-folder-missing": [
     { kind: "sftp-folder-missing", path: "/exchange/county" },
   ],
@@ -908,6 +922,7 @@ describe("the failure-cause catalog", () => {
         "sftp-connections-refused",
         "sftp-server-unreachable",
         "sftp-sign-in-refused",
+        "sftp-sign-in-unfinished",
         "sftp-folder-missing",
         "sftp-key-exchange-unsupported",
         "sftp-connect-timed-out",
@@ -935,6 +950,9 @@ describe("the failure-cause catalog", () => {
       "The SFTP server refused the key for user ana.",
       "The SFTP server refused the password and the key for user ana.",
       "The SFTP server refused to sign in user ana, and this run has no password or key to offer.",
+      "The SFTP server closed the connection during the sign-in for user ana.",
+      "The SFTP server did not finish the sign-in for user ana within 30 seconds.",
+      "The SFTP server closed the connection during the sign-in for user ana.",
       "The folder /exchange/county does not exist on the SFTP server.",
       "The SFTP server accepts no key exchange this device can perform: its crypto provider offers no X25519.",
       "The SFTP server did not complete the connection within 30 seconds, so no SFTP session was established.",
@@ -1984,6 +2002,26 @@ describe("failureCauseFromUntrusted", () => {
         kind: "sftp-sign-in-refused",
         username: "ana",
         credential: "hunter2",
+      },
+    ],
+    [
+      "an unfinished SFTP sign-in with no user",
+      { kind: "sftp-sign-in-unfinished", credential: "password" },
+    ],
+    [
+      "an unfinished SFTP sign-in whose credential is off the list",
+      {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        credential: "hunter2",
+      },
+    ],
+    [
+      "an unfinished SFTP sign-in whose timeout is no number",
+      {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        timedOutMs: "30000",
       },
     ],
     [

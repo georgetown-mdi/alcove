@@ -89,7 +89,7 @@ It does not take the `inactivity-limit-reached` cause: that cause's remedy ("the
 A sixth liveness control bounds the connect probe itself, the one transport call outside the whole-exchange budget's reach.
 `connect()` runs before the exchange begins and is wrapped by neither the per-operation bounds nor the whole-exchange budget - it passes through `boundTransport` unwrapped - so each adapter bounds its own connect attempt instead.
 The SFTP adapter bounds it by ssh2's `readyTimeout`, which tears down the socket on expiry and strands nothing.
-An unresponsive SFTP connect is retried, so its total caller-visible latency stacks to roughly `maxReconnectAttempts + 1` such per-attempt windows - bounded wait, not accumulating resource, since each expiry strands nothing - unlike the local-filesystem timeout below, which is terminal at one window.
+An SFTP connect that is unresponsive before its key exchange completes is retried, one that times out during the sign-in is not ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)), so its total caller-visible latency stacks to roughly `maxReconnectAttempts + 1` such per-attempt windows - bounded wait, not accumulating resource, since each expiry strands nothing - unlike the local-filesystem timeout below, which is terminal at one window.
 The two host-key probes are the exception -- the `doctor host-key` dial and the first-use trust probe (see [SFTP host-key verification](SFTP_CONNECTION.md#sftp-host-key-verification)): each sets that count to 0, so one window is its whole latency (the reasoning, and what comparable tools' connect timeouts bound: [connect-timeout-prior-art.md](../notes/connect-timeout-prior-art.md)).
 The local-filesystem adapter bounds it by a per-attempt `withTimeout` deadline around its `fs.access` reachability probe and the `fs.stat` folder check that follows it.
 On the local-filesystem adapter a stalled NFS/CIFS hard mount turns that probe into the same liveness hazard the post-connect bounds address, with a sharper resource cost.
@@ -154,7 +154,7 @@ A `get()` or `put()` that fails abandons every request it has in flight, not onl
 Its connect is bounded as the CLI's is, by `serverConnectTimeoutMs` (the dial's `readyTimeout`), in two windows.
 The first covers the relay socket, the key exchange, the host-key check, authentication and the `sftp` subsystem request; on expiry the transport closes the relay socket.
 The second covers SFTP's INIT and VERSION exchange.
-Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase.
+Either expiry rejects with a `BrowserSftpConnectTimeoutError`, a `TimeoutError` naming the phase, except one during the sign-in, which rejects with a `BrowserSshSignInUnfinishedError`.
 The transport makes one dial attempt, and `end()` closes the session and the relay socket at once without waiting on the server.
 
 It runs the CLI's [SFTP session heartbeat](#sftp-session-heartbeat-and-tcp-keepalive), core's one `SftpHeartbeat`, at the same interval, `SFTP_HEARTBEAT_INTERVAL_MS`:

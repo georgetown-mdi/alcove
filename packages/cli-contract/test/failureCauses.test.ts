@@ -239,6 +239,14 @@ describe("the stream field", () => {
       },
     ],
     [
+      "username",
+      {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana\u202e\u001b[2J",
+        credential: "password",
+      },
+    ],
+    [
       "path",
       { kind: "sftp-folder-missing", path: "/exchange/\u001b[2Jcounty" },
     ],
@@ -472,6 +480,13 @@ describe("the stream field", () => {
       },
       { kind: "sftp-sign-in-refused", username: "ana", credential: "key" },
       { kind: "sftp-sign-in-refused", username: "ana" },
+      { kind: "sftp-sign-in-unfinished", username: "ana", credential: "key" },
+      {
+        kind: "sftp-sign-in-unfinished",
+        username: "ana",
+        credential: "password",
+        timedOutMs: 30_000,
+      },
       { kind: "sftp-folder-missing", path: "/exchange/county" },
     ] as const satisfies ReadonlyArray<FailureCause>) {
       const line = JSON.stringify({

@@ -1417,6 +1417,7 @@ function relayedTerminalContent(
             // the exchange.
             cause.kind === "sftp-host-key-changed" ||
               cause.kind === "sftp-sign-in-refused" ||
+              cause.kind === "sftp-sign-in-unfinished" ||
               cause.kind === "sftp-folder-missing" ||
               // The columns are on the acceptor's columns step.
               (blankColumns !== undefined &&

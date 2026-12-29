@@ -32,6 +32,7 @@ import {
 } from "./sftp/sftpErrors";
 import { connectBrowserSsh, onHostKeyFromVerifier } from "./browserSshClient";
 import { BrowserSftpPasswordMissingError } from "./browserSftpSignInRefusal";
+import { BrowserSshSignInUnfinishedError } from "./browserSshErrors";
 import { Buffer } from "./sshLibrary";
 import { SftpOpenFlags } from "./sftp/sftpPacket";
 
@@ -103,7 +104,8 @@ export type BrowserSftpTransportOptions = BrowserSshCredential & {
 
 /**
  * The connect deadline ran out before an SFTP session was established, tagged
- * with the `sftp-connect-timed-out` cause its message states.
+ * with the `sftp-connect-timed-out` cause its message states. One that runs out
+ * during the sign-in is a {@link BrowserSshSignInUnfinishedError} instead.
  */
 export class BrowserSftpConnectTimeoutError extends TimeoutError {
   constructor(
@@ -574,10 +576,17 @@ export class BrowserSftpTransport implements FileTransportClient {
     const timeoutMs = connectTimeoutMs(options["readyTimeout"]);
 
     const { handshake } = dialing;
+    let signingIn = false;
     const timer = setTimeout(
       () =>
         handshake.abort(
-          new BrowserSftpConnectTimeoutError("handshake", timeoutMs),
+          signingIn
+            ? new BrowserSshSignInUnfinishedError(
+                username,
+                credential.key === undefined ? "password" : "key",
+                { timedOutMs: timeoutMs },
+              )
+            : new BrowserSftpConnectTimeoutError("handshake", timeoutMs),
         ),
       timeoutMs,
     );
@@ -588,6 +597,9 @@ export class BrowserSftpTransport implements FileTransportClient {
         relayUrl: this.options.relayUrl,
         username,
         onHostKey: onHostKeyFromVerifier(verify),
+        onSigningIn: (value) => {
+          signingIn = value;
+        },
         signal: handshake.signal,
       });
     } finally {

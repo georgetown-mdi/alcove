@@ -36,6 +36,13 @@ import {
 import { managedStandingConditionView } from "@recurring/managedStandingConditionModel";
 
 import {
+  BrowserSshAuthenticationRefusedError,
+  BrowserSshConnectionsRefusedError,
+  BrowserSshRelayClosedError,
+  BrowserSshSignInUnfinishedError,
+  SIGN_IN_KEY_STEP,
+} from "@psi/transport/browserSsh/browserSshErrors";
+import {
   ManagedInputError,
   ManagedInputFileMissingError,
   ManagedInputFileTooLargeError,
@@ -58,7 +65,6 @@ import {
   recordRelaysLeftOut,
   withPeerRelaysLeftOut,
 } from "@psi/transport/iceGathering";
-import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { DEFAULT_RELAY_SWITCH_LABEL } from "@psi/transport/defaultRelaySwitch";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
@@ -1262,6 +1268,50 @@ describe("classifyManagedRunFailure: a coordination server still holding this si
       expect(managedRunReinvites(failure)).toBe(false);
     },
   );
+});
+
+describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () => {
+  const stored = record({
+    ...SFTP_RECORD_FIELDS,
+    lastRun: failed("transport"),
+  });
+
+  test.each([
+    [
+      "a refused key",
+      new BrowserSshAuthenticationRefusedError("ana"),
+      "The SFTP server refused the key for user ana.",
+    ],
+    [
+      "a connection the server closed",
+      new BrowserSshSignInUnfinishedError("ana", "key", { serverEnded: true }),
+      "The SFTP server closed the connection during the sign-in for user ana.",
+    ],
+    [
+      "a connection the relay closed",
+      new BrowserSshSignInUnfinishedError("ana", "key", {
+        cause: new BrowserSshRelayClosedError(1001, "", true),
+      }),
+      "The connection to the SFTP server ended during the sign-in for user ana.",
+    ],
+  ])("states %s with its own step, and no other", (_name, error, statement) => {
+    const failure = classifyAgainstOneRecord(
+      error,
+      stored,
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure).toMatchObject({
+      kind: "sftp-sign-in",
+      title: "Could not sign in to the SFTP server",
+      recovery: "none",
+    });
+    expect(failure.message).toContain(`${statement} ${SIGN_IN_KEY_STEP}`);
+    expect(failure.message).not.toMatch(/try again|temporary|re-invite/i);
+    expect(failure.reportedCause).toBeUndefined();
+    expect(managedRunReinvites(failure)).toBe(false);
+  });
 });
 
 describe("classifyManagedRunFailure: an SFTP server refusing connections", () => {
@@ -2699,6 +2749,7 @@ describe("the launch error a classified state shows", () => {
     "no-direct-connection": "attributed",
     "sftp-connections-refused": "withheld",
     "role-taken": "withheld",
+    "sftp-sign-in": "withheld",
     "message-write-unconfirmed": "attributed",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",

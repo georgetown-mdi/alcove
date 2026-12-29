@@ -4,6 +4,7 @@ import {
   BrowserSshHostKeyRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshSignInUnfinishedError,
   BrowserSshSubsystemRefusedError,
   noCommonAlgorithmError,
 } from "./browserSshErrors";
@@ -48,6 +49,9 @@ export type BrowserSshConnectOptions = BrowserSshCredential & {
    * signs anything; resolving `false` ends the session.
    */
   onHostKey: (hostKey: BrowserSshHostKey) => boolean | Promise<boolean>;
+  /** Called with `true` just before the credential is offered, and with
+   * `false` once the server has answered it. */
+  onSigningIn?: (signingIn: boolean) => void;
   /**
    * Stops the connection at any step, `onHostKey` included: it closes the relay
    * socket and rejects with the signal's reason, and nothing more reaches the
@@ -140,21 +144,39 @@ function connectSession(
   return connecting;
 }
 
+/** SSH_MSG_DISCONNECT (RFC 4253, section 11.1). */
+const DISCONNECT_MESSAGE_TYPE = 1;
+/** SSH_MSG_USERAUTH_REQUEST (RFC 4252, section 5). */
+const USERAUTH_REQUEST_MESSAGE_TYPE = 50;
 /** SSH_MSG_USERAUTH_FAILURE (RFC 4252, section 5.1). */
 const USERAUTH_FAILURE_MESSAGE_TYPE = 51;
 
 /**
- * A client session that keeps the sign-in methods the server's last
- * authentication failure named, which tell a refused password from a server
- * that takes none.
+ * A client session that keeps what an error cannot say: the sign-in methods the
+ * server's last authentication failure named, which tell a refused password
+ * from a server that takes none; whether the server disconnected; and whether
+ * a sign-in request was sent.
  */
 class BrowserSshClientSession extends SshClientSession {
   methodsServerOffered: ReadonlyArray<string> | undefined;
+  serverDisconnected = false;
+  signInSent = false;
+
+  override sendMessage(
+    ...args: Parameters<SshClientSession["sendMessage"]>
+  ): ReturnType<SshClientSession["sendMessage"]> {
+    // Set before the send: one that fails part way may have reached the server.
+    if (args[0].messageType === USERAUTH_REQUEST_MESSAGE_TYPE)
+      this.signInSent = true;
+    return super.sendMessage(...args);
+  }
 
   protected override handleMessage(
     ...args: Parameters<SshClientSession["handleMessage"]>
   ): ReturnType<SshClientSession["handleMessage"]> {
     const [message] = args;
+    if (message.messageType === DISCONNECT_MESSAGE_TYPE)
+      this.serverDisconnected = true;
     if (message.messageType === USERAUTH_FAILURE_MESSAGE_TYPE)
       this.methodsServerOffered = (
         message as { methodNames?: ReadonlyArray<string> }
@@ -222,9 +244,10 @@ function untilAborted<T>(
  * the caller, sign in with the non-extractable key or the password, and start
  * the `sftp` subsystem. Rejects with a named error from ./browserSshErrors.ts
  * when the server offers no algorithm in common, the host key or the sign-in
- * is refused, the subsystem is refused, the server refuses the connection in
- * place of identifying itself, or the relay closes, and with the
- * signal's reason when `options.signal` aborts first.
+ * is refused, the connection ends during the sign-in, the subsystem is
+ * refused, the server refuses the connection in place of identifying itself, or
+ * the relay closes, and with the signal's reason when `options.signal` aborts
+ * first.
  */
 export async function connectBrowserSsh(
   options: BrowserSshConnectOptions,
@@ -243,6 +266,11 @@ export async function connectBrowserSsh(
     ),
   );
   let hostKey: BrowserSshHostKey | undefined;
+  let signingIn = false as boolean;
+  const setSigningIn = (value: boolean) => {
+    signingIn = value;
+    options.onSigningIn?.(value);
+  };
   session.onAuthenticating((event) => {
     if (event.authenticationType !== SshAuthenticationType.serverPublicKey)
       return;
@@ -269,12 +297,14 @@ export async function connectBrowserSsh(
     if (!serverAccepted || hostKey === undefined)
       throw new BrowserSshHostKeyRefusedError();
     const acceptedHostKey = hostKey;
+    setSigningIn(true);
     const authenticated = await authenticateClient(
       session,
       options.username,
       options,
     );
     signal?.throwIfAborted();
+    setSigningIn(false);
     if (!authenticated) throw signInRefusal(session, options.username, options);
     const channel = await session.openChannel("session");
     signal?.throwIfAborted();
@@ -293,6 +323,10 @@ export async function connectBrowserSsh(
   try {
     ({ channel, acceptedHostKey } = await untilAborted(establish(), signal));
   } catch (error) {
+    // Read ahead of the disposals, which end both.
+    const offeredNothing =
+      !session.signInSent && !session.isClosed && stream.isOpen;
+    const serverEnded = session.serverDisconnected || stream.targetEnded;
     session.dispose();
     stream.dispose();
     if (signal?.aborted) throw signal.reason as Error;
@@ -300,6 +334,14 @@ export async function connectBrowserSsh(
     // the page as a failed target.
     if (stream.connectionsRefused)
       throw new BrowserSshConnectionsRefusedError({ cause: error });
+    // With nothing offered and the connection standing, the failure is this
+    // side's own, a key it cannot sign with, and is reported as itself.
+    if (signingIn && !offeredNothing)
+      throw new BrowserSshSignInUnfinishedError(
+        options.username,
+        options.key === undefined ? "password" : "key",
+        { serverEnded, cause: stream.endError ?? error },
+      );
     throw noCommonAlgorithmError(error) ?? stream.closeError ?? error;
   }
 

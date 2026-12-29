@@ -337,7 +337,9 @@ An SFTP message write that was not confirmed ends it too, since a run in a
 folder that may hold an unconfirmed message cannot go on from it; a
 failed-closed handshake that wraps one is treated as the handshake.
 The refused sign-in is offered once in a window for a second reason: repeated
-refusals can lock the account.
+refusals can lock the account. A sign-in that ended before it succeeded ends
+the occupancy too, whatever ended it, since the credential may have been
+offered and a server can refuse one by closing the connection.
 
 Networks that let no direct connection open are tried again although a relay is
 what usually clears them: a partner whose app reloaded as the connection opened

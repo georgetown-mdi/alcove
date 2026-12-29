@@ -33,7 +33,7 @@ test.each<[string, Event[], DialEnding | undefined]>([
   [
     "the connect timer after the key exchange",
     ["handshake", TIMED_OUT],
-    "connect-timed-out",
+    "sign-in-timed-out",
   ],
   [
     "a keepalive timeout after sign-in",
@@ -48,9 +48,21 @@ test.each<[string, Event[], DialEnding | undefined]>([
   ],
   [
     "a server's disconnect during sign-in",
-    ["handshake", { code: 2 }, REFUSED],
-    undefined,
+    ["handshake", { code: 2 }],
+    "sign-in-dropped",
   ],
+  [
+    "a reset during sign-in",
+    ["handshake", { level: "client-socket", code: "ECONNRESET" }],
+    "sign-in-dropped",
+  ],
+  [
+    "a connection closed during sign-in with no error",
+    ["handshake"],
+    "sign-in-dropped",
+  ],
+  ["a connection closed before the key exchange", [], undefined],
+  ["a connection lost after sign-in", ["handshake", "ready"], undefined],
 ])("%s", (_, events, expected) => {
   const client = new EventEmitter();
   client.on("error", () => {});

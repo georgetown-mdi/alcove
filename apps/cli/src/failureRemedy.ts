@@ -403,11 +403,13 @@ const CREDENTIAL_OPTIONS = {
 } as const;
 
 /** A retry with the same credential is refused the same way, so each step
- * changes something first. */
-const signInRefusedStep = (
-  { credential }: FailureCauseOfKind<"sftp-sign-in-refused">,
+ * changes something first. A sign-in the server did not finish may have been
+ * refused or not, so its step says to check first. */
+const signInStep = (
+  cause: FailureCauseOfKind<"sftp-sign-in-refused" | "sftp-sign-in-unfinished">,
   { sftpSettings }: RemedyContext,
 ): string => {
+  const { credential } = cause;
   const onCommandLine = sftpSettings === "command-line";
   if (credential === undefined)
     return onCommandLine
@@ -418,6 +420,22 @@ const signInRefusedStep = (
   const setWhere = onCommandLine
     ? CREDENTIAL_OPTIONS[credential]
     : "under connection.server";
+  if (cause.kind === "sftp-sign-in-unfinished")
+    return (
+      `Check the username and ${
+        credential === "password"
+          ? "password"
+          : credential === "key"
+            ? "private key"
+            : "the credentials"
+      } this run signs in with (${setWhere}) before you run again: a server ` +
+      "can refuse a wrong one this way, and repeats can lock the account. If " +
+      "they are correct, run again" +
+      (cause.timedOutMs === undefined
+        ? ", and if it stops here again, "
+        : " with a longer --connection-timeout, and if it stops here again, ") +
+      "ask the server's administrator why."
+    );
   return (
     `Correct the username or ${
       credential === "password"
@@ -990,7 +1008,8 @@ export const CLI_FAILURE_REMEDIES: {
   "sftp-server-not-ssh": ({ answer }) => SFTP_SERVER_NOT_SSH_REMEDIES[answer],
   "sftp-connections-refused": () => SFTP_CONNECTIONS_REFUSED_REMEDY,
   "sftp-server-unreachable": serverUnreachableStep,
-  "sftp-sign-in-refused": signInRefusedStep,
+  "sftp-sign-in-refused": signInStep,
+  "sftp-sign-in-unfinished": signInStep,
   "sftp-folder-missing": sftpFolderMissingStep,
   "sftp-key-exchange-unsupported": ({ missing }) =>
     "Ask the server's administrator to enable an ECDH or Diffie-Hellman " +
@@ -1071,6 +1090,7 @@ const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
   "shared-secret-unusable",
   "sftp-server-unreachable",
   "sftp-sign-in-refused",
+  "sftp-sign-in-unfinished",
   "sftp-host-key-not-pinned",
   "sftp-host-key-not-read",
   "sftp-host-key-changed",

@@ -61,6 +61,7 @@ afterEach(() => {
 function run({
   host = srv.host,
   port = srv.port,
+  hostKeyFingerprint = srv.hostKeyFingerprint,
   password,
   folder = remotePath(srv, NS),
   maxReconnectAttempts = 0,
@@ -68,6 +69,7 @@ function run({
 }: {
   host?: string;
   port?: number;
+  hostKeyFingerprint?: string;
   password?: string;
   folder?: string;
   maxReconnectAttempts?: number;
@@ -82,7 +84,7 @@ function run({
   return startCli({
     args: [
       "--server-host-key-fingerprint",
-      srv.hostKeyFingerprint,
+      hostKeyFingerprint,
       secret === undefined ? "--server-private-key" : "--server-password",
       `@${credential}`,
       "--max-reconnect-attempts",
@@ -191,6 +193,41 @@ test("a refused password is offered once, and names the user and never the passw
   expect(finished.stderr).not.toContain(WRONG_PASSWORD);
   expect(finished.fd3).not.toContain(WRONG_PASSWORD);
 });
+
+inProcessOnly(
+  "a password the server closes the connection on is offered once, and not called refused",
+  async () => {
+    const own = await startInProcessSftpServer();
+    own.refuseSignIns("drop");
+    try {
+      const { host, port, hostKeyFingerprint, remoteRoot } = own.handle;
+      const finished = await run({
+        host,
+        port,
+        hostKeyFingerprint,
+        password: WRONG_PASSWORD,
+        folder: remoteRoot,
+        maxReconnectAttempts: 3,
+      });
+      expect(own.passwordsOffered(), describeCliRun("run", finished)).toBe(1);
+      const terminal = terminalOf(finished);
+      expect(headlineOf(terminal)).toBe(
+        "The SFTP server closed the connection during the sign-in for user usera.",
+      );
+      expect(terminal.cause).toEqual({
+        kind: "sftp-sign-in-unfinished",
+        username: "usera",
+        credential: "password",
+      });
+      expect(terminal.nextStep).toContain("Check the username and password");
+      expect(finished.exitCode).toBe(69);
+      expect(finished.stderr).not.toContain(WRONG_PASSWORD);
+      expect(finished.fd3).not.toContain(WRONG_PASSWORD);
+    } finally {
+      await own.stop();
+    }
+  },
+);
 
 const ROW = {
   first_name: "Bob",

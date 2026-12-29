@@ -22,6 +22,7 @@ import {
 import {
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
+  BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   HOST_KEY_MISMATCH_TITLE,
@@ -98,6 +99,13 @@ describe("a browser SFTP sign-in refusal", () => {
     {
       name: "a refused password",
       error: () => new BrowserSshPasswordRefusedError("ana"),
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      step: passwordStep,
+      stepOutsideApp: undefined,
+    },
+    {
+      name: "a password sign-in whose connection ended",
+      error: () => new BrowserSshSignInUnfinishedError("ana", "password"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       step: passwordStep,
       stepOutsideApp: undefined,

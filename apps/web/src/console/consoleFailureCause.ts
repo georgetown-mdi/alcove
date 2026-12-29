@@ -890,6 +890,20 @@ const CONSOLE_FAILURE_REMEDIES: {
       } in the SFTP connection, then run the exchange again. Running it ` +
       "again unchanged is refused the same way.",
   }),
+  "sftp-sign-in-unfinished": ({ credential }) => ({
+    title: SFTP_SIGN_IN_REFUSED_TITLE,
+    remedy:
+      `Check the username and ${
+        credential === "key"
+          ? "private key"
+          : credential === "password"
+            ? "password"
+            : "credentials"
+      } in the SFTP connection before you run the exchange again: a server ` +
+      "can refuse a wrong one this way, and repeats can lock the account. If " +
+      "they are correct and it stops here again, ask the server's " +
+      "administrator why.",
+  }),
   // An invitation made over a file already in the working folder takes its
   // connection from that file; one accepted over it, from the accept page.
   "sftp-folder-missing": (_cause, { keptConfiguration, seat }) => ({

@@ -22,6 +22,10 @@ import {
   tickManagedSchedules,
 } from "@psi/managed/managedScheduleRunner";
 import {
+  BrowserSshAuthenticationRefusedError,
+  BrowserSshSignInUnfinishedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
+import {
   MANAGED_LOCAL_STATE_VERSION,
   partitionReadableManagedLocalState,
 } from "@psi/managed/managedLocalStateShape";
@@ -49,7 +53,6 @@ import {
   reconstructRecordFromArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import { APP_UPDATE_TAKEOVER_WAIT_MS } from "@psi/managed/managedAppUpdate";
-import { BrowserSshAuthenticationRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { ManagedExchangeExpiredError } from "@psi/managed/managedExpiry";
 import { ManagedExchangeLockUnavailableError } from "@psi/managed/managedExchangeLock";
@@ -1403,20 +1406,30 @@ describe("a window whose run refused the data channel the partner opened", () =>
   });
 });
 
-test("a sign-in the SFTP server refused is offered once in a window", async () => {
-  const runner = harness({
-    records: [recordWith(SFTP_RECORD_FIELDS)],
-    startAt: "2026-01-06T14:00:00.000Z",
-    script: [
-      { kind: "fail", error: new BrowserSshAuthenticationRefusedError("ana") },
-      ...noShowScript(),
-    ],
-  });
-  const [entry] = await tickManagedSchedules(runner.seams);
+test.each([
+  ["refused", new BrowserSshAuthenticationRefusedError("ana")],
+  [
+    "closed the connection in",
+    new BrowserSshSignInUnfinishedError("ana", "key"),
+  ],
+  [
+    "did not finish in time",
+    new BrowserSshSignInUnfinishedError("ana", "key", { timedOutMs: 30_000 }),
+  ],
+])(
+  "a sign-in the SFTP server %s is offered once in a window",
+  async (_, error) => {
+    const runner = harness({
+      records: [recordWith(SFTP_RECORD_FIELDS)],
+      startAt: "2026-01-06T14:00:00.000Z",
+      script: [{ kind: "fail", error }, ...noShowScript()],
+    });
+    const [entry] = await tickManagedSchedules(runner.seams);
 
-  expect(entry.attempts).toBe(1);
-  expect(entry.disposition).toBe("failed");
-});
+    expect(entry.attempts).toBe(1);
+    expect(entry.disposition).toBe("failed");
+  },
+);
 
 describe("a window whose run could not confirm a message write", () => {
   const cause = {

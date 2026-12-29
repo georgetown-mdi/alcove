@@ -988,8 +988,8 @@ function attemptProvesContact(
  * token saved or whose token or id the provider refused, a signing identity
  * this browser does not hold, a signing certificate either party refused, a
  * data channel the partner opened that can lose or reorder a message, a sign-in
- * the SFTP server refused, which repeats can turn into a locked account, an
- * input file that is there and cannot be used, a terms shortfall, a refused
+ * the SFTP server refused or did not finish, which repeats can turn into a
+ * locked account, an input file that is there and cannot be used, a terms shortfall, a refused
  * disclosure, a relay key registration the registrar refused, a failed rotation
  * persist, a rotation the safety check refused over a replaced secret, a
  * partner that could not save the secret this side saved, or a handshake that
@@ -1061,7 +1061,8 @@ function managedScheduleWindowVerdict(
       error.outcome.kind !== "unavailable") ||
     blankColumnsStoppedOver(error) !== undefined ||
     failureCauseOf(error)?.kind === "message-write-unconfirmed" ||
-    failureCauseOf(error)?.kind === "sftp-sign-in-refused"
+    failureCauseOf(error)?.kind === "sftp-sign-in-refused" ||
+    failureCauseOf(error)?.kind === "sftp-sign-in-unfinished"
   )
     return { disposition: "failed", retryable: false, provesContact };
   return { disposition: "failed", retryable, provesContact };

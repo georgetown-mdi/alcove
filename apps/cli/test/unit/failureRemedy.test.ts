@@ -462,6 +462,20 @@ const SAMPLES: {
     },
     { kind: "sftp-sign-in-refused", username: "ana" },
   ],
+  "sftp-sign-in-unfinished": [
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "password",
+    },
+    {
+      kind: "sftp-sign-in-unfinished",
+      username: "ana",
+      credential: "key",
+      timedOutMs: 30_000,
+    },
+    { kind: "sftp-sign-in-unfinished", username: "ana" },
+  ],
   "sftp-folder-missing": [
     { kind: "sftp-folder-missing", path: "/exchange/county" },
   ],
@@ -1609,6 +1623,24 @@ test("a refused SFTP sign-in names what to change, and that a retry alone does n
     expect(step).toContain("Running again unchanged is refused the same way.");
 });
 
+test("a sign-in the server did not finish is checked before a rerun, and never called refused", () => {
+  const steps = SAMPLES["sftp-sign-in-unfinished"].map((cause) =>
+    remedyForCause(cause),
+  );
+  expect(steps).toEqual([
+    expect.stringMatching(/^Check the username and password .*run again, and/),
+    expect.stringMatching(
+      /^Check the username and private key .*with a longer --connection-timeout/,
+    ),
+    expect.stringContaining("Set the password or private key"),
+  ]);
+  for (const step of steps.slice(0, 2)) {
+    expect(step).toContain("before you run again");
+    expect(step).toContain("lock the account");
+    expect(step).not.toContain("is refused the same way");
+  }
+});
+
 test("an unreached SFTP server's step follows how it failed", () => {
   expect(
     SAMPLES["sftp-server-unreachable"].map((cause) => remedyForCause(cause)),
@@ -1622,6 +1654,7 @@ test("an unreached SFTP server's step follows how it failed", () => {
 const SFTP_SETTING_CAUSES = [
   ...SAMPLES["sftp-server-unreachable"],
   ...SAMPLES["sftp-sign-in-refused"],
+  ...SAMPLES["sftp-sign-in-unfinished"],
   ...SAMPLES["sftp-host-key-not-pinned"],
   ...SAMPLES["sftp-host-key-not-read"],
   ...SAMPLES["sftp-host-key-changed"],
