@@ -48,8 +48,7 @@ const RELAY_ADDRESS_LINK_LABEL = "WebSocket relay address: ";
 const relayAddressLink = ({ url }: Pick<ClientDial, "url">): string =>
   fittedCauseLink(RELAY_ADDRESS_LINK_LABEL, url);
 
-/** @internal exported for testing */
-export const CLI_WEBSOCKET_RELAY_APP: WebSocketRelayApp = {
+const CLI_WEBSOCKET_RELAY_APP: WebSocketRelayApp = {
   openSocket: (url) => new WebSocket(url),
   limits: {
     pairingTimeoutMs: DEFAULT_RENDEZVOUS_TIMEOUT_MS,

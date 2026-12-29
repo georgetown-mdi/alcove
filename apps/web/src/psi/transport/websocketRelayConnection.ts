@@ -70,8 +70,7 @@ function relayAddressRefusal(
   }
 }
 
-/** @internal exported for testing */
-export const WEB_WEBSOCKET_RELAY_APP: WebSocketRelayApp = {
+const WEB_WEBSOCKET_RELAY_APP: WebSocketRelayApp = {
   openSocket: (url) => new WebSocket(url),
   limits: {
     pairingTimeoutMs: DEFAULT_WEBRTC_PEER_TIMEOUT_MS,

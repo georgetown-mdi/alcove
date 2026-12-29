@@ -195,7 +195,7 @@ const CLOSE_ANSWER_TIMEOUT_MS = 10_000;
  * The relay closes the partner with 4000 on any code but 1000, so a partner
  * never reads a failure as delivery.
  */
-export const RELAY_ABANDON_CLOSE_CODE = 4000;
+const RELAY_ABANDON_CLOSE_CODE = 4000;
 
 const SOCKET_OPEN = 1;
 const SOCKET_CLOSING = 2;
@@ -287,10 +287,8 @@ function connectionLost(
  * had `opened` or not. After a cut rotation a refused proof is the state
  * docs/spec/WEBSOCKET_RELAY.md, "A one-sided allocation", describes, where
  * replacing the relay key would refuse the partner instead.
- *
- * @internal exported for testing
  */
-export function relaySetupCloseCause(
+function relaySetupCloseCause(
   {
     source,
     afterCutRotation,
