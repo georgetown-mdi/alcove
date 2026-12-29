@@ -418,6 +418,46 @@ describe("a warning that names this side's own path beside a partner's text", ()
       expect(redactAndRenderWarning(unmarked)).toContain(ESCAPED_WINDOWS_PATH);
   });
 
+  const BEGIN = "-----BEGIN PRIVATE KEY-----";
+  const BODY = "\nc2VjcmV0\n";
+  const BLOCK = `${BEGIN}${BODY}-----END PRIVATE KEY-----`;
+  const REDACTED = "[redacted private key]";
+
+  it.each([
+    [
+      "BEGIN ends this party's part and the body is in the next",
+      messageWithOperatorText`at ${operatorSuppliedText(`C:\\a\\${BEGIN}`)}${BODY}`,
+      `at C:\\\\a\\\\${REDACTED}`,
+    ],
+    [
+      "BEGIN ends the other part and the body is in this party's",
+      messageWithOperatorText`at ${`a\\${BEGIN}`}${operatorSuppliedText(BODY)}`,
+      `at a\\\\${REDACTED}`,
+    ],
+    [
+      "the BEGIN marker starts in this party's part",
+      messageWithOperatorText`at ${operatorSuppliedText("C:\\a\\-----BEGIN PRIV")}${`ATE KEY-----${BODY}`}`,
+      `at C:\\\\a\\\\${REDACTED}`,
+    ],
+    [
+      "the BEGIN marker starts in the other part",
+      messageWithOperatorText`at ${"a\\-----BEGIN PRIV"}${operatorSuppliedText(`ATE KEY-----${BODY}`)}`,
+      `at a\\\\${REDACTED}`,
+    ],
+    [
+      "a whole key is in the other part",
+      messageWithOperatorText`${BLOCK} at ${operatorSuppliedText(WINDOWS_PATH)}`,
+      `${REDACTED} at ${ESCAPED_WINDOWS_PATH}`,
+    ],
+    [
+      "a whole key is in this party's part",
+      messageWithOperatorText`${operatorSuppliedText(BLOCK)} at ${operatorSuppliedText(WINDOWS_PATH)}`,
+      `${REDACTED} at ${ESCAPED_WINDOWS_PATH}`,
+    ],
+  ])("redacts and escapes it whole where %s", (_label, warning, shown) => {
+    expect(redactAndRenderWarning(warning)).toBe(shown);
+  });
+
   it("replaces the control class, line separators and lone surrogates in the path", () => {
     const rendered = redactAndRenderWarning(
       messageWithOperatorText`at ${operatorSuppliedText(

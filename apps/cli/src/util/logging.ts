@@ -22,7 +22,10 @@ import {
   messageWithOperatorText,
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  redactAndRenderWarning,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   restrictNewFileToOwnerOnWindows,
@@ -339,7 +342,9 @@ export function configureLogFile(logFilePath: string): LogSink {
         loss.lost++;
         if (loss.lost === 1)
           writeStderrLine(
-            `log file ${normalized} write error: ` +
+            redactAndRenderWarning(
+              messageWithOperatorText`log file ${operatorSuppliedText(normalized)} write error: `,
+            ) +
               sanitizeErrorForDisplay(err) +
               ". Lines that cannot be written to it are counted, and the " +
               "count is reported before the command ends.\n",
@@ -514,7 +519,7 @@ function summarizeLogFileLoss(
   } could not be written to log file ${operatorSuppliedText(
     loss.path,
   )}, and the file is missing them. Check the disk or mount holding the file before the next run.`;
-  writeStderrLine(`${notice.text}\n`);
+  writeStderrLine(`${redactAndRenderWarning(notice)}\n`);
   return { notice, lostLines };
 }
 

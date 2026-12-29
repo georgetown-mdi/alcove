@@ -260,14 +260,18 @@ export function redactAndRenderOperatorSuppliedText(
  * {@link redactAndSanitizeForDisplay} for a whole warning, under the one budget
  * every warning sink applies ({@link WARNING_MESSAGE_MAX_DISPLAY_LENGTH}): a
  * span the operator supplied is rendered as typed and every other escaped. A
- * plain string is escaped whole.
+ * plain string is escaped whole, and so is a message whose joined text
+ * redaction changes, since a key block can cross spans.
  */
 export function redactAndRenderWarning(
   message: string | MessageWithOperatorText,
 ): Displayable {
-  return renderSpans(displaySpansOf(message), {
-    maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
-  });
+  const spans = displaySpansOf(message);
+  const text = spans.map((span) => span.text).join("");
+  const options = { maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH };
+  return holdsPrivateKeyMaterial(text)
+    ? redactAndSanitizeForDisplay(text, options)
+    : renderSpans(spans, options);
 }
 
 /**
