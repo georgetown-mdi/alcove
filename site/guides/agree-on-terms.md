@@ -119,7 +119,7 @@ More detail: [What the coordination server, relays and SFTP server can observe](
 | | Web app | Console | Command line |
 | --- | --- | --- | --- |
 | The invitation lasts | 1 hour by default; up to 1 year | 1 hour by default; up to 1 year | 1 hour by default; up to 365 days |
-| Each side waits for the other | 1 hour over SFTP; 10 minutes over WebRTC. Either ends sooner if the invitation expires first. Then **Keep waiting** to wait again, while the invitation is valid | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC |
+| Each side waits for the other | 1 hour over SFTP; 10 minutes over WebRTC. Either ends sooner if the invitation expires first. Then **Keep waiting** to wait again, while the invitation is valid | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC | 1 hour over SFTP or a shared folder; 10 minutes over WebRTC. An online `alcove invite` waits until its invitation expires |
 
 The web app and console offer 1 hour, 6 hours, 1 day, 7 days, 30 days and 1 year. The invitation's lifetime is how long your partner has to accept it and run the first exchange.
 

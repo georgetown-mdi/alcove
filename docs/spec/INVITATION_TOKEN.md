@@ -306,15 +306,19 @@ The string bounds count UTF-16 code units through `maxCodeUnits` (`packages/docu
 4. Refuse an encoded string longer than `MAX_ENCODED_INVITATION_LENGTH`, with a `UsageError` naming the length and the remedy, so that an invitation the partner could not decode is never handed over.
    Fields that are each within bounds can exceed it together, a long `exclude` list among them.
 
-Alcove's inviters compute `expires` with `invitationExpires`: the moment the shared secret is minted plus the lifetime, as `Date.prototype.toISOString` writes it (millisecond precision, `Z`).
-The lifetime is `INVITATION_LIFETIME_SECONDS` (**3600**, one hour) unless the inviter sets one, and `assertInvitationLifetimeSeconds` refuses a lifetime that is not a finite positive number of seconds or exceeds `MAX_INVITATION_LIFETIME_SECONDS` (**31,536,000**, 365 days).
-That ceiling binds Alcove's inviters only: `encodeInvitation` checks that `expires` is in the future and nothing more, and `decodeInvitation` does not check the lifetime.
+Alcove's inviters compute `expires` with `invitationExpires`: the moment the invitation is encoded plus the lifetime, as `Date.prototype.toISOString` writes it (millisecond precision, `Z`).
+An online `alcove invite` sets it once any server it starts is up ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#server-provisioning-endpoint-call)); it encodes the invitation once before that too, to refuse one no partner could use, and discards it.
+The lifetime is `INVITATION_LIFETIME_SECONDS` (**3600**, one hour) unless the inviter sets one (`--expires-in`, or on an online `alcove invite` without it `--accept-timeout`), and `assertInvitationLifetimeSeconds` refuses a lifetime that is not a finite positive number of seconds or exceeds `MAX_INVITATION_LIFETIME_SECONDS` (**31,536,000**, 365 days).
+An online `alcove invite` waits for its partner for the time left until `expires` when the wait starts, and for at most `MAX_TIMEOUT_SECONDS` (**2,147,483**, about 24.8 days); a shorter `--accept-timeout` ends the wait sooner, with `expires` unchanged where `--expires-in` is given.
+The transport counts that wait from its own connection, so it can run past `expires` by the time connecting takes; the handshake refuses a partner who arrives then ([SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md#expires-enforcement-and-the-expiring-soon-advisory)).
+The lifetime ceiling binds Alcove's inviters only: `encodeInvitation` checks that `expires` is in the future and nothing more, and `decodeInvitation` does not check the lifetime.
 
 Alcove's inviters encode through `encodeUsableInvitation` (`packages/core/src/config/unusableInvitation.ts`), which first refuses a token the partner's Alcove would refuse for [a setting no exchange can use](#accepting) or [a character its connection endpoint may not hold](#characters-an-endpoint-may-not-hold), so that no such invitation is made.
 
 Limit: replacing or discarding an invitation from the inviter's screen stops its link connecting at once, with no confirmation step, as the screen says before the click.
 A partner already holding the old link is not told: their app keeps trying to connect until its wait for the inviter runs out, ten minutes by default (`--peer-timeout` sets it on the CLI), and then reports only that the inviter did not connect.
-The web app's advice is then to have the inviter open their invitation page again and wait on the same link, or to ask for a new invitation if the inviter no longer has it; the CLI's is to check that the inviter has started their side and run again.
+The web app's advice is then to have the inviter open their invitation page or start their command again and wait on the same invitation; the CLI's is to check that the inviter has started their side and run again.
+Both say to ask for a new invitation if the inviter's online `alcove invite` has stopped or the inviter no longer has their page, since the accepting side cannot tell which of the two the inviter uses.
 
 ## Decoding
 

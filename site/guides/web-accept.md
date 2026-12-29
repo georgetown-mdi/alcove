@@ -86,7 +86,7 @@ Choose **Start exchange**. The status panel shows **Connecting to your partner**
 > [!WARNING]
 > Keep this tab open until the exchange completes: closing or reloading either tab stops it for both of you.
 
-Over WebRTC, if your partner's page is not open, the screen shows **Your partner's page did not answer**. Ask your partner to open their invitation page again, then choose **Keep waiting**. If they no longer have it, ask them for a new invitation.
+Over WebRTC, if your partner's side is not waiting, the screen shows **Your partner did not connect**. Ask your partner to open their invitation page or start their command again, then choose **Keep waiting**. If they no longer have that page, or their `alcove invite` command was waiting for you and has stopped, ask them for a new invitation.
 
 If the screen shows **Your networks did not allow a direct connection**, turn on **Use this site's relay server** in the alert, ask your partner to start their side again, then choose **Try again**. The run uses the same invitation, name and file, so you do not enter them again. If your partner sends a new invitation, accept that one instead and turn the relay on there.
 

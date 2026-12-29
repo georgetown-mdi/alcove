@@ -21,6 +21,7 @@ import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing/consent/linkageTerm
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { validateInvite } from "../../src/commands/invite";
+import { mintedInvitation } from "../mintedInvitation";
 import { saveConfig } from "../../src/config";
 import { renderExchangeDisclosure } from "../../src/exchangeDisclosure";
 import {
@@ -129,7 +130,9 @@ async function inviteFromConfig(
     );
     return {
       block: printed.slice(start + 1, end === -1 ? undefined : end),
-      minted: (await decodeInvitation(ready.invitation)).linkageTerms,
+      minted: (
+        await decodeInvitation((await mintedInvitation(ready)).invitation)
+      ).linkageTerms,
     };
   } finally {
     infoSpy.mockRestore();

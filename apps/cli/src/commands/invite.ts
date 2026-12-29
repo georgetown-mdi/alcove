@@ -5,6 +5,7 @@ import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   safeParseConnectionConfig,
   MAX_RELAY_LOCATOR_URLS,
+  MAX_TIMEOUT_WHOLE_DAYS,
   readRelayUrlValue,
   relayUrlPortRefusal,
   generateSharedSecret,
@@ -70,8 +71,9 @@ import {
 import type { InviteConfigSource } from "../config";
 import { invitedKeyContents } from "../keyFile";
 import { refuseOwnTermsEveryRunRefuses } from "../refusedRuns";
+import type { InvitationWaitEnd } from "../failureRemedy";
 import type { KeyStore } from "../keyStore";
-import { keyStoreWords } from "../keyStoreWords";
+import { keyStoreWords, sentenceStart } from "../keyStoreWords";
 import {
   addKeyStoreOptions,
   keyStoreFromFlags,
@@ -175,7 +177,6 @@ import {
   OWN_SPLIT_FOLDER_ARGUMENTS_TEMPLATE,
 } from "../invitationEndpoint";
 import {
-  DEFAULT_ACCEPT_TIMEOUT_SECONDS,
   logOnlineBootstrapOutcome,
   runOnlineBootstrap,
 } from "../onlineBootstrap";
@@ -257,14 +258,16 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
         type: "string",
         describe:
           "online only: how long to wait for the partner to accept before " +
-          `giving up (default: ${DEFAULT_ACCEPT_TIMEOUT_SECONDS}s, ` +
-          `${MAX_TIMEOUT_HELP}). ` +
+          "giving up (default: until the invitation expires, " +
+          `${MAX_TIMEOUT_HELP}). Without --expires-in, the invitation also ` +
+          "expires after this long. " +
           DURATION_VALUE_HELP,
       })
       .option("expires-in", {
         type: "string",
         describe:
-          "override the invitation lifetime (default: 1 hour, maximum: 365d). " +
+          "override the invitation lifetime (default: 1 hour, or an online " +
+          "invitation's --accept-timeout, maximum: 365d). " +
           DURATION_VALUE_HELP,
       }),
     "invite",
@@ -850,8 +853,9 @@ type InviteReady =
       credentials: ResolvedConnectionCredentials;
       dataSpec: ResolvedDataSpec;
       prepared: PreparedExchange;
-      invitation: string;
-      expires: string;
+      /** Encodes the invitation, its lifetime starting at the call. */
+      mintInvitation: () => Promise<MintedInvitation>;
+      times: OnlineInvitationTimes;
       sharedSecret: string;
       keyStore?: KeyStore;
     }
@@ -892,13 +896,60 @@ type InviteReady =
       keyStore?: KeyStore;
     };
 
+/** How long an online invitation lasts and how long this command waits on it. */
+interface OnlineInvitationTimes {
+  lifetimeSeconds: number;
+  /** At most `lifetimeSeconds`. */
+  waitSeconds: number;
+  /** What sets `waitSeconds`. */
+  waitEnd: InvitationWaitEnd;
+}
+
+/**
+ * An online invitation's times from `--accept-timeout` and `--expires-in`: each
+ * holds as given, and either one alone sets both. The wait is cut to the
+ * lifetime and to {@link MAX_TIMEOUT_SECONDS}, the longest a timer holds.
+ *
+ * @internal exported for testing
+ */
+export function onlineInvitationTimes(
+  acceptTimeoutSeconds: number | undefined,
+  expiresInSeconds: number | undefined,
+): OnlineInvitationTimes {
+  const lifetimeSeconds =
+    expiresInSeconds ?? acceptTimeoutSeconds ?? INVITATION_LIFETIME_SECONDS;
+  if (
+    acceptTimeoutSeconds !== undefined &&
+    acceptTimeoutSeconds <= lifetimeSeconds
+  )
+    return {
+      lifetimeSeconds,
+      waitSeconds: acceptTimeoutSeconds,
+      waitEnd: "accept-timeout",
+    };
+  if (lifetimeSeconds > MAX_TIMEOUT_SECONDS)
+    return {
+      lifetimeSeconds,
+      waitSeconds: MAX_TIMEOUT_SECONDS,
+      waitEnd: "longest-wait",
+    };
+  return {
+    lifetimeSeconds,
+    waitSeconds: lifetimeSeconds,
+    waitEnd: expiresInSeconds === undefined ? "default-lifetime" : "expires-in",
+  };
+}
+
+const LONGEST_WAIT = `about ${MAX_TIMEOUT_WHOLE_DAYS} days`;
+
 /**
  * Validate and prepare an invitation without committing any side effect. Throws
- * (for the shared {@link runOrExit} mapper) on any failure; mints `expires` and
- * the shared secret at encode time, so the lifetime clock starts when the
- * shared secret exists, not at process entry.
+ * (for the shared {@link runOrExit} mapper) on any failure. An offline
+ * invitation's lifetime starts here, when its shared secret is minted; an
+ * online one's when the caller mints it, once the server is up.
  *
- * `expiresInSeconds`, when given, overrides the default 1-hour lifetime and is
+ * `expiresInSeconds`, when given, overrides the default 1-hour lifetime, or the
+ * one {@link onlineInvitationTimes} takes from `acceptTimeout`, and is
  * checked (rejecting a non-positive, fractional or over-ceiling value) before
  * any conflict gate, input read, or token mint.
  *
@@ -928,8 +979,7 @@ export async function validateInvite(
   // stream is process.stdin, which is single-use, so this exclusivity is
   // critical: merging the modes such that two loadInputRows calls could both
   // run would read stdin twice and silently yield empty rows the second time.
-  if (resolved.mode === "online")
-    return validateOnlineInvite(params, resolved, lifetimeSeconds);
+  if (resolved.mode === "online") return validateOnlineInvite(params, resolved);
 
   // Offline: the connection block is written as a placeholder to edit, not
   // built from a URL, so the connection overrides cannot take effect; say so
@@ -962,7 +1012,8 @@ export async function validateInvite(
 interface ValidateInviteParams {
   resolved: ReturnType<typeof resolveInvitePositionals>;
   options: CommonBootstrapOptions;
-  acceptTimeout: number;
+  /** `--accept-timeout`, in seconds; an offline invitation does not use it. */
+  acceptTimeout?: number;
   expiresInSeconds?: number;
   linkageStrategy?: LinkageStrategy;
   /** The field delimiter this run reads its input by and, on the online path,
@@ -996,7 +1047,6 @@ type InputRows = Awaited<ReturnType<typeof loadInputRows>>;
 async function validateOnlineInvite(
   params: ValidateModeParams,
   resolved: Extract<ResolvedInvite, { mode: "online" }>,
-  lifetimeSeconds: number,
 ): Promise<InviteReady> {
   const {
     options,
@@ -1019,10 +1069,11 @@ async function validateOnlineInvite(
   // because validateInvite is exported and driven with a raw numeric
   // acceptTimeout that does not pass through that parse (invite.test.ts,
   // "validateInvite: a non-positive accept-timeout is rejected").
-  if (acceptTimeout <= 0)
+  if (acceptTimeout !== undefined && acceptTimeout <= 0)
     throw new UsageError(
       `accept-timeout must be a positive duration; got ${acceptTimeout}s`,
     );
+  const times = onlineInvitationTimes(acceptTimeout, params.expiresInSeconds);
   // Detect a pre-existing config or key file before anything else so a
   // bootstrap never clobbers either partway through an exchange. Reusing a
   // pre-existing config as the linkage-terms source is a documented remaining
@@ -1043,7 +1094,7 @@ async function validateOnlineInvite(
   // --accept-timeout is not merged in: this connection is what the bootstrap
   // persists, and an accept-only wait written as the config's peer_timeout_ms
   // would silently become the budget of every later recurring run. It reaches
-  // this run alone, through runOnlineBootstrap's runOnlyPeerTimeoutSeconds.
+  // this run alone, through runOnlineBootstrap's issueInvitation.
   const serverURL = isWebAppAddress(url)
     ? await resolveWebAppSignalingServer(url)
     : url;
@@ -1149,26 +1200,21 @@ async function validateOnlineInvite(
     params,
   );
 
-  // --accept-timeout is this run's arrival budget unconditionally, since it
-  // is always set (by the flag or its default), so a --peer-timeout typed
-  // here does not bound this wait. This line prints before the partner has
+  // A --peer-timeout typed here does not bound this wait, whether or not
+  // --accept-timeout is given. This line prints before the partner has
   // accepted and the configuration exists, so it states only this run's wait;
   // persistedPeerBudgetNotice states the saved budget once it is written.
   if (options.peerTimeout !== undefined)
     log.info(
       "--peer-timeout does not bound this online invitation: " +
-        `--accept-timeout (${acceptTimeout}s) is how long this run waits ` +
-        "for your partner to accept.",
+        thisRunsWaitSentence(times),
     );
 
-  // An accept-timeout longer than the token's lifetime would keep waiting at
-  // the rendezvous past the point the token can be honored. Compare against
-  // the resolved lifetime so an --expires-in override is respected here too.
-  if (acceptTimeout > lifetimeSeconds)
+  if (acceptTimeout !== undefined && acceptTimeout > times.lifetimeSeconds)
     log.info(
-      `--accept-timeout (${acceptTimeout}s) exceeds the invitation ` +
-        `lifetime (${lifetimeSeconds}s); the token will expire ` +
-        "first and a later acceptance will be rejected.",
+      `--accept-timeout (${acceptTimeout}s) is longer than --expires-in ` +
+        `(${times.lifetimeSeconds}s), so this command stops waiting when the ` +
+        "invitation expires.",
     );
 
   const rows = await loadInputRows(input, {
@@ -1190,9 +1236,9 @@ async function validateOnlineInvite(
       ? await openEmptyKeyStore(params.keyStoreConfig)
       : undefined;
 
-  const { invitation, expires, sharedSecret } = await mintInvitation(
-    lifetimeSeconds,
-    {
+  const sharedSecret = generateSharedSecret();
+  const mintInvitation = (): Promise<MintedInvitation> =>
+    encodeMintedInvitation(sharedSecret, times.lifetimeSeconds, {
       linkageTerms: dataSpec.linkageTerms,
       connectionEndpoint,
       // Declare retain mode where this invite's own connection runs it, so the
@@ -1205,8 +1251,10 @@ async function validateOnlineInvite(
       ...(fileSyncOptions?.retainFiles === true
         ? { inviterRetainsFiles: true }
         : {}),
-    },
-  );
+    });
+  // Refuses an invitation the partner could not use before the server is
+  // started or connected to; the one disclosed is minted once it is up.
+  await mintInvitation();
   // prepareForOnlineExchange can throw; run it here, before the token print in
   // the caller's commit step, so a failure never follows disclosure.
   const prepared = await prepareForOnlineExchange(
@@ -1231,8 +1279,8 @@ async function validateOnlineInvite(
     credentials,
     dataSpec: withKeyStoreConfig(dataSpec, params.keyStoreConfig),
     prepared,
-    invitation,
-    expires,
+    mintInvitation,
+    times,
     sharedSecret,
     ...(keyStore !== undefined && { keyStore }),
   };
@@ -1666,18 +1714,19 @@ function authorTermsFromInput(params: {
   };
 }
 
-/**
- * Encode the invitation for `token`, generating its shared secret and stamping
- * its expiry `lifetimeSeconds` from now, so the lifetime clock starts when the
- * shared secret exists.
- */
-async function mintInvitation(
+interface MintedInvitation {
+  invitation: string;
+  expires: string;
+}
+
+/** Encode the invitation for `token`, its expiry `lifetimeSeconds` from now. */
+async function encodeMintedInvitation(
+  sharedSecret: string,
   lifetimeSeconds: number,
   token: Omit<InvitationToken, "version" | "sharedSecret" | "expires">,
-): Promise<{ invitation: string; expires: string; sharedSecret: string }> {
+): Promise<MintedInvitation> {
   const { linkageTerms, ...declarations } = token;
   const expires = invitationExpires(lifetimeSeconds, Date.now());
-  const sharedSecret = generateSharedSecret();
   const invitation = await encodeUsableInvitation({
     version: "1",
     linkageTerms,
@@ -1685,7 +1734,19 @@ async function mintInvitation(
     expires,
     ...declarations,
   });
-  return { invitation, expires, sharedSecret };
+  return { invitation, expires };
+}
+
+/** {@link encodeMintedInvitation} with a shared secret generated for it. */
+async function mintInvitation(
+  lifetimeSeconds: number,
+  token: Omit<InvitationToken, "version" | "sharedSecret" | "expires">,
+): Promise<MintedInvitation & { sharedSecret: string }> {
+  const sharedSecret = generateSharedSecret();
+  return {
+    ...(await encodeMintedInvitation(sharedSecret, lifetimeSeconds, token)),
+    sharedSecret,
+  };
 }
 
 const INVITE_PROVISIONING_COMMAND: OfflineProvisioningCommand = {
@@ -1712,9 +1773,11 @@ export async function handler(argv: Arguments): Promise<void> {
       // malformed or bare-integer value is a clean usage error (exit 64) before any
       // side effect; durationFlagSeconds also rejects a repeat (via singleValue)
       // before the array could reach validateInvite's numeric comparisons.
-      const acceptTimeout =
-        durationFlagSeconds(argv, "accept-timeout", MAX_TIMEOUT_SECONDS) ??
-        DEFAULT_ACCEPT_TIMEOUT_SECONDS;
+      const acceptTimeout = durationFlagSeconds(
+        argv,
+        "accept-timeout",
+        MAX_TIMEOUT_SECONDS,
+      );
       const expiresInSeconds = durationFlagSeconds(
         argv,
         "expires-in",
@@ -1773,8 +1836,11 @@ export async function handler(argv: Arguments): Promise<void> {
       });
 
       if (ready.mode === "online") {
-        const announceInvitation = (): void => {
-          printInvitation(ready.invitation, {
+        const announceInvitation = ({
+          invitation,
+          expires,
+        }: MintedInvitation): void => {
+          printInvitation(invitation, {
             url: ready.url,
             channel: ready.connection.channel,
             endpoint: ready.connectionEndpoint,
@@ -1782,7 +1848,7 @@ export async function handler(argv: Arguments): Promise<void> {
           // The validity contract goes before the wait is announced, and not at
           // exit: a SIGINT exits through the signal handler's process.exit
           // before any post-wait line could run.
-          log.info(onlineWaitInvalidationNotice(acceptTimeout, ready.expires));
+          log.info(onlineWaitInvalidationNotice(ready.times, expires));
           log.info("waiting for the partner to accept...");
         };
         // The token is disclosed only after every check above. Over webrtc it
@@ -1791,17 +1857,14 @@ export async function handler(argv: Arguments): Promise<void> {
         // is never printed. A file-sync channel prints it before connecting,
         // once the server is up where this run starts it.
         const announceOnRegistration = ready.connection.channel === "webrtc";
-        const announceOnServerUp =
-          !announceOnRegistration && options.serverProvisionRead !== undefined;
-        if (!announceOnRegistration && !announceOnServerUp)
-          announceInvitation();
+        let awaitingRegistration: MintedInvitation | undefined;
         const { outcome, configWriteError } = await runOnlineBootstrap({
           connection: ready.connection,
           credentials: ready.credentials,
           dataSpec: ready.dataSpec,
           prepared: ready.prepared,
           sharedSecret: ready.sharedSecret,
-          expires: ready.expires,
+          expires: undefined,
           keyPath: options.keyFile,
           ...(ready.keyStore !== undefined && { keyStore: ready.keyStore }),
           configPath: options.configFile,
@@ -1813,18 +1876,27 @@ export async function handler(argv: Arguments): Promise<void> {
           logFile: options.logFile,
           writeRecord: options.record,
           eventStream: openedEventStream,
-          // The wait for the partner to arrive runs on --accept-timeout; the
-          // configuration saved at acceptance does not, so an unattended
-          // recurring run is never handed a budget sized for one operator
-          // sitting at a terminal.
-          runOnlyPeerTimeoutSeconds: acceptTimeout,
+          issueInvitation: async () => {
+            const minted = await ready.mintInvitation();
+            if (announceOnRegistration) awaitingRegistration = minted;
+            else announceInvitation(minted);
+            return {
+              expires: minted.expires,
+              waitSeconds: ready.times.waitSeconds,
+              waitEnd: ready.times.waitEnd,
+            };
+          },
           provision: options.serverProvisionRead,
           interactive: stdinAnswersPrompts(resolved.input),
           writePlainLine,
           ...(announceOnRegistration
-            ? { onSignalingRegistered: announceInvitation }
+            ? {
+                onSignalingRegistered: () => {
+                  if (awaitingRegistration !== undefined)
+                    announceInvitation(awaitingRegistration);
+                },
+              }
             : {}),
-          ...(announceOnServerUp ? { onServerUp: announceInvitation } : {}),
         });
         // The summary only; the exit code a failed persistence implies was set
         // where that persistence was lost, so nothing here can raise or lower it.
@@ -1843,7 +1915,7 @@ export async function handler(argv: Arguments): Promise<void> {
           log.info(
             persistedPeerBudgetNotice(
               options.peerTimeout,
-              acceptTimeout,
+              ready.times,
               ready.connection.channel,
             ),
           );
@@ -2004,36 +2076,83 @@ function absentPeerBudgetDefaults(
   }
 }
 
+/** What bounds an online invite's own wait, on its `--peer-timeout` line. */
+function thisRunsWaitSentence({
+  waitSeconds,
+  waitEnd,
+}: OnlineInvitationTimes): string {
+  switch (waitEnd) {
+    case "accept-timeout":
+      return (
+        `--accept-timeout (${waitSeconds}s) is how long this run waits for ` +
+        "your partner to accept."
+      );
+    case "expires-in":
+      return (
+        "this run waits for your partner to accept until the invitation " +
+        `expires, which --expires-in (${waitSeconds}s) sets.`
+      );
+    case "default-lifetime":
+      return (
+        "this run waits for your partner to accept until the invitation " +
+        "expires. Pass --accept-timeout to set that wait."
+      );
+    case "longest-wait":
+      return (
+        `this run waits ${LONGEST_WAIT} for your partner to accept, the ` +
+        "longest it can wait."
+      );
+  }
+}
+
+/** The same bound, as the subject of a sentence. */
+function thisRunsWaitBound({
+  waitSeconds,
+  waitEnd,
+}: OnlineInvitationTimes): string {
+  switch (waitEnd) {
+    case "accept-timeout":
+      return `--accept-timeout (${waitSeconds}s)`;
+    case "expires-in":
+    case "default-lifetime":
+      return "the invitation's expiry";
+    case "longest-wait":
+      return `the longest this command can wait (${LONGEST_WAIT})`;
+  }
+}
+
 /**
  * The line reporting which arrival wait the configuration an online invite
  * just saved holds, logged once that configuration is on disk.
  *
- * `--accept-timeout` bounds the invite's own run and is not written: the two
- * timeouts bound different lifetimes -- one operator waiting at a rendezvous,
- * versus every later unattended `alcove exchange` -- so the configuration
- * instead records `--peer-timeout` when the operator set one, and nothing
- * otherwise. Absent a recorded value, those runs fall to the channel's own
- * defaults (see {@link absentPeerBudgetDefaults}). Either way, the value is
- * named here rather than left to be read out of the file.
+ * The wait on the invitation, which `--accept-timeout` or the expiry sets,
+ * bounds the invite's own run and is not written: the two waits bound different
+ * lifetimes -- one operator waiting at a rendezvous, versus every later
+ * unattended `alcove exchange` -- so the configuration instead records
+ * `--peer-timeout` when the operator set one, and nothing otherwise. Absent a
+ * recorded value, those runs fall to the channel's own defaults (see
+ * {@link absentPeerBudgetDefaults}). Either way, the value is named here rather
+ * than left to be read out of the file.
  *
  * @internal exported for testing
  */
 export function persistedPeerBudgetNotice(
   persistedPeerTimeoutSeconds: number | undefined,
-  acceptTimeoutSeconds: number,
+  times: OnlineInvitationTimes,
   channel: ConnectionConfig["channel"],
 ): string {
+  const thisRunsBound = thisRunsWaitBound(times);
   if (persistedPeerTimeoutSeconds !== undefined)
     return (
       "the saved configuration records connection.options.peer_timeout_ms as " +
       `${persistedPeerTimeoutSeconds * 1000} (${persistedPeerTimeoutSeconds}s), ` +
       "from --peer-timeout: that is how long " +
       "a later 'alcove exchange' waits for the partner to arrive. " +
-      `--accept-timeout (${acceptTimeoutSeconds}s) bounded this run alone.`
+      `${sentenceStart(thisRunsBound)} bounded this run alone.`
     );
   return (
     "the saved configuration records no connection.options.peer_timeout_ms: " +
-    `--accept-timeout (${acceptTimeoutSeconds}s) bounded this run alone, so a ` +
+    `${thisRunsBound} bounded this run alone, so a ` +
     `later 'alcove exchange' waits on ${absentPeerBudgetDefaults(channel)}. ` +
     "Pass --peer-timeout at invite time, or set " +
     "connection.options.peer_timeout_ms in that configuration, to give those " +
@@ -2044,10 +2163,9 @@ export function persistedPeerBudgetNotice(
 /**
  * The notice logged once an online invitation has been printed and the inviter
  * begins waiting: it states the invitation's validity contract -- accepted only
- * while this command waits at the rendezvous -- and tells that wait, which
- * --accept-timeout sets, from the expiry `expires` the invitation states,
- * which the partner is shown. Cancelling (Ctrl-C), the
- * connection timing out, or reaching the accept-timeout all leave the rendezvous
+ * while this command waits at the rendezvous -- and, where that wait ends before
+ * the expiry `expires` the partner is shown, tells the two apart. Cancelling
+ * (Ctrl-C), the connection timing out, or the wait ending all leave the rendezvous
  * and discard the one-time setup secret (held only in memory until a handshake
  * succeeds), so the invitation can no longer be accepted afterward. The
  * user-facing half of the early-revocation guarantee the inviter's exit already
@@ -2056,12 +2174,21 @@ export function persistedPeerBudgetNotice(
  * @internal exported for testing
  */
 export function onlineWaitInvalidationNotice(
-  acceptTimeoutSeconds: number,
+  { lifetimeSeconds, waitSeconds, waitEnd }: OnlineInvitationTimes,
   expires: string,
 ): string {
+  if (waitSeconds === lifetimeSeconds)
+    return (
+      `Your partner can accept until ${localTimeText(expires)}, while this ` +
+      "command waits. If this command stops first, run 'alcove invite' again " +
+      "for a new invitation."
+    );
+  const wait =
+    waitEnd === "longest-wait"
+      ? `${LONGEST_WAIT}, the longest it can wait`
+      : `${formatWaitDuration(waitSeconds * 1000)} (--accept-timeout)`;
   return (
-    "Your partner can accept only while this command waits: up to " +
-    `${formatWaitDuration(acceptTimeoutSeconds * 1000)} (--accept-timeout). ` +
+    `Your partner can accept only while this command waits: up to ${wait}. ` +
     `The expiry they are shown, ${localTimeText(expires)}, does not extend ` +
     "that. If this command stops first, run 'alcove invite' again for a new " +
     "invitation."

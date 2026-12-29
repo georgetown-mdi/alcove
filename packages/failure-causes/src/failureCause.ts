@@ -2319,6 +2319,11 @@ function inactivityLimitReachedSentence({
   }
 }
 
+// A run can spend part of its wait before it connects, which leaves an odd
+// count of seconds; from ten minutes up the nearest minute says it better.
+const statedArrivalWait = (waitedMs: number): number =>
+  waitedMs < 600_000 ? waitedMs : Math.round(waitedMs / 60_000) * 60_000;
+
 const NO_DIRECT_CONNECTION_SENTENCE_ENDS: Record<
   NoDirectConnectionRelay,
   string
@@ -2338,7 +2343,7 @@ const SENTENCES: {
     `Your partner did not ${MEETING_PLACE[channel ?? "unknown"]} ` +
     (waitedMs === undefined
       ? "in the time this run waited"
-      : `within ${formatWaitDuration(waitedMs)}`) +
+      : `within ${formatWaitDuration(statedArrivalWait(waitedMs))}`) +
     (sharedName !== true
       ? ""
       : channel === "filedrop" || channel === "sftp"

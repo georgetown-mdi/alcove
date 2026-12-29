@@ -1751,30 +1751,18 @@ function connectionContent(
           "start their run, then keep waiting.",
         partnerNoShow: true,
       };
-    const dialed = error instanceof PartnerNoShowError;
     const until = timeOfDayLabel(
-      (dialed ? error.waitedUntil : undefined) ?? new Date(),
+      (error instanceof PartnerNoShowError ? error.waitedUntil : undefined) ??
+        new Date(),
     );
-    // Only a WebRTC acceptor calls a page of the partner's: over SFTP both
-    // sides wait in the exchange folder, and the partner may have no page.
-    return seat === "inviter" || !dialed
-      ? {
-          category: "exchange",
-          title: "Your partner did not connect",
-          message:
-            `Your partner did not connect by ${until}, so this page stopped ` +
-            "waiting. None of your data was sent.",
-          partnerNoShow: true,
-        }
-      : {
-          category: "exchange",
-          title: "Your partner's page did not answer",
-          message:
-            `Your partner's page did not answer by ${until}. It may have ` +
-            "closed, or your partner may not have opened it yet. None of " +
-            "your data was sent.",
-          partnerNoShow: true,
-        };
+    return {
+      category: "exchange",
+      title: "Your partner did not connect",
+      message:
+        `Your partner did not connect by ${until}, so this page stopped ` +
+        "waiting. None of your data was sent.",
+      partnerNoShow: true,
+    };
   }
   // The coordination server the invitation's Connection settings named did
   // not answer the inviter's registration: the setting, not a passing network

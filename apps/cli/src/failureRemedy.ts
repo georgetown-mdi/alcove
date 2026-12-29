@@ -113,6 +113,13 @@ import { CONFIGURED_TERMS_PLAN } from "./termsRefusalRemedy";
 export type ArrivalWait = "exchange" | "online-invitation";
 
 /**
+ * What ends an online `alcove invite`'s wait for the partner: the option given,
+ * the lifetime an invitation has by default, or the longest wait a timer holds.
+ */
+export type InvitationWaitEnd =
+  "accept-timeout" | "expires-in" | "default-lifetime" | "longest-wait";
+
+/**
  * Where the person who ran the command changes its SFTP settings: the
  * configuration file; the command line of a quick exchange or of an online
  * `alcove invite` or `alcove accept`; or the address and `--connect-timeout`
@@ -144,6 +151,12 @@ export type BlankColumnsAllowedIn =
 /** What a remedy needs to know about the run beyond the cause's own facts. */
 export interface RemedyContext {
   readonly arrivalWait: ArrivalWait;
+  /** What ended an online `alcove invite`'s wait. */
+  readonly invitationWaitEnd?: InvitationWaitEnd;
+  /** Whether that invitation had expired when the run failed. */
+  readonly invitationExpired?: boolean;
+  /** The run is an `alcove accept` that runs the exchange. */
+  readonly acceptingInvitation?: boolean;
   /** Where the run took its SFTP settings from; the configuration where
    * absent. */
   readonly sftpSettings?: SftpSettingsSource;
@@ -653,23 +666,62 @@ const FILE_HANDLING_SETTING_KEYS = {
 const interceptedTlsStep = (interceptor: string): string =>
   `If ${interceptor} intercepts TLS, ${TRUST_THE_NETWORK_CA}`;
 
+// An accepting run cannot tell whether its partner waits at a command line or
+// in a browser, nor whether that wait has ended.
 const partnerNeverArrived = (
+  cause: FailureCauseOfKind<"partner-never-arrived">,
+  context: RemedyContext,
+): string => {
+  const remedy = noShowRemedy(cause, context);
+  if (context.acceptingInvitation !== true) return remedy;
+  // No browser exchanges through a shared folder.
+  const page =
+    cause.channel === "filedrop"
+      ? ""
+      : ", or they no longer have their invitation page";
+  return (
+    `${remedy} If their 'alcove invite' was waiting for you and has ` +
+    `stopped${page}, ask them for a new invitation.`
+  );
+};
+
+const noShowRemedy = (
   {
     channel,
     sharedName,
     ignoredHello,
   }: FailureCauseOfKind<"partner-never-arrived">,
-  { arrivalWait, fromKeyFile }: RemedyContext,
+  {
+    arrivalWait,
+    invitationWaitEnd,
+    invitationExpired,
+    fromKeyFile,
+  }: RemedyContext,
 ): string => {
+  // No partner answered an online invitation before it was printed, so a file
+  // too old for this run was not its partner's.
+  const ignoredPartner =
+    ignoredHello !== undefined && arrivalWait !== "online-invitation";
   if (sharedName === true)
-    return ignoredHello === undefined
-      ? SHARED_PEER_ID_REMEDY
-      : `${SHARED_PEER_ID_REMEDY} ${IGNORED_HELLO_REMEDY}`;
-  if (ignoredHello !== undefined) return IGNORED_HELLO_REMEDY;
+    return ignoredPartner
+      ? `${SHARED_PEER_ID_REMEDY} ${IGNORED_HELLO_REMEDY}`
+      : SHARED_PEER_ID_REMEDY;
+  if (ignoredPartner) return IGNORED_HELLO_REMEDY;
   if (arrivalWait === "online-invitation")
     return (
+      (invitationExpired === undefined
+        ? ""
+        : invitationExpired
+          ? "The invitation has expired. "
+          : "This command stopped waiting before the invitation expires, so " +
+            "your partner can no longer accept it. ") +
       "Run alcove invite again and have your partner accept the new " +
-      "invitation while it waits; --accept-timeout sets how long to wait."
+      "invitation while it waits" +
+      (invitationWaitEnd === "longest-wait"
+        ? "."
+        : invitationWaitEnd === "expires-in"
+          ? "; --expires-in sets how long to wait."
+          : "; --accept-timeout sets how long to wait.")
     );
   const check =
     channel === "filedrop"
@@ -1070,6 +1122,9 @@ type RunRemedyContext = Partial<
   Pick<
     RemedyContext,
     | "arrivalWait"
+    | "invitationWaitEnd"
+    | "invitationExpired"
+    | "acceptingInvitation"
     | "sftpSettings"
     | "keptHostKeyPin"
     | "blankColumnsAllowedIn"

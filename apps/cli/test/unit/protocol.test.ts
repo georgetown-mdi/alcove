@@ -3017,6 +3017,40 @@ test("runProtocol writes no key when the partner never arrives (accept-timeout)"
   expect(fs.existsSync(keyFile)).toBe(false);
 });
 
+test.each([
+  ["had expired", 500, "The invitation has expired."],
+  [
+    "had not expired",
+    60_000,
+    "This command stopped waiting before the invitation expires,",
+  ],
+])(
+  "runProtocol says at a no-show that the invitation %s",
+  async (_, lifetimeMs, expected) => {
+    const err: unknown = await runProtocol({
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: { pollIntervalMs: 1, peerTimeoutMs: 1_000 },
+      },
+      auth: {
+        sharedSecret: TOKEN_A,
+        expires: new Date(Date.now() + lifetimeMs).toISOString(),
+        keyStore: fileKeyStore(path.join(tmpDir, "a.key")),
+      },
+      prepared: minimalPrepared,
+      output: undefined,
+      verbosity: -1,
+      loggerName: "test-a",
+      arrivalWait: "online-invitation",
+      invitationWaitEnd: "expires-in",
+    }).catch((e: unknown) => e);
+    const rendered = renderFailureForOperator(err);
+    expect(rendered).toContain(`within 1 second.\n${expected}`);
+    expect(rendered).toContain("--expires-in sets how long to wait.");
+  },
+);
+
 /**
  * Wait until each of `handlers` signal handlers has made its last step, the
  * exit at `code`. The command promises settle while a handler is still tearing

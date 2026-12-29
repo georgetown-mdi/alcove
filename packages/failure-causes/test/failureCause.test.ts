@@ -1253,6 +1253,22 @@ describe("formatWaitDuration", () => {
   });
 });
 
+test.each([
+  [3_587_000, "within 1 hour."],
+  [3_300_000, "within 55 minutes."],
+  [875_000, "within 15 minutes."],
+  [599_000, "within 599 seconds."],
+  [90_000, "within 90 seconds."],
+])("a partner-never-arrived wait of %d ms reads %s", (waitedMs, text) => {
+  expect(
+    failureCauseSentence({
+      kind: "partner-never-arrived",
+      channel: "sftp",
+      waitedMs,
+    }),
+  ).toContain(text);
+});
+
 describe("formatFileAge", () => {
   test.each([
     [-5_000, "0 seconds"],

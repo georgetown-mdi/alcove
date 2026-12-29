@@ -1,6 +1,10 @@
 import { getFips } from "node:crypto";
 
-import { authenticateConnection, deriveAbortToken } from "@alcove/core/auth";
+import {
+  authenticateConnection,
+  deriveAbortToken,
+  isExpired,
+} from "@alcove/core/auth";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
 import { EncryptedMessageConnection } from "@alcove/core/connection/encryptedMessageConnection";
 import {
@@ -118,6 +122,7 @@ import {
   missingReceiptWarning,
   remedyAboveSetupStep,
   type ArrivalWait,
+  type InvitationWaitEnd,
   type OnlineSetupConfiguration,
   type OnlineSetupState,
   type RotationStanding,
@@ -2281,6 +2286,8 @@ export interface RunProtocolOptions {
    * bounded by `--peer-timeout`.
    */
   arrivalWait?: ArrivalWait;
+  /** What ends an `online-invitation` wait, named in the same remedy. */
+  invitationWaitEnd?: InvitationWaitEnd;
   /**
    * Called once, on a webrtc connection, when the coordination server first
    * accepts this party's registration; never on the file-sync channels. An
@@ -2323,6 +2330,7 @@ export async function runProtocol(
     undeclaredColumnsWarned = false,
     memoryBudgetReported = false,
     arrivalWait = "exchange",
+    invitationWaitEnd,
     onSignalingRegistered,
   } = options;
   const log = getLogger(loggerName);
@@ -2850,6 +2858,12 @@ export async function runProtocol(
       partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
     markRemedyContext(err, {
       arrivalWait,
+      invitationWaitEnd,
+      invitationExpired:
+        arrivalWait === "online-invitation" && auth?.expires !== undefined
+          ? isExpired(auth.expires, Date.now())
+          : undefined,
+      acceptingInvitation: onlineSetup?.accepting === true,
       // A quick exchange, which runs without authentication, and an online
       // setup take the address and credentials from the command line.
       sftpSettings:
