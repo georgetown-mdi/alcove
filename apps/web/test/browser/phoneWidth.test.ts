@@ -54,6 +54,21 @@ function pastItsBox(table: Element): number {
   return box.scrollWidth - box.clientWidth;
 }
 
+/** The lines the text of `element` takes. */
+function lineCount(element: Element): number {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+}
+
+/** Holds the file list to its box, and `button` inside it. */
+function expectInTheBox(table: Element, button: Element): void {
+  expect(pastItsBox(table)).toBe(0);
+  expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+    table.parentElement!.getBoundingClientRect().right,
+  );
+}
+
 describe.each([
   { width: 390, step: "Confirm your columns, one by one" },
   { width: 320, step: "Confirm your columns" },
@@ -109,20 +124,13 @@ describe.each([
     const select = page.getByRole("button", { name: `Select ${long}` });
     await expect.element(select).toBeVisible();
     const table = page.getByRole("table", { name: "Files in your folder" });
-    expect(pastItsBox(table.element())).toBe(0);
-    const box = table.element().parentElement!.getBoundingClientRect();
-    expect(select.element().getBoundingClientRect().right).toBeLessThanOrEqual(
-      box.right,
-    );
-    if (width === 390) {
-      const name = document.createRange();
-      name.selectNodeContents(
-        table
-          .getByRole("cell", { name: CLIENTS_FILE.name, exact: true })
-          .element().firstChild!,
-      );
-      expect(name.getClientRects()).toHaveLength(1);
-    }
+    expectInTheBox(table.element(), select.element());
+    if (width === 390)
+      expect(
+        lineCount(
+          table.getByText(CLIENTS_FILE.name, { exact: true }).element(),
+        ),
+      ).toBe(1);
   });
 
   test("the step box stands clear of the top bar's edges with a label of two lines", async () => {
@@ -145,11 +153,7 @@ describe.each([
     await expect.element(steps).toBeVisible();
     const box = steps.element().querySelector("p")!;
     const label = box.querySelector("span")!;
-    const lines = document.createRange();
-    lines.selectNodeContents(label);
-    expect(
-      new Set([...lines.getClientRects()].map(({ top }) => top)).size,
-    ).toBe(2);
+    expect(lineCount(label)).toBe(2);
     const bar = steps.element().parentElement!.getBoundingClientRect();
     const { top, bottom } = box.getBoundingClientRect();
     expect(top).toBeGreaterThan(bar.top);
@@ -158,3 +162,31 @@ describe.each([
     expect(lostContent(app.container)).toEqual([]);
   });
 });
+
+// A list with no long name in it, which would otherwise widen the column.
+test.each([390, 480])(
+  "at %i px the console's file list keeps each short name on one line",
+  async (width) => {
+    await page.viewport(width, 800);
+    const names = ["clients.csv", "admissions.csv", "clients_2026.csv"];
+    stubConsoleJobApi({
+      inputs: {
+        configured: true,
+        files: names.map((name) => ({ ...CLIENTS_FILE, name })),
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    const table = page.getByRole("table", { name: "Files in your folder" });
+    await expect.element(table).toBeVisible();
+    for (const name of names) {
+      expect(
+        lineCount(table.getByText(name, { exact: true }).element()),
+        name,
+      ).toBe(1);
+      expectInTheBox(
+        table.element(),
+        page.getByRole("button", { name: `Select ${name}` }).element(),
+      );
+    }
+  },
+);

@@ -1588,6 +1588,16 @@
   }
 }
 
+/* A name of up to 16 characters stays on one line, and the date wraps to
+   leave it the room. A narrower page does not have that room. */
+@media (min-width: 390px) and (max-width: 600px) {
+  .fileList .fileListName {
+    display: inline-block;
+    width: max-content;
+    max-width: 16ch;
+  }
+}
+
 /* The narrowest widths leave no room for the other columns' words whole. */
 @media (max-width: 360px) {
   .fileList td {

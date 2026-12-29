@@ -420,7 +420,7 @@ function ListingView({
               return (
                 <Table.Tr key={file.name}>
                   <Table.Td className={styles.mono}>
-                    {displayName}{" "}
+                    <span className={styles.fileListName}>{displayName}</span>{" "}
                     {isCommitted && (
                       <Badge
                         size="xs"
