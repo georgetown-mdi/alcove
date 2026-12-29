@@ -817,7 +817,9 @@ exported empty ([What counts as
 blank](EXCHANGE_REFERENCE.md#columns-that-may-be-blank)). Nothing is sent and
 the shared secret does not change. The run screen, the next visit, the
 saved-exchanges list, the run history and the notification name the column. A
-scheduled run that stops this way does not try again in that window.
+scheduled run that stops this way does not try again in that window. A Social
+Security number column that holds only the last four digits stops the run the
+same way where the keys need the full number, and each of those places says so.
 
 - **If the file is wrong,** put a corrected file in its place and run again, or
   leave it for the next window.

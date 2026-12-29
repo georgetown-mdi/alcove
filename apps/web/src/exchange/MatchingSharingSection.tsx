@@ -191,7 +191,9 @@ export function MatchingSharingSection({
     blankColumns?.allowed,
   );
   const blankAnnouncement = useDeferredAnnouncement(
-    blank.length === 0 ? "" : `Problem: ${blankColumnsProblem(blank)}`,
+    blank.length === 0
+      ? ""
+      : `Problem: ${blankColumnsProblem(blank, blankColumns?.offersLastFourType)}`,
   );
   return (
     <>

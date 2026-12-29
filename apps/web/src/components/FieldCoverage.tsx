@@ -65,34 +65,62 @@ export function coverageUnavailableMessage(
  * run stops over, which the presentational {@link FieldCoverage} cards leave
  * to it; empty when there are none. It names each field by its semantic-type
  * label, never by its name, which can come from the partner; labels are
- * de-duplicated in standardization order so the read is stable.
+ * de-duplicated in standardization order so the read is stable. A Social
+ * Security number whose column holds only the last four digits has a sentence
+ * of its own.
  */
 export function silentEmptyAnnouncement({
   blankStates,
   standardization,
   declaredFields,
   commonIdNames,
+  rates,
 }: {
   blankStates: ReadonlyMap<string, BlankFieldState>;
   standardization: Standardization;
   declaredFields: ReadonlyArray<LinkageField>;
   /** The names an inviter typed for its common ID fields. */
   commonIdNames?: CommonIdNames;
+  /** The sweep `blankStates` was taken from. */
+  rates: ReadonlyMap<string, FieldValueCoverage> | null;
 }): string {
   const labelByName = fieldLabels(declaredFields, commonIdNames);
+  const lastFourFields = new Set(
+    declaredFields
+      .filter(
+        ({ name, type }) =>
+          type === "ssn" && rates?.get(name)?.lastFourOnly === true,
+      )
+      .map(({ name }) => name),
+  );
+  let lastFour = false;
   const labels = new Set<string>();
   for (const transformation of standardization) {
     const label = labelByName.get(transformation.output);
     if (
       label !== undefined &&
       blankStates.get(transformation.output) === "stops"
-    )
-      labels.add(label);
+    ) {
+      if (lastFourFields.has(transformation.output)) lastFour = true;
+      else labels.add(label);
+    }
   }
-  if (labels.size === 0) return "";
-  return `Coverage warning: ${[...labels].join(", ")} ${
-    labels.size === 1 ? "produces" : "produce"
-  } no value for any row and cannot match. Check the cleaning steps.`;
+  const sentences: Array<string> = [];
+  if (labels.size > 0)
+    sentences.push(
+      `${[...labels].join(", ")} ${
+        labels.size === 1 ? "produces" : "produce"
+      } no value for any row and cannot match. Check the cleaning steps.`,
+    );
+  if (lastFour)
+    sentences.push(
+      "Your Social Security number column holds only the last four digits, so " +
+        "the keys that need the full number would find nothing. Check the " +
+        "column in your file.",
+    );
+  return sentences.length === 0
+    ? ""
+    : `Coverage warning: ${sentences.join(" ")}`;
 }
 
 /** Format the share of rows that produce a key. The ends are guarded so the percent
@@ -167,7 +195,12 @@ export function FieldCoverage({
   if (rate.total === 0) return null;
 
   if (blankState !== undefined) {
-    const column = { name: rate.input, type };
+    const lastFourOnly = type === "ssn" && rate.lastFourOnly === true;
+    const column = {
+      name: rate.input,
+      type,
+      ...(lastFourOnly ? { lastFourOnly } : {}),
+    };
     if (blankState !== "stops")
       return (
         <Text size="xs" data-testid="coverage-unstopped-blank">
@@ -184,8 +217,10 @@ export function FieldCoverage({
         p="xs"
       >
         <Text size="xs">
-          {blankColumnsSentence([column])} Check the column in your file and the
-          cleaning steps above.
+          {blankColumnsSentence([column])}{" "}
+          {lastFourOnly
+            ? "Check the column in your file."
+            : "Check the column in your file and the cleaning steps above."}
         </Text>
       </Alert>
     );

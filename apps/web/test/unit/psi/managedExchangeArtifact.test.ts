@@ -493,7 +493,7 @@ describe("rejection of malformed or tampered imports", () => {
 
   test("an unrecognized artifactVersion is rejected", () => {
     const artifact = JSON.parse(goodBytes());
-    artifact.artifactVersion = "alcove-managed-exchange-backup/v7";
+    artifact.artifactVersion = "alcove-managed-exchange-backup/v8";
     expect(() =>
       parseManagedExchangeArtifact(JSON.stringify(artifact)),
     ).toThrow();
@@ -1192,7 +1192,7 @@ describe("the signing identity", () => {
 
   test("a backup names the identity by fingerprint, holds the pin in its document, and restores both", () => {
     const artifact = encodeManagedExchangeArtifact(signingRecord());
-    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v6");
+    expect(artifact.artifactVersion).toBe("alcove-managed-exchange-backup/v7");
     expect(artifact.local.signingIdentity).toBe(OWN);
     expect(artifact.exchangeDocument).toContain(PARTNER);
 
@@ -1283,7 +1283,8 @@ describe("the signing identity", () => {
   test.each([
     "alcove-managed-exchange-backup/v4",
     "alcove-managed-exchange-backup/v5",
-  ])("a %s backup reads as v6 with every field kept", (artifactVersion) => {
+    "alcove-managed-exchange-backup/v6",
+  ])("a %s backup reads as v7 with every field kept", (artifactVersion) => {
     const written = JSON.parse(
       serializeManagedExchangeArtifact(
         encodeManagedExchangeArtifact({ ...signingRecord(), schedule }),
@@ -1294,7 +1295,7 @@ describe("the signing identity", () => {
 
     const read = parseManagedExchangeArtifact(JSON.stringify(earlier));
 
-    expect(read.artifactVersion).toBe("alcove-managed-exchange-backup/v6");
+    expect(read.artifactVersion).toBe("alcove-managed-exchange-backup/v7");
     expect(read).toEqual(written);
     expect(read.local.signingIdentity).toBe(OWN);
     expect(read.local.schedule).toEqual(schedule);
@@ -1305,7 +1306,10 @@ describe("the signing identity", () => {
       at: "2026-07-14T09:00:00.000Z",
       outcome: "failed",
       failureKind: "matching-column-blank",
-      blankColumns: [{ name: "ssn", type: "ssn" }],
+      blankColumns: [
+        { name: "ssn", type: "ssn", lastFourOnly: true },
+        { name: "phone, home", type: "phone_number" },
+      ],
     } as const;
     const artifact = encodeManagedExchangeArtifact(
       runnableRecord(

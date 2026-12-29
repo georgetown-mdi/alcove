@@ -41,6 +41,7 @@ Set the two choices at the top:
 | **Only you** or **Only your partner** | One of you gets it. The other still contributes records and sees **Results withheld by the terms** ([What each party learns](./agree-on-terms.md#what-each-party-learns)) | You agreed on one side only |
 
 If the screen says a column "produces no" value "in any row", Alcove found no usable value in it, so it cannot match on it. Go back and choose a corrected file or, if the column is meant to be empty, tick **May be blank** under it.
+If it says the column "holds only the last four digits" of a Social Security number, set its type to **Last 4 of Social Security number** to match on those digits, go back and choose a file with full numbers, or tick **May be blank** to match without them.
 Alcove fills in each column's type and use from its name. It sends nothing by default, your ID column included.
 
 <!--@include: ./_id-column.md#app-->

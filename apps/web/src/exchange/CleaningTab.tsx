@@ -120,8 +120,9 @@ export function CleaningTab({
         standardization: editor.draft.standardization,
         declaredFields,
         commonIdNames: names,
+        rates,
       }),
-    [blankStates, editor.draft.standardization, declaredFields, names],
+    [blankStates, editor.draft.standardization, declaredFields, names, rates],
   );
   const unavailableMessage = coverageUnavailableMessage(coverageRefusedColumns);
   const coverageAnnouncement = coverageUnavailable

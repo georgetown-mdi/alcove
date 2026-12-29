@@ -31,6 +31,7 @@ import {
   UPDATE_ALCOVE_STEP,
 } from "@alcove/failure-causes/checkProblem";
 import {
+  BOTH_FILES_LAST_FOUR_STEP,
   CLEAN_DIRECTORY_RESTART_REMEDY,
   COORDINATION_SERVER_CONNECTION_FAILED_REMEDY,
   failureCauseOf,
@@ -130,9 +131,15 @@ export type KeptHostKeyPin = "from-configuration" | "replaced-by-option";
 /**
  * Where the person allows a column this run matches on to be blank: the
  * configuration file, or the command line of a run that takes no setting from
- * one.
+ * one, which is an `alcove invite` that writes the terms from its own file
+ * (`command-line`), a quick exchange, or an `alcove accept`, whose terms are
+ * the invitation's.
  */
-export type BlankColumnsAllowedIn = "configuration" | "command-line";
+export type BlankColumnsAllowedIn =
+  | "configuration"
+  | "command-line"
+  | "quick-exchange-command-line"
+  | "accept-command-line";
 
 /** What a remedy needs to know about the run beyond the cause's own facts. */
 export interface RemedyContext {
@@ -810,15 +817,34 @@ function matchingColumnBlank(
   { columns }: FailureCauseOfKind<"matching-column-blank">,
   { blankColumnsAllowedIn }: RemedyContext,
 ): string {
-  const [these, them, options] =
+  const [these, them, options, blankOnes] =
     columns.length === 1
-      ? ["this column", "it", "this option"]
-      : ["these columns", "them", "these options"];
-  const correct = `Correct the input file. If ${these} may be blank, `;
-  return blankColumnsAllowedIn === "command-line"
-    ? `${correct}run again with ${options}:\n  ` +
-        columns.map(({ name }) => allowBlankColumnWords(name)).join(" ")
-    : `${correct}add ${them} to allowed_blank_columns in alcove.yaml.`;
+      ? ["this column", "it", "this option", "a column that may be blank"]
+      : ["these columns", "them", "these options", "columns that may be blank"];
+  const lastFour = columns.filter(({ lastFourOnly }) => lastFourOnly === true);
+  const typeStep =
+    lastFour.length === 0
+      ? ""
+      : blankColumnsAllowedIn === "command-line"
+        ? "To match on the last four digits alone, name the column ssn4 in " +
+          "the file. "
+        : blankColumnsAllowedIn === "quick-exchange-command-line"
+          ? `${BOTH_FILES_LAST_FOUR_STEP} `
+          : "";
+  const inConfiguration =
+    blankColumnsAllowedIn === undefined ||
+    blankColumnsAllowedIn === "configuration";
+  const allowed = inConfiguration
+    ? `add ${them} to allowed_blank_columns in alcove.yaml.`
+    : `run again with ${options}:\n  ` +
+      columns.map(({ name }) => allowBlankColumnWords(name)).join(" ");
+  return (
+    `Correct the input file. ${typeStep}` +
+    (lastFour.length === columns.length
+      ? `To match without the full number, mark ${these} as ${blankOnes}: `
+      : `If ${these} may be blank, `) +
+    allowed
+  );
 }
 
 /**

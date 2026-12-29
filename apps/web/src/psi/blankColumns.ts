@@ -7,12 +7,16 @@
 
 import {
   failureCauseOf,
+  lastFourOnlyClause,
   matchingColumnBlankClause,
+  matchingColumnBlankReason,
 } from "@alcove/failure-causes/failureCause";
 import { blankMatchingColumns } from "@alcove/standardization/blankColumns";
 import { producesNoValue } from "@alcove/standardization/fieldCoverage";
 
 import { isolatedColumnName } from "@components/ColumnName";
+
+import { SEMANTIC_TYPE_LABELS } from "./metadataEditing";
 
 import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
@@ -23,12 +27,20 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
 /** The label of the checkbox that allows a column to be blank. */
 export const BLANK_COLUMN_LABEL = "May be blank";
 
-/** What the checkbox does, stated at it. */
-export const BLANK_COLUMN_HELP =
-  "An exchange stops before it connects when a column it matches on has no " +
-  "value in any row, unless you tick this. Alcove does not tell your partner " +
-  "about this setting. Your partner's software may be able to tell that a " +
-  "column had no values.";
+/** What the checkbox does, stated at it, for a column that is blank or
+ * (`lastFourOnly`) holds only the last four digits. */
+export function blankColumnHelp(lastFourOnly: boolean): string {
+  return (
+    "An exchange stops before it connects when " +
+    (lastFourOnly
+      ? "a Social Security number column it matches on holds only the last " +
+        "four digits"
+      : "a column it matches on has no value in any row") +
+    ", unless you tick this. Alcove does not tell your partner about this " +
+    "setting. Your partner's software may be able to tell that a column had " +
+    `no ${lastFourOnly ? "full numbers" : "values"}.`
+  );
+}
 
 /** The checkbox beside each column of one screen. */
 export interface BlankColumnsControl {
@@ -36,6 +48,9 @@ export interface BlankColumnsControl {
   blank: ReadonlyArray<BlankMatchingColumn>;
   /** The columns the person allowed to be blank. */
   allowed: ReadonlyArray<string>;
+  /** Whether the person still sets the terms, so a column can take the
+   * last-four type. */
+  offersLastFourType?: boolean;
   onAllowed: (column: string, allowed: boolean) => void;
 }
 
@@ -114,6 +129,7 @@ export function blankFieldStates({
       judged.add(field);
       return true;
     },
+    holdsLastFourOnly: () => false,
   });
   const conditions = new Set(
     terms.linkageKeys.map(({ condition }) => condition?.missingField),
@@ -154,6 +170,7 @@ export function columnsMatchedOn({
       metadata,
       allowedBlankColumns: [],
       hasValue: () => false,
+      holdsLastFourOnly: () => false,
     }).map(({ name }) => name),
   );
 }
@@ -183,7 +200,12 @@ export function sweptBlankColumns({
     metadata,
     allowedBlankColumns: [],
     hasValue: (field) => !empty.has(field),
-  }).map(({ name, types: [type] }) => ({ name, type }));
+    holdsLastFourOnly: (field) => rates.get(field)?.lastFourOnly === true,
+  }).map(({ name, types: [type], lastFourOnly }) => ({
+    name,
+    type,
+    ...(lastFourOnly === true ? { lastFourOnly } : {}),
+  }));
 }
 
 /** `columns` without those the person allowed to be blank. */
@@ -194,17 +216,31 @@ export function notAllowedBlank(
   return columns.filter(({ name }) => allowed?.includes(name) !== true);
 }
 
+function withIsolatedNames(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+): Array<BlankMatchingColumn> {
+  return columns.map((column) => ({
+    ...column,
+    name: isolatedColumnName(column.name),
+  }));
+}
+
 /** What `columns` lack, as a clause: `column "ssn" produces no Social Security
- * number in any row`. */
+ * number in any row` ({@link matchingColumnBlankClause}). */
 export function blankColumnsClause(
   columns: ReadonlyArray<BlankMatchingColumn>,
 ): string {
-  return matchingColumnBlankClause(
-    columns.map(({ name, type }) => ({
-      name: isolatedColumnName(name),
-      type,
-    })),
-  );
+  return matchingColumnBlankClause(withIsolatedNames(columns));
+}
+
+/** Whether every one of `columns` holds only the last four digits. */
+function allLastFourOnly(columns: ReadonlyArray<BlankMatchingColumn>): boolean {
+  return columns.every(({ lastFourOnly }) => lastFourOnly === true);
+}
+
+/** `count` columns that lack values in more ways than one, as a clause. */
+export function columnsMissingValuesClause(count: number): string {
+  return `${count} columns used for matching are missing values`;
 }
 
 function capitalized(clause: string): string {
@@ -222,33 +258,56 @@ export function unstoppedBlankColumnNote(
   column: BlankMatchingColumn,
   state: Exclude<BlankFieldState, "stops">,
 ): string {
-  return `${capitalized(blankColumnsClause([column]))}. ${UNSTOPPED_REASON[state]}`;
+  const clause =
+    column.lastFourOnly === true && state !== "marked"
+      ? lastFourOnlyClause([isolatedColumnName(column.name)])
+      : blankColumnsClause([column]);
+  return `${capitalized(clause)}. ${UNSTOPPED_REASON[state]}`;
 }
 
 /** {@link blankColumnsClause} as a sentence that says what it stops. */
 export function blankColumnsSentence(
   columns: ReadonlyArray<BlankMatchingColumn>,
 ): string {
-  return (
-    capitalized(blankColumnsClause(columns)) +
-    `, so ${columns.length === 1 ? "it" : "they"} cannot be used for matching.`
-  );
+  return `${capitalized(matchingColumnBlankReason(withIsolatedNames(columns)))}.`;
 }
 
-/** The title over a run that stopped on `count` blank columns. */
-export function blankColumnsTitle(count: number): string {
-  return count === 1
-    ? "A column used for matching is blank"
+/** The title over a run that stopped on `columns`. */
+export function blankColumnsTitle(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+): string {
+  if (columns.length === 1)
+    return allLastFourOnly(columns)
+      ? "A column used for matching holds only the last four digits"
+      : "A column used for matching is blank";
+  return columns.some(({ lastFourOnly }) => lastFourOnly === true)
+    ? "Columns used for matching are missing values"
     : "Columns used for matching are blank";
 }
 
-/** What to do about `count` blank columns, after `first` where the screen that
- * holds the columns has to be reached. */
-export function blankColumnsStep(count: number, first = ""): string {
+/** What to do about the blank `columns`, after `first` where the screen that
+ * holds them has to be reached. `offersLastFourType` where the person still
+ * sets the terms, so a column of last four digits can take their type. */
+export function blankColumnsStep(
+  columns: ReadonlyArray<BlankMatchingColumn>,
+  {
+    first = "",
+    offersLastFourType = false,
+  }: { first?: string; offersLastFourType?: boolean } = {},
+): string {
+  const lastFour = columns.some(({ lastFourOnly }) => lastFourOnly === true);
+  const typed = allLastFourOnly(columns)
+    ? columns.length === 1
+      ? "the column's type"
+      : "each column's type"
+    : "the type of a column that holds only the last four digits";
   return (
-    `${first}${first === "" ? "C" : "c"}hoose a corrected file, or tick ` +
-    `"${BLANK_COLUMN_LABEL}" beside ` +
-    (count === 1 ? "the column." : "each column.")
+    `${first}${first === "" ? "C" : "c"}hoose a corrected file, ` +
+    (offersLastFourType && lastFour
+      ? `set ${typed} to "${SEMANTIC_TYPE_LABELS.ssn4}", `
+      : "") +
+    `or tick "${BLANK_COLUMN_LABEL}" beside ` +
+    (columns.length === 1 ? "the column." : "each column.")
   );
 }
 
@@ -261,9 +320,14 @@ export function blankColumnsStoppedOver(
   return cause?.kind === "matching-column-blank" ? cause.columns : undefined;
 }
 
-/** What stops a setup screen over `columns`, with what to do. */
+/** What stops a setup screen over `columns`, with what to do
+ * ({@link blankColumnsStep}). */
 export function blankColumnsProblem(
   columns: ReadonlyArray<BlankMatchingColumn>,
+  offersLastFourType = false,
 ): string {
-  return `${blankColumnsSentence(columns)} ${blankColumnsStep(columns.length)}`;
+  return (
+    `${blankColumnsSentence(columns)} ` +
+    blankColumnsStep(columns, { offersLastFourType })
+  );
 }

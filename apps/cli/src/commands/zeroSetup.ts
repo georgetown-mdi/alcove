@@ -496,15 +496,17 @@ async function prepareDataset(
   // this read's changed positions with them: a header the removal emptied is
   // refused naming the removal rather than the header-row causes. The direct
   // mode declares every column, so the run raises no undeclared-columns notice.
-  const prepared = preparedWhereBlankAllowedIn("command-line", () =>
-    prepareForExchange(
-      allowedBlankColumns !== undefined ? { allowedBlankColumns } : {},
-      identity,
-      rawRows,
-      columns,
-      sanitizedColumnPositions,
-      "direct",
-    ),
+  const prepared = preparedWhereBlankAllowedIn(
+    "quick-exchange-command-line",
+    () =>
+      prepareForExchange(
+        allowedBlankColumns !== undefined ? { allowedBlankColumns } : {},
+        identity,
+        rawRows,
+        columns,
+        sanitizedColumnPositions,
+        "direct",
+      ),
   );
   // Apply the operator's --linkage-strategy and --deduplicate onto the terms
   // prepareForExchange authored (a no-op for cascade and for the closed

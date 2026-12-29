@@ -24,6 +24,7 @@ import { getDefaultStandardization } from "@alcove/standardization/builtInStanda
 import {
   blankMatchingColumns,
   fieldHasValue,
+  fieldHoldsLastFourOnly,
 } from "@alcove/standardization/blankColumns";
 import {
   lastNameColumn,
@@ -921,13 +922,18 @@ export function prepareForExchange(
       const field = dataset.getField(name);
       return field !== undefined && fieldHasValue(field, rawRows);
     },
+    holdsLastFourOnly: (name) => {
+      const field = dataset.getField(name);
+      return field !== undefined && fieldHoldsLastFourOnly(field, rawRows);
+    },
   });
   if (blank.length > 0) {
     const cause: FailureCauseOfKind<"matching-column-blank"> = {
       kind: "matching-column-blank",
-      columns: blank.map(({ name, types: [type] }) => ({
+      columns: blank.map(({ name, types: [type], lastFourOnly }) => ({
         name: redactPrivateKeyMaterial(name),
         type,
+        ...(lastFourOnly === true ? { lastFourOnly } : {}),
       })),
     };
     throw markFailureCause(

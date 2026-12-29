@@ -608,6 +608,18 @@ const SAMPLES: {
       kind: "matching-column-blank",
       columns: MATCHING_VALUE_TYPES.map((type) => ({ name: type, type })),
     },
+    {
+      kind: "matching-column-blank",
+      columns: [{ name: "ssn", type: "ssn", lastFourOnly: true }],
+    },
+    {
+      kind: "matching-column-blank",
+      columns: [
+        { name: "ssn", type: "ssn", lastFourOnly: true },
+        { name: "phone", type: "phone_number" },
+        { name: "spouse", type: "ssn", lastFourOnly: true },
+      ],
+    },
   ],
   "final-message-unconfirmed": [
     { kind: "final-message-unconfirmed", ending: "wait-expired" },
@@ -1031,6 +1043,8 @@ describe("the failure-cause catalog", () => {
         'column "zip_code" produces no ZIP code, ' +
         'column "state" produces no state, and ' +
         'column "county" produces no county in any row, so they cannot be used for matching, and nothing was sent to your partner.',
+      'Column "ssn" holds only the last four digits of a Social Security number, so the keys that need the full number would find nothing, and nothing was sent to your partner.',
+      'Column "phone" produces no phone number in any row, so it cannot be used for matching, and columns "ssn" and "spouse" hold only the last four digits of a Social Security number, so the keys that need the full number would find nothing, and nothing was sent to your partner.',
     ]);
   });
 
@@ -2238,6 +2252,20 @@ describe("failureCauseFromUntrusted", () => {
           { name: "ssn", type: "ssn" },
           { name: "id", type: "identifier" },
         ],
+      },
+    ],
+    [
+      "a last-four mark that is not true",
+      {
+        kind: "matching-column-blank",
+        columns: [{ name: "ssn", type: "ssn", lastFourOnly: false }],
+      },
+    ],
+    [
+      "a last-four mark on another type",
+      {
+        kind: "matching-column-blank",
+        columns: [{ name: "phone", type: "phone_number", lastFourOnly: true }],
       },
     ],
     [

@@ -33,6 +33,7 @@ export function useInviterSteps({
   fileSaved = false,
   demoActive = false,
   offersBlankColumns = false,
+  termsAgreed = false,
   runEnded,
 }: {
   state: InviterScreenState;
@@ -51,6 +52,9 @@ export function useInviterSteps({
   /** Whether the columns step offers the "May be blank" checkbox
    * ({@link InviterSteps}), so a blank column is answered there. */
   offersBlankColumns?: boolean;
+  /** Whether the draft's terms are ones the partner agreed to, so no other
+   * column type is suggested. */
+  termsAgreed?: boolean;
   /** Whether the page's run has finished or failed. */
   runEnded: boolean;
 }) {
@@ -73,6 +77,7 @@ export function useInviterSteps({
         coverage.ratesPending || coverage.ratesUnavailable
           ? null
           : coverage.rates,
+        !termsAgreed,
       )
     : cleaningCoverageProblems(editor, coverage.rates);
 

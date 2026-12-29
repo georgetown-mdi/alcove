@@ -3,8 +3,8 @@ import { useId, useState } from "react";
 import { Checkbox, Stack, Text, VisuallyHidden } from "@mantine/core";
 
 import {
-  BLANK_COLUMN_HELP,
   BLANK_COLUMN_LABEL,
+  blankColumnHelp,
   blankColumnsSentence,
   notAllowedBlank,
 } from "@psi/blankColumns";
@@ -20,12 +20,15 @@ export function BlankColumnCheckbox({
   column,
   named,
   allowed,
+  lastFourOnly = false,
   describedBy,
   onAllowed,
 }: {
   column: string;
   named: boolean;
   allowed: boolean;
+  /** Whether the column holds only the last four digits, rather than nothing. */
+  lastFourOnly?: boolean;
   /** The id of the text that says the column is blank, where it is shown. */
   describedBy?: string | undefined;
   onAllowed: (allowed: boolean) => void;
@@ -46,7 +49,7 @@ export function BlankColumnCheckbox({
           )}
         </>
       }
-      description={BLANK_COLUMN_HELP}
+      description={blankColumnHelp(lastFourOnly)}
       checked={allowed}
       aria-describedby={describedBy}
       onChange={(event) => onAllowed(event.currentTarget.checked)}
@@ -77,10 +80,8 @@ export function BlankColumnRow({
   // would take the box from under the person's focus.
   const [unticked, setUnticked] = useState(false);
   const allowed = control.allowed.includes(column);
-  const problem = notAllowedBlank(
-    control.blank.filter(({ name }) => name === column),
-    control.allowed,
-  );
+  const blank = control.blank.filter(({ name }) => name === column);
+  const problem = notAllowedBlank(blank, control.allowed);
   if (!allowed && !unticked && problem.length === 0) return null;
   return row(
     <Stack gap={4}>
@@ -93,6 +94,7 @@ export function BlankColumnRow({
         column={column}
         named={named}
         allowed={allowed}
+        lastFourOnly={blank.some(({ lastFourOnly }) => lastFourOnly === true)}
         describedBy={problem.length > 0 ? problemId : undefined}
         onAllowed={(allow) => {
           setUnticked(!allow);

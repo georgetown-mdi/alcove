@@ -439,6 +439,8 @@ export function ConsoleInviterScreen() {
     ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
   });
 
+  const termsAgreed =
+    continuesOpenedExchange || keysFromOpenedConfiguration(screenState);
   const { coverage, coverageProblems, goTo } = useInviterSteps({
     state: screenState,
     dispatch,
@@ -447,6 +449,7 @@ export function ConsoleInviterScreen() {
     savesFile: false,
     runEnded: outputs !== undefined || failure !== undefined,
     offersBlankColumns: true,
+    termsAgreed,
   });
   const runBlankColumns = useRunBlankColumns(failure, acquired);
 
@@ -887,6 +890,7 @@ export function ConsoleInviterScreen() {
       keysFromOpenedConfiguration={keysFromOpenedConfiguration(screenState)}
       coveragePendingLabel={CONSOLE_COVERAGE_PENDING_LABEL}
       offersBlankColumns
+      termsAgreed={termsAgreed}
       runBlankColumns={runBlankColumns}
       showsEveryBlankMark={loadedConfiguration !== undefined}
       keptTermsStep={

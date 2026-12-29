@@ -46,17 +46,23 @@ const exchangeFile = composeManagedExchangeFile({
   ),
 });
 
-/** The refusal a run over one row with these `blank` columns meets. */
-function refusalOver(...blank: Array<string>): unknown {
+/** The refusal a run over one row meets, with the columns named blank and the
+ * cells given in place of the row's own. */
+function refusalOver(
+  ...changed: Array<string | Record<string, string>>
+): unknown {
   const values: Record<string, string> = {
     ssn: "223456789",
     first_name: "Ada",
     last_name: "Lovelace",
     dob: "12/10/1985",
   };
-  const row = Object.fromEntries(
-    COLUMNS.map((name) => [name, blank.includes(name) ? "" : values[name]]),
-  );
+  const row = Object.assign(
+    values,
+    ...changed.map((change) =>
+      typeof change === "string" ? { [change]: "" } : change,
+    ),
+  ) as Record<string, string>;
   try {
     prepareManagedRerunExchange(exchangeFile, [row], COLUMNS);
   } catch (error) {
@@ -205,6 +211,47 @@ describe("where the run is reported", () => {
       "The run stopped before connecting: a column used for matching has no " +
         "usable value in any row.",
     );
+  });
+
+  test.each(["8924", "***-**-8924"])(
+    "a column of %s is recorded and reported as holding the last four digits",
+    (ssn) => {
+      const record = recordAfter(refusalOver({ ssn }));
+      expect(record.lastRun?.blankColumns).toEqual([
+        { name: "ssn", type: "ssn", lastFourOnly: true },
+      ]);
+      const clause =
+        'column "\u2068ssn\u2069" holds only the last four digits of a ' +
+        "Social Security number, so the keys that need the full number would " +
+        "find nothing";
+      expect(recordedRunFailure(record, undefined, NOW, false)?.message).toBe(
+        `C${clause.slice(1)}. The run stopped before connecting, and nothing ` +
+          `left this device.${LATER} Correct the input file, or tick "May be ` +
+          'blank" for the column under Local settings on this page.',
+      );
+      expect(savedExchangeRow(record, undefined, NOW).status).toContain(clause);
+      expect(runHistoryEntries(record)[0].failure).toBe(clause);
+      expect(noticeOf(record)?.body).toBe(
+        `Riverbend quarterly: The run stopped before connecting: ${clause}. ` +
+          'Correct the input file, or open this app and tick "May be blank" ' +
+          `for the column on this exchange's page.${LATER}`,
+      );
+    },
+  );
+
+  test("a name too long for the notification still says last four digits", () => {
+    const named = (letter: string) => ({
+      name: letter.repeat(200),
+      type: "ssn" as const,
+      lastFourOnly: true as const,
+    });
+    expect(noticeOf(recordAfter(refusalNaming([named("a")])))?.body).toContain(
+      "The run stopped before connecting: a column used for matching holds " +
+        "only the last four digits of a Social Security number.",
+    );
+    expect(
+      noticeOf(recordAfter(refusalNaming([named("a"), named("b")])))?.body,
+    ).toContain("2 columns used for matching are missing values.");
   });
 
   test("another blank column notifies again, and the same one does not", () => {

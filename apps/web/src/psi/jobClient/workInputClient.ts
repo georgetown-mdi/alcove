@@ -606,7 +606,7 @@ function coverageRatesOf(body: unknown): Array<FieldValueCoverage> | null {
   for (const entry of rates) {
     if (!isRecord(entry)) return null;
     const { output, input, total, produced, rate, unavailable } = entry;
-    const { onlyEmptyValues } = entry;
+    const { onlyEmptyValues, lastFourOnly } = entry;
     if (typeof output !== "string" || output.length === 0) return null;
     if (typeof input !== "string") return null;
     if (typeof total !== "number" || !Number.isFinite(total)) return null;
@@ -615,6 +615,7 @@ function coverageRatesOf(body: unknown): Array<FieldValueCoverage> | null {
     if (unavailable !== undefined && typeof unavailable !== "boolean")
       return null;
     if (onlyEmptyValues !== undefined && onlyEmptyValues !== true) return null;
+    if (lastFourOnly !== undefined && lastFourOnly !== true) return null;
     parsed.push({
       output,
       input,
@@ -623,6 +624,7 @@ function coverageRatesOf(body: unknown): Array<FieldValueCoverage> | null {
       rate,
       unavailable: unavailable ?? false,
       ...(onlyEmptyValues !== undefined ? { onlyEmptyValues } : {}),
+      ...(lastFourOnly !== undefined ? { lastFourOnly } : {}),
     });
   }
   return parsed;

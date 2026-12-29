@@ -2345,7 +2345,7 @@ async function validateOnlineAccept(
     keptSpec ?? dataSpec,
     myIdentity,
     rows,
-    keptSpec === undefined ? "command-line" : "configuration",
+    keptSpec === undefined ? "accept-command-line" : "configuration",
   );
   // The invitation's own folders were checked as they were taken
   // ({@link onlineAcceptConnection}).
@@ -2714,7 +2714,7 @@ async function validateOfflineAccept(
       dataSpec,
       myIdentity,
       rows,
-      "command-line",
+      "accept-command-line",
     );
     // The same binding the URL-driven mode sets on its prepared exchange, for
     // the same single run: the cardinality side the invitation declared for
