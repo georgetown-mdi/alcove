@@ -7,7 +7,7 @@
 //
 // Scans CLI_FILES, every file under apps/cli/src/connection/webrtc/ (the CLI's
 // transport), checked against the directory listing; CORE_FILES, the framing,
-// bounded reassembly and relay fallback race the CLI's transport uses, which
+// bounded reassembly, relay client and relay race the CLI's transport uses, which
 // live in @alcove/webrtc and @alcove/relay, each checked to exist; and
 // WEB_FILES, rendezvous.ts, managedRendezvous.ts and peerMessageConnection.ts
 // plus every local module they import statically, one hop out, checked against
@@ -36,13 +36,12 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The CLI's WebRTC transport; its framing, bounded reassembly and relay fallback race live in `@alcove/webrtc` and `@alcove/relay`, under `CORE_FILES`. */
+/** The CLI's WebRTC transport; its framing, bounded reassembly, relay client and relay fallback race live in `@alcove/webrtc` and `@alcove/relay`, under `CORE_FILES`. */
 export const CLI_WEBRTC_DIR = "apps/cli/src/connection/webrtc";
 
 /** `CLI_WEBRTC_DIR`'s files, repository-relative, held to the real listing. */
 export const CLI_FILES = [
   "apps/cli/src/connection/webrtc/brokerClient.ts",
-  "apps/cli/src/connection/webrtc/framedTransport.ts",
   "apps/cli/src/connection/webrtc/iceDiagnostics.ts",
   "apps/cli/src/connection/webrtc/providerTurn.ts",
   "apps/cli/src/connection/webrtc/relayFallback.ts",
@@ -53,10 +52,12 @@ export const CLI_FILES = [
   "apps/cli/src/connection/webrtc/weriftPeer.ts",
 ];
 
-/** The framing, bounded reassembly and relay fallback race in `@alcove/webrtc` and `@alcove/relay` that the CLI's transport uses, repository-relative; each must exist. */
+/** The framing, bounded reassembly, relay client and relay fallback race in `@alcove/webrtc` and `@alcove/relay` that the CLI's transport uses, repository-relative; each must exist. */
 export const CORE_FILES = [
+  "packages/webrtc/src/framedTransport.ts",
   "packages/webrtc/src/peerjsWire.ts",
   "packages/relay/src/relayFallback.ts",
+  "packages/relay/src/websocketRelayClient.ts",
   "packages/webrtc/src/webrtcInboundBounds.ts",
 ];
 

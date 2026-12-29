@@ -1,5 +1,11 @@
 import { INACTIVITY_TIMEOUT_KEY } from "@alcove/connection-settings/connection";
 import { QueuedMessageConnection } from "@alcove/connection/messageConnection";
+import {
+  SEND_WINDOW_BYTES,
+  SEND_WINDOW_LOW_BYTES,
+  framedTransport,
+  sendCutError,
+} from "@alcove/webrtc/framedTransport";
 import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
 import {
   ConnectionError,
@@ -11,7 +17,6 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 
-import { framedTransport, sendCutError } from "./framedTransport";
 import { openWebRtcPeerSession } from "./weriftPeer";
 
 import type { WebRtcPeerOptions, WebRtcPeerSession } from "./weriftPeer";
@@ -114,12 +119,6 @@ const SENTINEL_HANDOFF_TIMEOUT_MS = 2_000;
  * case.
  */
 const CHANNEL_CLOSE_TIMEOUT_MS = 2_000;
-
-/** The send window's high mark: docs/spec/WEBRTC_TRANSPORT.md, Outbound pacing. */
-export const SEND_WINDOW_BYTES = 1024 * 1024;
-
-/** The send window's low mark: docs/spec/WEBRTC_TRANSPORT.md, Outbound pacing. */
-export const SEND_WINDOW_LOW_BYTES = 256 * 1024;
 
 /**
  * How often a send waiting on the window re-reads the channel even without a
@@ -289,7 +288,8 @@ export function webRtcMessageConnection(
 
       const framed = framedTransport(controls, {
         inboundFrames: options?.inboundFrames,
-        send: (datagram) => channel.send(datagram),
+        // werift takes a `Buffer`.
+        send: (datagram) => channel.send(Buffer.from(datagram)),
         sendable,
         waitForWindow: () =>
           channel.bufferedAmount >= sendWindowBytes

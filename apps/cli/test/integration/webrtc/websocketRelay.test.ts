@@ -12,22 +12,17 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
 } from "@alcove/relay/relayCredential";
+import { SEND_WINDOW_BYTES } from "@alcove/webrtc/framedTransport";
 import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
+import { webSocketRelayHello } from "@alcove/relay/websocketRelayClient";
 
-import { SEND_WINDOW_BYTES } from "../../../src/connection/webrtc/webrtcMessageConnection";
-import {
-  openWebSocketRelayMessageConnection,
-  parkWebSocketRelay,
-  webSocketRelayHello,
-} from "../../../src/connection/webrtc/websocketRelayConnection";
+import { parkWebSocketRelay } from "../../../src/connection/webrtc/websocketRelayConnection";
 import { webSocketRelayDialFor } from "../../../src/connection/webrtc/websocketRelayDial";
 import { startWebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 
-import type {
-  ParkedWebSocketRelay,
-  WebSocketRelayConnectionOptions,
-  WebSocketRelayDial,
-} from "../../../src/connection/webrtc/websocketRelayConnection";
+import type { ParkedRelay } from "@alcove/relay/relayFallback";
+import type { WebSocketRelayClientOptions } from "@alcove/relay/websocketRelayClient";
+import type { WebSocketRelayDial } from "../../../src/connection/webrtc/websocketRelayConnection";
 import type { WebSocketRelayProcess } from "../../signaling/websocketRelayProcess";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
@@ -75,9 +70,22 @@ async function dialFor(
   return dial;
 }
 
+/** {@link parkWebSocketRelay}, its sockets opened to the relay process. */
+const parkAtRelay = (
+  dial: WebSocketRelayDial,
+  options: WebSocketRelayClientOptions = {},
+): ParkedRelay =>
+  parkWebSocketRelay(dial, { createSocket: relay.createSocket, ...options });
+
+/** {@link parkAtRelay}, its start sent at once. */
+const openAtRelay = (
+  dial: WebSocketRelayDial,
+  options?: WebSocketRelayClientOptions,
+): Promise<MessageConnection> => parkAtRelay(dial, options).start();
+
 /** What sockets made through {@link recordingSockets} sent and received. */
 interface SocketRecord {
-  socketFactory: (url: string) => WebSocket;
+  createSocket: () => WebSocket;
   /** Every binary message any of the sockets sent to the relay. */
   binarySent: Array<Uint8Array>;
   /** Every binary message the relay forwarded to any of the sockets. */
@@ -91,8 +99,8 @@ function recordingSockets(
   rewriteText: (text: string) => string = (text) => text,
 ): SocketRecord {
   const record: SocketRecord = {
-    socketFactory: (url) => {
-      const socket = new WebSocket(url);
+    createSocket: () => {
+      const socket = relay.createSocket();
       const send = socket.send.bind(socket);
       socket.send = (data) => {
         if (typeof data === "string") {
@@ -159,19 +167,19 @@ async function authenticated(
 
 /** Pair both parties through the relay and run the key exchange with the wrap requested. */
 async function authenticatedPair(
-  options: WebSocketRelayConnectionOptions = {},
+  options: WebSocketRelayClientOptions = {},
 ): Promise<{ inviter: MessageConnection; acceptor: MessageConnection }> {
   const [inviterRaw, acceptorRaw] = await Promise.all([
-    openWebSocketRelayMessageConnection(await dialFor("inviter"), options),
-    openWebSocketRelayMessageConnection(await dialFor("acceptor"), options),
+    openAtRelay(await dialFor("inviter"), options),
+    openAtRelay(await dialFor("acceptor"), options),
   ]);
   return authenticated(inviterRaw, acceptorRaw);
 }
 
 /** Resolves once `condition` holds of `relay`, and rejects with its failure first. */
 function whenRelay(
-  relay: ParkedWebSocketRelay,
-  condition: (relay: ParkedWebSocketRelay) => boolean,
+  relay: ParkedRelay,
+  condition: (relay: ParkedRelay) => boolean,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const check = (): void => {
@@ -188,7 +196,7 @@ function whenRelay(
   });
 }
 
-const isPaired = (relay: ParkedWebSocketRelay): boolean => relay.paired;
+const isPaired = (relay: ParkedRelay): boolean => relay.paired;
 
 /** One frame each way inside the wrap, then a clean close both sides confirm. */
 async function exchangeAndClose(pair: {
@@ -242,7 +250,7 @@ test("a payload frame crosses the relay only inside the wrap", async () => {
 
   const sockets = recordingSockets();
   const { inviter, acceptor } = await authenticatedPair({
-    socketFactory: sockets.socketFactory,
+    createSocket: sockets.createSocket,
   });
   const forwardedBeforePayload = sockets.binaryForwarded.length;
   await inviter.send(record);
@@ -263,8 +271,8 @@ test("a payload frame crosses the relay only inside the wrap", async () => {
 
 test("both parties closing at once each confirm delivery without waiting out the budget", async () => {
   const closeCodes: Array<number | undefined> = [];
-  const socketFactory = (url: string): WebSocket => {
-    const socket = new WebSocket(url);
+  const createSocket = (): WebSocket => {
+    const socket = relay.createSocket();
     const close = socket.close.bind(socket);
     socket.close = (code) => {
       closeCodes.push(code);
@@ -273,7 +281,7 @@ test("both parties closing at once each confirm delivery without waiting out the
     return socket;
   };
   const { inviter, acceptor } = await authenticatedPair({
-    socketFactory,
+    createSocket,
     closeFlushTimeoutMs: 60_000,
   });
   await inviter.send({ last: "inviter" });
@@ -289,8 +297,8 @@ test("both parties closing at once each confirm delivery without waiting out the
 
 test("a sender the relay paces keeps its socket's buffer within the send window", async () => {
   let largestBuffered = 0;
-  const socketFactory = (url: string): WebSocket => {
-    const socket = new WebSocket(url);
+  const createSocket = (): WebSocket => {
+    const socket = relay.createSocket();
     const send = socket.send.bind(socket);
     socket.send = (data) => {
       if (ArrayBuffer.isView(data))
@@ -300,7 +308,7 @@ test("a sender the relay paces keeps its socket's buffer within the send window"
     };
     return socket;
   };
-  const { inviter, acceptor } = await authenticatedPair({ socketFactory });
+  const { inviter, acceptor } = await authenticatedPair({ createSocket });
   // Past the relay's 2,000,000-byte burst, so its byte rate holds the sender.
   const frames = 6;
   const frame = new Uint8Array(2 * 1024 * 1024);
@@ -323,11 +331,11 @@ test("a sender the relay paces keeps its socket's buffer within the send window"
 
 test("a relay that holds no key for the exchange is dialed again until the budget ends, then refused with the enrollment step", async () => {
   const sockets = recordingSockets();
-  const refusal = await openWebSocketRelayMessageConnection(
+  const refusal = await openAtRelay(
     await dialFor("inviter", UNENROLLED_SECRET),
     {
-      socketFactory: sockets.socketFactory,
-      rendezvousTimeoutMs: 2_000,
+      createSocket: sockets.createSocket,
+      pairingTimeoutMs: 2_000,
       redialIntervalMs: 200,
     },
   ).catch((err: unknown) => err);
@@ -346,22 +354,22 @@ test("a party refused as not enrolled pairs once its partner enrolls the key, an
   const refused = new Promise<void>((resolve) => {
     refusedOnce = resolve;
   });
-  const socketFactory = (url: string): WebSocket => {
-    const socket = new WebSocket(url);
+  const createSocket = (): WebSocket => {
+    const socket = relay.createSocket();
     socket.addEventListener("close", (event: CloseEvent) => {
       if (event.code === 4003) refusedOnce();
     });
     return socket;
   };
-  const inviter = parkWebSocketRelay(await dialFor("inviter", secret), {
-    socketFactory,
+  const inviter = parkAtRelay(await dialFor("inviter", secret), {
+    createSocket,
     redialIntervalMs: 200,
   });
   await refused;
   relay.enroll({
     [await deriveRelayExchangeId(secret)]: await deriveRelayKey(secret),
   });
-  const acceptor = parkWebSocketRelay(await dialFor("acceptor", secret));
+  const acceptor = parkAtRelay(await dialFor("acceptor", secret));
   await Promise.all([
     whenRelay(inviter, isPaired),
     whenRelay(acceptor, isPaired),
@@ -375,10 +383,10 @@ test("a party refused as not enrolled pairs once its partner enrolls the key, an
 }, 60_000);
 
 test("a party whose partner leaves a parked pairing dials again and pairs with the partner's next socket", async () => {
-  const inviter = parkWebSocketRelay(await dialFor("inviter"), {
+  const inviter = parkAtRelay(await dialFor("inviter"), {
     redialIntervalMs: 200,
   });
-  const leaving = parkWebSocketRelay(await dialFor("acceptor"));
+  const leaving = parkAtRelay(await dialFor("acceptor"));
   await Promise.all([
     whenRelay(inviter, isPaired),
     whenRelay(leaving, isPaired),
@@ -387,7 +395,7 @@ test("a party whose partner leaves a parked pairing dials again and pairs with t
   await whenRelay(inviter, (parked) => !parked.paired);
   expect(inviter.failure).toBeUndefined();
 
-  const acceptor = parkWebSocketRelay(await dialFor("acceptor"));
+  const acceptor = parkAtRelay(await dialFor("acceptor"));
   await Promise.all([
     whenRelay(inviter, isPaired),
     whenRelay(acceptor, isPaired),
@@ -401,11 +409,11 @@ test("a party whose partner leaves a parked pairing dials again and pairs with t
 
 test("a start one party defers reaches its partner through the relay, and the partner's own start opens both", async () => {
   const sockets = recordingSockets();
-  const inviter = parkWebSocketRelay(await dialFor("inviter"), {
-    socketFactory: sockets.socketFactory,
+  const inviter = parkAtRelay(await dialFor("inviter"), {
+    createSocket: sockets.createSocket,
   });
-  const acceptor = parkWebSocketRelay(await dialFor("acceptor"), {
-    socketFactory: sockets.socketFactory,
+  const acceptor = parkAtRelay(await dialFor("acceptor"), {
+    createSocket: sockets.createSocket,
   });
   await Promise.all([
     whenRelay(inviter, isPaired),
@@ -444,8 +452,8 @@ test("a proof made with a key other than the enrolled one is refused before any 
     relayKey: await deriveRelayKey(WRONG_KEY_SECRET),
   };
   expect(dial.exchangeId).toBe(await deriveRelayExchangeId(SECRET));
-  const refusal: unknown = await openWebSocketRelayMessageConnection(dial, {
-    socketFactory: sockets.socketFactory,
+  const refusal: unknown = await openAtRelay(dial, {
+    createSocket: sockets.createSocket,
   }).catch((err: unknown) => err);
   expect(refusal).toBeInstanceOf(ConnectionError);
   expect(failureCauseOf(refusal)).toEqual(PROOF_REFUSED);
@@ -466,10 +474,9 @@ test("a proof made for one role in a hello claiming the other is refused before 
     rewritten++;
     return JSON.stringify({ ...acceptorHello, role: "inviter" });
   });
-  const refusal: unknown = await openWebSocketRelayMessageConnection(
-    await dialFor("inviter"),
-    { socketFactory: sockets.socketFactory },
-  ).catch((err: unknown) => err);
+  const refusal: unknown = await openAtRelay(await dialFor("inviter"), {
+    createSocket: sockets.createSocket,
+  }).catch((err: unknown) => err);
   expect(rewritten).toBe(1);
   expect(refusal).toBeInstanceOf(ConnectionError);
   expect(failureCauseOf(refusal)).toEqual(PROOF_REFUSED);
@@ -480,21 +487,18 @@ test("a proof made for one role in a hello claiming the other is refused before 
 
 test("a second socket in a role the relay already holds is dialed again, then refused as role taken", async () => {
   const controller = new AbortController();
-  const first = openWebSocketRelayMessageConnection(await dialFor("inviter"), {
+  const first = openAtRelay(await dialFor("inviter"), {
     signal: controller.signal,
   });
   const firstSettled = first.catch((err: unknown) => err);
   // The relay checks hellos in arrival order, so let the first one land.
   await new Promise((resolve) => setTimeout(resolve, 500));
   const sockets = recordingSockets();
-  const refusal = await openWebSocketRelayMessageConnection(
-    await dialFor("inviter"),
-    {
-      socketFactory: sockets.socketFactory,
-      rendezvousTimeoutMs: 1_500,
-      redialIntervalMs: 200,
-    },
-  ).catch((err: unknown) => err);
+  const refusal = await openAtRelay(await dialFor("inviter"), {
+    createSocket: sockets.createSocket,
+    pairingTimeoutMs: 1_500,
+    redialIntervalMs: 200,
+  }).catch((err: unknown) => err);
   expect(failureCauseOf(refusal)).toEqual({ kind: "role-taken", at: "relay" });
   expect(sockets.closeCodes.length).toBeGreaterThan(1);
   expect(new Set(sockets.closeCodes)).toEqual(new Set([4006]));

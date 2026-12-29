@@ -55,8 +55,16 @@ function insertKeys(database: DatabaseSync, keys: Record<string, string>) {
 
 /** A running relay, and the handle to stop it. */
 export interface WebSocketRelayProcess {
-  /** The relay's `ws://` address on loopback, path included. */
+  /**
+   * The relay's address as a run lists it, `wss://` on loopback, which the
+   * relay itself does not serve: a party's socket comes from
+   * {@link createSocket}.
+   */
   url: string;
+  /** The `ws://` address the relay serves. */
+  socketUrl: string;
+  /** Opens a socket to {@link socketUrl}. */
+  createSocket: () => WebSocket;
   /** Everything the child has written to stderr so far. */
   stderr: () => string;
   /** Enroll more keys, exchange id to relay key, while the relay runs. */
@@ -133,9 +141,12 @@ export function startWebSocketRelayProcess(
       stdout += data.toString();
       const match = READY_LINE.exec(stdout);
       if (match === null) return;
+      const socketUrl = `ws://127.0.0.1:${match[1]}/relay`;
       settle(() =>
         resolve({
-          url: `ws://127.0.0.1:${match[1]}/relay`,
+          url: `wss://127.0.0.1:${match[1]}/relay`,
+          socketUrl,
+          createSocket: () => new WebSocket(socketUrl),
           stderr: () => stderr,
           enroll: (more) => {
             const writer = new DatabaseSync(keyTable);

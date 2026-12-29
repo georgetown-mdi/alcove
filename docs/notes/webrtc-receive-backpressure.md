@@ -101,7 +101,7 @@ Holding the window would need libdatachannel's polling API ([DOC.md](https://git
 ## Browsers as senders, WebSocketStream and WebTransport
 
 - **Chromium (dcSCTP)**, from source: the send budget is the peer's window minus unacknowledged bytes, with one MTU allowed "regardless of the value of rwnd (including if it is 0)" when nothing is in flight; unsent bytes count in `bufferedAmount`.
-  Alcove's sender waits while `bufferedAmount` is at or above 1 MiB (`SEND_WINDOW_BYTES`, [webrtcMessageConnection.ts](../../apps/cli/src/connection/webrtc/webrtcMessageConnection.ts)).
+  Alcove's sender waits while `bufferedAmount` is at or above 1 MiB (`SEND_WINDOW_BYTES`, [framedTransport.ts](../../packages/webrtc/src/framedTransport.ts)).
   Firefox and Safari were not read at source.
 - **WebSocket** has no receive backpressure ([WHATWG](https://websockets.spec.whatwg.org/)).
   **WebSocketStream** can "take advantage of stream backpressure automatically" but is experimental and in no specification ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/WebSocketStream)); Chrome and Edge 124 only.
@@ -182,7 +182,7 @@ A correct rule accepts a gap-filling chunk at zero window; the RFC reference for
 3. Repeat the update while the window has been closed, or add a zero-window probe to werift's sender, as dcSCTP did in 2021 ([3f981ee](https://webrtc.googlesource.com/src/+/3f981ee9797a3db969ece21263c07388a05eaa43)).
 4. Reach the werift peer's `RTCSctpTransport.sctp` from [weriftPeer.ts](../../apps/cli/src/connection/webrtc/weriftPeer.ts) to release by size.
 5. Account per frame without deadlock.
-   SCTP messages are 16,300-byte datagrams (`PEERJS_CHUNK_MTU`, [webrtcOutboundBound.ts](../../packages/connection/src/webrtcOutboundBound.ts)), but the queue's unit is a frame of up to 256 MiB reassembled above SCTP ([framedTransport.ts](../../apps/cli/src/connection/webrtc/framedTransport.ts)), so a 1 MiB window held until a whole frame is read deadlocks.
+   SCTP messages are 16,300-byte datagrams (`PEERJS_CHUNK_MTU`, [webrtcOutboundBound.ts](../../packages/connection/src/webrtcOutboundBound.ts)), but the queue's unit is a frame of up to 256 MiB reassembled above SCTP ([framedTransport.ts](../../packages/webrtc/src/framedTransport.ts)), so a 1 MiB window held until a whole frame is read deadlocks.
    The research proposes releasing per datagram as the reassembler accepts it, debiting a whole frame when it completes, and crediting it when [`QueuedMessageConnection`](../../packages/connection/src/messageConnection.ts) dequeues it: the research's own analysis, not a documented technique.
 
 It reaches only the command-line application as receiver.

@@ -50,9 +50,7 @@ export interface RelayFallbackOutcome<Connection> {
 
 /**
  * A WebSocket relay the run dialed and holds this side's start on: a socket
- * with its hello sent, which each application's relay transport parks
- * (apps/cli/src/connection/webrtc/websocketRelayConnection.ts,
- * apps/web/src/psi/transport/websocketRelayConnection.ts).
+ * with its hello sent (`WebSocketRelayClient` in websocketRelayClient.ts).
  */
 export interface ParkedRelay {
   /** The relay's address. */

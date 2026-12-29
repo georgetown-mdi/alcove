@@ -141,13 +141,16 @@ async function openParty(
   relayKey: string,
   role: RendezvousRole,
 ): Promise<MessageConnection> {
-  return openWebSocketRelayMessageConnection({
-    url: relay.url,
-    source: "own",
-    exchangeId: EXCHANGE_ID,
-    relayKey,
-    role,
-  });
+  return openWebSocketRelayMessageConnection(
+    {
+      url: relay.url,
+      source: "own",
+      exchangeId: EXCHANGE_ID,
+      relayKey,
+      role,
+    },
+    { createSocket: relay.createSocket },
+  );
 }
 
 test(
