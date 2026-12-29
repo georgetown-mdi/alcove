@@ -173,6 +173,7 @@ export const DISPLAYABLE_PRODUCERS = [
   "renderDialedBroker",
   "payloadReceiveTakenNotice",
   "matchedFieldEntry",
+  "inDisplayQuotes",
 ];
 const DISPLAYABLE_PRODUCER_PATTERN = DISPLAYABLE_PRODUCERS.join("|");
 const DISPLAYABLE_VALUE = [

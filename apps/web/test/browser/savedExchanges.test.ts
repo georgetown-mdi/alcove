@@ -432,6 +432,39 @@ describe("saved list route: the always-list surface", () => {
     }
   });
 
+  test("only a row with no label links to the field that names it, after a run here too", async () => {
+    await createRunnableExchange(newExchange({ label: "Riverbend quarterly" }));
+    await createRunnableExchange(newExchange({ label: "" }));
+    const ran = await createRunnableExchange(newExchange({ label: "" }));
+    await appendDisclosureRecordToStore(
+      ran.id,
+      await disclosureRecord({ partnerIdentity: "Riverbend" }),
+    );
+
+    app.render(createElement(SavedExchanges));
+
+    for (const name of [
+      "(unnamed exchange)",
+      "(unnamed exchange) with Riverbend, a name not verified",
+    ])
+      await expect
+        .element(
+          page.getByRole("link", {
+            name: `Name this exchange: ${name}`,
+            exact: true,
+          }),
+        )
+        .toHaveTextContent("Name this exchange");
+    expect(
+      page.getByRole("link", { name: "Name this exchange" }).elements(),
+    ).toHaveLength(2);
+    await expect
+      .element(
+        page.getByRole("heading", { level: 2, name: "Riverbend quarterly" }),
+      )
+      .toBeInTheDocument();
+  });
+
   test("a row with no label is called by its partner's unverified name once it has run here, but its removal is not", async () => {
     const stored = await createRunnableExchange(newExchange({ label: "" }));
     await appendDisclosureRecordToStore(

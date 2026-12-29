@@ -6,6 +6,7 @@ import {
   builtInRuleChoiceOf,
   encodeForComparison,
   getDefaultLinkageTerms,
+  linkageKeyIsBuiltIn,
   linkageKeysAtPrecisionFloor,
 } from "@alcove/standardization/builtInLinkageTerms";
 import { builtInRuleChoiceStatement } from "../../src/consent/consentFacts.ts";
@@ -239,6 +240,131 @@ describe("builtInRuleChoiceOf", () => {
         ),
       ),
     ).toBe(99);
+  });
+});
+
+describe("linkageKeyIsBuiltIn", () => {
+  const named = (name: string): LinkageKey => {
+    const key = keysOf(95).find((candidate) => candidate.name === name);
+    if (key === undefined) throw new Error(`no built-in key is named ${name}`);
+    return key;
+  };
+
+  test("is true of every catalog key over the built-in fields, wherever it is listed", () => {
+    const keys = keysOf(95).reverse();
+    expect(keys).toHaveLength(DEFAULT_LINKAGE_RULE_SET.linkageKeys.length);
+    for (const key of keys)
+      expect(linkageKeyIsBuiltIn(key, builtInFields())).toBe(true);
+    expect(
+      summarizeInvitation({
+        linkageTerms: {
+          ...getDefaultLinkageTerms(undefined),
+          linkageKeys: keys,
+        },
+      }).linkageKeys.every(({ builtIn }) => builtIn),
+    ).toBe(true);
+  });
+
+  const edits: Array<[string, LinkageKey]> = [
+    [
+      "other elements",
+      {
+        name: "SSN + LN + DOB",
+        elements: [{ field: "first_name" }, { field: "county" }],
+      },
+    ],
+    [
+      "another built-in key's definition",
+      { ...named("FN + PHONE"), name: "SSN + LN + DOB" },
+    ],
+    [
+      "an added transform",
+      {
+        name: "SSN + DOB",
+        elements: [
+          { field: "ssn" },
+          {
+            field: "date_of_birth",
+            transform: [
+              { function: "substring", params: { start: 1, length: 4 } },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a changed transform parameter",
+      {
+        name: "SSN + LN4 + DOB",
+        elements: [
+          { field: "ssn" },
+          {
+            field: "last_name",
+            transform: [
+              { function: "substring", params: { start: 1, length: 1 } },
+            ],
+          },
+          { field: "date_of_birth" },
+        ],
+      },
+    ],
+    [
+      "an added fuzzy comparison",
+      {
+        name: "SSN + DOB",
+        elements: [
+          { field: "ssn" },
+          {
+            field: "date_of_birth",
+            generateFuzzyComparisons: "adjacent_years",
+          },
+        ],
+      },
+    ],
+    [
+      "an added swap",
+      { ...named("SSN + FN + LN"), swap: ["last_name", "first_name"] },
+    ],
+    [
+      "its condition left out",
+      { name: "FN + PHONE", elements: named("FN + PHONE").elements },
+    ],
+    [
+      "an added condition",
+      { ...named("SSN + FN"), condition: { missingField: "date_of_birth" } },
+    ],
+  ];
+  test.each(edits)(
+    "is false of a key with a built-in name and %s",
+    (_edit, key) => {
+      expect(keysOf(95).map(({ name }) => name)).toContain(key.name);
+      expect(linkageKeyIsBuiltIn(key, builtInFields())).toBe(false);
+    },
+  );
+
+  test("is false of a built-in key's definition under another name", () => {
+    const key = { ...named("SSN + LN + DOB"), name: "Key 1 (county)" };
+    expect(linkageKeyIsBuiltIn(key, builtInFields())).toBe(false);
+  });
+
+  test.each<[string, (fields: Array<LinkageField>) => Array<LinkageField>]>([
+    [
+      "typed as something else",
+      (fields) => redefined(fields, "ssn", { type: "email_address" }),
+    ],
+    [
+      "given other constraints",
+      (fields) => redefined(fields, "ssn", { constraints: undefined }),
+    ],
+    ["missing", (fields) => fields.filter(({ name }) => name !== "ssn")],
+    [
+      "declared twice, once redefined",
+      (fields) => [...fields, { name: "ssn", type: "county" }],
+    ],
+  ])("is false where a field the key reads is %s", (_edit, edit) => {
+    const fields = edit(builtInFields());
+    expect(linkageKeyIsBuiltIn(named("SSN + DOB"), fields)).toBe(false);
+    expect(linkageKeyIsBuiltIn(named("LN + FN + DOB"), fields)).toBe(true);
   });
 });
 

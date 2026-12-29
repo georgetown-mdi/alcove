@@ -41,8 +41,10 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
  * partner wrote does not say which fields its key uses. */
 export const PARTNER_NAMED_KEYS_INFO =
   "The matching keys used to decide whether your record and your partner's " +
-  "record are the same, tried in order. Your partner named them; Matching " +
-  "strategies, in the invitation's terms, lists the fields each one uses. " +
+  "record are the same, tried in order. Your partner named them. A key that " +
+  "is not one of Alcove's built-in keys is followed by the fields it matches " +
+  "on. Matching strategies, in the invitation's terms, lists the fields of " +
+  "every key. " +
   "Only cryptographic fingerprints of those fields are compared; the values " +
   "themselves are not revealed.";
 

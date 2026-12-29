@@ -4,6 +4,7 @@ import {
   Link,
   Outlet,
   RouterProvider,
+  createBrowserHistory,
   createMemoryHistory,
   createRootRoute,
   createRoute,
@@ -34,13 +35,19 @@ import {
 import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
+import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { focusHeadingOnNavigation } from "@utils/focusHeadingOnNavigation";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+
+import { disclosureRecord } from "../utils/disclosureFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { listenForStatus } from "./spokenStatus";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
+
+import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { RouterHistory } from "@tanstack/react-router";
 
 /** Where the focus is on a saved exchange's page that a link inside the app
  * opened, under the real router, while its record is slow to read and after. */
@@ -79,7 +86,9 @@ afterEach(async () => {
   await clearManagedExchanges();
 });
 
-async function createExchange(): Promise<string> {
+async function createExchange(
+  overrides: Partial<NewManagedExchange> = {},
+): Promise<string> {
   const { id } = await createManagedExchange({
     label: "Riverbend quarterly",
     exchangeFile: composeManagedExchangeFile({
@@ -88,6 +97,7 @@ async function createExchange(): Promise<string> {
     }),
     side: "inviter",
     sharedSecret: generateSharedSecret(),
+    ...overrides,
   });
   return id;
 }
@@ -98,7 +108,11 @@ const elsewhere = () => page.getByRole("button", { name: "Elsewhere" });
 
 /** Shows the page a link to the exchange `id` is on, under a router that also
  * has the list of saved exchanges. Returns what opens another path. */
-function renderHome(id: string, at = "/"): (path: string) => Promise<void> {
+function renderHome(
+  id: string,
+  at = "/",
+  history: RouterHistory = createMemoryHistory({ initialEntries: [at] }),
+): (path: string) => Promise<void> {
   const root = createRootRoute({
     component: () =>
       createElement(
@@ -131,7 +145,7 @@ function renderHome(id: string, at = "/"): (path: string) => Promise<void> {
   });
   const router = createRouter({
     routeTree: root.addChildren([home, list, exchange]),
-    history: createMemoryHistory({ initialEntries: [at] }),
+    history,
   });
   focusHeadingOnNavigation(router);
   app.render(createElement(RouterProvider, { router: router as never }));
@@ -181,6 +195,81 @@ describe("a saved exchange opened by a link, once its record is read", () => {
     await expect.element(heading("Riverbend quarterly")).toBeInTheDocument();
     await flushPendingUpdates();
     expect(document.activeElement?.id).toBe("backup");
+  });
+});
+
+describe("the link that names an exchange with no label", () => {
+  // The page reads the fragment from the address bar, so these run on the
+  // browser's own history.
+  const testAddress = window.location.href;
+  let history: RouterHistory | undefined;
+  afterEach(() => {
+    history?.destroy();
+    window.history.replaceState(null, "", testAddress);
+  });
+
+  test.each<[string, Partial<NewManagedExchange>, string]>([
+    ["that runs here", {}, "Run this exchange"],
+    [
+      "imported from an alcove.yaml",
+      { sharedSecret: undefined },
+      "Imported configuration",
+    ],
+  ])(
+    "puts the focus in the Label field of one %s, once its record is read",
+    async (_name, overrides, settled) => {
+      const id = await createExchange({ label: "", ...overrides });
+      window.history.replaceState(null, "", "/saved");
+      history = createBrowserHistory();
+      renderHome(id, "/saved", history);
+      const link = page.getByRole("link", { name: "Name this exchange" });
+      await expect.element(link).toBeInTheDocument();
+      (link.element() as HTMLElement).focus();
+      await userEvent.keyboard("{Enter}");
+      await expect.element(heading("Loading exchange")).toHaveFocus();
+      read.release();
+
+      await expect.element(heading(settled)).toBeInTheDocument();
+      const field = page.getByRole("textbox", { name: "Label", exact: true });
+      await expect.element(field).toHaveFocus();
+      await flushPendingUpdates();
+      await expect.element(field).toHaveFocus();
+      await expect
+        .element(page.getByText("Label", { exact: true }))
+        .toBeInViewport();
+      await userEvent.keyboard("Riverbend quarterly");
+      await expect.element(field).toHaveValue("Riverbend quarterly");
+    },
+  );
+
+  test("on each row names that row's exchange and the Label field", async () => {
+    const unnamed = await createExchange({ label: "" });
+    const ran = await createExchange({ label: "" });
+    await appendDisclosureRecordToStore(
+      ran,
+      await disclosureRecord({ partnerIdentity: "Riverbend" }),
+    );
+    renderHome(unnamed, "/saved");
+
+    for (const [id, name] of [
+      [unnamed, "(unnamed exchange)"],
+      [ran, "(unnamed exchange) with Riverbend, a name not verified"],
+    ])
+      await expect
+        .element(
+          page.getByRole("link", {
+            name: `Name this exchange: ${name}`,
+            exact: true,
+          }),
+        )
+        .toHaveAttribute("href", `/saved/${id}#label`);
+  });
+
+  test("is the only way there: the exchange opened without it has its heading focused", async () => {
+    const id = await createExchange({ label: "" });
+    await openByLink(id);
+    read.release();
+    await expect.element(heading("Run this exchange")).toHaveFocus();
   });
 });
 

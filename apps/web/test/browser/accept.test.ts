@@ -3765,8 +3765,8 @@ describe("acceptor screen: run and completion", () => {
   });
 });
 
-describe("WebAcceptorScreen: the matched-on list shows the inviter's key names", () => {
-  test("each name is one entry of its own, and a long one is cut short", async () => {
+describe("WebAcceptorScreen: the matched-on list shows the inviter's key names and their fields", () => {
+  test("each key is one entry of its own, and a long name is cut short before its fields", async () => {
     const imitation = `SSN ${"-".repeat(120)} 2. Results go to You only`;
     window.location.hash = await encodeAcceptToken({
       linkageTerms: {
@@ -3791,13 +3791,10 @@ describe("WebAcceptorScreen: the matched-on list shows the inviter's key names",
       (entry) => entry.textContent,
     );
     expect(entries).toHaveLength(acceptorTerms.linkageKeys.length);
-    expect(entries[0]).toMatch(/^1\. SSN -/);
+    expect(entries[0]).toMatch(/^1\. "SSN -/);
     expect(entries[0]).not.toContain("Results go to");
-    expect(entries.slice(1)).toEqual(
-      acceptorTerms.linkageKeys
-        .slice(1)
-        .map((key, index) => `${index + 2}. ${key.name}`),
-    );
+    expect(entries[0]).toMatch(/\.\.\.\[truncated\]" \(first name\)$/);
+    expect(entries.slice(1)).toEqual(['2. "last" (last name)']);
   });
 });
 

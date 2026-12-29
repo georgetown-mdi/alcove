@@ -3,6 +3,7 @@ import { Alert, Checkbox, TextInput } from "@mantine/core";
 import { BusyButton } from "@components/BusyButton";
 import { NamedStepNumberInput } from "@components/NamedStepNumberInput";
 import { StatusRegion } from "@components/StatusRegion";
+import { useHashTarget } from "@components/useHashTarget";
 
 import {
   LABEL_GUIDANCE,
@@ -16,13 +17,21 @@ import {
 } from "@psi/receiptsModel";
 import styles from "@styles/app.module.css";
 
+import { MANAGED_LABEL_FIELD_ID } from "./managedSectionIds";
+
 import type { LocalFieldsDraft } from "./useLocalFieldsDraft";
 
 /** The label a stored exchange is listed under in this browser, as both
  * saved-exchange editors offer it. */
 export function LocalLabelField({ draft }: { draft: LocalFieldsDraft }) {
+  const fieldRef = useHashTarget<HTMLInputElement>(
+    MANAGED_LABEL_FIELD_ID,
+    "center",
+  );
   return (
     <TextInput
+      id={MANAGED_LABEL_FIELD_ID}
+      ref={fieldRef}
       label="Label"
       description={LABEL_GUIDANCE}
       value={draft.label}
