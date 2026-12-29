@@ -497,8 +497,6 @@ export interface WebRtcPeerOptions {
   attemptIceServers?: AttemptIceServers;
   /** How long the whole wait for the partner may take. */
   rendezvousTimeoutMs?: number;
-  /** Ends that wait no later than this. */
-  arrivalDeadline?: Date;
   /** See {@link WEBRTC_ATTEMPT_MS}. */
   attemptMs?: number;
   /** See {@link ATTEMPT_OFFER_QUIET_MS}. */
@@ -1534,7 +1532,6 @@ async function openRendezvous(
     webSocketRelayListed = false,
     attemptIceServers,
     rendezvousTimeoutMs = DEFAULT_RENDEZVOUS_TIMEOUT_MS,
-    arrivalDeadline,
     attemptMs = WEBRTC_ATTEMPT_MS,
     attemptOfferQuietMs = ATTEMPT_OFFER_QUIET_MS,
     idTakenRetryWindowMs = ID_TAKEN_RETRY_WINDOW_MS,
@@ -1556,10 +1553,7 @@ async function openRendezvous(
   const localId = role === "inviter" ? inviterId : acceptorId;
   const remoteId = role === "inviter" ? acceptorId : inviterId;
   const startedAt = Date.now();
-  const deadline = Math.min(
-    startedAt + rendezvousTimeoutMs,
-    arrivalDeadline?.getTime() ?? Infinity,
-  );
+  const deadline = startedAt + rendezvousTimeoutMs;
 
   // The last attempt that reached the partner, for a wait that then runs out.
   let reached:

@@ -329,7 +329,6 @@ async function startRendezvous(options: {
   role: "inviter" | "acceptor";
   candidatesDuringSetLocal?: Array<Record<string, unknown>>;
   rendezvousTimeoutMs?: number;
-  arrivalDeadline?: Date;
   channelOpenTimeoutMs?: number;
   /**
    * The budgets a run's dial passes, taken verbatim: an absent one falls to
@@ -412,7 +411,6 @@ async function startRendezvous(options: {
           rendezvousTimeoutMs: options.rendezvousTimeoutMs ?? 10_000,
           channelOpenTimeoutMs: options.channelOpenTimeoutMs ?? 10_000,
         }),
-    arrivalDeadline: options.arrivalDeadline,
     unreportedOfferResendMs: options.unreportedOfferResendMs,
     attemptMs: options.attemptMs,
     attemptOfferQuietMs: options.attemptOfferQuietMs,
@@ -855,20 +853,6 @@ test("the dialer's channel-open ceiling does not run before it is answered", asy
   await new Promise((resolve) => setTimeout(resolve, 10));
   peer.channels[0].open();
   await expect(session).resolves.toBeDefined();
-});
-
-test("an arrival deadline ends the wait ahead of the rendezvous budget", async () => {
-  const { session } = await startRendezvous({
-    role: "inviter",
-    rendezvousTimeoutMs: 3_600_000,
-    arrivalDeadline: new Date(Date.now() + 300),
-  });
-  const err: unknown = await session.catch((e: unknown) => e);
-  expect(failureCauseOf(err)).toEqual({
-    kind: "partner-never-arrived",
-    channel: "webrtc",
-    waitedMs: 3_600_000,
-  });
 });
 
 test("an unanswered dialer fails on the rendezvous budget, and says so", async () => {

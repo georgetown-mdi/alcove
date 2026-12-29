@@ -1043,22 +1043,6 @@ test("a partner that never arrives ends the wait at the rendezvous budget", asyn
   expect(socket.closeCalls).toEqual([RELAY_ABANDON_CLOSE_CODE]);
 });
 
-test("an arrival deadline ends the wait ahead of the rendezvous budget", async () => {
-  const { sockets, options } = harness({ rendezvousTimeoutMs: 3_600_000 });
-  const opening = openWebSocketRelayMessageConnection(await relayDial(), {
-    ...options,
-    arrivalDeadline: new Date(Date.now() + 200),
-  });
-  const socket = await socketDialed(sockets);
-  socket.open();
-  const error = await opening.catch((err: unknown) => err);
-  expect(failureCauseOf(error)).toEqual({
-    kind: "partner-never-arrived",
-    channel: "webrtc",
-    waitedMs: 3_600_000,
-  });
-});
-
 /** Longest a test waits for a dial that follows a real timer. */
 const DIAL_WAIT_MS = 10_000;
 

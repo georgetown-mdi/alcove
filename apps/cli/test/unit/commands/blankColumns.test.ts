@@ -25,6 +25,7 @@ vi.mock("../../../src/onlineBootstrap", async (importActual) => ({
 }));
 
 import { refuseAllowedColumnsNotInInput } from "../../../src/blankColumns";
+import { mintedInvitation } from "../../mintedInvitation";
 import { buildCli } from "../../../src/cliParser";
 import { validateAccept } from "../../../src/commands/accept";
 import { prepareDataset } from "../../../src/commands/exchange";
@@ -391,14 +392,14 @@ describe("alcove invite", () => {
   test("online goes ahead once allowed, saves the setting, and does not send it", async () => {
     const ready = await invite("online", [PHONE]);
     expect(dataSpecOf(ready).allowedBlankColumns).toEqual([PHONE]);
-    await expectNotInInvitation(ready.invitation);
+    await expectNotInInvitation((await mintedInvitation(ready)).invitation);
   });
 
   test("offline does not stop, saves the setting, and does not send it", async () => {
     await expect(invite("offline")).resolves.toBeDefined();
     const ready = await invite("offline", [PHONE]);
     expect(dataSpecOf(ready).allowedBlankColumns).toEqual([PHONE]);
-    await expectNotInInvitation(ready.invitation);
+    await expectNotInInvitation((await mintedInvitation(ready)).invitation);
   });
 
   test("refuses a name the input lacks", async () => {

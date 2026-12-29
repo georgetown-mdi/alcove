@@ -75,6 +75,7 @@ import {
   RELAY_REENROLLMENT_STEP,
   remedyForCause,
   type ArrivalWait,
+  type InvitationWaitEnd,
   type OnlineSetupState,
   type RemedyContext,
   type RunEnding,
@@ -1041,23 +1042,42 @@ test("a no-show on an online invitation names --accept-timeout only", () => {
   );
 });
 
-test("a no-show on an online invitation says whether the invitation had expired", () => {
-  const remedyWhere = (invitationOutlastsWait: boolean): string | undefined => {
+test("a no-show on an online invitation says whether it had expired, and names the option that sets the wait", () => {
+  const remedyWhere = (
+    invitationWaitEnd: InvitationWaitEnd,
+    invitationExpired: boolean,
+  ): string | undefined => {
     const cause = SAMPLES["partner-never-arrived"][2];
     return failureRemedy(
       markRemedyContext(
         markFailureCause(new Error(failureCauseSentence(cause)), cause),
-        { arrivalWait: "online-invitation", invitationOutlastsWait },
+        {
+          arrivalWait: "online-invitation",
+          invitationWaitEnd,
+          invitationExpired,
+        },
       ),
     );
   };
-  expect(remedyWhere(false)).toBe(
-    `The invitation has expired. ${INVITATION_WAIT_REMEDY}`,
-  );
-  expect(remedyWhere(true)).toBe(
+  const again =
+    "Run alcove invite again and have your partner accept the new invitation " +
+    "while it waits";
+  const stoppedFirst =
     "This command stopped waiting before the invitation expires, so your " +
-      `partner can no longer accept it. ${INVITATION_WAIT_REMEDY}`,
+    "partner can no longer accept it.";
+  expect(remedyWhere("default-lifetime", true)).toBe(
+    `The invitation has expired. ${again}; --accept-timeout sets how long to wait.`,
   );
+  expect(remedyWhere("accept-timeout", true)).toBe(
+    `The invitation has expired. ${again}; --accept-timeout sets how long to wait.`,
+  );
+  expect(remedyWhere("expires-in", true)).toBe(
+    `The invitation has expired. ${again}; --expires-in sets how long to wait.`,
+  );
+  expect(remedyWhere("accept-timeout", false)).toBe(
+    `${stoppedFirst} ${again}; --accept-timeout sets how long to wait.`,
+  );
+  expect(remedyWhere("longest-wait", false)).toBe(`${stoppedFirst} ${again}.`);
 });
 
 test("a no-show on an acceptance says when to ask for a new invitation", () => {

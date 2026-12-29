@@ -96,8 +96,6 @@ export interface WebSocketRelayConnectionOptions {
    * from the first dial across every socket after it; the rendezvous budget.
    */
   rendezvousTimeoutMs?: number;
-  /** Ends the rendezvous budget no later than this. */
-  arrivalDeadline?: Date;
   /**
    * The wait for the partner's start once the relay has paired this side and
    * this side has sent its own; the channel-open budget.
@@ -532,13 +530,7 @@ class RelayParking implements ParkedRelay {
     this.url = dial.url;
     this.rendezvousTimer = setTimeout(
       () => this.onRendezvousEnd(),
-      Math.min(
-        options.rendezvousTimeoutMs ?? DEFAULT_RENDEZVOUS_TIMEOUT_MS,
-        Math.max(
-          0,
-          (options.arrivalDeadline?.getTime() ?? Infinity) - Date.now(),
-        ),
-      ),
+      options.rendezvousTimeoutMs ?? DEFAULT_RENDEZVOUS_TIMEOUT_MS,
     );
     const { signal } = options;
     if (signal?.aborted) {

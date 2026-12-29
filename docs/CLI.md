@@ -699,7 +699,7 @@ Either way the invitation holds the resolved host, port, and path as its connect
 - **The file-sync flags do not apply.** `--retain-files`, `--lockless-rendezvous`, `--polling-frequency`, `--connection-per-poll`, `--peer-id`, `--timestamp-in-filename`, `--ignore-files-older-than`, and `--write-without-renaming` are reported ignored, and `--outbound-path` is a usage error.
 - **No `--server-*` flag applies except `--server-provision`** ([Starting the server on demand](#starting-the-server-on-demand)). The others, credentials included, are reported ignored and nothing typed at them is sent, saved, or put in the invitation. A coordination server that needs a key takes it from `server.key` in `alcove.yaml`; `server.username` is accepted by the schema and unused on this channel.
 
-The command waits for the partner until the invitation expires, one hour after it is created by default. Two options change that, each a duration:
+The command waits for the partner until the invitation expires, by default one hour after it is created, which is once any server the command [starts](#starting-the-server-on-demand) is up. Two options change that, each a duration:
 
 - **`--accept-timeout` alone** sets both the wait and the expiry the partner is shown.
 - **`--expires-in` alone** sets both too, up to `365d`. The wait itself is at most about 24 days, the longest a timer can hold: under a later expiry the command states both times, and the invitation can be accepted only while it waits.

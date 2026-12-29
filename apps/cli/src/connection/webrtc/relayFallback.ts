@@ -122,7 +122,6 @@ export async function openWebRtcWithRelayFallback(
   const parked: Array<ParkedRelay> = relays.map((dial) =>
     parkWebSocketRelay(dial, {
       rendezvousTimeoutMs: options.rendezvousTimeoutMs,
-      arrivalDeadline: options.arrivalDeadline,
       channelOpenTimeoutMs: options.channelOpenTimeoutMs,
       inactivityTimeoutMs: options.inactivityTimeoutMs,
       closeFlushTimeoutMs: options.closeFlushTimeoutMs,

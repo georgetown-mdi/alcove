@@ -3408,7 +3408,11 @@ describe("runOnlineBootstrap", () => {
     try {
       await runOnlineBootstrap({
         ...onlineBootstrapParams(configPath),
-        runOnlyPeerTimeoutSeconds: 900,
+        issueInvitation: async () => ({
+          expires: new Date(Date.now() + 3_600_000).toISOString(),
+          waitSeconds: 900,
+          waitEnd: "accept-timeout",
+        }),
       });
       const ran = vi.mocked(runProtocol).mock.lastCall?.[0]
         .connection as ConnectionConfig;
@@ -3425,28 +3429,31 @@ describe("runOnlineBootstrap", () => {
     }
   });
 
-  test("cuts the run-only wait to what is left of the invitation, stated in whole minutes", async () => {
+  test("counts the wait from the moment the invitation is issued", async () => {
     vi.mocked(runProtocol).mockResolvedValue({ outcome: "completed" });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    const issuedAt = Date.now();
+    const expires = new Date(issuedAt + 3_600_000).toISOString();
+    vi.useFakeTimers({ toFake: ["Date"], now: issuedAt });
+    vi.mocked(establishHostKeyTrust).mockImplementationOnce(async () => {
+      vi.setSystemTime(issuedAt + 600_000);
+    });
     try {
-      // A server that took ten minutes to start leaves fifty of the hour.
-      const expires = new Date(Date.now() + 50 * 60_000 - 5_000).toISOString();
-      for (const [waitSeconds, statedSeconds] of [
-        [3_600, 3_000],
-        [900, 900],
-      ] as const) {
-        await runOnlineBootstrap({
-          ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+      await runOnlineBootstrap({
+        ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+        issueInvitation: async () => ({
           expires,
-          runOnlyPeerTimeoutSeconds: waitSeconds,
-        });
-        const ran = vi.mocked(runProtocol).mock.lastCall?.[0];
-        expect(ran?.connection.options?.peerTimeoutMs).toBe(
-          statedSeconds * 1000,
-        );
-        expect(ran?.arrivalDeadline?.toISOString()).toBe(expires);
-      }
+          waitSeconds: 3_600,
+          waitEnd: "default-lifetime",
+        }),
+      });
+      const ran = vi.mocked(runProtocol).mock.lastCall?.[0];
+      expect(ran?.connection.options?.peerTimeoutMs).toBe(3_000_000);
+      expect(ran?.auth?.expires).toBe(expires);
+      expect(ran?.arrivalWait).toBe("online-invitation");
+      expect(ran?.invitationWaitEnd).toBe("default-lifetime");
     } finally {
+      vi.useRealTimers();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -3472,7 +3479,11 @@ describe("runOnlineBootstrap", () => {
           ...params.connection,
           options: { peerTimeoutMs: 60_000 },
         },
-        runOnlyPeerTimeoutSeconds: 900,
+        issueInvitation: async () => ({
+          expires: new Date(Date.now() + 3_600_000).toISOString(),
+          waitSeconds: 900,
+          waitEnd: "accept-timeout",
+        }),
       });
       const ran = vi.mocked(runProtocol).mock.lastCall?.[0]
         .connection as ConnectionConfig;
@@ -5953,7 +5964,7 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
     },
   );
 
-  test("the server is said to be up after the wake call and before the host-key step", async () => {
+  test("the invitation is issued after the wake call and before the host-key step", async () => {
     const { dir, params } = provisionedBootstrap({
       channel: "sftp",
       server: { host: "sftp.example.org", hostKeyFingerprint: FP },
@@ -5961,58 +5972,38 @@ describe("runOnlineBootstrap: the server.provision wake call", () => {
     const fetch = stubProvisionFetch(200);
     vi.mocked(establishHostKeyTrust).mockClear();
     mockSuccessfulExchange(undefined);
-    const onServerUp = vi.fn();
+    const issueInvitation = vi.fn(async () => ({
+      expires: new Date(Date.now() + 3_600_000).toISOString(),
+      waitSeconds: 3_600,
+      waitEnd: "default-lifetime" as const,
+    }));
     try {
-      await runOnlineBootstrap({ ...params, onServerUp });
-      expect(onServerUp).toHaveBeenCalledTimes(1);
+      await runOnlineBootstrap({ ...params, issueInvitation });
+      expect(issueInvitation).toHaveBeenCalledTimes(1);
       const [woke] = fetch.mock.invocationCallOrder;
-      const [up] = onServerUp.mock.invocationCallOrder;
+      const [issued] = issueInvitation.mock.invocationCallOrder;
       const [trusted] = vi.mocked(establishHostKeyTrust).mock
         .invocationCallOrder;
-      expect(woke).toBeLessThan(up);
-      expect(up).toBeLessThan(trusted);
+      expect(woke).toBeLessThan(issued);
+      expect(issued).toBeLessThan(trusted);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("a server that does not start is not said to be up", async () => {
+  test("a server that does not start leaves no invitation issued", async () => {
     const { dir, params } = provisionedBootstrap({
       channel: "sftp",
       server: { host: "sftp.example.org", hostKeyFingerprint: FP },
     });
     stubProvisionFetch(500);
-    const onServerUp = vi.fn();
+    const issueInvitation = vi.fn();
     try {
       await expect(
-        runOnlineBootstrap({ ...params, onServerUp }),
+        runOnlineBootstrap({ ...params, issueInvitation }),
       ).rejects.toBeInstanceOf(ConnectionError);
-      expect(onServerUp).not.toHaveBeenCalled();
+      expect(issueInvitation).not.toHaveBeenCalled();
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("a shared secret that expires during the wait stops the run before the server is said to be up", async () => {
-    const { dir, params } = provisionedBootstrap({
-      channel: "sftp",
-      server: { host: "sftp.example.org", hostKeyFingerprint: FP },
-    });
-    const expires = new Date(Date.now() + 60_000).toISOString();
-    vi.stubGlobal("fetch", async () => {
-      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 120_000 });
-      return new Response(null, { status: 200 });
-    });
-    vi.mocked(establishHostKeyTrust).mockClear();
-    const onServerUp = vi.fn();
-    try {
-      await expect(
-        runOnlineBootstrap({ ...params, expires, onServerUp }),
-      ).rejects.toThrow("expired");
-      expect(onServerUp).not.toHaveBeenCalled();
-      expect(vi.mocked(establishHostKeyTrust)).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

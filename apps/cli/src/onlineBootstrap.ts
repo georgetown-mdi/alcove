@@ -1,4 +1,3 @@
-import { assertSharedSecretReadyForHandshake } from "@alcove/core/auth";
 import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
@@ -25,6 +24,7 @@ import {
   isConfigAppearedLate,
   markRemedyContext,
   recreateConfigurationClause,
+  type InvitationWaitEnd,
   type KeptHostKeyPin,
 } from "./failureRemedy";
 import type { ResolvedDataSpec } from "./dataSpec";
@@ -60,19 +60,21 @@ import {
   reportPayloadReceiveFill,
 } from "./termsChange";
 
-/**
- * `waitSeconds`, cut to what is left at `now` of an invitation that expires at
- * `expires`. The cut is rounded up to a whole minute, for the no-show message
- * to state; `arrivalDeadline` is what ends the wait at `expires`.
- */
-function waitWithinInvitation(
-  waitSeconds: number,
-  expires: string | undefined,
-  now: number,
-): number {
-  if (expires === undefined) return waitSeconds;
-  const minutesLeft = Math.ceil((Date.parse(expires) - now) / 60_000);
-  return Math.min(waitSeconds, Math.max(1, minutesLeft) * 60);
+/** The times of an invitation an online inviter has just issued. */
+export interface IssuedInvitationTimes {
+  expires: string;
+  /**
+   * How long the run waits for the partner from the moment the invitation is
+   * issued, at most its lifetime. It bounds this run alone and is not written,
+   * so the configuration the bootstrap saves has only the budget its
+   * `connection` already holds -- the operator's own `--peer-timeout`, or
+   * none, in which case a later recurring `alcove exchange` takes the
+   * documented `peer_timeout_ms` default rather than a wait sized for one
+   * interactive setup.
+   */
+  waitSeconds: number;
+  /** What sets `waitSeconds`. */
+  waitEnd: InvitationWaitEnd;
 }
 
 /** What {@link runOnlineBootstrap} resolves with. */
@@ -89,6 +91,8 @@ interface OnlineBootstrapParams {
   dataSpec: ResolvedDataSpec;
   prepared: PreparedExchange;
   sharedSecret: string;
+  /** When the invitation expires; an inviter with `issueInvitation` leaves it
+   * unset. */
   expires: string | undefined;
   /**
    * The kept configuration's `authentication.token_max_age_days`, which stamps
@@ -189,19 +193,6 @@ interface OnlineBootstrapParams {
    */
   acceptorSigning?: { persist: SigningPersist; identityFile?: string };
   /**
-   * The arrival wait this run alone is bounded by, in seconds: how long the
-   * online inviter waits for its partner at the rendezvous, which ends at
-   * `expires` at the latest. Applied to the live connection here and to nothing
-   * that is written, so the configuration this bootstrap saves has only the
-   * budget its `connection` already holds -- the operator's own
-   * `--peer-timeout`, or none, in which case a later recurring
-   * `alcove exchange` takes the documented `peer_timeout_ms` default rather
-   * than a wait sized for one interactive setup. Absent for a caller whose run
-   * budget and persisted budget are the same value (the online acceptor),
-   * which needs no override.
-   */
-  runOnlyPeerTimeoutSeconds?: number;
-  /**
    * The start-mode `server.provision` block `connection` states, with its auth
    * `@path` references already read: by the command's argument parsing
    * (`serverProvisionRead`), so an unreadable file ends the command before it
@@ -211,11 +202,14 @@ interface OnlineBootstrapParams {
    */
   provision?: ServerProvision;
   /**
-   * Called once the server is up, before the run's first connection to it, and
-   * not where the shared secret expired during the wait. An inviter that starts
-   * its server prints its invitation here.
+   * The online inviter's: sets the invitation's expiry and, on a channel that
+   * prints the invitation before connecting, prints it. Called once, when the
+   * server is up and before the run's first connection to it, so neither the
+   * lifetime nor the wait is spent on a server that is still starting. What it
+   * resolves with replaces `expires` and bounds this run's wait. Absent on an
+   * acceptance, whose wait is the one its connection states.
    */
-  onServerUp?: () => void;
+  issueInvitation?: () => Promise<IssuedInvitationTimes>;
   /** Values behind `connection`'s `@path` references when the caller already read them; absent, read here. */
   credentials?: ResolvedConnectionCredentials;
   /**
@@ -421,10 +415,9 @@ export async function runOnlineBootstrap(
     params.connection,
     getLogger(params.loggerName),
   );
-  if (params.onServerUp !== undefined) {
-    assertSharedSecretReadyForHandshake(auth);
-    params.onServerUp();
-  }
+  const issued = await params.issueInvitation?.();
+  const waitEndsAt =
+    issued === undefined ? undefined : Date.now() + issued.waitSeconds * 1000;
 
   // On the original params.connection, before the clone below, so the pin
   // reaches both the live connect and the persisted config. A kept config is
@@ -446,22 +439,21 @@ export async function runOnlineBootstrap(
   // returns a non-sftp connection as-is, and mutating that would persist this
   // run's own peer budget. The cast restores the ProtocolConnectionConfig
   // narrowing that both widen; neither changes the channel.
-  const invitationWait = params.runOnlyPeerTimeoutSeconds;
   const liveConnection = applyConnectionOverrides(
     applyConnectionCredentials(params.connection, credentials),
     {
       options: {
         peerTimeout:
-          invitationWait === undefined
+          waitEndsAt === undefined
             ? undefined
-            : waitWithinInvitation(invitationWait, params.expires, Date.now()),
+            : Math.max(1, Math.ceil((waitEndsAt - Date.now()) / 1000)),
       },
     },
   ) as ProtocolConnectionConfig;
 
   const runResult = await runProtocol({
     connection: liveConnection,
-    auth,
+    auth: issued === undefined ? auth : { ...auth, expires: issued.expires },
     prepared: params.prepared,
     output: params.output,
     csvDelimiter: params.csvDelimiter,
@@ -479,12 +471,8 @@ export async function runOnlineBootstrap(
     signingWithoutRecordWarned,
     undeclaredColumnsWarned,
     memoryBudgetReported,
-    arrivalWait:
-      invitationWait === undefined ? "exchange" : "online-invitation",
-    ...(invitationWait !== undefined &&
-      params.expires !== undefined && {
-        arrivalDeadline: new Date(params.expires),
-      }),
+    arrivalWait: issued === undefined ? "exchange" : "online-invitation",
+    invitationWaitEnd: issued?.waitEnd,
     onSignalingRegistered: params.onSignalingRegistered,
     writeOutcomeLine: outcomeLineWriter(
       getLogger(params.loggerName),

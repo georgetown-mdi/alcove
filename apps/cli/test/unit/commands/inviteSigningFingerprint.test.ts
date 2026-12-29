@@ -21,6 +21,7 @@ import {
   handler as inviteHandler,
   validateInvite,
 } from "../../../src/commands/invite";
+import { mintedInvitation } from "../../mintedInvitation";
 import { saveConfig } from "../../../src/config";
 import { nextStepBeneathFailure } from "../../../src/util/exit";
 import { captureProcessExit } from "../../exitCapture";
@@ -78,7 +79,7 @@ async function inviteFrom(
     acceptTimeout: 900,
     log,
   });
-  return decodeInvitation(ready.invitation);
+  return decodeInvitation((await mintedInvitation(ready)).invitation);
 }
 
 test("validateInvite: a certificate-mode config states its identity's fingerprint for the acceptor to pin", async () => {

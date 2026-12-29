@@ -9,7 +9,10 @@ import {
   type ConnectionConfig,
   MAX_TIMEOUT_SECONDS,
 } from "@alcove/connection-settings/connection";
-import { INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import {
+  decodeInvitation,
+  INVITATION_LIFETIME_SECONDS,
+} from "@alcove/core/config/invitation";
 
 // These tests write configurations and URLs naming folders this machine does
 // not have; missingFolders.test.ts drives the check itself.
@@ -29,9 +32,15 @@ vi.mock("../../../src/protocol", async (importActual) => ({
   runProtocol: vi.fn(),
 }));
 
+vi.mock("../../../src/serverProvision", async (importActual) => ({
+  ...(await importActual<typeof import("../../../src/serverProvision")>()),
+  wakeServerThrough: vi.fn(async () => {}),
+}));
+
 import { handler as inviteHandler } from "../../../src/commands/invite";
 import { runProtocol } from "../../../src/protocol";
 import type { RunProtocolOptions } from "../../../src/protocol";
+import { wakeServerThrough } from "../../../src/serverProvision";
 import { captureStdio } from "../../loggingTestSupport";
 import { captureProcessExit } from "../../exitCapture";
 
@@ -234,12 +243,53 @@ test.each([
       const { ran, options } = await inviteOnline(url, flags);
       const after = Date.now();
       expect(ran.options?.peerTimeoutMs).toBe(waitSeconds * 1000);
-      const deadline = options.arrivalDeadline?.getTime();
-      expect(deadline).toBeGreaterThanOrEqual(before + lifetimeSeconds * 1000);
-      expect(deadline).toBeLessThanOrEqual(after + lifetimeSeconds * 1000);
-      expect(options.auth?.expires).toBe(
-        options.arrivalDeadline?.toISOString(),
-      );
+      const expires = Date.parse(options.auth?.expires ?? "");
+      expect(expires).toBeGreaterThanOrEqual(before + lifetimeSeconds * 1000);
+      expect(expires).toBeLessThanOrEqual(after + lifetimeSeconds * 1000);
+    }
+  },
+);
+
+const STARTED_ON_DEMAND = {
+  "server-provision": "https://wake.example.org/start",
+  "accept-timeout": "10m",
+};
+
+test.each([
+  [
+    "sftp",
+    "sftp://host/drop",
+    {
+      ...STARTED_ON_DEMAND,
+      "server-host-key-fingerprint": "SHA256:" + "A".repeat(43),
+    },
+  ],
+  ["webrtc", "wss://peers.example.org/psi", STARTED_ON_DEMAND],
+])(
+  "over %s, a server that takes longer to start than the whole --accept-timeout leaves the invitation its full time",
+  async (_, url, flags) => {
+    const startedAt = Date.now();
+    const serverUpAt = startedAt + 11 * 60_000;
+    vi.useFakeTimers({ toFake: ["Date"], now: startedAt });
+    const printed: string[] = [];
+    vi.mocked(wakeServerThrough).mockImplementationOnce(async () => {
+      expect(printed).toEqual([]);
+      vi.setSystemTime(serverUpAt);
+    });
+    const logSpy = vi
+      .spyOn(console, "log")
+      .mockImplementation((line: string) => void printed.push(line));
+    try {
+      const { ran, options } = await inviteOnline(url, flags);
+      options.onSignalingRegistered?.();
+      expect(printed).toHaveLength(1);
+      const { expires } = await decodeInvitation(printed[0]);
+      expect(expires).toBe(new Date(serverUpAt + 600_000).toISOString());
+      expect(options.auth?.expires).toBe(expires);
+      expect(ran.options?.peerTimeoutMs).toBe(600_000);
+    } finally {
+      logSpy.mockRestore();
+      vi.useRealTimers();
     }
   },
 );

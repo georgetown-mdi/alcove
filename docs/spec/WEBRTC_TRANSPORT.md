@@ -401,6 +401,8 @@ An online `alcove invite` over this channel prints its invitation only once the
 coordination server has answered the first registration with `OPEN`. A server
 that refuses or does not answer fails the run with no invitation printed. A
 connection attempt after the first registers again without printing anything.
+The invitation's lifetime starts just before that registration, so what the
+registration takes, at most its budget ([Budgets](#budgets)), comes out of it.
 
 ### Connection attempts
 
@@ -1159,9 +1161,8 @@ Once the run's own work and its teardown are finished, the process returns withi
 and `connection.options.inactivity_timeout_ms` the parked-receive budget: the
 first bounds the partner's arrival, the second a present partner's silence. An
 online `alcove invite` sets the rendezvous budget itself, to the time left until
-the invitation expires or a shorter `--accept-timeout`, and its rendezvous ends
-at the invitation's `expires` whatever is left of the budget. No setting reaches
-the channel-open budget. Once both descriptions are exchanged
+the invitation expires or a shorter `--accept-timeout`. No setting reaches the
+channel-open budget. Once both descriptions are exchanged
 the partner is present, so a channel that still does not open is a network path
 failure rather than a late partner, and it is held to the fixed ceiling above
 whatever the two settings around it are.

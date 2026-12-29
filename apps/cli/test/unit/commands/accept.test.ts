@@ -109,6 +109,7 @@ import {
   resolveAcceptPositionals,
   validateAccept,
 } from "../../../src/commands/accept";
+import { mintedInvitation } from "../../mintedInvitation";
 import { CODE_TRANSCRIPTION_FAULT_TEXT } from "../../../src/invitationText";
 import { prepareDataset } from "../../../src/commands/exchange";
 import { validateInvite } from "../../../src/commands/invite";
@@ -3594,7 +3595,7 @@ describe("online accept: invitation-endpoint split directories", () => {
       const resolved = {
         mode: "online" as const,
         url: platformFileUrl("/mnt/acceptor/from-agency-a"),
-        invitation: minted.invitation,
+        invitation: (await mintedInvitation(minted)).invitation,
         input: acceptor.input,
       };
       const options = testOptions({
@@ -4646,7 +4647,7 @@ describe("handler: '--consent-to-terms' gates the confirmation prompt", () => {
       const passed = runOnlineBootstrapMock.mock.calls[0][0];
       expect(passed.connection.options?.peerTimeoutMs).toBe(10_000);
       expect(passed.connection.options?.inactivityTimeoutMs).toBe(7_200_000);
-      expect(passed.runOnlyPeerTimeoutSeconds).toBeUndefined();
+      expect(passed.issueInvitation).toBeUndefined();
     } finally {
       exit.mockRestore();
       runOnlineBootstrapMock.mockReset();

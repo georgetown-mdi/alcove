@@ -17,6 +17,7 @@ import {
   resolveInvitePositionals,
   validateInvite,
 } from "../../../src/commands/invite";
+import { mintedInvitation } from "../../mintedInvitation";
 import { saveConfig } from "../../../src/config";
 import { inviterConnectionFromURL } from "../../../src/connectionFromUrl";
 import type { CommonBootstrapOptions } from "../../../src/optionDefinitions";
@@ -199,7 +200,9 @@ describe("alcove invite with a web app address", () => {
     expect(fetched).toEqual(["https://app.example.org/alcove.json"]);
     // The accept link is built from the address the operator gave.
     expect(ready.url.href).toBe("https://app.example.org/");
-    const onlineToken = await decodeInvitation(ready.invitation);
+    const onlineToken = await decodeInvitation(
+      (await mintedInvitation(ready)).invitation,
+    );
     const endpoint = {
       channel: "webrtc",
       host: "signal.example.org",
@@ -227,7 +230,9 @@ describe("alcove invite with a web app address", () => {
       log: silentLog("invite-web-app-offline"),
     });
     expect(offline.mode).toBe("offlineFromConfig");
-    const offlineToken = await decodeInvitation(offline.invitation);
+    const offlineToken = await decodeInvitation(
+      (await mintedInvitation(offline)).invitation,
+    );
     expect(offlineToken.connectionEndpoint).toEqual(endpoint);
   });
 });

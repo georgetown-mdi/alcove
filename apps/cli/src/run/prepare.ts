@@ -721,7 +721,6 @@ export async function prepareTransport(
     memoryBudgetReported: boolean;
     verbosity: number;
     logFile: string | undefined;
-    arrivalDeadline: Date | undefined;
     fileSyncRuntime: FileSyncRuntimeOptions;
     log: ReturnType<typeof getLogger>;
     emit: (fn: (e: EventStreamEmitter) => void) => void;
@@ -742,7 +741,6 @@ export async function prepareTransport(
     memoryBudgetReported,
     verbosity,
     logFile,
-    arrivalDeadline,
     fileSyncRuntime,
     log,
     emit,
@@ -925,7 +923,6 @@ export async function prepareTransport(
       ...(fileSyncRuntime.meetLonePartnerOfAnyAge !== undefined && {
         meetLonePartnerOfAnyAge: fileSyncRuntime.meetLonePartnerOfAnyAge,
       }),
-      ...(arrivalDeadline !== undefined && { arrivalDeadline }),
       inactivityTimeoutSettable: true,
       ...(auth && { maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES }),
       inboundFrameMemoryCheck: inboundFrameMemoryCheck(),
