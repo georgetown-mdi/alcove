@@ -834,7 +834,7 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       .poll(heard, { timeout: 5000 })
       .toEqual([refused, `${refused} You chose record.json before that.`]);
     await expect
-      .element(page.getByText(refused!, { exact: true }))
+      .element(page.getByText(refused, { exact: true }))
       .toBeVisible();
     await expect
       .element(page.getByText("record.json", { exact: true }))
