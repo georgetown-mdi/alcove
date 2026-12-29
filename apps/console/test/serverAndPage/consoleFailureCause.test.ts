@@ -891,8 +891,9 @@ describe("a console run that failed on a catalog cause", () => {
         "the exchange again. Running it again unchanged is refused the same " +
         "way.",
       kept:
-        "Correct the username and password under connection.server in your " +
-        "working folder's alcove.yaml, then " +
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and the file the password is read from. Once they are " +
+        "correct, " +
         `${AFTER_EDIT_ON_A_CREATED_RUN} Running the exchange again unchanged ` +
         "is refused the same way.",
       created:
@@ -912,9 +913,10 @@ describe("a console run that failed on a catalog cause", () => {
         "and repeats can lock the account. If they are correct and it stops " +
         "here again, ask the server's administrator why.",
       kept:
-        "Check the username and password under connection.server in your " +
-        "working folder's alcove.yaml before you run the exchange again: a " +
-        "server can refuse a wrong one this way, and repeats can lock the " +
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and the file the password is read from before you run " +
+        "the exchange again: a server can refuse a wrong one this way, and " +
+        "repeats can lock the " +
         `account. Once they are correct, ${AFTER_EDIT_ON_A_CREATED_RUN} If ` +
         "it stops here again, ask the server's administrator why.",
       created:
@@ -1074,6 +1076,34 @@ describe("a console run that failed on a catalog cause", () => {
         expect(kept).not.toContain("in the SFTP connection");
         expect(messageOf({})).not.toContain("connection.server");
       }
+    },
+  );
+
+  test.each(["sftp-sign-in-refused", "sftp-sign-in-unfinished"] as const)(
+    "%s over a kept alcove.yaml asks for the file the secret is read from, never the secret there",
+    (kind) => {
+      const username =
+        "Check the username under connection.server in your working folder's " +
+        "alcove.yaml and ";
+      for (const [credential, rest] of [
+        ["password", "the file the password is read from"],
+        ["key", "the file the private key is read from"],
+        [
+          "password-and-key",
+          "the files the password and private key are read from",
+        ],
+        [undefined, "that a password or private key file is named there"],
+      ] as const)
+        expect(
+          consoleFailureForCause(
+            {
+              kind,
+              username: "ana",
+              ...(credential === undefined ? {} : { credential }),
+            },
+            { keptConfiguration: true },
+          )?.message,
+        ).toContain(username + rest);
     },
   );
 

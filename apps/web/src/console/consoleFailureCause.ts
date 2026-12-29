@@ -342,13 +342,30 @@ const sftpSignIn = (
   credential: FailureCauseOfKind<"sftp-sign-in-refused">["credential"],
   context: ConsoleRunContext,
 ): string => {
+  // alcove.yaml normally names the secret's file, so no step reads as asking
+  // for the secret itself there.
+  if (takesTheFilesConnection(context)) {
+    const username = `the username ${IN_THE_FILES_CONNECTION}`;
+    switch (credential) {
+      case undefined:
+        return `${username} and that a password or private key file is named there`;
+      case "password-and-key":
+        return `${username} and the files the password and private key are read from`;
+      case "password":
+      case "key":
+        return (
+          `${username} and the file the ` +
+          `${credential === "key" ? "private key" : "password"} is read from`
+        );
+    }
+  }
   const secret =
     credential === "key"
       ? "private key"
       : credential === "password"
         ? "password"
         : "credentials";
-  return `the username and ${secret} ${inTheRunsConnection(context)}`;
+  return `the username and ${secret} in the SFTP connection`;
 };
 
 // Whether the way back this run's screen shows leads to its connection. A new
@@ -964,7 +981,7 @@ const CONSOLE_FAILURE_REMEDIES: {
   "sftp-sign-in-refused": ({ credential }, context) => ({
     title: SFTP_SIGN_IN_REFUSED_TITLE,
     remedy: takesTheFilesConnection(context)
-      ? `Correct ${sftpSignIn(credential, context)}, then ` +
+      ? `Check ${sftpSignIn(credential, context)}. Once they are correct, ` +
         `${DISCARD_AND_OPEN_THE_CONFIGURATION}. Running the exchange again ` +
         "unchanged is refused the same way."
       : wayBackReachesConnection(context)

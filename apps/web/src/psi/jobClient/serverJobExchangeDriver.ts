@@ -1954,6 +1954,9 @@ async function consumeJobStream(
   const aborted = () => signal.aborted;
   // The warnings whose words depend on how the run ends, shown once it has.
   const heldToTheEnd: Array<Record<string, unknown>> = [];
+  // Set by the wait for the partner and by any stage, each of which a later
+  // `waitingForPartner` would take the run screen back from.
+  let pastStart = false;
   const withOwnTextMarked = (event: Record<string, unknown>, message: string) =>
     messageFromReceivedSpans(message, event[WARNING_MESSAGE_SPANS_FIELD]) ??
     message;
@@ -1982,7 +1985,10 @@ async function consumeJobStream(
           break;
         case "stage": {
           const id = event.id;
-          if (typeof id === "string") onStage(id, relayedAtOf(event));
+          if (typeof id === "string") {
+            pastStart = true;
+            onStage(id, relayedAtOf(event));
+          }
           break;
         }
         case "warning": {
@@ -2010,6 +2016,8 @@ async function consumeJobStream(
           break;
         }
         case "waitingForPartner":
+          if (pastStart) break;
+          pastStart = true;
           onStage(WAITING_STAGE_ID, relayedAtOf(event));
           break;
         case "partnerReached":

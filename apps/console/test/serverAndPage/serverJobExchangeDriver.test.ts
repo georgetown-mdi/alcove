@@ -25,6 +25,7 @@ import { MAX_JOB_STATUS_RESPONSE_BYTES } from "@psi/jobClient/jobApiBody";
 import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { buildRunOutputs } from "@psi/runOutputs";
 import { completionOutcome } from "@exchange/RunSurface";
+import { initialRun, runWithStage, runWithStages } from "@exchange/exchangeRun";
 
 import { VALID_SHARED_SECRET, validLinkageTerms } from "../utils/jobFixtures";
 
@@ -272,6 +273,56 @@ describe("createServerJobExchangeDriver event mapping", () => {
       ["confirming protocol", undefined],
     ]);
   });
+
+  test.each([
+    [
+      "the run's page",
+      (client: JobApiClient) =>
+        createServerJobExchangeDriver(driverConfig(), client),
+    ],
+    [
+      "a page that attaches again",
+      (client: JobApiClient) => createServerJobReattachDriver("job-1", client),
+    ],
+  ])(
+    "a late or repeated waitingForPartner event changes nothing on %s",
+    async (_, driverOf) => {
+      const waiting = { v: 1, type: "waitingForPartner" } as const;
+      const runAfter = async (script: Array<RelayEvent>) => {
+        const { client } = scriptedClient([...script, result(true)]);
+        const signal = new AbortController().signal;
+        let run = initialRun();
+        const at = new Date(0);
+        await driverOf(client).run({
+          ...driverEvents(signal),
+          onStages: (list) => (run = runWithStages(run, list)),
+          onStage: (id) => (run = runWithStage(run, id, at)),
+        });
+        return run;
+      };
+      const [listed, first, second] = [
+        stages("confirming protocol", "stage 1 / 2", "stage 2 / 2"),
+        stage("confirming protocol"),
+        stage("stage 1 / 2"),
+      ];
+      const expected = await runAfter([waiting, listed, first, second]);
+      expect(expected.stageId).toBe("stage 1 / 2");
+      expect(
+        await runAfter([
+          waiting,
+          waiting,
+          listed,
+          first,
+          waiting,
+          second,
+          waiting,
+        ]),
+      ).toEqual(expected);
+      expect(await runAfter([listed, first, second, waiting])).toEqual(
+        await runAfter([listed, first, second]),
+      );
+    },
+  );
 
   test("a CLI that sends no waitingForPartner event enters no waiting stage", async () => {
     const { client } = scriptedClient([
