@@ -2304,9 +2304,9 @@ block, and an invitation composed from an input file.
 
 - A name whose lookup key is absent from the tables but ends in `_id`, such as
   `case_id` or `Member ID`, infers `type: identifier`.
-  So does a name whose lookup key is `clientid`, `personid`, `personalid`,
-  `patientid`, `recordid`, `memberid`, or `mrn`, such as `ClientID`, the HMIS
-  CSV export's `PersonalID`, or `MRN`.
+  So does a name whose lookup key is on the id-name list below, such as
+  `ClientID`, `CaseID`, `StudentID`, the HMIS CSV export's `PersonalID`, or
+  `MRN`.
   So does a record number: a name whose lookup key ends in `_number`, `_no`, or
   `number` after at least one other character, such as `case_number`,
   `Record No`, or `CaseNumber`, or whose header, less any characters that are not letters or digits at its
@@ -2321,6 +2321,20 @@ block, and an invitation composed from an input file.
   `StreetNo`, keeps its table type and is neither an `_id` name nor a record number.
 - Any other name absent from the tables infers nothing when declared-only, and
   `type: other`, `role: payload`, `is_payload: true` in direct mode.
+
+The id-name list holds the lookup keys `clientid`, `personid`, `personalid`,
+`patientid`, `recordid`, `memberid`, `mrn`, `caseid`, `membershipid`,
+`accountid`, `acctid`, `participantid`, `subjectid`, `customerid`,
+`studentid`, `employeeid`, `householdid`, `claimid`, `policyid`, `fileid`,
+`refid`, `referenceid`, `chartid`, `mrid`, `encounterid`, `admissionid`,
+`enrollmentid`, `registrationid`, `orderid`, `invoiceid`, `ticketid`, and
+`serialid`.
+
+It has the id form of each name on the run-together record-number list but
+`idno`, whose id form, `idid`, names nothing. The names are matched whole, so
+an unseparated id name that is not on the list, such as `VisitID`, is not an
+`identifier` column and is sent in direct mode; a `metadata` block that
+declares it holds it back.
 
 The run-together record-number list holds the lookup keys `recordno`,
 `caseno`, `clientno`, `patientno`, `memberno`, `membershipno`, `accountno`,

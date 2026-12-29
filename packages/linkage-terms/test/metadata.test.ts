@@ -252,10 +252,10 @@ test("PersonalID is the identifier, unsent, by default", () => {
 test("other no-separator id spellings are not identifiers", () => {
   expect(
     inferMetadataForEveryColumn(
-      ["caseid", "personalidx", "patientids", "mrns"],
+      ["VisitID", "idid", "personalidx", "patientids", "mrns"],
       [],
     ).map((column) => column.type),
-  ).toEqual(["other", "other", "other", "other"]);
+  ).toEqual(["other", "other", "other", "other", "other"]);
 });
 
 test("the named identifier spellings are not entries of the alias table", () => {
@@ -411,6 +411,36 @@ describe.each(["declaredOnly", "direct"] as const)(
           .filter((column) => column.role === "identifier")
           .map((column) => column.name),
       ).toEqual(["client_id"]);
+    });
+  },
+);
+
+test("each record-number name but idno has its id form in the id names", () => {
+  const idForms = [...RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS]
+    .filter((key) => key !== "idno")
+    .map((key) => key.replace(/no$/, "id"));
+  expect(new Set([...idForms, "personalid", "mrn"])).toEqual(
+    NAMED_IDENTIFIER_LOOKUP_KEYS,
+  );
+});
+
+describe.each(["declaredOnly", "direct"] as const)(
+  "%s mode: an id name written as one word is held back and ranks as an id",
+  (mode) => {
+    test.each([...NAMED_IDENTIFIER_LOOKUP_KEYS])("%j", (key) => {
+      const name = key.toUpperCase();
+      const metadata = inferMetadata(["case_number", name, "notes"], [], {
+        mode,
+      });
+      expect(metadata.find((column) => column.name === name)).toEqual({
+        name,
+        type: "identifier",
+        role: "identifier",
+        isPayload: false,
+      });
+      expect(disclosedColumnNames(metadata)).toEqual(
+        mode === "direct" ? ["notes"] : [],
+      );
     });
   },
 );
