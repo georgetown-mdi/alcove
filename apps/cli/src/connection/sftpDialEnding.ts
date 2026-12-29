@@ -6,6 +6,8 @@
 
 import type { ConnectConfig } from "ssh2";
 
+import { signInErrorWithoutServerText } from "./sftpSignInText";
+
 /**
  * Why a dial ended, by this side's own evidence:
  *
@@ -112,9 +114,14 @@ export interface DialEndingWatch {
    * connection, once every check begun has answered. A later key exchange can
    * bring one after the dial succeeded, so it reads on past {@link cancel}. */
   hostKeyRefused(): Promise<boolean>;
-  /** Whether the key exchange completed and the sign-in did not succeed,
-   * whatever ended the dial: a credential may have been offered on it. */
+  /** Whether the key exchange completed and the sign-in did not succeed before
+   * the dial ended, whatever ended it: a credential may have been offered on
+   * it. */
   signInUnfinished(): boolean;
+  /** The dial's `rejection` as it may be reported: an error without the
+   * server's own text in its place, where ssh2 ended the dial during the sign-in
+   * on one that can hold some. */
+  reportable(rejection: unknown): unknown;
   /** Required on every path: the `Client` outlives the dial. */
   cancel(): void;
 }
@@ -134,6 +141,10 @@ export function watchDialEnding(
   const checks = hostVerifier && recordingAnswers(hostVerifier);
   let keyExchanged = false;
   let signedIn = false;
+  // Set at the first `error`, or as the ending is asked for. The connection can
+  // stay open after that, and a sign-in that succeeds on it is not the dial's.
+  let failed = false;
+  let withoutServerText: Error | undefined;
   const signInUnfinished = (): boolean => keyExchanged && !signedIn;
   const hostKeyRefused = async (): Promise<boolean> =>
     (await checks?.refused()) ?? false;
@@ -141,9 +152,12 @@ export function watchDialEnding(
     keyExchanged = true;
   };
   const onReady = (): void => {
-    signedIn = true;
+    signedIn = !failed;
   };
   const onError = (detail: unknown): void => {
+    failed = true;
+    if (signInUnfinished())
+      withoutServerText = signInErrorWithoutServerText(detail);
     const { level, code } = (detail ?? {}) as {
       level?: unknown;
       code?: unknown;
@@ -163,6 +177,7 @@ export function watchDialEnding(
   return {
     hostVerifier: checks?.hostVerifier,
     async ending(closed) {
+      failed = true;
       const byEvents =
         ending ?? (signInUnfinished() ? "sign-in-dropped" : undefined);
       await closed;
@@ -170,6 +185,7 @@ export function watchDialEnding(
     },
     hostKeyRefused,
     signInUnfinished,
+    reportable: (rejection) => withoutServerText ?? rejection,
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
       client?.removeListener?.("ready", onReady);

@@ -495,11 +495,16 @@ function hasRecordNumberSuffix(name: string, lookupName: string): boolean {
 /**
  * Whether a column absent from {@link ALIAS_TYPE_META_MAP} infers
  * `type: identifier` by name: its lookup key ends in `_id` or is one of
- * {@link NAMED_IDENTIFIER_LOOKUP_KEYS}.
+ * {@link NAMED_IDENTIFIER_LOOKUP_KEYS}, or it is one of them once a `#` before
+ * its first letter or digit is left out (`#CaseID`).
  */
-function isNamedIdentifierLookupKey(lookupName: string): boolean {
-  return (
-    lookupName.endsWith("_id") || NAMED_IDENTIFIER_LOOKUP_KEYS.has(lookupName)
+function isNamedIdentifierColumn(name: string, lookupName: string): boolean {
+  if (lookupName.endsWith("_id")) return true;
+  const [beforeName] = /^[^\p{L}\p{N}]*/u.exec(name) ?? [""];
+  return NAMED_IDENTIFIER_LOOKUP_KEYS.has(
+    beforeName.includes("#")
+      ? columnNameLookupKey(name.slice(beforeName.length))
+      : lookupName,
   );
 }
 
@@ -521,12 +526,12 @@ function isRecordNumberColumn(name: string, lookupName: string): boolean {
 
 /**
  * Whether a column absent from {@link ALIAS_TYPE_META_MAP} infers
- * `type: identifier`: by name ({@link isNamedIdentifierLookupKey}) or as a
+ * `type: identifier`: by name ({@link isNamedIdentifierColumn}) or as a
  * record number ({@link isRecordNumberColumn}).
  */
 function isUnlistedIdentifierColumn(name: string, lookupName: string): boolean {
   return (
-    isNamedIdentifierLookupKey(lookupName) ||
+    isNamedIdentifierColumn(name, lookupName) ||
     isRecordNumberColumn(name, lookupName)
   );
 }
@@ -1291,7 +1296,7 @@ function isRecordNumberOnly(name: string): boolean {
   const lookupName = columnNameLookupKey(name);
   return (
     !Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) &&
-    !isNamedIdentifierLookupKey(lookupName) &&
+    !isNamedIdentifierColumn(name, lookupName) &&
     isRecordNumberColumn(name, lookupName)
   );
 }

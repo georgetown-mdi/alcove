@@ -49,7 +49,7 @@ const ANSWERS = [
     "closes the connection on",
     "drop",
     { kind: "sftp-sign-in-unfinished", ...OFFERED },
-    "closed the connection during the sign-in",
+    "The connection to the SFTP server ended during the sign-in",
   ],
   [
     "changes its host key on",

@@ -95,14 +95,18 @@ const messageWriteUnconfirmedError = <E extends Error>(
     markFailureCause(error(failureCauseSentence(cause)), cause),
   );
 
-const DELETE_NEXT_STEP =
+const deleteNextStep = ({
+  retainFilesByOption,
+}: Pick<MessageLoopOptions, "retainFilesByOption">): string =>
   "In delete mode each message is deleted once read, so the account must be " +
   "allowed to delete files in the exchange directory. Grant that permission, " +
-  "or have both parties set retain_files: true.";
+  "or have both parties " +
+  (retainFilesByOption === true
+    ? "run with --retain-files."
+    : "set retain_files: true.");
 
 const PARTNER_MESSAGE_DELETE_FAILED =
-  "could not delete a partner message after reading it (two attempts). " +
-  DELETE_NEXT_STEP;
+  "could not delete a partner message after reading it (two attempts). ";
 
 const ACKNOWLEDGE_NEXT_STEP =
   "In retain mode each message read is acknowledged by writing a file, so " +
@@ -337,6 +341,7 @@ export interface MessageLoopOptions {
   timestampInFilename: boolean;
   pollingFrequency: number;
   inactivityTimeoutSettable?: boolean;
+  retainFilesByOption?: boolean;
   writeWithoutRenaming?: boolean;
   maxJsonMessageBytes?: number;
   inboundFrameMemoryCheck?: InboundFrameMemoryCheck;
@@ -560,9 +565,13 @@ export class FileSyncMessageLoop {
         "message file";
       if (
         err instanceof UsageError &&
-        err.message === PARTNER_MESSAGE_DELETE_FAILED
+        err.message.startsWith(PARTNER_MESSAGE_DELETE_FAILED)
       ) {
-        this.deps.log().warn(`${lead} (two attempts). ${DELETE_NEXT_STEP}`);
+        this.deps
+          .log()
+          .warn(
+            `${lead} (two attempts). ${deleteNextStep(this.deps.options())}`,
+          );
         return;
       }
       const detail = redactAndSanitizeForDisplay(errorMessage(err));
@@ -1318,14 +1327,18 @@ export class FileSyncMessageLoop {
                 // Terminal: the delete is the sender's go-ahead, and a
                 // message left on disk is re-read by the next poll, so
                 // emitting it here would deliver it again on every cycle.
-                throw new UsageError(PARTNER_MESSAGE_DELETE_FAILED, {
-                  cause: chainDetailCauses(
-                    [
-                      `message file: ${redactPrivateKeyMaterial(messageFile.name)}`,
-                    ],
-                    deleteErr,
-                  ),
-                });
+                throw new UsageError(
+                  PARTNER_MESSAGE_DELETE_FAILED +
+                    deleteNextStep(deps.options()),
+                  {
+                    cause: chainDetailCauses(
+                      [
+                        `message file: ${redactPrivateKeyMaterial(messageFile.name)}`,
+                      ],
+                      deleteErr,
+                    ),
+                  },
+                );
               }
             }
           }

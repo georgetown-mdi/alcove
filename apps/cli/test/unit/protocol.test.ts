@@ -492,7 +492,10 @@ import {
 } from "@alcove/core/auth";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
-import { fromEventConnection } from "@alcove/connection/messageConnection";
+import {
+  createMessagePipe,
+  fromEventConnection,
+} from "@alcove/connection/messageConnection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { describeEntityClusters } from "@alcove/core/entityClusterReport";
 import {
@@ -509,6 +512,9 @@ import {
   markStatesItsOwnNextStep,
   statesItsOwnNextStep,
   InvitationTermDivergenceError,
+  LocalCopyBehindError,
+  PartnerCopyBehindError,
+  PartnerProtocolRefusalError,
   ProtocolRefusalError,
 } from "@alcove/errors/errors";
 import {
@@ -527,18 +533,29 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { KEX_HANDSHAKE_TIMEOUT_MESSAGE } from "@alcove/core/kex";
+import {
+  KEX_HANDSHAKE_TIMEOUT_MESSAGE,
+  supportedVersions,
+} from "@alcove/core/kex";
+import { deriveHistoryVerifier } from "@alcove/core/rotationHistory";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
 } from "@alcove/core/pairTableProjection";
 import {
+  connectionLayer,
+  isPartnerAbortFrame,
+  receiveAfterTerms,
   sendAbort,
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PSI_SET_REFUSED_ABORT_REASON,
   LOCAL_FAULT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
+import {
+  TERMS_CHANGE_NOT_ACCEPTED_REASON,
+  exchangeTerms,
+} from "@alcove/core/protocolSetup";
 import { buildOutputTableRows } from "@alcove/core/payloadExchange";
 import {
   parseAgreedTerms,
@@ -3499,6 +3516,59 @@ test("a file-sync run whose partner never arrives names --peer-timeout alone, wi
 });
 
 test.each([
+  { run: "a quick exchange", configured: false, given: undefined, by: true },
+  { run: "a configuration", configured: true, given: undefined, by: false },
+  {
+    run: "a configuration and another option",
+    configured: true,
+    given: "--peer-id",
+    by: false,
+  },
+  {
+    run: "a configuration and the option",
+    configured: true,
+    given: "--retain-files",
+    by: true,
+  },
+])(
+  "a run on $run has its failed delete's next step name --retain-files: $by",
+  async ({ configured, given, by }) => {
+    let retainFilesByOption: unknown;
+    const openSpy = vi
+      .spyOn(FileSyncConnection.prototype, "open")
+      .mockImplementation(async function (this: FileSyncConnection) {
+        ({ retainFilesByOption } = (
+          this as unknown as { options: { retainFilesByOption: unknown } }
+        ).options);
+        throw new ConnectionError("simulated transport fault", "transport");
+      });
+    const keyFilePath = path.join(tmpDir, "a.key");
+    saveKeyFile(keyFilePath, { sharedSecret: TOKEN_A });
+    try {
+      await expect(
+        runProtocol({
+          connection: { channel: "filedrop", path: dropDir },
+          auth: configured
+            ? { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFilePath) }
+            : null,
+          prepared: minimalPrepared,
+          output: undefined,
+          verbosity: -1,
+          loggerName: "test-a",
+          fileSyncRuntime:
+            given === undefined
+              ? undefined
+              : { settingOptions: new Set([given]) },
+        }),
+      ).rejects.toThrow("simulated transport fault");
+      expect(retainFilesByOption).toBe(by);
+    } finally {
+      openSpy.mockRestore();
+    }
+  },
+);
+
+test.each([
   { options: undefined, inConfiguration: false, step: "replaces the longer" },
   {
     options: { inactivityTimeoutMs: 90_000 },
@@ -5987,10 +6057,23 @@ test("a signal before any partner has started says nothing of a partner's run", 
  * never being started.
  */
 async function runAgainstIdlePartner(
-  exchange: (conn: MessageConnection) => Promise<unknown>,
+  exchange: (
+    conn: MessageConnection,
+    options: {
+      onProtocolConfirmed: (
+        terms: { identity: string },
+        resolvedRole: string,
+        shape: unknown,
+      ) => void;
+    },
+  ) => Promise<unknown>,
 ) {
-  vi.mocked(runExchange).mockImplementation((async (conn: MessageConnection) =>
-    exchange(conn)) as never);
+  vi.mocked(runExchange).mockImplementation((async (
+    conn: MessageConnection,
+    _role: unknown,
+    _prepared: unknown,
+    options: Parameters<typeof exchange>[1],
+  ) => exchange(conn, options)) as never);
   const exitSpy = recordProcessExit();
   const stopped = runProtocol({
     connection: {
@@ -6064,6 +6147,119 @@ test.each([
     } finally {
       await partner.close().catch(() => {});
       await Promise.allSettled([stopped]);
+      exitSpy.mockRestore();
+    }
+  },
+);
+
+/** The error a party gets where its partner aborts the terms exchange, over a
+ * difference in the terms or for another reason. */
+async function partnerTermsAbort(abortReasons: string[]): Promise<unknown> {
+  const [own, partner] = createMessagePipe();
+  const { linkageTerms } = minimalPrepared;
+  const failed = exchangeTerms(own, "initiator", linkageTerms, 1).then(
+    () => {
+      throw new Error("the terms exchange completed");
+    },
+    (error: unknown) => error,
+  );
+  await partner.receive();
+  await partner.send({
+    linkageTerms,
+    decision: "abort",
+    protocolVersion: PROTOCOL_VERSION,
+    abortReasons,
+  });
+  return failed;
+}
+
+test.each([
+  {
+    ends: "fails before the terms exchange agreed",
+    warnings: 1,
+    exchange: async () => {
+      throw new ConnectionError("simulated transport fault", "transport");
+    },
+  },
+  {
+    ends: "fails once it has sent an abort frame",
+    warnings: 0,
+    exchange: async (conn: MessageConnection) => {
+      await sendAbort(conn, [LOCAL_FAULT_ABORT_REASON]);
+      throw new ProtocolRefusalError("the terms differ");
+    },
+  },
+  {
+    ends: "ends on its partner's abort frame",
+    warnings: 0,
+    exchange: async () => {
+      throw new PeerAbortError();
+    },
+  },
+  ...[["an unlisted reason"], [TERMS_CHANGE_NOT_ACCEPTED_REASON]].map(
+    (reasons) => ({
+      ends: `ends on its partner's abort of the terms exchange (${reasons[0]})`,
+      warnings: 0,
+      exchange: async () => {
+        throw await partnerTermsAbort(reasons);
+      },
+    }),
+  ),
+])(
+  "an unauthenticated run that $ends warns $warnings time(s) of its partner's run",
+  { timeout: 20_000 },
+  async ({ exchange, warnings }) => {
+    const { exitSpy, stopped, partner } = await runAgainstIdlePartner(exchange);
+    // Takes each message, so the close does not wait for the partner.
+    const taking = setInterval(() => {
+      for (const name of messagesInFolder())
+        fs.rmSync(path.join(dropDir, name), { force: true });
+    }, 5);
+    try {
+      await expect(stopped).rejects.toThrow();
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+      expect(exitSpy).not.toHaveBeenCalled();
+    } finally {
+      clearInterval(taking);
+      await partner.close().catch(() => {});
+      exitSpy.mockRestore();
+    }
+  },
+);
+
+test.each([
+  { write: "is refused", hangs: false },
+  { write: "never finishes", hangs: true },
+])(
+  "an unauthenticated run that fails past the terms exchange and whose abort frame write $write warns once",
+  { timeout: 40_000 },
+  async ({ hangs }) => {
+    let failing = false;
+    const realPut = LocalFSClient.prototype.put;
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(function (this: LocalFSClient, ...args) {
+        if (!failing) return realPut.apply(this, args);
+        return hangs
+          ? new Promise<never>(() => {})
+          : Promise.reject(new Error("the folder is gone"));
+      });
+    const { exitSpy, stopped, partner } = await runAgainstIdlePartner(
+      async (_conn, options) => {
+        options.onProtocolConfirmed({ identity: "p" }, "sender", {
+          deduplicate: { local: false, partner: false },
+          cardinality: "one-to-one",
+        });
+        failing = true;
+        throw new ConnectionError("simulated local fault", "transport");
+      },
+    );
+    try {
+      await expect(stopped).rejects.toThrow("simulated local fault");
+      expect(partnerNotToldWarnings()).toHaveLength(1);
+    } finally {
+      putSpy.mockRestore();
+      await partner.close().catch(() => {});
       exitSpy.mockRestore();
     }
   },
@@ -6215,6 +6411,269 @@ function runAbortParty(
     fileSyncRuntime,
   }) as unknown as Promise<unknown>;
 }
+
+/** The key exchange's abort, as a message in the folder holds it. */
+const KEY_EXCHANGE_ABORT = '"kexMsg":"abort"';
+
+/** Two runs over the exchange folder, each from its own secret and history. */
+async function runKeyExchangePair(
+  parties: ReadonlyArray<{ sharedSecret: string; retired?: string }>,
+) {
+  return Promise.allSettled(
+    parties.map(async ({ sharedSecret, retired }, index) => {
+      const keyFile = path.join(tmpDir, `${index}.key`);
+      const rotationHistory =
+        retired === undefined
+          ? []
+          : [{ verifier: await deriveHistoryVerifier(retired) }];
+      saveKeyFile(keyFile, { sharedSecret, rotationHistory });
+      return runProtocol({
+        connection: {
+          channel: "filedrop",
+          path: dropDir,
+          options: {
+            pollIntervalMs: 1,
+            peerTimeoutMs: 2_000,
+            inactivityTimeoutMs: 2_000,
+          },
+        },
+        auth: {
+          sharedSecret,
+          rotationHistory,
+          keyStore: fileKeyStore(keyFile),
+        },
+        prepared: minimalPrepared,
+        output: undefined,
+        verbosity: -1,
+        loggerName: `test-${index}`,
+      });
+    }),
+  );
+}
+
+test.each([
+  {
+    refusal: "a shared secret that does not match",
+    parties: [{ sharedSecret: TOKEN_A }, { sharedSecret: TOKEN_B }],
+    narrowed: false,
+    raised: [AuthenticationError, AuthenticationError],
+  },
+  {
+    refusal: "no version in common",
+    parties: [{ sharedSecret: TOKEN_A }, { sharedSecret: TOKEN_A }],
+    narrowed: true,
+    raised: [PartnerProtocolRefusalError, PartnerProtocolRefusalError],
+  },
+  {
+    refusal: "an older copy",
+    parties: [
+      { sharedSecret: TOKEN_B, retired: TOKEN_A },
+      { sharedSecret: TOKEN_A },
+    ],
+    narrowed: false,
+    raised: [PartnerCopyBehindError, LocalCopyBehindError],
+  },
+])(
+  "two runs whose key exchange ends on $refusal do not warn of the partner's run",
+  { timeout: 30_000 },
+  async ({ parties, narrowed, raised }) => {
+    if (narrowed) {
+      const { authenticateConnection: actual } =
+        await vi.importActual<typeof import("@alcove/core/auth")>(
+          "@alcove/core/auth",
+        );
+      vi.mocked(authenticateConnection).mockImplementationOnce(
+        (conn, auth, role, encrypt, state) =>
+          actual(conn, auth, role, encrypt, state, {
+            ...supportedVersions(),
+            protocol: [999],
+          }),
+      );
+    }
+    const results = await runKeyExchangePair(parties);
+    results.forEach((result, index) => {
+      expect(result.status).toBe("rejected");
+      expect((result as PromiseRejectedResult).reason).toBeInstanceOf(
+        raised[index],
+      );
+    });
+    expect(partnerNotToldWarnings()).toEqual([]);
+  },
+);
+
+test(
+  "a run whose abort of the key exchange cannot be written warns of the partner's run, as its partner does",
+  { timeout: 30_000 },
+  async () => {
+    const realPut = LocalFSClient.prototype.put;
+    let refused = 0;
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(function (this: LocalFSClient, ...args) {
+        if (!String(args[0]).includes(KEY_EXCHANGE_ABORT))
+          return realPut.apply(this, args);
+        refused++;
+        return Promise.reject(new Error("the folder is gone"));
+      });
+    try {
+      const results = await runKeyExchangePair([
+        { sharedSecret: TOKEN_A },
+        { sharedSecret: TOKEN_B },
+      ]);
+      expect(results.map(({ status }) => status)).toEqual([
+        "rejected",
+        "rejected",
+      ]);
+      expect(refused).toBeGreaterThan(0);
+      expect(partnerNotToldWarnings()).toHaveLength(2);
+    } finally {
+      putSpy.mockRestore();
+    }
+  },
+);
+
+/** What the abort marker holds, as the client is given it to write. */
+const isAbortMarkerBody = (body: unknown): boolean =>
+  /^\{"version":1,"token":"/.test(String(body));
+
+/** One party's part in an exchange its run ends in. */
+type EndingExchange = (
+  conn: MessageConnection,
+  role: HandshakeRole,
+) => Promise<unknown>;
+
+const refusedTerms: EndingExchange = (conn, role) =>
+  exchangeTerms(
+    conn,
+    role,
+    {
+      ...minimalPrepared.linkageTerms,
+      linkageStrategy: role === "initiator" ? "cascade" : "single-pass",
+    },
+    1,
+  );
+
+const refusedAfterTerms: EndingExchange = async (conn, role) => {
+  if (role === "responder")
+    return receiveAfterTerms(conn, { parse: (frame: unknown) => frame });
+  await sendAbort(conn, [PSI_SET_REFUSED_ABORT_REASON]);
+  throw new ConnectionError("simulated refusal", "protocol");
+};
+
+describe.each([
+  { run: "a run with a shared secret", configured: true },
+  { run: "a quick exchange", configured: false },
+])("$run whose abort marker cannot be written", ({ configured }) => {
+  test.each([
+    { abort: "of the terms exchange", exchange: refusedTerms },
+    { abort: "past the terms exchange", exchange: refusedAfterTerms },
+  ])(
+    "warns of the partner's run only where its abort $abort is not written either",
+    { timeout: 60_000 },
+    async ({ exchange }) => {
+      const realPut = LocalFSClient.prototype.put;
+      let messagesRefused = false;
+      const putSpy = vi
+        .spyOn(LocalFSClient.prototype, "put")
+        .mockImplementation(function (this: LocalFSClient, ...args) {
+          return messagesRefused || isAbortMarkerBody(args[0])
+            ? Promise.reject(new Error("the folder is gone"))
+            : realPut.apply(this, args);
+        });
+      const bothRuns = async (refuseMessages: boolean) => {
+        fs.rmSync(dropDir, { recursive: true, force: true });
+        fs.mkdirSync(dropDir);
+        mockState.warnings.length = 0;
+        mockState.runExchangeEntries = 0;
+        messagesRefused = false;
+        vi.mocked(runExchange).mockImplementation((async (
+          conn: MessageConnection,
+          role: HandshakeRole,
+        ) => {
+          await awaitBothArmed();
+          const refusing = connectionLayer(conn, {
+            send: (frame: unknown) => {
+              messagesRefused ||= refuseMessages && isPartnerAbortFrame(frame);
+              return conn.send(frame);
+            },
+          });
+          return exchange(refusing, role);
+        }) as never);
+        const results = await Promise.allSettled(
+          ["a", "b"].map((party) => {
+            const keyFile = path.join(tmpDir, `${party}.key`);
+            saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+            return runProtocol({
+              connection: {
+                channel: "filedrop",
+                path: dropDir,
+                options: {
+                  pollIntervalMs: 1,
+                  peerTimeoutMs: 2_000,
+                  inactivityTimeoutMs: 2_000,
+                },
+              },
+              auth: configured
+                ? { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) }
+                : null,
+              prepared: minimalPrepared,
+              output: undefined,
+              verbosity: -1,
+              loggerName: `test-${party}`,
+            });
+          }),
+        );
+        expect(results.map(({ status }) => status)).toEqual([
+          "rejected",
+          "rejected",
+        ]);
+        expect(abortMarkersLeft()).toEqual([]);
+        return partnerNotToldWarnings().length;
+      };
+      try {
+        expect(await bothRuns(false)).toBe(0);
+        expect(await bothRuns(true)).toBe(2);
+      } finally {
+        putSpy.mockRestore();
+      }
+    },
+  );
+});
+
+test(
+  "two runs that refuse each other as they meet do not warn of the partner's run",
+  { timeout: 30_000 },
+  async () => {
+    const results = await Promise.allSettled(
+      [{ retainFiles: true, timestampInFilename: true }, {}].map(
+        (options, index) =>
+          runProtocol({
+            connection: {
+              channel: "filedrop",
+              path: dropDir,
+              options: {
+                pollIntervalMs: 1,
+                peerTimeoutMs: 2_000,
+                inactivityTimeoutMs: 2_000,
+                locklessRendezvous: true,
+                ...options,
+              },
+            },
+            auth: null,
+            prepared: minimalPrepared,
+            output: undefined,
+            verbosity: -1,
+            loggerName: `test-${index}`,
+          }),
+      ),
+    );
+    for (const result of results)
+      expect(
+        failureCauseOf((result as PromiseRejectedResult).reason)?.kind,
+      ).toBe("file-handling-mismatch");
+    expect(partnerNotToldWarnings()).toEqual([]);
+  },
+);
 
 const abortMarkersLeft = (): string[] =>
   fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f));
@@ -6392,6 +6851,47 @@ test(
       await Promise.allSettled(parties);
       await awaitSignalExits(exitSpy, 130, 2).catch(() => {});
       for (const spy of [getSpy, putSpy, sendSpy, exitSpy]) spy.mockRestore();
+    }
+  },
+);
+
+test.each([
+  { markerWrite: "succeeds", refused: false, warnings: 0 },
+  { markerWrite: "fails", refused: true, warnings: 2 },
+])(
+  "two runs that fail with the abort marker armed, whose write $markerWrite, warn $warnings time(s) of the partner's run",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ refused, warnings }) => {
+    const keyFiles = ["a", "b"].map((party) => {
+      const keyFile = path.join(tmpDir, `${party}.key`);
+      saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+      return keyFile;
+    });
+    let failing = false;
+    const realPut = LocalFSClient.prototype.put;
+    const putSpy = vi
+      .spyOn(LocalFSClient.prototype, "put")
+      .mockImplementation(function (this: LocalFSClient, ...args) {
+        return failing && refused
+          ? Promise.reject(new Error("the folder is gone"))
+          : realPut.apply(this, args);
+      });
+    vi.mocked(runExchange).mockImplementation((async () => {
+      await awaitBothArmed();
+      failing = true;
+      throw new ConnectionError("simulated transport fault", "transport");
+    }) as never);
+    try {
+      const results = await Promise.allSettled(
+        keyFiles.map((keyFile, index) =>
+          runAbortParty(keyFile, `test-${index}`),
+        ),
+      );
+      for (const result of results) expect(result.status).toBe("rejected");
+      expect(abortMarkersLeft()).toHaveLength(refused ? 0 : 2);
+      expect(partnerNotToldWarnings()).toHaveLength(warnings);
+    } finally {
+      putSpy.mockRestore();
     }
   },
 );

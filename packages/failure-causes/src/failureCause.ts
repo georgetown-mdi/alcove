@@ -2482,7 +2482,7 @@ const SENTENCES: {
       : `The SFTP server refused ${SIGN_IN_CREDENTIAL_WORDS[credential]} for user ${username}.`,
   "sftp-sign-in-unfinished": ({ username, timedOutMs }) =>
     timedOutMs === undefined
-      ? `The SFTP server closed the connection during the sign-in for user ${username}.`
+      ? `The connection to the SFTP server ended during the sign-in for user ${username}.`
       : `The SFTP server did not finish the sign-in for user ${username} within ${formatWaitDuration(timedOutMs)}.`,
   "sftp-folder-missing": ({ path }) =>
     `The folder ${path} does not exist on the SFTP server.`,

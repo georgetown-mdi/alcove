@@ -8,6 +8,8 @@ import logLibrary from "loglevel";
 
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
+import { signInTraceLine } from "./sftpSignInText";
+
 /**
  * Name of the SSH trace logger. Separate from the adapter's logger so it follows
  * `--log-level` rather than the `-v`-floored adapter level.
@@ -55,16 +57,19 @@ export interface SshWireTrace {
 /**
  * The trace to install on a connection, or `undefined` below the trace level, so
  * the stack skips its per-packet formatting entirely. The level is read once,
- * here; a later level change does not apply.
+ * here; a later level change does not apply. While `signingIn` answers true, a
+ * line is shown without the server's own text ({@link signInTraceLine}).
  */
 export const sshWireTrace = (
   log: WireTraceLogger,
+  signingIn: () => boolean,
 ): SshWireTrace | undefined => {
   if (log.getLevel() > logLibrary.levels.TRACE) return undefined;
   let attached = true;
   return {
     emit: (line: string) => {
-      if (attached) log.trace(sshWireTraceLine(line));
+      if (attached)
+        log.trace(sshWireTraceLine(signingIn() ? signInTraceLine(line) : line));
     },
     detach: () => {
       attached = false;

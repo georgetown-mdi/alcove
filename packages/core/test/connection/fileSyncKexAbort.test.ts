@@ -23,13 +23,19 @@ import {
   ConnectionError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
-import { runKex } from "../../src/kex.ts";
+import { runKex, supportedVersions } from "../../src/kex.ts";
+import {
+  isKeyExchangeAbort,
+  partnerAbortedKeyExchange,
+} from "../../src/keyExchangeAbort.ts";
+import { deriveHistoryVerifier } from "../../src/rotationHistory.ts";
 import * as BoundedJson from "@alcove/untrusted-text/boundedJson";
 import {
   encodeHello,
   helloWire,
   readHello,
 } from "@alcove/connection/versionHello";
+import { fromBase64Url, toBase64Url } from "@alcove/crypto-primitives/crypto";
 import { makeMockClient } from "../utils/support.ts";
 
 vi.mock("@alcove/untrusted-text/boundedJson", async (importOriginal) => {
@@ -41,6 +47,7 @@ const ID_A = "00000000-0000-4000-8000-000000000001";
 const ID_B = "ffffffff-ffff-4fff-bfff-ffffffffffff";
 const DIR = "/test";
 const PSK = new Uint8Array(32).fill(7);
+const OTHER_PSK = new Uint8Array(32).fill(8);
 const ABORT_JSON = Buffer.from('"kexMsg":"abort"');
 // Well under the drain the responder's close waits for an unconsumed file.
 const CLOSE_WITHIN_MS = 5_000;
@@ -294,5 +301,146 @@ describe.each(MODES)(
         ]);
       },
     );
+  },
+);
+
+interface KexSide {
+  psk?: Uint8Array<ArrayBuffer>;
+  retired?: Uint8Array<ArrayBuffer>;
+  supported?: ReturnType<typeof supportedVersions>;
+}
+
+const otherProtocol = { ...supportedVersions(), protocol: [999] };
+
+// Which side reads the other's abort: `told` in its failure's mark, `tells` in
+// its connection's written abort. A side can do both.
+const REFUSALS: {
+  refusal: string;
+  initiator?: KexSide;
+  responder?: KexSide;
+  initiatorShows: { told: boolean; tells: boolean };
+  responderShows: { told: boolean; tells: boolean };
+}[] = [
+  {
+    refusal: "a shared secret that does not match",
+    responder: { psk: OTHER_PSK },
+    initiatorShows: { told: true, tells: true },
+    responderShows: { told: true, tells: true },
+  },
+  {
+    refusal: "no version in common",
+    responder: { supported: otherProtocol },
+    initiatorShows: { told: true, tells: false },
+    responderShows: { told: false, tells: true },
+  },
+  {
+    refusal: "an older copy at the responder",
+    initiator: { psk: OTHER_PSK, retired: PSK },
+    initiatorShows: { told: false, tells: true },
+    responderShows: { told: true, tells: true },
+  },
+  {
+    refusal: "an older copy at the initiator",
+    responder: { psk: OTHER_PSK, retired: PSK },
+    initiatorShows: { told: true, tells: true },
+    responderShows: { told: true, tells: true },
+  },
+];
+
+async function refusedKeyExchange(
+  opts: PartyOptions,
+  sides: { initiator?: KexSide; responder?: KexSide },
+  arrange: (
+    connections: Record<"a" | "b", FileSyncConnection>,
+  ) => void = () => {},
+) {
+  const files = new Map<string, Buffer>();
+  const a = party(ID_A, files, opts);
+  const b = party(ID_B, files, opts);
+  await Promise.all([a.synchronize(), b.synchronize()]);
+  arrange({ a, b });
+  const run = async (
+    conn: FileSyncConnection,
+    role: "initiator" | "responder",
+    side: KexSide = {},
+  ) => {
+    const messages = fromEventConnection(conn, { inactivityTimeoutMs: 1000 });
+    conn.start();
+    const failure = await runKex(
+      messages,
+      role,
+      side.psk ?? PSK,
+      true,
+      {
+        history:
+          side.retired === undefined
+            ? []
+            : [
+                fromBase64Url(
+                  await deriveHistoryVerifier(toBase64Url(side.retired)),
+                ),
+              ],
+      },
+      side.supported,
+    ).then(
+      () => {
+        throw new Error("the key exchange completed");
+      },
+      (error: unknown) => error,
+    );
+    return {
+      messages,
+      shows: {
+        told: partnerAbortedKeyExchange(failure),
+        tells: conn.abortFrameWritten,
+      },
+    };
+  };
+  const [initiator, responder] = await Promise.all([
+    run(a, "initiator", sides.initiator),
+    run(b, "responder", sides.responder),
+  ]);
+  await Promise.all(
+    [initiator, responder].map(({ messages }) =>
+      messages.close().catch(() => {}),
+    ),
+  );
+  return { initiator: initiator.shows, responder: responder.shows };
+}
+
+describe.each(MODES)("a key exchange refused after $mode", ({ opts }) => {
+  test.each(REFUSALS)(
+    "over $refusal shows on each side that it wrote its abort or read its partner's",
+    async ({ initiator, responder, initiatorShows, responderShows }) => {
+      expect(await refusedKeyExchange(opts, { initiator, responder })).toEqual({
+        initiator: initiatorShows,
+        responder: responderShows,
+      });
+    },
+  );
+});
+
+test("an abort of the key exchange that could not be written shows on neither side", async () => {
+  expect(
+    await refusedKeyExchange({}, { responder: { psk: OTHER_PSK } }, ({ a }) => {
+      const { client } = a as unknown as {
+        client: { put: (chunks: Buffer[], ...rest: unknown[]) => unknown };
+      };
+      const put = client.put.bind(client);
+      client.put = (chunks, ...rest) =>
+        Buffer.concat([chunks].flat()).includes(ABORT_JSON)
+          ? Promise.reject(new Error("the folder is gone"))
+          : put(chunks, ...rest);
+    }),
+  ).toEqual({
+    initiator: { told: false, tells: false },
+    responder: { told: false, tells: false },
+  });
+});
+
+test.each([undefined, null, "abort", { kexMsg: "3" }, { decision: "abort" }])(
+  "%j is not an abort of the key exchange",
+  (frame) => {
+    expect(isKeyExchangeAbort(frame)).toBe(false);
   },
 );

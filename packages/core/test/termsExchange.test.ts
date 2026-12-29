@@ -9,6 +9,7 @@ import {
   TERMS_CHANGE_NOT_ACCEPTED_REASON,
   TERMS_ENVELOPE_FIELDS,
   termsDifferenceLocalKeys,
+  partnerStoppedAtTerms,
   termsDifferenceRefusedBy,
   termsRefusalUnsentColumns,
 } from "../src/protocolSetup.ts";
@@ -1583,6 +1584,15 @@ test("each party's terms refusal states which party refused", async () => {
   );
   expect(termsDifferenceRefusedBy(byInitiator)).toBe("this-party");
   expect(termsDifferenceRefusedBy(byInitiatorAtResponder)).toBe("partner");
+  expect(
+    [
+      byResponder,
+      byResponderAtInitiator,
+      byInitiator,
+      byInitiatorAtResponder,
+      new Error("wrapped", { cause: byInitiatorAtResponder }),
+    ].map(partnerStoppedAtTerms),
+  ).toEqual([false, true, false, true, true]);
   // Read through a wrap, as a transport wraps it.
   expect(
     termsDifferenceRefusedBy(new Error("wrapped", { cause: byInitiator })),

@@ -212,7 +212,7 @@ inProcessOnly(
       expect(own.passwordsOffered(), describeCliRun("run", finished)).toBe(1);
       const terminal = terminalOf(finished);
       expect(headlineOf(terminal)).toBe(
-        "The SFTP server closed the connection during the sign-in for user usera.",
+        "The connection to the SFTP server ended during the sign-in for user usera.",
       );
       expect(terminal.cause).toEqual({
         kind: "sftp-sign-in-unfinished",

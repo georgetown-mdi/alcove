@@ -80,6 +80,7 @@ import {
 } from "./sftpPeerIdentification";
 import { SSH_WIRE_TRACE_LOGGER_NAME, sshWireTrace } from "./sftpWireTrace";
 import type { SshWireTrace } from "./sftpWireTrace";
+import { signInErrorWithoutServerText } from "./sftpSignInText";
 import { isFailedSignIn, watchDialEnding } from "./sftpDialEnding";
 import type { DialEnding, DialEndingWatch } from "./sftpDialEnding";
 import {
@@ -613,7 +614,9 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     } = {},
   ) {
     this.log = getLoggerForVerbosity("sftp-adapter", options.verbosity ?? 1);
-    this.wireTrace = sshWireTrace(sshWireTraceLog);
+    const signingIn = (): boolean =>
+      this.lastDialWatch?.signInUnfinished() === true;
+    this.wireTrace = sshWireTrace(sshWireTraceLog, signingIn);
     // ssh2-sftp-client's bare constructor installs default callbacks that
     // console.error/console.log the underlying ssh2 Client's error/end/close
     // events whenever they fire outside a high-level operation it initiated.
@@ -621,8 +624,8 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // where the diagnostic goes; the handled-flag bookkeeping and this.sftp
     // cleanup run inside globalListener regardless. The error message is
     // server-controlled, so it is rendered through sanitizeErrorForDisplay
-    // before logging. end/close are benign out-of-band lifecycle signals, so
-    // they go to trace.
+    // before logging, and is not shown while a sign-in is under way. end/close
+    // are benign out-of-band lifecycle signals, so they go to trace.
     //
     // An error is logged at ERROR only while a session is still held, the
     // state in which the exchange can lose one; the library has not cleared
@@ -636,7 +639,10 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
       error: (err: unknown) => {
         const line =
           `ssh2 client error outside an operation: ` +
-          sanitizeErrorForDisplay(err);
+          sanitizeErrorForDisplay(
+            (signingIn() ? signInErrorWithoutServerText(err) : undefined) ??
+              err,
+          );
         if (this.hasLiveSession()) this.log.error(line);
         else this.log.trace(line);
       },
@@ -2046,7 +2052,7 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
         ending === "sign-in-dropped" && this.session.isClosing
           ? undefined
           : ending;
-      throw error;
+      throw dialEnding.reportable(error);
     } finally {
       watch.cancel();
       dialClose.cancel();
