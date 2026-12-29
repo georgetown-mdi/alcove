@@ -2556,6 +2556,31 @@ async function runOnVirtualClock(
 }
 
 describe("FileSyncMessageLoop delete-mode consume failure", () => {
+  test.each([
+    { retainFilesByOption: undefined, step: "set retain_files: true." },
+    { retainFilesByOption: false, step: "set retain_files: true." },
+    { retainFilesByOption: true, step: "run with --retain-files." },
+  ])(
+    "the next step after a failed delete, retain mode set by an option $retainFilesByOption, is to $step",
+    async ({ retainFilesByOption, step }) => {
+      const f = makeLoop({ pollingFrequency: 1, retainFilesByOption });
+      plantDeleteMessage(f.files, { hi: true });
+      f.client.delete = async () => {
+        throw new Error("permission denied");
+      };
+
+      await runOnVirtualClock(f, 100);
+
+      const [error] = f.emitted.filter((e) => e.event === "error");
+      expect((error.arg as Error).message).toBe(
+        "could not delete a partner message after reading it (two attempts). " +
+          "In delete mode each message is deleted once read, so the account " +
+          "must be allowed to delete files in the exchange directory. Grant " +
+          `that permission, or have both parties ${step}`,
+      );
+    },
+  );
+
   test("a message whose delete fails twice is never delivered and the poller stops", async () => {
     const f = makeLoop({ pollingFrequency: 1 });
     plantDeleteMessage(f.files, { hi: true });

@@ -151,11 +151,11 @@ export class BrowserSshPasswordRefusedError extends Error {
 /**
  * The connection ended after the host key was accepted and before the sign-in
  * had succeeded, tagged with the `sftp-sign-in-unfinished` cause. The message
- * states that cause only where `serverEnded`: the server disconnected, or the
- * relay reported that the server's connection ended. Otherwise the relay, this
- * browser's network or the connect deadline of `timedOutMs` ended it, and the
- * message says only that the connection ended, with the relay's account as the
- * `cause` link.
+ * says that the server closed it only where `serverEnded`: the server
+ * disconnected, or the relay reported that the server's connection ended.
+ * Otherwise the relay, this browser's network or the connect deadline of
+ * `timedOutMs` ended it, and the message says only that the connection ended,
+ * with the relay's account as the `cause` link.
  */
 export class BrowserSshSignInUnfinishedError extends Error {
   override readonly name = "BrowserSshSignInUnfinishedError";
@@ -177,7 +177,8 @@ export class BrowserSshSignInUnfinishedError extends Error {
       ...(timedOutMs === undefined ? {} : { timedOutMs }),
     };
     const ended = serverEnded
-      ? failureCauseSentence(cause)
+      ? "The SFTP server closed the connection during the sign-in for " +
+        `user ${username}.`
       : "The connection to the SFTP server ended during the sign-in for " +
         `user ${username}` +
         (timedOutMs === undefined

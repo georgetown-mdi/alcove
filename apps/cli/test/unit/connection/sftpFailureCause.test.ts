@@ -108,7 +108,7 @@ describe("a sign-in the server did not finish", () => {
       credential: "password",
     });
     expect((failure as Error).message).toBe(
-      "The SFTP server closed the connection during the sign-in for user ana.",
+      "The connection to the SFTP server ended during the sign-in for user ana.",
     );
     expect(sanitizeErrorForDisplay(failure)).not.toContain(PASSWORD);
   });

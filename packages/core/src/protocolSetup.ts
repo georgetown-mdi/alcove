@@ -375,7 +375,11 @@ const partnerAbortError = (
   baselines: TermsBaselines,
 ): ProtocolRefusalError => {
   if (reasons === undefined)
-    return new ProtocolRefusalError(PARTNER_ABORT_MESSAGE);
+    return annotate(
+      new ProtocolRefusalError(PARTNER_ABORT_MESSAGE),
+      PARTNER_STOPPED_AT_TERMS,
+      true,
+    );
   const comparison =
     partnerTerms === undefined
       ? undefined
@@ -416,6 +420,7 @@ const partnerAbortError = (
     message,
     cause === undefined ? undefined : { cause },
   );
+  annotate(error, PARTNER_STOPPED_AT_TERMS, true);
   if (!overTerms) return error;
   markTermsDifferenceRefusal(error, "partner");
   if (partnerTerms === undefined || comparison === undefined) return error;
@@ -448,6 +453,18 @@ const partnerAbortError = (
     });
   return error;
 };
+
+const PARTNER_STOPPED_AT_TERMS = annotationKey<true>(
+  "partner stopped at terms",
+);
+
+/**
+ * Whether `error`, or a link of its cause chain, is the partner's own abort of
+ * the terms exchange, over a difference in the terms or for any other reason.
+ */
+export function partnerStoppedAtTerms(error: unknown): boolean {
+  return annotationOf(error, PARTNER_STOPPED_AT_TERMS) === true;
+}
 
 const PARTNER_REFUSED_TERMS_DELTA = annotationKey<TermsDelta>(
   "partner refused terms delta",

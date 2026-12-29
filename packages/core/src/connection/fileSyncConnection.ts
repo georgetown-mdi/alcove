@@ -230,6 +230,10 @@ interface Options {
   // cause states where the limit came from. Off, a wait that runs out through
   // a partner's PSI step takes the `partner-stopped-responding` cause.
   inactivityTimeoutSettable?: boolean;
+  // Whether the operator turns retain mode on with `--retain-files`, as on a
+  // run with no configuration, so the next step after a failed delete names
+  // that option in place of `retain_files`.
+  retainFilesByOption?: boolean;
   // Write every exchange file straight to its final name, never through a
   // temp and a rename. See FileSyncOptions.writeWithoutRenaming.
   writeWithoutRenaming: boolean;

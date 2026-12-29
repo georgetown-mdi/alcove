@@ -42,6 +42,7 @@ import {
 } from "@alcove/core/pairTableProjection";
 import { sendLocalFaultAbort } from "@alcove/connection/partnerAbortFrame";
 import {
+  partnerStoppedAtTerms,
   releasableTermsRotation,
   breaksRoleTieOnIdentity,
 } from "@alcove/core/protocolSetup";
@@ -1788,8 +1789,9 @@ const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
  */
 const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
-/** What a stopped run warns of where its partner's run was not told. */
-const PARTNER_NOT_TOLD_OF_STOP =
+/** What a stopped or failed run warns of where its partner's run was not
+ * told. */
+const PARTNER_NOT_TOLD =
   "your partner's run may not know that this run stopped, and can go on " +
   "waiting. Tell your partner to stop that run before either of you runs " +
   "the exchange again.";
@@ -1831,14 +1833,14 @@ async function tellPartnerRunEnded(params: {
 }
 
 /**
- * Warn the operator of a stopped run that met its partner's run where nothing
- * tells the partner of the stop: at once where no abort marker or abort frame
- * is written or being written, else once every such write has failed. Starts
- * the marker write where the run is armed and none was started. The returned
- * call gives a warning still waiting on a write, for a process about to end.
- * The warning is logged once at most.
+ * Warn the operator of a stopped or failed run that met its partner's run where
+ * nothing tells the partner of the end: at once where no abort marker or abort
+ * frame is written or being written, else once every such write has failed.
+ * Starts the marker write where the run is armed and none was started. The
+ * returned call gives a warning still waiting on a write, for a run about to
+ * end. The warning is logged once at most.
  */
-function tellPartnerOfStopOrWarn(params: {
+function tellPartnerOrWarn(params: {
   build: PreparedTransport;
   run: RunLifecycle;
   log: ReturnType<typeof getLogger>;
@@ -1849,12 +1851,13 @@ function tellPartnerOfStopOrWarn(params: {
     fileSync?.peerId === undefined ||
     run.exchangeComplete ||
     run.partnerEndedRun ||
+    run.partnerStoppedAtTerms ||
     fileSync.abortFrameWritten
   )
     return () => {};
   let owed = true;
   const warn = (): void => {
-    if (owed) log.warn(PARTNER_NOT_TOLD_OF_STOP);
+    if (owed) log.warn(PARTNER_NOT_TOLD);
     owed = false;
   };
   const writes: Promise<void>[] = [];
@@ -1931,6 +1934,9 @@ interface RunLifecycle {
   exchangeComplete: boolean;
   /** Set as the run's failure is found to be the partner's own abort. */
   partnerEndedRun: boolean;
+  /** Set as the run's failure is found to be the partner's abort of the terms
+   * exchange, so the partner's run is not waiting. */
+  partnerStoppedAtTerms: boolean;
   /** Set as the run states what to do about a refused SFTP host key, or ends
    * on a failure that does, so it is stated once. */
   hostKeyStepStated: boolean;
@@ -2427,6 +2433,10 @@ export async function runProtocol(
   // undefined until its stage assigns it, and the webrtc channel has no client
   // or file-sync connection to assign at all.
   const build: PreparedTransport = {};
+  const settingOptions =
+    auth === null || onlineSetup?.kept === false
+      ? FILE_HANDLING_OPTIONS
+      : fileSyncRuntime.settingOptions;
 
   const stageTimer = createStageTimer(emit);
 
@@ -2474,6 +2484,7 @@ export async function runProtocol(
       verbosity,
       logFile,
       fileSyncRuntime,
+      settingOptions,
       log,
       emit,
     });
@@ -2512,6 +2523,7 @@ export async function runProtocol(
     rotation: undefined,
     exchangeComplete: false,
     partnerEndedRun: false,
+    partnerStoppedAtTerms: false,
     hostKeyStepStated: false,
     outputsWritten: false,
     signalReceived: undefined,
@@ -2597,8 +2609,9 @@ export async function runProtocol(
     if (step !== undefined) log.warn(step);
     warnOfKeyFilesLeftReadable();
   }
-  // Set by the first signal: the warning that the partner may not know of the
-  // stop, which may still wait on a write when the process is ended.
+  // Set by the first signal, or as the run fails: the warning that the partner
+  // may not know that this run ended, which may still wait on a write when the
+  // run ends.
   let warnOfUntoldPartner: (() => void) | undefined;
   function endStoppedProcess(exitCode: number): void {
     warnOfUntoldPartner?.();
@@ -2658,7 +2671,7 @@ export async function runProtocol(
       logKeyFileStateOnInterrupt();
       // Before the cleanup, whose close can wait on the partner long enough for
       // a second signal to end the process.
-      warnOfUntoldPartner ??= tellPartnerOfStopOrWarn({ build, run, log });
+      warnOfUntoldPartner ??= tellPartnerOrWarn({ build, run, log });
       await cleanup();
     } catch (cleanupErr: unknown) {
       log.debug(
@@ -2947,10 +2960,7 @@ export async function runProtocol(
         auth === null || onlineSetup !== undefined
           ? "command-line"
           : "configuration",
-      settingOptions:
-        auth === null || onlineSetup?.kept === false
-          ? FILE_HANDLING_OPTIONS
-          : fileSyncRuntime.settingOptions,
+      settingOptions,
       keptHostKeyPin: onlineSetup?.keptHostKeyPin,
       // A run whose key file was there before it started may hold an older copy.
       fromKeyFile:
@@ -3008,6 +3018,7 @@ export async function runProtocol(
       err,
       (link) => link instanceof PeerAbortError,
     );
+    run.partnerStoppedAtTerms = partnerStoppedAtTerms(err);
 
     // The swap is the last step of runExchange, and this side parks on that
     // receive until the peer timeout, so a drop there is otherwise
@@ -3094,8 +3105,11 @@ export async function runProtocol(
     // nothing the peer's own view of the teardown would not: the local
     // party sees its specific error and exits 64, while the peer sees the
     // cause-free "peer aborted" and exits 76.
-    if (run.signalReceived === undefined)
+    if (run.signalReceived === undefined) {
       await tellPartnerRunEnded({ build, run, log });
+      // A signal that arrived in that wait has set it.
+      warnOfUntoldPartner ??= tellPartnerOrWarn({ build, run, log });
+    }
 
     const standing = rotationStanding(run);
     // A responder that wrote its marker and then reached the terms exchange,
@@ -3313,6 +3327,9 @@ export async function runProtocol(
         sanitizeErrorForDisplay(cleanupErr),
       );
     }
+    // The close has settled a frame that was still being sent. A signal's
+    // handler gives the warning itself, as it ends the process.
+    if (run.signalReceived === undefined) warnOfUntoldPartner?.();
     // The error is rethrown holding whatever exit code its own thrower
     // gave it, and nothing is stamped here: only writeExchangeOutputs's
     // result-file write is the local write loss 73 names, while the rest of the

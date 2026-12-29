@@ -726,6 +726,7 @@ export async function prepareTransport(
     verbosity: number;
     logFile: string | undefined;
     fileSyncRuntime: FileSyncRuntimeOptions;
+    settingOptions: ReadonlySet<string> | undefined;
     log: ReturnType<typeof getLogger>;
     emit: (fn: (e: EventStreamEmitter) => void) => void;
   },
@@ -746,6 +747,7 @@ export async function prepareTransport(
     verbosity,
     logFile,
     fileSyncRuntime,
+    settingOptions,
     log,
     emit,
   } = params;
@@ -927,6 +929,7 @@ export async function prepareTransport(
         meetLonePartnerOfAnyAge: fileSyncRuntime.meetLonePartnerOfAnyAge,
       }),
       inactivityTimeoutSettable: true,
+      retainFilesByOption: settingOptions?.has("--retain-files") === true,
       ...(auth && { maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES }),
       inboundFrameMemoryCheck: inboundFrameMemoryCheck(),
     });

@@ -141,7 +141,7 @@ test.skipIf(!nativeBaseline || !nativeSshdPasswordSupported())(
       credential: "password",
     });
     expect((failure as Error).message).toBe(
-      `The SFTP server closed the connection during the sign-in for user ${username}.`,
+      `The connection to the SFTP server ended during the sign-in for user ${username}.`,
     );
     expect(await failureOf(adapter.connect(options))).toBe(failure);
     expect(endpoint.connections()).toBe(1);
