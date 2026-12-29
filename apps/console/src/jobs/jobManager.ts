@@ -2342,6 +2342,7 @@ export class JobManager {
       this.jobInputDir,
       inputFile.name,
       this.authoredResources.referencedCredentialPaths(),
+      this.dataRoot,
     );
   }
 

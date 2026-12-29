@@ -1,5 +1,6 @@
 import { gateJobRoute } from "@jobs/routeSupport";
 import { profileJobInput } from "@jobs/workInputs";
+import { readJobApiConfig } from "@jobs/gate";
 
 import { answerInputRead } from "../../inputReadRequest";
 import { defineJobRoute } from "../../jobRoute";
@@ -22,6 +23,7 @@ export const route = defineJobRoute({
           name,
           gate.manager.referencedCredentialPaths(),
           csvDelimiter,
+          readJobApiConfig().dataRoot,
         ),
       );
     },

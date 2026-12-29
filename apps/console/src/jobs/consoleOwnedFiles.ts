@@ -51,7 +51,8 @@ export const CONSOLE_WRITTEN_NAMES: ReadonlySet<string> = new Set(
 
 /** Whether `name` is one a run writes its own output under: a results,
  * record, or receipt file as the CLI names it, or the log the scheduled
- * command adds to. No such file is an input or an invitation. */
+ * command adds to. No such file in the working folder is an input or an
+ * invitation. */
 export function isRunOutputName(name: string): boolean {
   return parseRunArtifactName(name) !== null || name === HANDOFF_LOG_FILE_NAME;
 }

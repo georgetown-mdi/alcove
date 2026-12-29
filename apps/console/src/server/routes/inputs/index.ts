@@ -25,6 +25,8 @@ import type { JobInputListing } from "@alcove/console-job-api/workInputResponses
  * The listing leaves out the files in the folder that are not inputs: the
  * configuration and the other files the console or an exchange writes, and the
  * credential files the authored connection or opened configuration reference.
+ * The files a run writes its output under are among them only in the working
+ * folder.
  * `separateFromWorkingFolder` says whether the folder is other than the
  * working folder ({@link isSeparateInputDir}), never which path it is.
  */
@@ -35,12 +37,14 @@ export const route = defineJobRoute({
       const gate = gateJobRoute(request);
       if (gate.kind === "response") return gate.response;
       const inputDir = useJobInputDir();
+      const { dataRoot } = readJobApiConfig();
       return jobJsonResponse({
-        ...listJobInputs(inputDir, gate.manager.referencedCredentialPaths()),
-        separateFromWorkingFolder: isSeparateInputDir(
+        ...listJobInputs(
           inputDir,
-          readJobApiConfig().dataRoot,
+          gate.manager.referencedCredentialPaths(),
+          dataRoot,
         ),
+        separateFromWorkingFolder: isSeparateInputDir(inputDir, dataRoot),
       } satisfies JobInputListing);
     },
   },

@@ -243,6 +243,56 @@ describe("GET /api/jobs/inputs", () => {
   });
 });
 
+describe("files under a run's output names", () => {
+  const OUTPUT_NAMES = [
+    "alcove-results-2026-12-27T14-05-09-123Z.csv",
+    "exchange.log",
+  ];
+
+  /** The status each read of `name` answers. */
+  async function reads(name: string): Promise<Array<number>> {
+    return [
+      (await profile(name)).status,
+      (await firstRows(name)).status,
+      (await coverage(coverageBody(name))).status,
+    ];
+  }
+
+  async function listedNames(): Promise<Array<string>> {
+    const body = (await (await listing()).json()) as {
+      files: Array<{ name: string }>;
+    };
+    return body.files.map((file) => file.name);
+  }
+
+  function writeOutputs(dir: string): void {
+    for (const name of OUTPUT_NAMES)
+      fs.writeFileSync(path.join(dir, name), FIXTURE_CSV);
+  }
+
+  test("are left out and refused where the input folder is the working folder, under another path too", async () => {
+    const dataRoot = enable();
+    const link = path.join(scratchDir("link"), "input");
+    fs.symlinkSync(dataRoot, link);
+    vi.stubEnv("JOB_INPUT_DIR", link);
+    writeOutputs(dataRoot);
+
+    expect(await listedNames()).toEqual([]);
+    for (const name of OUTPUT_NAMES)
+      expect(await reads(name)).toEqual([404, 404, 404]);
+  });
+
+  test("are listed and read in a separate input folder", async () => {
+    const dir = scratchDir("inputs");
+    enable({ inputDir: dir });
+    writeOutputs(dir);
+
+    expect(await listedNames()).toEqual(OUTPUT_NAMES);
+    for (const name of OUTPUT_NAMES)
+      expect(await reads(name)).toEqual([200, 200, 200]);
+  });
+});
+
 describe("GET /api/jobs/inputs/profile", () => {
   test("404 for a name absent from the data-root default", async () => {
     enable();

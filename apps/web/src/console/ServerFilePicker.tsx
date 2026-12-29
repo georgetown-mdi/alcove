@@ -381,10 +381,12 @@ function ListingView({
         title={`No usable files in ${folder}`}
         action={refreshButton}
       >
-        {`Place your input CSV in ${folder}, then refresh. Folders, ` +
-          "dot-prefixed files, and the result, record, receipt, and log files " +
-          "that runs write are not listed. To use an earlier result as your " +
-          "input, rename it."}
+        {`Place your input CSV in ${folder}, then refresh. ` +
+          (listing.listing.separateFromWorkingFolder === true
+            ? "Folders and dot-prefixed files are not listed."
+            : "Folders, dot-prefixed files, and the result, record, receipt, " +
+              "and log files that runs write are not listed. To use an " +
+              "earlier result as your input, rename it.")}
       </MountStateNotice>
     );
 

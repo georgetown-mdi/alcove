@@ -712,6 +712,35 @@ describe("console inviter file picker states", () => {
     ).toBeNull();
   });
 
+  test.each([
+    [
+      "the working folder says runs' files are left out",
+      false,
+      "Place your input CSV in your folder, then refresh. Folders, " +
+        "dot-prefixed files, and the result, record, receipt, and log files " +
+        "that runs write are not listed. To use an earlier result as your " +
+        "input, rename it.",
+    ],
+    [
+      "a separate input folder says nothing of runs' files",
+      true,
+      "Place your input CSV in your input folder, then refresh. Folders and " +
+        "dot-prefixed files are not listed.",
+    ],
+  ])("an empty listing of %s", async (_name, separate, text) => {
+    stubJobApi({
+      listing: {
+        configured: true,
+        files: [],
+        separateFromWorkingFolder: separate,
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await expect
+      .element(page.getByText(text, { exact: true }))
+      .toBeInTheDocument();
+  });
+
   test("a populated listing shows the file rows", async () => {
     stubJobApi({ listing: { configured: true, files: [CLIENTS_FILE] } });
     app.render(createElement(ConsoleInviterScreen));

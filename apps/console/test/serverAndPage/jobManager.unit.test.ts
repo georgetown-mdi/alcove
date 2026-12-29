@@ -1360,6 +1360,42 @@ describe("mounted work input read in place at create", () => {
       spy.mockRestore();
     },
   );
+
+  const EARLIER_RESULT = "alcove-results-2026-12-27T14-05-09-123Z.csv";
+
+  test("an earlier result is refused as the input from the working folder", async () => {
+    // The data root exists only once the manager does, so the input folder is
+    // a link made to it afterwards.
+    const holder = tempDataRoot("linked-input");
+    roots.push(holder);
+    fs.mkdirSync(holder, { recursive: true });
+    const link = path.join(holder, "input");
+    const manager = makeManager({ jobInputDir: link });
+    const { dataRoot } = folders.get(manager)!;
+    fs.mkdirSync(dataRoot, { recursive: true });
+    fs.symlinkSync(dataRoot, link);
+    fs.writeFileSync(path.join(dataRoot, EARLIER_RESULT), "ssn\n111223334\n");
+
+    await expect(
+      createOpened(manager, validInputFileIntent({ name: EARLIER_RESULT })),
+    ).rejects.toBeInstanceOf(JobInputNotFoundError);
+  });
+
+  test("an earlier result in a separate input folder is the run's input", async () => {
+    const { dir, ref } = writeInputDir("separate", undefined, EARLIER_RESULT);
+    const spawned: Array<string> = [];
+    const spy = vi
+      .spyOn(cliDriver, "spawnExchangeJob")
+      .mockImplementation((args) => {
+        spawned.push(args.inputPath);
+        return { signal: () => true, isRunning: () => true };
+      });
+
+    await createOpened(manager0(dir), validInputFileIntent(ref));
+
+    expect(spawned).toEqual([path.join(dir, EARLIER_RESULT)]);
+    spy.mockRestore();
+  });
 });
 
 describe("sftp server resolution", () => {
