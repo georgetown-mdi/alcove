@@ -418,12 +418,24 @@ describe("the relayed terms change", () => {
       ).toEqual(termsChange);
   });
 
+  test("passes on that the partner's deduplicate is on", () => {
+    const termsChange = {
+      proposalWritten: true,
+      partnerDeduplicateOn: true,
+      otherTerms: [],
+    };
+    expect(
+      validateAndSanitizeEvent({ ...REFUSAL_EVENT, termsChange })?.termsChange,
+    ).toEqual(termsChange);
+  });
+
   test("drops a change that is not the shape the CLI emits", () => {
     for (const termsChange of [
       "text",
       { proposalWritten: "yes", otherTerms: [] },
       { proposalWritten: true, otherTerms: [1] },
       { proposalWritten: true, otherTerms: [], firstRun: "yes" },
+      { proposalWritten: true, otherTerms: [], partnerDeduplicateOn: false },
       { proposalWritten: true, otherTerms: [], received: { added: [] } },
       {
         proposalWritten: true,

@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-28"
+last_reviewed: "2026-12-29"
 ---
 
 # Alcove security
@@ -80,7 +80,7 @@ Private set intersection (PSI) lets two parties compute the records they have in
 
 It uses a layered, order-independent ("commutative") encryption. Each party holds an ephemeral key, generated for the exchange and never shared. Each side encrypts its own linkage keys under its own key, and the protocol applies the other party's key as a second layer. Two values that started equal stay equal once both keys are applied, so the parties recognize shared records by comparing encrypted forms alone. Neither side can strip the other's key to recover a plaintext value, and records outside the intersection are never revealed.
 
-Alcove uses a modified build of OpenMined's [PSI](https://github.com/OpenMined/PSI) that masks on the P-384 curve, mapping each value to a point by the RFC 9380 hash to the curve. Its curve arithmetic and the randomness behind the ephemeral keys come from BoringSSL, linked statically into both the WebAssembly module the browser runs and the native addon the CLI prefers, so no OpenSSL provider a deployment configures serves it ([FIPS 140](COMPLIANCE.md#fips-140)). No outside cryptographer has reviewed the masking. Its review so far is the project's own: code and security review of each engine change, and the maintainer's approval. A cardinality-only variant, PSI-C, reports the size of the overlap and no identifier ([Count-only exchanges and the pre-agreement assumption](#count-only-exchanges-and-the-pre-agreement-assumption)).
+Alcove uses a modified build of OpenMined's [PSI](https://github.com/OpenMined/PSI) that masks on the P-384 curve, mapping each value to a point by the RFC 9380 hash to the curve. Its curve arithmetic and the randomness behind the ephemeral keys come from BoringSSL, linked statically into both the WebAssembly module the browser runs and the native addon the CLI prefers, so no OpenSSL provider a deployment configures serves it ([FIPS 140](COMPLIANCE.md#fips-140)). No outside cryptographer has reviewed the masking. Its review so far is the project's own: code and security review of each engine change, and the maintainer's approval. A cardinality-only variant, PSI-C, reports the size of the overlap and no identifier ([Count-only exchanges](#count-only-exchanges)).
 
 Two properties of the primitive are not hidden:
 
@@ -107,7 +107,7 @@ When both parties expect output, the sender/receiver assignment is a function of
 
 When public services facilitate scheduled exchanges, some metadata is leaked, such as who is conducting the exchange and when ([PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe)). Parties can stand up their own services.
 
-### Count-only exchanges and the pre-agreement assumption
+### Count-only exchanges
 
 The count-only algorithm (PSI-C) reports the size of the overlap across every agreed key and no identifier, with three qualifications. PSI-C is intended only for research.
 
@@ -115,9 +115,13 @@ The count-only algorithm (PSI-C) reports the size of the overlap across every ag
 
 Keys that match on several values per record add to what it learns (a split surname, a fuzzy date). Every record sends the same number of encrypted values for such a key, so the partner's frames say nothing about how many values a record has. The party computing the count also learns, for each such key, which matches conflicted and how many of a record's values matched, which can tell an exact match from a fuzzy one, and the blank-field pattern below has more to work with. A party whose own data such a key cannot use, such as a date that is not eight digits, is refused before the exchange connects, so its partner sees no exchange rather than one that stops partway.
 
+For a match on a key that runs only where a date of birth is missing, the software of the party computing the count also learns which of the two records had no valid date of birth. The rounds do not tell its partner how many of its records have none.
+
+**A count the partner sends is not checked.** Where both parties receive the count, one of them computes it, which one follows from the record counts, and the other's copy is the figure its partner sent. Alcove refuses a figure larger than the smaller of the two record counts and makes no other check, so a partner can report a different count without being caught.
+
 **The property holds only under the honest-but-curious model.** A party that receives the count also chooses what goes into its own side of the exchange. A set built as one live candidate padded with values the partner cannot hold turns the count into a yes-or-no answer about that candidate, and two runs whose sets differ in one value do the same by subtraction. Cheaper still, the party computing the count can leave a different set of fields blank on each of its records and read, from one run, which of its matched records the partner holds. Nothing on the wire distinguishes a crafted set from a genuine one. Like the record-count manipulation above, all three are accepted rather than prevented. The mechanism, and what each party may and may not claim as a result, are specified in [PSI_C.md](spec/PSI_C.md#threat-model-scope-of-the-count-only-claim).
 
-**PSI-C runs before the agreement this model assumes.** It is the algorithm used to establish the business case for a data-sharing agreement. Weigh a count-only exchange as a disclosure in its own right, against the partner's incentives at that point.
+**A count-only exchange needs a legal agreement too.** The threat model above assumes one for every exchange. For a count alone, that may be an agreement that is easier to reach.
 
 ### Configuration-file trust boundary
 

@@ -2,8 +2,6 @@ import { describe, expect, test } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
-  CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
 } from "@alcove/core/consent/consentFacts";
@@ -759,7 +757,7 @@ describe("review and create", () => {
     expect(row?.value).toBe("Reveal only the count (psi-c)");
   });
 
-  test("check-your-answers states no count-only tier, strategy note or condition for one psi key", () => {
+  test("check-your-answers states no count-only sentence, strategy note or condition for one psi key", () => {
     const editor = editorWithKeyed(editorFromCsv("Dana", csv), (draft) =>
       addElement(addKey(removeAllKeys(draft), "first_name"), 0, "last_name"),
     );
@@ -787,35 +785,25 @@ describe("review and create", () => {
     },
   );
 
-  test("check-your-answers states the count-only tier for several psi-c keys", () => {
-    const editor = conditionKeysEditor("psi-c");
-    expect(validateAdvancedInvite(editor.draft, editor.seed).errors).toEqual(
-      {},
-    );
-    const rows = answersRows(editor, csv, "browser", "browser");
-    expect(statements(rowOf(rows, "Matching method"))).toEqual([
-      COUNT_ONLY_DISCLOSURE_STATEMENT,
-      CONSENT_FACTS.countOnlyResult.note,
-      CONSENT_FACTS.countOnlyRoundDisclosures.note,
-      CONSENT_FACTS.countOnlyInputChoice.note,
-    ]);
-    expect(statements(rowOf(rows, "Results go to"))).toEqual([
-      CONSENT_FACTS.countOnlyReportedCount.note,
-    ]);
-    expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
-  });
-
-  test("check-your-answers leaves out the reported count where one party receives the count", () => {
-    const editor = editorWithOutputDirection(
-      conditionKeysEditor("psi-c"),
-      "inviter",
-    );
-    const rows = answersRows(editor, csv, "browser", "browser");
-    expect(statements(rowOf(rows, "Results go to"))).toEqual([]);
-    expect(statements(rowOf(rows, "Matching method"))).toContain(
-      CONSENT_FACTS.countOnlyInputChoice.note,
-    );
-  });
+  test.each(["both", "inviter"] as const)(
+    "check-your-answers states one count-only sentence for several psi-c keys (%s)",
+    (direction) => {
+      const editor = editorWithOutputDirection(
+        conditionKeysEditor("psi-c"),
+        direction,
+      );
+      expect(validateAdvancedInvite(editor.draft, editor.seed).errors).toEqual(
+        {},
+      );
+      const rows = answersRows(editor, csv, "browser", "browser");
+      expect(statements(rowOf(rows, "Matching method"))).toEqual([
+        COUNT_ONLY_DISCLOSURE_STATEMENT,
+      ]);
+      expect(statements(rowOf(rows, "Results go to"))).toEqual([]);
+      expect(rowOf(rows, "Columns shared").value).toBe("None");
+      expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
+    },
+  );
 
   test("check-your-answers states the single-pass note the partner reads", () => {
     const editor = editorWithLinkageStrategy(
@@ -831,15 +819,14 @@ describe("review and create", () => {
     expect(statements(rowOf(rows, "Matching method"))).toEqual([]);
   });
 
-  test("check-your-answers states the count-only strategy line for psi-c terms naming single-pass", () => {
+  test("check-your-answers states no strategy note for psi-c terms naming single-pass", () => {
     const editor = editorWithLinkageStrategy(
       conditionKeysEditor("psi-c"),
       "single-pass",
     );
     const rows = answersRows(editor, csv, "browser", "browser");
-    expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([
-      COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
-    ]);
+    expect(rowOf(rows, "Linkage strategy").value).toBe("Single-pass");
+    expect(statements(rowOf(rows, "Linkage strategy"))).toEqual([]);
     expect(rowOf(rows, "Matching keys").value).toBe("2 keys, tried in order");
   });
 

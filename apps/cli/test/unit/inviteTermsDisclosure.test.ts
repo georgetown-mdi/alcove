@@ -9,7 +9,6 @@ import { decodeInvitation } from "@alcove/core/config/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
@@ -186,7 +185,7 @@ test.each(SHAPES)(
     expect(algorithmAt).toBeGreaterThan(0);
     expect(strategyAt).toBeGreaterThan(algorithmAt);
     expect(keysAt).toBeGreaterThan(strategyAt);
-    const algorithmTier = block.slice(algorithmAt, strategyAt);
+    const algorithm = block.slice(algorithmAt, strategyAt);
     const strategy = block.slice(strategyAt, keysAt);
     const conditionLines = block
       .slice(keysAt + 1)
@@ -197,7 +196,7 @@ test.each(SHAPES)(
     expect(conditionLines).toEqual(expectedConditions);
 
     for (const shown of [partnerShown(minted), inviterRunShown(terms)]) {
-      expect(containsRun(shown, algorithmTier)).toBe(true);
+      expect(containsRun(shown, algorithm)).toBe(true);
       expect(containsRun(shown, strategy)).toBe(true);
       for (const line of conditionLines) expect(shown).toContain(line);
     }
@@ -258,35 +257,44 @@ test("the block marks each less certain key as the accept display does, and says
   expect(certain.block.join("\n")).not.toContain("less certain");
 });
 
-test("the count-only block states the whole tier and the psi-c missing-field line", async () => {
-  const { block } = await inviteFromConfig(COUNT_ONLY_PROBE_TERMS);
-  expect(block).toEqual(
-    expect.arrayContaining([
+test.each([
+  ["cascade", true],
+  ["single-pass", false],
+] as const)(
+  "a count-only block states the count sentence and no column, and nothing else on the count (%s, partner receives: %s)",
+  async (linkageStrategy, shareWithPartner) => {
+    const { block, minted } = await inviteFromConfig({
+      ...COUNT_ONLY_PROBE_TERMS,
+      linkageStrategy,
+      output: { expectsOutput: true, shareWithPartner },
+    });
+    expect(block.slice(0, block.indexOf(KEYS_LINE))).toEqual([
+      "  columns you will send (enforced): (none)",
+      `    ${CONSENT_FACTS.countOnlyNoPayload.note}`,
       "  PSI algorithm (enforced): psi-c",
       `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
-      `    ${CONSENT_FACTS.countOnlyResult.note}`,
-      `    ${CONSENT_FACTS.countOnlyRoundDisclosures.note}`,
-      `    ${CONSENT_FACTS.countOnlyReportedCount.note}`,
-      `    ${CONSENT_FACTS.countOnlyInputChoice.note}`,
-      "  linkage strategy (enforced): cascade",
+      `  linkage strategy (enforced): ${linkageStrategy}`,
+    ]);
+    expect(block).toContain(
       `      ${missingFieldConditionStatement("date of birth", "psi-c")}`,
-    ]),
-  );
-  expect(block.join("\n")).not.toContain(
-    missingFieldConditionStatement("date of birth", "psi"),
-  );
-});
+    );
+    expect(partnerShown(minted)).toContain(
+      `    ${COUNT_ONLY_DISCLOSURE_STATEMENT}`,
+    );
+  },
+);
 
-test("a count-only block for a sole receiver leaves out the reported-count line", async () => {
-  const { block } = await inviteFromConfig({
-    ...COUNT_ONLY_PROBE_TERMS,
-    linkageStrategy: "single-pass",
-    output: { expectsOutput: true, shareWithPartner: false },
-  });
-  expect(block).not.toContain(
-    `    ${CONSENT_FACTS.countOnlyReportedCount.note}`,
-  );
-  expect(block).toContain(`    ${COUNT_ONLY_DECLARED_STRATEGY_STATEMENT}`);
+test("the block states duplicate matching in one line, only where these terms turn it on", async () => {
+  const line =
+    "  duplicate matches (enforced): several of your records may match a " +
+    "single one of your partner's";
+  const on = await inviteFromConfig({ ...defaultTerms(), deduplicate: true });
+  const at = on.block.indexOf(line);
+  expect(at).toBeGreaterThan(0);
+  expect(on.block[at + 1]).toBe(KEYS_LINE);
+
+  const off = await inviteFromConfig(defaultTerms());
+  expect(off.block.join("\n")).not.toContain("duplicate matches");
 });
 
 test("a key on one field states the one-field line the partner is shown, and no other key does", async () => {

@@ -11,11 +11,12 @@ export const APPLY_DRY_RUN_OUTPUT_VERSION = 1;
  * terms update would change in the configuration. `received`, `sent`,
  * `partnerDeduplicate` and `otherTerms` are an `error` event's
  * `termsChange` without `proposalWritten`; `stated` holds the lines for what
- * those parts do not show. Every string is printable ASCII.
+ * those parts do not show, the partner's `deduplicate` where the configuration
+ * records none among them. Every string is printable ASCII.
  */
 export interface ApplyDryRunOutput extends Omit<
   ErrorEventTermsChange,
-  "proposalWritten"
+  "proposalWritten" | "partnerDeduplicateOn"
 > {
   version: typeof APPLY_DRY_RUN_OUTPUT_VERSION;
   stated: string[];

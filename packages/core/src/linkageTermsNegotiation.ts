@@ -236,12 +236,15 @@ export interface PartnerDeduplicateChange {
  * `otherTerms` a diagnostic for each other term the two copies disagree on. A
  * direction is undefined where the two agree or the receiving party states no
  * list; `partnerDeduplicate` is undefined where the two agree or this party
- * holds the partner to no value.
+ * holds the partner to no value. `partnerDeduplicateOn` is no difference: it
+ * is set where this party holds the partner to no value and the partner's
+ * `deduplicate` is on, so whoever is shown a difference is told.
  */
 export interface TermsDelta {
   received: PayloadColumnsChange | undefined;
   sent: PayloadColumnsChange | undefined;
   partnerDeduplicate: PartnerDeduplicateChange | undefined;
+  partnerDeduplicateOn?: true;
   otherTerms: string[];
 }
 
@@ -845,6 +848,9 @@ export function compareTerms(
       received: received?.change,
       sent: sent?.change,
       partnerDeduplicate,
+      ...(expectedDeduplicate === undefined && partner.deduplicate
+        ? { partnerDeduplicateOn: true }
+        : {}),
       otherTerms: errors.map(({ message }) => message),
     },
     warnings,

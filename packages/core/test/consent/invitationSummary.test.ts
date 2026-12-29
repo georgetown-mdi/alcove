@@ -318,11 +318,10 @@ describe("the consent summary's fan-out register", () => {
   );
 
   test.each(["cascade", "single-pass"] as const)(
-    "the same element under the count-only algorithm (%s) is marked as matching on several values, and selects the count-only line",
+    "the same element under the count-only algorithm (%s) is marked as matching on several values",
     (linkageStrategy) => {
       // A count-only round counts over the element's candidates, so the
-      // header names the same breadth, and the count-only flag selects the
-      // tier's own line in place of the `psi` fan-out fact.
+      // header names the same breadth.
       const summary = summarizeInvitation({
         linkageTerms: { ...fanOutTerms, algorithm: "psi-c", linkageStrategy },
       });
@@ -331,7 +330,6 @@ describe("the consent summary's fan-out register", () => {
       ]);
       expect(summary.fansOut).toBe(true);
       expect(summary.fanOutApplied).toBe(true);
-      expect(summary.countOnlyCandidateSets).toBe(true);
     },
   );
 
@@ -359,10 +357,9 @@ describe("the consent summary's fan-out register", () => {
     },
   );
 
-  test("the same swap under the count-only algorithm is marked as applied, and selects no count-only line", () => {
+  test("the same swap under the count-only algorithm is marked as applied", () => {
     // A count-only round counts over the sorted value, so the surfaces state
-    // the either-order match the run performs. A swap builds one value per
-    // record, so it declares no candidate set for a count-only line to state.
+    // the either-order match the run performs.
     const summary = summarizeInvitation({
       linkageTerms: {
         ...baseTerms,
@@ -377,23 +374,6 @@ describe("the consent summary's fan-out register", () => {
     );
     expect(summary.fanOutApplied).toBe(true);
     expect(summary.fansOut).toBe(false);
-    expect(summary.countOnlyCandidateSets).toBe(false);
-  });
-
-  test("count-only terms declaring no candidate set select no count-only candidate line", () => {
-    const summary = summarizeInvitation({
-      linkageTerms: {
-        ...baseTerms,
-        linkageKeys: [
-          {
-            name: "name",
-            elements: [{ field: "first_name" }, { field: "last_name" }],
-          },
-        ],
-        algorithm: "psi-c",
-      },
-    });
-    expect(summary.countOnlyCandidateSets).toBe(false);
   });
 
   test("terms declaring no fan-out are in neither register", () => {

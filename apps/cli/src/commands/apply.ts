@@ -336,11 +336,14 @@ function updateChanges(
   update: TermsUpdate,
   accepted: AcceptedInvitationTerms,
 ): UpdateChanges {
-  const { delta, otherTermDifferences } = compareTerms(
-    existing.linkageTerms,
-    update.linkageTerms,
-    { partnerDeduplicate: existing.expectedPartnerDeduplicate },
-  );
+  // `partnerDeduplicateOn` is left out: `stated` has a line for it, whichever
+  // value the update records.
+  const {
+    delta: { partnerDeduplicateOn: _statedOnItsOwnLine, ...delta },
+    otherTermDifferences,
+  } = compareTerms(existing.linkageTerms, update.linkageTerms, {
+    partnerDeduplicate: existing.expectedPartnerDeduplicate,
+  });
   const changedTerms = changedPartnerBoundTerms(
     existing.linkageTerms,
     accepted.linkageTerms,

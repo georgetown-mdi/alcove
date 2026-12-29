@@ -60,7 +60,7 @@ export type ManagedStoredColumnsChange = PayloadColumnsChange;
  * The partner terms change an unattended run refused, kept for the operator's
  * next visit to apply or decline: when the run met it, the partner's terms as
  * they crossed the wire, and how they differ from the stored exchange's
- * (core's `TermsDelta`, each part present where it differs). It holds the
+ * (core's `TermsDelta`, each part present where core states it). It holds the
  * partner's column names and diagnostics raw, as the run received them; the
  * run surface escapes them where it shows them. A local sibling rather than a
  * record field: it is this device's pending decision, not a term of the
@@ -74,6 +74,7 @@ export interface ManagedTermsProposal {
     received?: ManagedStoredColumnsChange;
     sent?: ManagedStoredColumnsChange;
     partnerDeduplicate?: PartnerDeduplicateChange;
+    partnerDeduplicateOn?: true;
     otherTerms: Array<string>;
   };
 }
@@ -119,6 +120,7 @@ export const managedTermsProposalSchema: ZodType<ManagedTermsProposal> = z
           .object({ expected: z.boolean(), presented: z.boolean() })
           .strict()
           .optional(),
+        partnerDeduplicateOn: z.literal(true).optional(),
         otherTerms: z.array(z.string()),
       })
       .strict(),

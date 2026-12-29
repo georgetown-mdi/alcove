@@ -542,13 +542,6 @@ export interface InvitationSummary {
    */
   fanOutApplied: boolean;
   /**
-   * Whether a count-only (`psi-c`) exchange counts over a candidate set: its
-   * terms declare one from any producer (fuzzy comparison, `split_on`).
-   * Selects `countOnlyCandidateSets`, which a count-only surface
-   * renders in place of the `psi` fan-out lines.
-   */
-  countOnlyCandidateSets: boolean;
-  /**
    * Whether a `deduplicate: true` the ACCEPTING party declares is refused: the
    * inviter declares its own `deduplicate` under a strategy that pairs no
    * both-sided cardinality. Both conditions are the invitation's own, so the
@@ -1471,8 +1464,6 @@ export function summarizeInvitation(
     deduplicateApplied,
     fansOut: terms.linkageKeys.some((key) => key.elements.some(declaresFanOut)),
     fanOutApplied: fanOutMatches,
-    countOnlyCandidateSets:
-      terms.algorithm === "psi-c" && termsDeclareCandidateSet(terms),
     acceptorDeduplicateRefused,
     candidateSetChainsGrouping,
     acceptorTableWithheld: withholdsAcceptorAssociationTable(terms),

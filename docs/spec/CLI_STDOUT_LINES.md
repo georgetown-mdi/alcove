@@ -21,7 +21,7 @@ On exit 0, stdout holds exactly one JSON object followed by `\n`. An update the 
 | `otherTerms` | array of string | Always present. The diagnostic for each other term that differs, as `termsChange` states it. |
 | `stated` | array of string | Always present. The lines step 1 of the apply's consent display ([CLI.md](../CLI.md#applying-an-update)) shows after those parts, in order, without the two-space indent step 1 adds; a line in a column list keeps its own indent. |
 
-The four fields `received`, `sent`, `partnerDeduplicate` and `otherTerms` are `termsChange` without `proposalWritten`, since a dry run writes nothing.
+The four fields `received`, `sent`, `partnerDeduplicate` and `otherTerms` are `termsChange` without `proposalWritten`, since a dry run writes nothing, and without `partnerDeduplicateOn`, since `stated` has a line for a `deduplicate` the configuration does not record.
 
 Every string is printable ASCII: each column name and diagnostic is escaped at construction as `termsChange` escapes it, under the same caps, and a line of `stated` that names a column holds the name so escaped. The line is written as an event line is ([Sanitization](CLI_EVENTS.md#sanitization)), each code unit outside printable ASCII as its `\uXXXX` escape, so it holds no raw control character.
 

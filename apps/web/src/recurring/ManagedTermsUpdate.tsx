@@ -12,7 +12,7 @@ import {
 
 import { UsageError } from "@alcove/errors/errors";
 import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
-import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
+import { termsDeltaIsEmpty } from "@alcove/core/linkageTermsNegotiation";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,
@@ -582,10 +582,7 @@ function ApplyTermsUpdate({
       ) : (
         <div>
           <p className={styles.small} ref={readingRef} tabIndex={-1}>
-            {termsUpdateReadingText(
-              shown,
-              termsDeltaSections(shown.delta).length !== 0,
-            )}
+            {termsUpdateReadingText(shown, !termsDeltaIsEmpty(shown.delta))}
           </p>
           <TermsChangeDelta delta={shown.delta} escaped={false} />
           <Group mt="sm">

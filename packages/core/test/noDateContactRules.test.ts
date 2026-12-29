@@ -310,25 +310,17 @@ describe("the built-in contact rules without a date of birth", () => {
     );
   });
 
-  test("are stated on count-only terms with what the computing party's software learns", () => {
+  test("are stated on count-only terms with the pairs they match alone", () => {
     const summary = summarizeInvitation({
       linkageTerms: { ...termsFor(DATED_COLUMNS), algorithm: "psi-c" },
     });
     const statement = missingFieldConditionStatement("date of birth", "psi-c");
     expect(statement).toBe(
-      "Matches only where one of the two records has no valid date of birth. " +
-        "In a count-only exchange you send the same number of encrypted " +
-        "values for each of your records in every round, so what you send " +
-        "does not tell your " +
-        "partner how many of your records have no valid date of birth. The " +
-        "software of the party that computes the count does learn, for each " +
-        "match through this key, which of the two records had none.",
+      "Matches only where one of the two records has no valid date of birth.",
     );
-    expect(
-      missingFieldConditionStatement("date of birth", "psi-c", 5),
-    ).toContain(
-      "for each match through one of these keys, which of the two records " +
-        "had none.",
+    expect(missingFieldConditionStatement("date of birth", "psi-c", 5)).toBe(
+      "Each matches only where one of the two records has no valid date of " +
+        "birth.",
     );
     for (const rule of CONTACT_RULES)
       expect(

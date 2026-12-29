@@ -20,7 +20,6 @@ import {
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
 import { DEFAULT_FILEDROP_POLLING_FREQUENCY_MS } from "@alcove/connection-settings/waitDefaults";
-import { COUNT_ONLY_DECLARED_STRATEGY_STATEMENT } from "@alcove/core/consent/consentFacts";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
@@ -5903,7 +5902,7 @@ describe("singlePassDisclosureNotice", () => {
 describe("linkageStrategyNote", () => {
   test.each([
     ["psi", "single-pass", singlePassDisclosureNotice()],
-    ["psi-c", "single-pass", COUNT_ONLY_DECLARED_STRATEGY_STATEMENT],
+    ["psi-c", "single-pass", undefined],
     ["psi", "cascade", undefined],
     ["psi-c", "cascade", undefined],
   ] as const)(

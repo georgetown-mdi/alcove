@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
@@ -427,6 +427,44 @@ for (const changerResponds of [false, true])
       expect(rejection(partnerResult)).toBeInstanceOf(TermsChangeRefusedError);
       expect(partnerSent.every(isTermsOrDecisionFrame)).toBe(true);
     });
+
+test("a change from a partner whose deduplicate is on, held to no value, states it and still continues the run", async () => {
+  const changes: TermsChange[] = [];
+  const { partnerResult } = await settle(
+    { metadata: sends("note", "extra"), terms: { deduplicate: true } },
+    {
+      metadata: sends("note"),
+      payload: { receive: columns("note") },
+      onTermsChange: async (change) => {
+        changes.push(change);
+      },
+    },
+  );
+  expect(changes).toHaveLength(1);
+  expect(changes[0]!.delta).toStrictEqual({
+    received: { added: ["extra"], removed: [] },
+    sent: undefined,
+    partnerDeduplicate: undefined,
+    partnerDeduplicateOn: true,
+    otherTerms: [],
+  });
+  expect(changes[0]!.continuable).toBe(true);
+  fulfilled(partnerResult);
+});
+
+test("a partner whose deduplicate is on and whose terms are otherwise the same is no change", async () => {
+  const onTermsChange = vi.fn();
+  const { partnerResult } = await settle(
+    { metadata: sends("note"), terms: { deduplicate: true } },
+    {
+      metadata: sends("note"),
+      payload: { receive: columns("note") },
+      onTermsChange,
+    },
+  );
+  fulfilled(partnerResult);
+  expect(onTermsChange).not.toHaveBeenCalled();
+});
 
 test("with no way to take a change on, a changed partner deduplicate is refused as the invitation binding refuses it", async () => {
   const { partnerResult, partnerSent } = await settle(

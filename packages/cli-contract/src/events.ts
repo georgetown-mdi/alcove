@@ -406,6 +406,11 @@ export interface ErrorEventTermsChange {
   received?: ErrorEventColumnsChange;
   sent?: ErrorEventColumnsChange;
   partnerDeduplicate?: PartnerDeduplicateChange;
+  /**
+   * Present, and true, where the partner's `deduplicate` is on and this party
+   * holds it to no value. Absent from an earlier release.
+   */
+  partnerDeduplicateOn?: true;
   otherTerms: string[];
 }
 

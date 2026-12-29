@@ -216,5 +216,7 @@ export async function clickSettled(target: Locator): Promise<void> {
  * synchronous, the subtree having committed in one pass.
  */
 export function expectCommittedText(container: HTMLElement) {
-  return expect.poll(() => container.textContent);
+  return expect.poll(() => container.textContent, {
+    timeout: DEFERRED_COMMIT_TIMEOUT_MS,
+  });
 }

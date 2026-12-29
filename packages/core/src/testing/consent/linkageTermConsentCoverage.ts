@@ -18,7 +18,6 @@ import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MISSING_FIELD_CONDITION_TYPE_WORDS } from "@alcove/linkage-terms/linkageKeyCondition";
 import {
   CONSENT_FACTS,
-  COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
@@ -343,7 +342,7 @@ export const CONSENT_PROBE_TERMS: LinkageTerms = {
  * It is the `algorithm` entry's `prepare` below, so the count-only pair
  * is built on it: varied against the base as it stands, the psi-c side
  * would be a document the parse refuses and what the surfaces were
- * measured on would not be the count-only tier.
+ * measured on would not be a count-only exchange.
  */
 function countOnlyAdmissibleBase(terms: LinkageTerms): LinkageTerms {
   return edited(terms, (draft) => {
@@ -358,7 +357,7 @@ function countOnlyAdmissibleBase(terms: LinkageTerms): LinkageTerms {
  * shape a count-only exchange accepts.
  *
  * It is the `algorithm` entry's variant document below, exported so each
- * surface's render test pins the count-only tier against the same terms
+ * surface's render test pins the count-only lines against the same terms
  * the coverage probe measures it on -- one document read by both suites,
  * so neither surface's pin can drift onto a shape the other never
  * rendered.
@@ -372,7 +371,7 @@ export const COUNT_ONLY_PROBE_TERMS: LinkageTerms = {
 const IDENTIFIER_REVEALING_SHAPE_NAME = "identifier-revealing";
 
 /**
- * The shape of a probe pair moved onto the count-only tier: both sides
+ * The shape of a probe pair moved onto count-only terms: both sides
  * stripped by {@link countOnlyAdmissibleBase} and set to `psi-c`, so a field
  * a count-only document admits -- several keys, `single-pass`, a missing-field
  * condition, a candidate set -- is measured where a count-only acceptor reads
@@ -390,7 +389,7 @@ const PSI_MISSING_DATE_STATEMENT = missingFieldConditionStatement(
   "psi",
 );
 
-/** @internal */
+/** The first sentence of {@link PSI_MISSING_DATE_STATEMENT}, alone. */
 const COUNT_ONLY_MISSING_DATE_STATEMENT = missingFieldConditionStatement(
   MISSING_FIELD_CONDITION_TYPE_WORDS.date_of_birth,
   "psi-c",
@@ -506,9 +505,7 @@ export const LINKAGE_TERM_CONSENT_CLASSIFICATION: Record<
     classification: "consent-relevant",
     reason:
       "Decides whether the exchange reveals the matched identifiers (`psi`) or " +
-      "only their count (`psi-c`) - and with the count, each party's record " +
-      "count and what the receiver's software derives beside it, which the " +
-      "count-only tier states and a surface omitting the tier does not.",
+      "only their count (`psi-c`).",
     // A count-only exchange accepts no payload, so the pair is built on a base
     // declaring none -- countOnlyAdmissibleBase above states what it strips
     // and why. Both sides are that same stripped
@@ -525,18 +522,10 @@ export const LINKAGE_TERM_CONSENT_CLASSIFICATION: Record<
       "`single-pass` hands the receiver the full per-key value structure in one " +
       "batch, so it observes matches on less precise keys a cascade would have " +
       "filtered out first. A count-only run takes the cascade's rounds " +
-      "whichever strategy its terms name, which its surfaces state instead.",
-    // The single-pass disclosure each surface words for itself under `psi`, so
-    // that shape is measured for representation alone; the count-only line is
-    // one sentence from core, pinned on both acceptance surfaces.
+      "whichever strategy its terms name.",
     shapes: [
       { name: IDENTIFIER_REVEALING_SHAPE_NAME },
-      {
-        name: COUNT_ONLY_SHAPE_NAME,
-        shape: countOnlyShape,
-        requiredVariantCopy: [COUNT_ONLY_DECLARED_STRATEGY_STATEMENT],
-        forbiddenVariantCopy: [],
-      },
+      { name: COUNT_ONLY_SHAPE_NAME, shape: countOnlyShape },
     ],
     vary: (terms) =>
       edited(terms, (draft) => {
@@ -917,11 +906,11 @@ export const LINKAGE_TERM_CONSENT_CLASSIFICATION: Record<
     reason:
       "Runs the key only where one side's record has no valid value for the " +
       "field, so a match through it tells a party receiving the result which " +
-      "of the two records had none - or, on a count-only exchange, tells the " +
-      "software of the party computing the count.",
+      "of the two records had none.",
     // The pair is built on a base with the condition removed and the variant
     // adding it back, so the condition line each algorithm owes is required of
-    // the variant and absent from the base.
+    // the variant and absent from the base. The count-only line is the start of
+    // the `psi` one, so only the `psi` line can be forbidden.
     prepare: (terms) =>
       edited(terms, (draft) => {
         delete draft.linkageKeys[1].condition;
@@ -930,7 +919,7 @@ export const LINKAGE_TERM_CONSENT_CLASSIFICATION: Record<
       {
         name: IDENTIFIER_REVEALING_SHAPE_NAME,
         requiredVariantCopy: [PSI_MISSING_DATE_STATEMENT],
-        forbiddenVariantCopy: [COUNT_ONLY_MISSING_DATE_STATEMENT],
+        forbiddenVariantCopy: [],
       },
       {
         name: COUNT_ONLY_SHAPE_NAME,

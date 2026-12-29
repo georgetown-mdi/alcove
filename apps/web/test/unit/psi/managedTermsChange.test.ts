@@ -202,6 +202,7 @@ describe("recording a partner's changed terms in the stored exchange", () => {
 describe("the kept proposal", () => {
   test("round-trips the local sibling store's validation and gives back core's delta", () => {
     const change = changeFor(acceptorRecord());
+    expect(change.delta.partnerDeduplicateOn).toBe(true);
     const proposal = managedTermsProposalFor(
       change,
       new Date("2026-09-29T12:00:00.000Z"),
@@ -215,6 +216,22 @@ describe("the kept proposal", () => {
     );
   });
 
+  test("one stored without partnerDeduplicateOn still reads, and states nothing of it", () => {
+    const proposal = managedTermsProposalFor(
+      changeFor(acceptorRecord()),
+      new Date("2026-09-29T12:00:00.000Z"),
+    );
+    const { partnerDeduplicateOn: _absent, ...delta } = proposal.delta;
+    const parsed = parseManagedLocalState({
+      version: 1,
+      termsProposal: { ...proposal, delta },
+    });
+    expect(parsed?.termsProposal?.delta).toEqual(delta);
+    expect(
+      managedTermsProposalDelta(parsed!.termsProposal!),
+    ).not.toHaveProperty("partnerDeduplicateOn");
+  });
+
   test("one that does not validate is dropped and the markers beside it load", () => {
     const proposal = managedTermsProposalFor(
       changeFor(acceptorRecord()),
@@ -226,6 +243,11 @@ describe("the kept proposal", () => {
     };
     for (const termsProposal of [
       { ...proposal, smuggled: true },
+      { ...proposal, delta: { ...proposal.delta, smuggled: true } },
+      {
+        ...proposal,
+        delta: { ...proposal.delta, partnerDeduplicateOn: false },
+      },
       { ...proposal, partnerTerms: { linkageKeys: "not terms" } },
       "not a proposal",
     ])

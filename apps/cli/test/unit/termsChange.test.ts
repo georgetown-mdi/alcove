@@ -206,6 +206,28 @@ describe("an attended run", () => {
     expect(after.expectedPartnerDeduplicate).toBe(false);
   });
 
+  test("the question says that the partner's deduplicate is on where the configuration records no value", async () => {
+    const { expectedPartnerDeduplicate: _recorded, ...spec } = readSpec(
+      setup.config,
+    );
+    saveConfig(setup.config, spec);
+    promptConfirmMock.mockResolvedValue(true);
+    const line =
+      "  your partner's duplicate matches: several of your partner's records " +
+      "can match one of yours\n";
+    const on = await settle(
+      changeFor({ ...setup.partnerTerms, deduplicate: true }),
+      true,
+    );
+    expect(on.error).toBeUndefined();
+    expect(on.stderr).toContain(line);
+
+    saveConfig(setup.config, spec);
+    const off = await settle(changeFor(setup.partnerTerms), true);
+    expect(off.stderr).toContain("county");
+    expect(off.stderr).not.toContain("duplicate matches");
+  });
+
   test("declining ends the run and leaves the configuration as it was", async () => {
     promptConfirmMock.mockResolvedValue(false);
     const before = fs.readFileSync(setup.config, "utf8");
@@ -799,6 +821,19 @@ describe("the event stream's error event", () => {
       received: { added: ["a\\u202eb"], removed: [] },
       partnerDeduplicate: { expected: false, presented: true },
       otherTerms: ["algorithm mismatch"],
+    });
+  });
+
+  test("states that the partner's deduplicate is on where this party holds it to no value", async () => {
+    const { error } = await settle(
+      changeFor({ ...setup.partnerTerms, deduplicate: true }),
+      false,
+    );
+    expect(buildErrorEvent(error, "prepare").termsChange).toEqual({
+      proposalWritten: true,
+      received: { added: ["county"], removed: [] },
+      partnerDeduplicateOn: true,
+      otherTerms: [],
     });
   });
 
