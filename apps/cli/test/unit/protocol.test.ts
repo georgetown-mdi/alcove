@@ -6355,11 +6355,16 @@ test.each([
     setup: "a fresh configuration",
     kept: false,
     failure: directoryGone,
+    states: "before you start again.",
   },
   {
-    setup: "a kept configuration",
+    setup: "a kept configuration and a partner that could not save",
     kept: true,
-    failure: directoryGone,
+    // With no key file before the run, the next run cannot heal the save.
+    emptyStore: true,
+    failure: () =>
+      new PeerAbortError(undefined, NEXT_SECRET_STORE_FAILED_ABORT_REASON),
+    states: "If you accept a new invitation, 'alcove accept' replaces",
   },
   {
     setup: "a kept configuration and a partner that does not sign",
@@ -6367,21 +6372,31 @@ test.each([
     failure: () =>
       withPartnerCertificateCondition(
         markStatesItsOwnNextStep(
-          new ReceiptVerificationError(
-            "your partner does not sign receipts. Ask your partner to.",
-          ),
+          new ReceiptVerificationError("your partner does not sign receipts"),
         ),
         "absent",
       ),
+    states: 'Ask your partner to sign receipts, or set signing.mode to "none"',
+  },
+  {
+    setup: "a kept configuration and a partner's refusal",
+    kept: true,
+    failure: () =>
+      new ConnectionError(
+        "the partner sent a frame above the inbound bound",
+        "protocol",
+      ),
+    states: PARTNER_REFUSED_NEXT_STEP,
   },
 ])(
-  "an online setup's step for what it saved is stated once, beneath the host key error, with $setup",
+  "an online setup's step for what it saved is stated once, in the displaced first failure's line, with $setup",
   { timeout: 2 * BOTH_ARMED_HANG_BACKSTOP_MS },
-  async ({ kept, failure }) => {
+  async ({ kept, emptyStore, failure, states }) => {
     const hostKey = changedHostKey();
     const cut = async (refused: boolean) => {
       fs.rmSync(dropDir, { recursive: true, force: true });
       fs.mkdirSync(dropDir);
+      fs.rmSync(path.join(tmpDir, "a.key"), { force: true });
       mockState.errors.length = 0;
       mockState.warnings.length = 0;
       mockState.infos.length = 0;
@@ -6399,7 +6414,12 @@ test.each([
           fail(directoryGone());
         },
       });
-      const { pA, pB, keyFileA } = await startCutPair(kept);
+      const { pA, pB, keyFileA } = await startCutPair(
+        kept,
+        "initiator",
+        undefined,
+        { emptyStore },
+      );
       const [initiator, partner] = (await Promise.allSettled([pA, pB])).map(
         (result) => (result as PromiseRejectedResult).reason as unknown,
       );
@@ -6423,13 +6443,14 @@ test.each([
       const displaced = await cut(true);
 
       expect(asStated.rendered).toContain(asStated.saved);
+      expect(asStated.rendered).toContain(states);
       expect(asStated.errors).toHaveLength(1);
       expect(displaced.initiator).toBe(hostKey.refusal);
       expect(displaced.output.split(displaced.saved)).toHaveLength(2);
-      expect(displaced.rendered).toContain(displaced.saved);
+      expect(displaced.rendered).not.toContain(displaced.saved);
       expect([...displaced.errors].sort()).toEqual(
         [
-          DISPLACED_LEAD + sanitizeErrorForDisplay(asStated.initiator),
+          DISPLACED_LEAD + asStated.rendered,
           DISPLACED_LEAD +
             [
               renderFailureForOperator(asStated.partner),

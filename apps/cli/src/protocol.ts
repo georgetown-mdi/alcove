@@ -3187,19 +3187,21 @@ export async function runProtocol(
       refusedHostKey === undefined
         ? reported
         : markRemedyContext(refusedHostKey, remedyContext);
-    if (setup !== undefined && configurationStepIncomplete(setup))
+    // A displaced failure states the setup step in its own line, in the
+    // wording that fits it.
+    if (
+      !firstFailureDisplaced &&
+      setup !== undefined &&
+      configurationStepIncomplete(setup)
+    )
       markKeyFileSavedConfigNotWritten(terminal, setup);
-    if (firstFailureDisplaced) {
-      const displaced = renderFailureForOperator(reported, {
-        setupStepStatedElsewhere: true,
-      });
+    if (firstFailureDisplaced)
       log.error(
         "this run failed before the SFTP server's host key was refused. " +
           "Confirm that key with the server's administrator before you act " +
           "on this first failure: " +
-          [displaced, ...firstFailureSteps].join("\n"),
+          [renderFailureForOperator(reported), ...firstFailureSteps].join("\n"),
       );
-    }
     // The single failure terminal event for an organic (non-signal) fault,
     // classified against the phase the run reached: "output" once the exchange
     // completed, otherwise "run" or "prepare". Exactly one terminal event fires
