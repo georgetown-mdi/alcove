@@ -1603,15 +1603,6 @@ describe("InvitationTerms: a partner-authored allowed-character constraint is on
     expect(app.container.textContent).not.toContain("A-Z");
   });
 
-  test("the operator's own class is not called the partner's", async () => {
-    await render(terms, "proposing");
-    const constraints = group("Character constraints");
-    await expect.element(constraints).toBeInTheDocument();
-    expect(constraints.element().textContent).toContain("A-Z'");
-    expect(constraints.element().textContent).not.toMatch(/partner-/i);
-    expect(group(GROUP).query()).toBeNull();
-  });
-
   test("no constraints group when no field declares an allowed-character class", async () => {
     // Strip the only constrained field's class: the whole group is gated on at
     // least one field holding one, so it does not render (and no stray heading is

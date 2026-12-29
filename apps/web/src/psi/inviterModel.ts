@@ -9,7 +9,6 @@ import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
 } from "@alcove/core/consent/consentFacts";
-import { canonicalString } from "@alcove/document-schema/canonical";
 
 import {
   authoredLinkageFields,
@@ -20,6 +19,7 @@ import {
   payloadSendStatedFromMetadata,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
+import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
@@ -34,6 +34,7 @@ import {
   notAllowedBlank,
   sweptBlankColumns,
 } from "./blankColumns";
+import { builtInCleaningMatch, isBuiltInCleaning } from "./builtInCleaning";
 
 import {
   COMMON_ID_COLUMN_NOT_CHOSEN_MESSAGE,
@@ -41,7 +42,7 @@ import {
   buildAdvancedTerms,
   commonIdNames,
   commonIdsToBind,
-  draftWithRecommendedCleaning,
+  inferDateInputFormat,
   validateAdvancedInvite,
 } from "./authoring/advancedInvite";
 
@@ -315,21 +316,36 @@ function cleaningFact({ standardization }: StatedTerms): string {
   return countedNoun(standardization.length, "field");
 }
 
-/** Whether `stated` cleans the file as Alcove does unasked: the recommended
- * cleaning for the draft's columns and keys, whatever its order. */
-function cleaningIsRecommended(
-  editor: InviterEditor,
+/** Whether each field `stated` cleans has the cleaning Alcove fills in for it
+ * and its column, and each field a key reads is cleaned. Which columns are used
+ * is not a matter of cleaning, so a column left out changes nothing here. */
+function cleaningIsFilledIn(
   csv: AcquiredCsv,
-  { standardization }: StatedTerms,
+  { linkageTerms, metadata, standardization }: StatedTerms,
 ): boolean {
-  const comparable = (cleaning: Standardization) =>
-    cleaning.map((entry) => canonicalString(entry)).sort();
-  const recommended = draftWithRecommendedCleaning(
-    editor.draft,
-    seedRows(csv),
-    csv.dateInputFormats,
-  ).standardization;
-  return comparable(standardization).join() === comparable(recommended).join();
+  const cleaned = new Map(
+    standardization.map((entry) => [entry.output, entry]),
+  );
+  const read = referencedLinkageFieldNames(linkageTerms.linkageKeys);
+  return authoredLinkageFields(metadata, standardization)
+    .filter(({ name }) => cleaned.has(name) || read.has(name))
+    .every(({ name, type }) => {
+      const cleaning = cleaned.get(name);
+      const column = metadata.find((each) => each.name === cleaning?.input);
+      return isBuiltInCleaning(
+        builtInCleaningMatch(type, cleaning ?? {}, {
+          columnType: column?.type,
+          dateInputFormat:
+            column?.type === "date_of_birth"
+              ? inferDateInputFormat(
+                  [column],
+                  seedRows(csv),
+                  csv.dateInputFormats,
+                )
+              : undefined,
+        }),
+      );
+    });
 }
 
 /** The key-count summary ("2 keys") shared by the Customize fact and the
@@ -913,7 +929,7 @@ export function answersRows(
     {
       label: "Cleaning",
       value: `${cleaningFact(stated)}, ${
-        cleaningIsRecommended(editor, csv, stated)
+        cleaningIsFilledIn(csv, stated)
           ? "filled in from your file"
           : "set by you"
       }`,

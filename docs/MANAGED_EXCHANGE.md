@@ -40,6 +40,12 @@ exchange keeps, in this browser only:
 Nothing is kept on a server. [Removing the
 exchange](#removing-a-managed-exchange) erases all of it.
 
+An exchange you gave no label is listed as "(unnamed exchange)" until it has run
+in this browser. After that, the list and the exchange's page show the name your
+partner gave in the last run here, marked as not verified. The name is only
+shown: it does not become the label, and file names, notifications and the
+question before a removal do not use it.
+
 ### When a column name stops the save
 
 The stored record bounds the length of every column name the exchange declares,

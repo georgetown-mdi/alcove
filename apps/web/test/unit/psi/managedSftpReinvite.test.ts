@@ -1237,6 +1237,7 @@ describe("the saved exchanges an opened SFTP invitation is offered to", () => {
       {
         id: "acceptor",
         label: acceptor.label,
+        noRunText: "No run since you saved it",
         holdsPartnerPin: false,
         signs: false,
         partyName: acceptor.exchangeFile.linkageTerms.identity,

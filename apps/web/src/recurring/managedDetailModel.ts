@@ -22,6 +22,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
+import { formatCount } from "@alcove/failure-causes/formatCount";
 import { turnServerEntries } from "@alcove/connection-settings/connection";
 
 import {
@@ -44,12 +45,13 @@ import {
   tooLargeFailureClause,
 } from "@psi/managed/managedFailureCopy";
 import { OWN_FOLDER_LABEL, PARTNER_FOLDER_LABEL } from "@psi/sftpServerFields";
+import { builtInCleaningMatch, isBuiltInCleaning } from "@psi/builtInCleaning";
+import { countedNoun, dateTimeLabel } from "@psi/formatting";
 import { blankColumnsClause } from "@psi/blankColumns";
-import { dateTimeLabel } from "@psi/formatting";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
+import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
-import { stepLabel } from "@psi/standardizationAuthoring";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
 
 import {
@@ -74,8 +76,11 @@ import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
+import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";
 import type { RepeatedMissCoordination } from "./scheduleSurfacingModel";
+import type { SemanticType } from "@alcove/linkage-terms/semanticType";
+import type { StandardizationTransformation } from "@alcove/linkage-terms/standardizationSchema";
 
 /** The operator-facing name for each side of the partnership. */
 export const SIDE_LABELS: Record<ManagedExchangeSide, string> = {
@@ -162,23 +167,88 @@ function receivedColumnsRow({ linkageTerms }: ExchangeSpec): ConfigRow {
     : { label, muted: "None" };
 }
 
+/** The date layout a field's own steps parse, where they parse one. */
+function parsedDateLayout(
+  steps: StandardizationTransformation["steps"],
+): string | undefined {
+  const layout = steps?.find((step) => step.function === "parse_date")?.params
+    ?.inputFormat;
+  return typeof layout === "string" ? layout : undefined;
+}
+
+/** A field's cleaning in words: that it is the built-in one, or how many steps
+ * it has and what its two other settings do where they are not the built-in
+ * ones. A field the terms do not declare, `type` undefined, has no built-in
+ * cleaning. */
+function cleaningText(
+  cleaning: StandardizationTransformation,
+  type: LinkageField["type"] | undefined,
+  columnType: SemanticType | undefined,
+): string {
+  const { steps = [], maxPeoplePerValue: limit, nullIfLastName } = cleaning;
+  const match =
+    type === undefined
+      ? undefined
+      : builtInCleaningMatch(type, cleaning, {
+          columnType,
+          dateInputFormat: parsedDateLayout(steps),
+        });
+  if (match !== undefined && isBuiltInCleaning(match))
+    return "Alcove's built-in cleaning";
+  const hasSteps = steps.length > 0;
+  // A rule with one of its lists empty drops nothing.
+  const dropsBesideLastName =
+    nullIfLastName !== undefined &&
+    nullIfLastName.values.length > 0 &&
+    nullIfLastName.lastNames.length > 0;
+  const parts: Array<string> = [];
+  if (hasSteps)
+    parts.push(
+      match?.steps === true
+        ? "the built-in steps"
+        : `${countedNoun(steps.length, "step")}, not the built-in ones`,
+    );
+  if (limit !== undefined && !(hasSteps && match?.maxPeoplePerValue === true))
+    parts.push(
+      `drops a value shared by more than ${formatCount(limit)} ` +
+        (limit === 1 ? "person" : "people"),
+    );
+  if (limit === undefined && hasSteps && match?.maxPeoplePerValue === false)
+    parts.push("keeps a value however many people share it");
+  if (dropsBesideLastName && !(hasSteps && match?.nullIfLastName === true))
+    parts.push("drops certain values beside certain last names");
+  if (!dropsBesideLastName && hasSteps && match?.nullIfLastName === false)
+    parts.push("keeps every value whatever the last name");
+  return parts.length === 0 ? "no cleaning" : parts.join("; ");
+}
+
 /** What cleaning a run applies to each field before matching. */
-function cleaningRow({ standardization }: ExchangeSpec): ConfigRow {
+function cleaningRow({
+  linkageTerms,
+  metadata,
+  standardization,
+}: ExchangeSpec): ConfigRow {
   const label = "Cleaning";
   if (standardization === undefined)
     return { label, muted: "Filled in from your file at each run" };
   if (standardization.length === 0) return { label, muted: "None" };
+  const names = fieldLabels(linkageTerms.linkageFields);
   return {
     label,
-    values: standardization.map(({ output, input, steps }) => {
-      const field = sanitizeForDisplay(output);
+    values: standardization.map((cleaning) => {
+      const { output, input } = cleaning;
+      const fieldLabel = names.get(output);
+      const field =
+        fieldLabel === undefined
+          ? sanitizeForDisplay(output)
+          : firstPartyNote(fieldLabel);
       const column = sanitizeForDisplay(input);
-      const applied = firstPartyNote(
-        steps === undefined || steps.length === 0
-          ? "no cleaning"
-          : steps.map((step) => stepLabel(step)).join(", "),
+      const applied = cleaningText(
+        cleaning,
+        linkageTerms.linkageFields.find(({ name }) => name === output)?.type,
+        metadata?.find(({ name }) => name === input)?.type,
       );
-      return displayText`${field}, from column ${column}: ${applied}`;
+      return displayText`${field}, from column ${column}: ${firstPartyNote(applied)}`;
     }),
   };
 }
@@ -207,6 +277,22 @@ function duplicateMatchesRows({
   ];
 }
 
+/** What stands beside the partner's name wherever it is shown. */
+export const PARTNER_NAME_NOTE =
+  "The name your partner gave in the last run here. Alcove has not verified it.";
+
+/** The partner's name in the newest run of an exchange's accounting of
+ * disclosures, safe to display, or `undefined` where that run holds none. */
+export function lastRunPartnerName(
+  read: DisclosureAccountingRead | undefined,
+): Displayable | undefined {
+  if (read?.kind !== "accounting") return undefined;
+  const name = read.accounting.entries.at(-1)?.partnerIdentity;
+  return name === undefined || name.trim() === ""
+    ? undefined
+    : sanitizeForDisplay(name);
+}
+
 /**
  * The partner's name row, from the newest run in the exchange's accounting of
  * disclosures: the exchange file names only this party, so nothing holds the
@@ -221,14 +307,10 @@ export function partnerNameRow(
     return { label, muted: "Shown after the next run in this browser" };
   if (read.kind !== "accounting")
     return { label, muted: "Not available: the last run could not be read" };
-  const name = read.accounting.entries.at(-1)?.partnerIdentity;
+  const name = lastRunPartnerName(read);
   return name === undefined
     ? { label, muted: UNNAMED_PARTY_LABEL }
-    : {
-        label,
-        value: sanitizeForDisplay(name),
-        note: "The name your partner gave in the last run here. Alcove has not verified it.",
-      };
+    : { label, value: name, note: PARTNER_NAME_NOTE };
 }
 
 /** What the configuration view calls each channel an exchange runs over. */

@@ -56,6 +56,7 @@ import styles from "@styles/app.module.css";
 import { useServerRefusalNotice } from "@exchange/ServerRefusalNotice";
 import { useSpokenAfterOthers } from "@components/useDeferredAnnouncement";
 
+import { PARTNER_NAME_NOTE, lastRunPartnerName } from "./managedDetailModel";
 import {
   RUN_OUTCOME_UNSAVED_NOTE,
   managedRunRetryable,
@@ -163,6 +164,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
     termsProposal,
   } = surfaceState;
   const accountingRead = reads.accounting.read;
+  const partnerName = lastRunPartnerName(accountingRead);
   const parkedResultsRead = reads.parkedResults.read;
   const exportBusy = exports.export.kind === "busy";
   const exportFailed = exports.export.kind === "failed";
@@ -436,10 +438,15 @@ export function ManagedRunSurface({ id }: { id: string }) {
         ) : (
           <>
             <h1 tabIndex={-1}>
-              {load.record.label === ""
-                ? "Run this exchange"
-                : load.record.label}
+              {load.record.label !== ""
+                ? load.record.label
+                : (partnerName ?? "Run this exchange")}
             </h1>
+            {load.record.label === "" && partnerName !== undefined && (
+              <p className={`${styles.small} ${styles.sub}`}>
+                {PARTNER_NAME_NOTE}
+              </p>
+            )}
             <p className={styles.sub}>
               Run this exchange again with the same partner, without a new
               invitation. Your partner must run their side at the same time.

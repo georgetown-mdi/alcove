@@ -1228,6 +1228,7 @@ describe("a webrtc acceptor's saved exchange taking an opened invitation", () =>
       {
         id: record.id,
         label: "Riverbend quarterly",
+        noRunText: "No run since you saved it",
         holdsPartnerPin: false,
         signs: false,
         partyName: record.exchangeFile.linkageTerms.identity,

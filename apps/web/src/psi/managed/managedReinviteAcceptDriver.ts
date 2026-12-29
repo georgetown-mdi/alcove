@@ -45,6 +45,7 @@ import {
   managedSigningFingerprint,
   runnableManagedExchangeOrRefuse,
 } from "./managedExchangeRecord";
+import { noLastRunText } from "./managedRecordLastRun";
 import { registerReinvitedManagedRelayKey } from "./managedRelayRegistration";
 import { takesPartnerInvitationInPlace } from "./managedRecordReinvite";
 import { withManagedExchangeLock } from "./managedExchangeLock";
@@ -331,6 +332,8 @@ export interface SavedExchangeForInvitation {
   id: string;
   label: string;
   lastRunAt?: string;
+  /** What is shown in place of the last run where there is none. */
+  noRunText: string;
   holdsPartnerPin: boolean;
   signs: boolean;
   partyName: string;
@@ -384,6 +387,7 @@ export async function savedExchangesForInvitation(
     found.push({
       id: record.id,
       label: record.label,
+      noRunText: noLastRunText(record),
       holdsPartnerPin: holdsPartnerSigningPin(record),
       signs: managedSigningFingerprint(record) !== undefined,
       partyName: record.exchangeFile.linkageTerms.identity ?? "",

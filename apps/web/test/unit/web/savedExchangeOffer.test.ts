@@ -46,6 +46,7 @@ import type { SavedExchangeOfferState } from "@web/savedExchangeOfferModel";
 const FIRST = {
   id: "first",
   label: "Riverbend quarterly",
+  noRunText: "No run since the new invitation",
   holdsPartnerPin: true,
   signs: true,
   partyName: "Riverbend Clinic",
@@ -53,6 +54,7 @@ const FIRST = {
 const SECOND = {
   id: "second",
   label: "",
+  noRunText: "No run since you saved it",
   holdsPartnerPin: false,
   signs: false,
   partyName: "Riverbend Clinic",
@@ -140,7 +142,9 @@ describe("what the offer states", () => {
         "partner sent it to set one of them up again, choose that one",
     );
     expect(savedExchangeName(SECOND)).toBe("(unnamed exchange)");
-    expect(savedExchangeDescription(FIRST)).toBe("No run since you saved it");
+    expect(savedExchangeDescription(FIRST)).toBe(
+      "No run since the new invitation",
+    );
     expect(savedExchangeDescription(SECOND)).toBe(
       `Last run ${dateTimeLabel(new Date(SECOND.lastRunAt))}`,
     );
@@ -173,6 +177,7 @@ describe("the note before the take of an invitation naming no signing fingerprin
       {
         id: "none-mode",
         label: "",
+        noRunText: "No run since you saved it",
         holdsPartnerPin: holdsPartnerSigningPin(record),
         signs: false,
         partyName: "Riverbend Clinic",

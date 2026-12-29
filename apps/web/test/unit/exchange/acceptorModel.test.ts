@@ -227,6 +227,14 @@ describe("acceptor ledger rows", () => {
     );
   });
 
+  test("the matched-on heading says the partner named the keys and where their fields are", () => {
+    const info = acceptorLedgerRows(makeToken(), HOW_IT_RUNS).find(
+      ({ label }) => label === "Matched on",
+    )?.info;
+    expect(info).toContain("Your partner named them");
+    expect(info).toContain("Matching strategies");
+  });
+
   test("a matched-on row shows a long key name cut short and a hostile one escaped", () => {
     const element = { field: "ssn" };
     const rows = acceptorLedgerRows(

@@ -60,6 +60,7 @@ import {
   KEY_FILE_ALONE_REASON,
   PAIR_IMPORTED_NOTICE,
 } from "@recurring/managedImportFiles";
+import { PARTNER_NAME_NOTE, SIDE_LABELS } from "@recurring/managedDetailModel";
 import {
   SFTP_RELAY_IMPORT_TITLE,
   SFTP_SIDE_MISSING,
@@ -69,14 +70,15 @@ import {
   getManagedSftpClientKey,
 } from "@psi/managed/managedSftpClientKey";
 import { SFTP_RELAY_BLANK_SAVE } from "@web/SftpRelaySetting";
-import { SIDE_LABELS } from "@recurring/managedDetailModel";
 import { SIGNING_IDENTITY_IMPORT_TITLE } from "@recurring/ImportSigningIdentityQuestion";
 import { WebLobby } from "@web/WebLobby";
 import { announceScheduledRecordChange } from "@psi/managed/managedRecordChanges";
+import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
+import { disclosureRecord } from "../utils/disclosureFixtures";
 import { repeatedMisses } from "../utils/repeatedMisses";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -428,6 +430,34 @@ describe("saved list route: the always-list surface", () => {
         name,
       );
     }
+  });
+
+  test("a row with no label is called by its partner's unverified name once it has run here, but its removal is not", async () => {
+    const stored = await createRunnableExchange(newExchange({ label: "" }));
+    await appendDisclosureRecordToStore(
+      stored.id,
+      await disclosureRecord({ partnerIdentity: "River\u202ebend" }),
+    );
+
+    app.render(createElement(SavedExchanges));
+
+    const shown = "River\\u202ebend";
+    const row = page.getByRole("listitem").filter({ hasText: shown });
+    await expect
+      .element(row.getByRole("heading", { level: 2, name: shown }))
+      .toBeInTheDocument();
+    await expect.element(row.getByText(PARTNER_NAME_NOTE)).toBeInTheDocument();
+    for (const button of ["Open exchange", "Remove"])
+      await expect
+        .element(
+          row.getByRole("button", { name: `${button}: ${shown}`, exact: true }),
+        )
+        .toBeInTheDocument();
+    await row.getByRole("button", { name: `Remove: ${shown}` }).click();
+    await expect
+      .element(page.getByText("Remove this exchange?", { exact: false }))
+      .toBeInTheDocument();
+    expect((await getManagedExchange(stored.id))?.label).toBe("");
   });
 
   test("a populated list offers the quick path as a one-off alternative", async () => {

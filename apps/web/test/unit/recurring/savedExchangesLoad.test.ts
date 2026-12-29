@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 
+import { appendDisclosureRecord } from "@psi/disclosureAccounting";
 import { loadSavedExchanges } from "@recurring/savedExchangesLoad";
 
+import { disclosureRecord } from "../../utils/disclosureFixtures";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -55,6 +57,46 @@ describe("loadSavedExchanges", () => {
     if (result.kind !== "ready") throw new Error("expected ready");
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.label).toBe("Riverbend quarterly");
+  });
+
+  test("a row with no label takes the partner's name from its last run, escaped, and no other row's accounting is read", async () => {
+    const read: Array<string> = [];
+    const named = await disclosureRecord({
+      partnerIdentity: "River\u202ebend",
+    });
+    const result = await loadSavedExchanges(
+      deps({
+        listExchanges: () =>
+          Promise.resolve([
+            record({ id: "ran", label: "" }),
+            record({ id: "never", label: "" }),
+            record({ id: "fails", label: "" }),
+            record({ id: "labeled" }),
+          ]),
+        readAccounting: (id) => {
+          read.push(id);
+          if (id === "fails") return Promise.reject(new Error("no read"));
+          return Promise.resolve(
+            id === "ran"
+              ? {
+                  kind: "accounting",
+                  accounting: appendDisclosureRecord(undefined, named),
+                }
+              : { kind: "none" },
+          );
+        },
+      }),
+    );
+    if (result.kind !== "ready") throw new Error("expected ready");
+    expect(
+      result.rows.map(({ label, partnerName }) => [label, partnerName]),
+    ).toEqual([
+      ["", "River\\u202ebend"],
+      ["", undefined],
+      ["", undefined],
+      ["Riverbend quarterly", undefined],
+    ]);
+    expect(read).toEqual(["ran", "never", "fails"]);
   });
 
   test("a row names a signing identity this browser does not hold, and an unread list names none", async () => {

@@ -49,7 +49,8 @@ function shareBarRows(
  * named empty state ("None", "Nothing - matching only"), rendered in the
  * placeholder voice; with neither the row shows the not-set mark. `shareBar`
  * holds the producer's marker for the narrow condensed bar (see
- * {@link shareBarRows}).
+ * {@link shareBarRows}). `info` replaces the heading's shared explanation
+ * where the row needs its own.
  */
 interface LedgerRow {
   label: string;
@@ -57,6 +58,7 @@ interface LedgerRow {
   muted?: string;
   reference?: string;
   shareBar?: boolean;
+  info?: string;
 }
 
 /** The explanation for a ledger heading, or undefined when it has none. */
@@ -249,7 +251,7 @@ function LedgerRows({ rows }: { rows: ReadonlyArray<LedgerRow> }) {
   return (
     <dl>
       {rows.map((row) => {
-        const info = headingInfoFor(row.label);
+        const info = row.info ?? headingInfoFor(row.label);
         return (
           <div key={row.label} className={styles.ledgerRow}>
             <dt>

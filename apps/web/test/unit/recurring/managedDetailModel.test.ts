@@ -5,6 +5,7 @@ import {
 import { describe, expect, test } from "vitest";
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 
 import {
   DEFAULT_RELAY_REFUSAL_CAUSES,
@@ -45,6 +46,7 @@ import type {
   ManagedHeldAppUpdate,
 } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
+import type { StandardizationTransformation } from "@alcove/linkage-terms/standardizationSchema";
 import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
 
 // The pure derivation behind the managed exchange detail view, tested in Node: the
@@ -282,11 +284,88 @@ describe("linkageTermsRows states what a saved exchange runs with", () => {
         { output: "ssn", input: "ssn", steps: [] },
       ],
     })("Cleaning");
-    expect(row?.values).toHaveLength(2);
-    expect(row?.values?.[0]).toContain("\\u202e");
-    expect(row?.values?.[0]).not.toContain(RLO);
-    expect(row?.values?.[0]).not.toContain("to_upper_case");
-    expect(row?.values?.[1]).toBe("ssn, from column ssn: no cleaning");
+    expect(row?.values).toEqual([
+      "First name, from column given\\u202e: 1 step, not the built-in ones; " +
+        "keeps every value whatever the last name",
+      "Social Security number, from column ssn: no cleaning",
+    ]);
+  });
+
+  const cleaningOf = (
+    output: string,
+    change: Partial<StandardizationTransformation> = {},
+    dateInputFormat?: string,
+  ) => {
+    const columns = (["ssn", "first_name", "date_of_birth"] as const).map(
+      (type) => ({
+        name: type,
+        type,
+        role: "linkage" as const,
+        isPayload: false,
+      }),
+    );
+    const builtIn = getDefaultStandardization(columns, linkageTerms, {
+      dateInputFormat,
+    }).find((entry) => entry.output === output);
+    if (builtIn === undefined) throw new Error(`no cleaning for ${output}`);
+    const [value] =
+      rowsOf({ standardization: [{ ...builtIn, ...change }] })("Cleaning")
+        ?.values ?? [];
+    return value.slice(value.indexOf(": ") + 2);
+  };
+  const dobField = linkageTerms.linkageFields.find(
+    ({ type }) => type === "date_of_birth",
+  )?.name;
+
+  test("cleaning Alcove filled in is called that, whatever the date layout", () => {
+    expect(cleaningOf("ssn")).toBe("Alcove's built-in cleaning");
+    expect(cleaningOf("first_name")).toBe("Alcove's built-in cleaning");
+    expect(cleaningOf("ssn4")).toBe("Alcove's built-in cleaning");
+    expect(cleaningOf(dobField ?? "", {}, "YYYY-MM-DD")).toBe(
+      "Alcove's built-in cleaning",
+    );
+  });
+
+  test("a shared-value limit or last-name rule of one's own is stated", () => {
+    expect(cleaningOf("ssn", { maxPeoplePerValue: 3 })).toBe(
+      "the built-in steps; drops a value shared by more than 3 people",
+    );
+    expect(cleaningOf("ssn", { maxPeoplePerValue: undefined })).toBe(
+      "the built-in steps; keeps a value however many people share it",
+    );
+    expect(cleaningOf("first_name", { nullIfLastName: undefined })).toBe(
+      "the built-in steps; keeps every value whatever the last name",
+    );
+    expect(
+      cleaningOf("first_name", {
+        nullIfLastName: { values: ["PAT"], lastNames: ["ROE"] },
+      }),
+    ).toBe(
+      "the built-in steps; drops certain values beside certain last names",
+    );
+  });
+
+  test("a field with no steps is uncleaned only where nothing drops a value", () => {
+    expect(cleaningOf("ssn", { steps: [] })).toBe(
+      "drops a value shared by more than 1 person",
+    );
+    expect(cleaningOf("first_name", { steps: [] })).toBe(
+      "drops certain values beside certain last names",
+    );
+    expect(
+      cleaningOf("first_name", {
+        steps: [],
+        nullIfLastName: { values: [], lastNames: ["DOE"] },
+      }),
+    ).toBe("no cleaning");
+  });
+
+  test("a field the terms do not declare is named as written, escaped", () => {
+    expect(
+      rowsOf({
+        standardization: [{ output: `x${ZWJ}`, input: "c", steps: [] }],
+      })("Cleaning")?.values,
+    ).toEqual(["x\\u200d, from column c: no cleaning"]);
   });
 
   test("a document with no cleaning says where it comes from", () => {
@@ -356,6 +435,9 @@ describe("partnerNameRow", () => {
 
   test("says what is missing where there is no name", () => {
     expect(partnerNameRow(accounting(undefined)).muted).toBe(
+      UNNAMED_PARTY_LABEL,
+    );
+    expect(partnerNameRow(accounting("Riverbend", " ")).muted).toBe(
       UNNAMED_PARTY_LABEL,
     );
     expect(partnerNameRow({ kind: "none" }).muted).toBe(

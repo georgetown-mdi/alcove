@@ -38,6 +38,7 @@ import {
   storageReach,
 } from "@psi/managed/managedFailureTiers";
 import {
+  noLastRunText,
   raisedStandingCondition,
   unusablePartnerDataRun,
 } from "@psi/managed/managedRecordLastRun";
@@ -72,6 +73,7 @@ import type {
   PartnerStorageReach,
   StorageReach,
 } from "@psi/managed/managedFailureTiers";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ManagedFolderBackupLocation } from "@psi/managed/managedBackupState";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 import type { TurnKeyFailure } from "@psi/transport/providerTurn";
@@ -127,6 +129,10 @@ export interface SavedExchangeRow {
   id: string;
   /** The operator's display label; may be empty (the field has no minimum). */
   label: string;
+  /** The partner's name from the exchange's last run here, for a row with no
+   * label: escaped, and the partner's own word
+   * ({@link ./managedDetailModel.ts}'s `PARTNER_NAME_NOTE`). */
+  partnerName?: Displayable;
   /** This party's side, as the list names it (see {@link SIDE_LABEL}), or the
    * channel for a configuration on one that names no side. */
   sideLabel: string;
@@ -458,7 +464,7 @@ function lastRunStatus(
   const { tier } = reading;
   if (tier === "none") {
     const { lastRun } = record;
-    if (lastRun === undefined) return "No run since you saved it";
+    if (lastRun === undefined) return noLastRunText(record);
     const when = dateTimeLabel(new Date(lastRun.at));
     // The two "none" readings with a recorded entry: a succeeded run, and a
     // window an earlier build's schedule skipped, whose standing condition has

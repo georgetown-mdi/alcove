@@ -28,6 +28,7 @@ import { acceptedSignalingServer } from "@console/signalingServerModel";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
+import { PARTNER_NAMED_KEYS_INFO } from "./ledgerHeadingInfo";
 import { partnerResultOf } from "./trustFooter";
 
 import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
@@ -167,12 +168,14 @@ function acceptorResultsGoTo(summary: InvitationSummary): string {
  * per-key matched-on rows). `shareBar` marks the row as one of the headline
  * disclosure facts the narrow viewport's condensed "What you will share" bar
  * keeps -- declared here by the producer, so a relabel can never silently drop
- * a row from that trust surface. */
+ * a row from that trust surface. `info` is the row's own heading explanation,
+ * where the shared one does not fit. */
 interface AcceptorLedgerRow {
   label: string;
   value?: string | ReadonlyArray<string>;
   muted?: string;
   shareBar?: boolean;
+  info?: string;
 }
 
 /** The forward-reference wording the pre-file send rows hold, before any file is
@@ -329,6 +332,7 @@ function acceptorMatchedOnRow(summary: InvitationSummary): AcceptorLedgerRow {
             `${index + 1}. ${clipToRenderedCost(key.name, LEDGER_KEY_NAME_MAX_LENGTH)}`,
         ),
         shareBar: true,
+        info: PARTNER_NAMED_KEYS_INFO,
       }
     : { label: "Matched on", muted: "No keys", shareBar: true };
 }

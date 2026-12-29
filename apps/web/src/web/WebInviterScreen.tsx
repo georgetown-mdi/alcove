@@ -88,7 +88,9 @@ import { HOSTED_FILE_ASSURANCE } from "@exchange/fileAssurance";
 import { InviterSteps } from "@exchange/InviterSteps";
 import { SaveExchangeSection } from "@exchange/SaveExchangeSection";
 import { YourFileSection } from "@exchange/YourFileSection";
+import { inviterRetryOffered } from "@exchange/InviterExchangeSection";
 import { mintPlanFor } from "@exchange/mintPlan";
+import { onInvitationExpiry } from "@exchange/pendingInvitation";
 import { turnTokenSave } from "@exchange/oneOffTurnKey";
 import { useHostedSftpRun } from "@exchange/hostedSftpRun";
 
@@ -538,6 +540,15 @@ export function WebInviterScreen() {
     void recordSampleInvitation(minted.encoded, minted.expires);
   }, [invitation, demoActive]);
 
+  const [lapsedInvitation, setLapsedInvitation] = useState<typeof invitation>();
+  useEffect(() => {
+    const minted = mintedInvitation(invitation);
+    if (minted === undefined) return;
+    return onInvitationExpiry(minted.expires, () =>
+      setLapsedInvitation(invitation),
+    );
+  }, [invitation]);
+
   // The live exchange itself, armed exactly where the unload guard of
   // `useInviterSteps` disarms and held until the run settles: this browser
   // listens from the mint onward, an unload ends the session for BOTH parties,
@@ -835,7 +846,9 @@ export function WebInviterScreen() {
   const sealed = editor?.sealed === true;
   const invitationReplacedByCreate =
     invitation !== undefined &&
+    invitation !== lapsedInvitation &&
     outputs === undefined &&
+    (failure === undefined || inviterRetryOffered(invitation, failure)) &&
     chosenRunMode !== "save-file";
   const startHeldReason = minting ? START_UNDER_WAY_HOLD : undefined;
   // The coverage problem is file-dependent (the full-CSV sweep), so it lives

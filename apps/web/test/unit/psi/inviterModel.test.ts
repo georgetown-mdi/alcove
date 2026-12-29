@@ -686,6 +686,32 @@ describe("review and create", () => {
     expect(rowOf(rows, "Cleaning").value).toMatch(/^\d+ fields?, set by you$/);
   });
 
+  test("leaving a column out, or sending it, does not read as cleaning of one's own", () => {
+    const cleaningOf = (editor: InviterEditor) =>
+      rowOf(answersRows(editor, csv, "browser", "browser"), "Cleaning").value;
+    const seeded = editorFromCsv("Dana", csv);
+    const fields = seeded.draft.standardization.length;
+    expect(cleaningOf(seeded)).toBe(
+      `${fields} fields, filled in from your file`,
+    );
+    for (const use of ["ignored", "payload"] as const)
+      expect(
+        cleaningOf(editorWithColumnDisclosure(seeded, csv, "dob", use).editor),
+      ).toBe(`${fields - 1} fields, filled in from your file`);
+    for (const change of [{ maxPeoplePerValue: 40 }, { steps: [] }])
+      expect(
+        cleaningOf({
+          ...seeded,
+          draft: {
+            ...seeded.draft,
+            standardization: seeded.draft.standardization.map((entry) =>
+              entry.output === "first_name" ? { ...entry, ...change } : entry,
+            ),
+          },
+        }),
+      ).toBe(`${fields} fields, set by you`);
+  });
+
   test("the answers and the summary name no sent column where only the inviter receives results", () => {
     const editor = editorWithOutputDirection(
       seededSending("Dana Okafor", csv, "program_code"),

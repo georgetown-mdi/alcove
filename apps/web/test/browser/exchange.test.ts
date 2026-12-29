@@ -1573,6 +1573,63 @@ describe("inviter screen", () => {
     expect(lifecycleCall(0).signal.aborted).toBe(true);
   });
 
+  const backToReview = async () => {
+    window.history.back();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+  };
+
+  test("Back from a failure that can be tried again still says the invitation is open", async () => {
+    expectConsole("error", "Error: transport");
+    await createSealedInvitation();
+    lifecycleCall(0).onError({
+      category: "exchange",
+      error: new Error("transport"),
+    });
+    await expect
+      .element(page.getByRole("button", { name: "Try again" }))
+      .toBeInTheDocument();
+    await backToReview();
+    await expect
+      .element(page.getByText(LIVE_INVITATION_KEPT))
+      .toBeInTheDocument();
+  });
+
+  test("Back from a failure that ended the invitation does not call it open", async () => {
+    expectConsole("error", "Error: kex failed");
+    await createSealedInvitation();
+    lifecycleCall(0).onError({
+      category: "security",
+      error: new Error("kex failed"),
+    });
+    await expect
+      .element(
+        page.getByRole("button", {
+          name: "Start over with a fresh invitation",
+        }),
+      )
+      .toBeInTheDocument();
+    await backToReview();
+    expect(page.getByText(LIVE_INVITATION_KEPT).query()).toBeNull();
+  });
+
+  test("the review step stops calling an invitation open once it expires", async () => {
+    await createSealedInvitation();
+    await backToReview();
+    await expect
+      .element(page.getByText(LIVE_INVITATION_KEPT))
+      .toBeInTheDocument();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 2 * 3600 * 1000);
+    // A shown page checks the expiry again, as it does after a suspended tab.
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() =>
+      expect(page.getByText(LIVE_INVITATION_KEPT).query()).toBeNull(),
+    );
+    vi.useRealTimers();
+  });
+
   test("Back from a finished exchange says nothing of the used invitation", async () => {
     await createSealedInvitation();
     lifecycleCall(0).onResult(

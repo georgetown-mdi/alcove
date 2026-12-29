@@ -37,6 +37,15 @@ export const LEDGER_HEADING_INFO: Readonly<Record<string, string | undefined>> =
       "or the command-line tool runs it.",
   };
 
+/** The "Matched on" explanation where the keys are the partner's: a name the
+ * partner wrote does not say which fields its key uses. */
+export const PARTNER_NAMED_KEYS_INFO =
+  "The matching keys used to decide whether your record and your partner's " +
+  "record are the same, tried in order. Your partner named them; Matching " +
+  "strategies, in the invitation's terms, lists the fields each one uses. " +
+  "Only cryptographic fingerprints of those fields are compared; the values " +
+  "themselves are not revealed.";
+
 /** The "How it runs" explanation on the console, where the server runs every
  * exchange and the browser does no exchange work. */
 export const CONSOLE_HOW_IT_RUNS_INFO =

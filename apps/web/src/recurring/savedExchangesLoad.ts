@@ -15,8 +15,11 @@
  * open probe alone decides the classification.
  */
 
+import { lastRunPartnerName } from "./managedDetailModel";
 import { savedExchangeRows } from "./savedExchangesModel";
 
+import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";
 import type { SavedExchangeRow } from "./savedExchangesModel";
@@ -46,6 +49,33 @@ export interface SavedExchangesLoadDeps {
    * for the rows' missing-identity line. A rejection states nothing about
    * any row rather than failing the load; absent, no row states it. */
   listHeldIdentities?: () => Promise<ReadonlySet<string>>;
+  /** One exchange's accounting of disclosures, whose newest run names the
+   * partner a row without a label is shown by. Read for those rows alone;
+   * absent, or where it rejects, the row stays unnamed. */
+  readAccounting?: (id: string) => Promise<DisclosureAccountingRead>;
+}
+
+/** The partner's name for each of `records` that has no label and whose last
+ * run here named one, by record id. */
+async function partnerNames(
+  records: ReadonlyArray<ManagedExchangeRecord>,
+  { readAccounting }: SavedExchangesLoadDeps,
+): Promise<ReadonlyMap<string, Displayable>> {
+  const names = new Map<string, Displayable>();
+  if (readAccounting === undefined) return names;
+  await Promise.all(
+    records
+      .filter(({ label }) => label === "")
+      .map(async ({ id }) => {
+        try {
+          const name = lastRunPartnerName(await readAccounting(id));
+          if (name !== undefined) names.set(id, name);
+        } catch {
+          return;
+        }
+      }),
+  );
+  return names;
 }
 
 /** The fingerprints {@link SavedExchangesLoadDeps.listHeldIdentities} reads,
@@ -85,9 +115,15 @@ export async function loadSavedExchanges(
       deps.listLocalState(),
       heldIdentities(deps),
     ]);
+    const names = await partnerNames(records, deps);
     return {
       kind: "ready",
-      rows: savedExchangeRows(records, localState, deps.now(), held),
+      rows: savedExchangeRows(records, localState, deps.now(), held).map(
+        (row) => {
+          const partnerName = names.get(row.id);
+          return partnerName === undefined ? row : { ...row, partnerName };
+        },
+      ),
     };
   } catch {
     return { kind: "failed" };
