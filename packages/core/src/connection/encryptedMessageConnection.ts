@@ -5,6 +5,7 @@ import {
   asConnectionError,
 } from "@alcove/errors/errors";
 import { deriveAeadKey, type AuthResult } from "../auth.ts";
+import { isRunEndFrame, markRunEndEnvelope } from "../runEndFrame.ts";
 import { enc } from "@alcove/crypto-primitives/crypto";
 import { type MessageConnection } from "@alcove/connection/messageConnection";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
@@ -482,6 +483,8 @@ export class EncryptedMessageConnection implements Required<
         ),
       );
     }
+
+    if (isRunEndFrame(data)) markRunEndEnvelope(envelope);
 
     try {
       await this.inner.send(envelope);
