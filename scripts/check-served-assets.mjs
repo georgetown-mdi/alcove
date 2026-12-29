@@ -101,7 +101,8 @@ async function ask(url) {
       body: await response.text(),
     };
   } catch (error) {
-    return { failure: error.cause?.message ?? error.message };
+    const reason = error.cause?.message ?? error.message;
+    return { failure: reason.replace(/\.$/, "") };
   }
 }
 
