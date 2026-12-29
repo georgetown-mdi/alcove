@@ -12,7 +12,9 @@ import {
   type PathToSave,
   type UnusablePathForm,
 } from "@alcove/cli-contract/config-paths";
+import { compareFileContent } from "@alcove/cli-contract/signing-identity-location";
 import { isTurnProviderEntry } from "@alcove/connection-settings/connection";
+import { MAX_KEY_FILE_BYTES } from "@alcove/core/config/keyFile";
 import { serverProvisionOf } from "@alcove/core/config/serverProvision";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -420,6 +422,34 @@ export function warnOfDefaultKeyFileConflict(
       `used ${shownPath(conflict.inWorkingDirectory)}, a different key ` +
       "file in the working directory. If you meant that file, name it with " +
       "--key-file.",
+  );
+}
+
+const keyFilesCompared = new Set<string>();
+
+/**
+ * Warn where the key file `keyFile`, the default beside the configuration file
+ * `configFile`, is the `.alcove.key` and an `alcove.key` beside it differs: the
+ * run uses the first. The two are compared once per process, since a run that
+ * saves its next secret makes two equal files differ.
+ */
+export function warnOfUnusedExportedKeyFile(
+  configFile: string,
+  keyFile: string,
+): void {
+  if (path.basename(keyFile) !== DEFAULT_KEY_FILE_NAME) return;
+  const folder = configFileFolder(configFile);
+  const used = resolveWrittenPath(folder, DEFAULT_KEY_FILE_NAME);
+  if (keyFilesCompared.has(used)) return;
+  keyFilesCompared.add(used);
+  const unused = resolveWrittenPath(folder, EXPORTED_KEY_FILE_NAME);
+  if (compareFileContent(used, unused, MAX_KEY_FILE_BYTES) !== "different")
+    return;
+  getLogger("config").warn(
+    `this run uses the key file ${shownPath(used)}, not ` +
+      `${shownPath(unused)}, which is beside it and differs. If you meant ` +
+      "that file, name it with --key-file; if you no longer need it, move it " +
+      "to another folder.",
   );
 }
 

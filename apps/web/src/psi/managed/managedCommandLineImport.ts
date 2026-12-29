@@ -75,6 +75,7 @@ import { ZodError } from "zod";
 
 import {
   KeyFileSchema,
+  MAX_KEY_FILE_BYTES,
   keyFileRefusedAsNewer,
   keyFileUnreadFieldNames,
 } from "@alcove/core/config/keyFile";
@@ -158,7 +159,7 @@ export const MAX_CONFIGURATION_IMPORT_BYTES = 1_000_000;
  * sensitive parse's own structural bound. The file holds two secrets, a few
  * instants, and at most {@link ROTATION_HISTORY_MAX_ENTRIES} history entries,
  * so anything larger is not the file the operator meant to choose. */
-export const MAX_KEY_FILE_IMPORT_BYTES = 10_000;
+export const MAX_KEY_FILE_IMPORT_BYTES = MAX_KEY_FILE_BYTES;
 
 /** The key-file fields an import reads. A previous secret is not one, so the
  * import names it among the fields it drops. */

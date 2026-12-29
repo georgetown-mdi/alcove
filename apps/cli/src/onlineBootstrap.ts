@@ -185,6 +185,8 @@ interface OnlineBootstrapParams {
   /** See protocol.OnlineSetup.keptHostKeyPin. */
   keptHostKeyPin?: KeptHostKeyPin;
   /** See protocol.FileSyncRuntimeOptions. */
+  settingOptions?: ReadonlySet<string>;
+  /** See protocol.FileSyncRuntimeOptions. */
   writeWithoutRenamingNoticeShown?: boolean;
   /**
    * The online ACCEPTOR's terms-side commitment for THIS acceptance: the
@@ -518,6 +520,7 @@ export async function runOnlineBootstrap(
       sweepExchangeFiles: params.sweepExchangeFiles,
       forceRetainSweep: params.forceRetainSweep,
       meetLonePartnerOfAnyAge: params.meetLonePartnerOfAnyAge,
+      settingOptions: params.settingOptions,
       writeWithoutRenamingNoticeShown: params.writeWithoutRenamingNoticeShown,
       // A split pair without the flag is the invitation's, which has no source.
       ...(params.connection.channel === "filedrop" &&

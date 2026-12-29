@@ -6526,6 +6526,12 @@ describe("handler: an online acceptance and a lone partner file of any age", () 
     ],
     ["over a kept configuration meets it", true, { retainFiles: true }, {}],
     [
+      "over a kept configuration given --retain-files meets it",
+      true,
+      { retainFiles: true },
+      { "retain-files": true },
+    ],
+    [
       "over a kept configuration that sets the age applies it",
       false,
       { retainFiles: true, ignoreFilesOlderThanMs: 7_200_000 },
@@ -6572,6 +6578,9 @@ describe("handler: an online acceptance and a lone partner file of any age", () 
       const passed = runOnlineBootstrapMock.mock.calls[0][0];
       expect(passed.reuseExistingConfig).toBe(kept.retainFiles === true);
       expect(passed.meetLonePartnerOfAnyAge).toBe(meets);
+      expect(passed.settingOptions?.has("--retain-files")).toBe(
+        "retain-files" in flags,
+      );
     } finally {
       exit.mockRestore();
       runOnlineBootstrapMock.mockReset();

@@ -88,6 +88,7 @@ import {
   reportPayloadReceiveFill,
   termsChangeHandler,
 } from "../termsChange";
+import { markRemedyContext } from "../failureRemedy";
 import { runConfigurationOf } from "../unsentColumns";
 import { termsStandingOf } from "../termsStanding";
 import { resolveOptionalAtSignRef } from "../util/atSignRefs";
@@ -107,6 +108,7 @@ import {
   addCommonBootstrapOptions,
   addCsvDelimiterOption,
   addSweepOptions,
+  connectionFlagsGiven,
   INCLUDE_MATCHING_KEY_OPTION,
   EXCHANGE_CONFIG_FILE_DESCRIPTION,
   SHARED_KEY_FILE_DESCRIPTION,
@@ -1110,11 +1112,16 @@ async function runConfiguredExchange(
   // Establish SSH host-key trust: on an unpinned sftp config this prompts and
   // pins on first interactive use. It is a no-op for a pinned config or a
   // non-sftp channel, and its non-interactive refusal was made above.
-  await establishHostKeyTrust(connection, {
-    verbosity,
-    loggerName,
-    persistence: hostKeyPersistence,
-  });
+  const settingOptions = connectionFlagsGiven(options);
+  try {
+    await establishHostKeyTrust(connection, {
+      verbosity,
+      loggerName,
+      persistence: hostKeyPersistence,
+    });
+  } catch (err) {
+    throw markRemedyContext(err, { settingOptions });
+  }
 
   const interactive = stdinAnswersPrompts(input);
   const termsStanding = await termsStandingOf(authentication);
@@ -1138,6 +1145,7 @@ async function runConfiguredExchange(
         inactivityTimeoutSetInConfiguration:
           options.inactivityTimeout === undefined &&
           connection.options?.inactivityTimeoutMs !== undefined,
+        settingOptions,
         eventStream: openedEventStream,
         ...(relayRegistrar !== undefined && {
           onRemoteFollowUp: async () => {

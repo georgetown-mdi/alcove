@@ -112,6 +112,7 @@ import {
   bothSweptStep,
   configurationStepIncomplete,
   failureRemedy,
+  FILE_HANDLING_OPTIONS,
   hostKeyRefusedWarning,
   isConfigAppearedLate,
   keyFileStateStep,
@@ -360,6 +361,9 @@ export interface FileSyncRuntimeOptions {
    * `--inactivity-timeout`'s, so a run it ends during matching can say to
    * remove the line. */
   inactivityTimeoutSetInConfiguration?: boolean;
+  /** The options, each as `--name`, given in place of a setting of the run's
+   * configuration, which a failure's next step names. */
+  settingOptions?: ReadonlySet<string>;
   /**
    * `--event-stream`: emit the opt-in NDJSON machine-interface stream on fd 3
    * (see eventStream.ts and docs/spec/CLI_EVENTS.md). Unset (the default)
@@ -1780,6 +1784,12 @@ const LOCAL_FAULT_ABORT_WAIT_MS = 10_000;
  */
 const STOPPED_RUN_MARKER_BUDGET_MS = 3_000;
 
+/** What a stopped run warns of where its partner's run was not told. */
+const PARTNER_NOT_TOLD_OF_STOP =
+  "your partner's run may not know that this run stopped, and can go on " +
+  "waiting. Tell your partner to stop that run before either of you runs " +
+  "the exchange again.";
+
 /**
  * Tell a waiting partner that this run has ended, unless the exchange completed
  * or this run ended on the partner's abort: the abort marker once the key
@@ -1814,6 +1824,46 @@ async function tellPartnerRunEnded(params: {
       );
   else if (!stopped && build.transport !== undefined && run.termsAgreed)
     await sendLocalFaultAbort(build.transport, LOCAL_FAULT_ABORT_WAIT_MS);
+}
+
+/**
+ * Warn the operator of a stopped run that met its partner's run where nothing
+ * tells the partner of the stop: at once where no abort marker or abort frame
+ * is written or being written, else once every such write has failed. Starts
+ * the marker write where the run is armed and none was started. The returned
+ * call gives a warning still waiting on a write, for a process about to end.
+ * The warning is logged once at most.
+ */
+function tellPartnerOfStopOrWarn(params: {
+  build: PreparedTransport;
+  run: RunLifecycle;
+  log: ReturnType<typeof getLogger>;
+}): () => void {
+  const { build, run, log } = params;
+  const { fileSync } = build;
+  if (
+    fileSync?.peerId === undefined ||
+    run.exchangeComplete ||
+    run.partnerEndedRun ||
+    fileSync.abortFrameWritten
+  )
+    return () => {};
+  let owed = true;
+  const warn = (): void => {
+    if (owed) log.warn(PARTNER_NOT_TOLD_OF_STOP);
+    owed = false;
+  };
+  const writes: Promise<void>[] = [];
+  if (fileSync.abortArmed)
+    writes.push(fileSync.writeAbortMarker(STOPPED_RUN_MARKER_BUDGET_MS));
+  if (fileSync.abortFrameSending !== undefined)
+    writes.push(fileSync.abortFrameSending);
+  if (writes.length === 0) warn();
+  else
+    void Promise.any(writes).then(() => {
+      owed = false;
+    }, warn);
+  return warn;
 }
 
 /**
@@ -1877,8 +1927,9 @@ interface RunLifecycle {
   exchangeComplete: boolean;
   /** Set as the run's failure is found to be the partner's own abort. */
   partnerEndedRun: boolean;
-  /** Set as the run's failure is reported as a refused SFTP host key. */
-  endedOnHostKey: boolean;
+  /** Set as the run states what to do about a refused SFTP host key, or ends
+   * on a failure that does, so it is stated once. */
+  hostKeyStepStated: boolean;
   /**
    * Set once the output stage returned with every local artifact a run owes --
    * the result file, the exchange record, the receipt, and whatever the
@@ -2457,7 +2508,7 @@ export async function runProtocol(
     rotation: undefined,
     exchangeComplete: false,
     partnerEndedRun: false,
-    endedOnHostKey: false,
+    hostKeyStepStated: false,
     outputsWritten: false,
     signalReceived: undefined,
     configWriteError: undefined,
@@ -2511,8 +2562,10 @@ export async function runProtocol(
       // Read once every layer is closed, so a refusal at any moment of the run
       // is stated, and once.
       const refusedHostKey = build.fileSync?.hostKeyRefusal;
-      if (refusedHostKey !== undefined && !run.endedOnHostKey)
+      if (refusedHostKey !== undefined && !run.hostKeyStepStated) {
+        run.hostKeyStepStated = true;
         log.warn(hostKeyRefusedWarning(refusedHostKey));
+      }
       logTransportCounters(build.client, log);
     } finally {
       process.off("SIGINT", onSigint);
@@ -2540,10 +2593,17 @@ export async function runProtocol(
     if (step !== undefined) log.warn(step);
     warnOfKeyFilesLeftReadable();
   }
+  // Set by the first signal: the warning that the partner may not know of the
+  // stop, which may still wait on a write when the process is ended.
+  let warnOfUntoldPartner: (() => void) | undefined;
+  function endStoppedProcess(exitCode: number): void {
+    warnOfUntoldPartner?.();
+    endProcess(exitCode);
+  }
   const psiWorkerExitWait: PsiWorkerExitWaitOptions = {
     announce: (line) => log.info(line),
     exitAtOnce: (signal) =>
-      endProcess(
+      endStoppedProcess(
         signal === "SIGINT" ? INTERRUPTED_EXIT_CODE : TERMINATED_EXIT_CODE,
       ),
   };
@@ -2592,6 +2652,9 @@ export async function runProtocol(
       log.info(`caught ${signal}, stopping`);
       offerExitAtOnceWhilePsiWorkersStop(psiWorkerExitWait);
       logKeyFileStateOnInterrupt();
+      // Before the cleanup, whose close can wait on the partner long enough for
+      // a second signal to end the process.
+      warnOfUntoldPartner ??= tellPartnerOfStopOrWarn({ build, run, log });
       await cleanup();
     } catch (cleanupErr: unknown) {
       log.debug(
@@ -2602,7 +2665,7 @@ export async function runProtocol(
       // Exiting while the PSI worker is inside a native masking call aborts
       // the process instead of exiting at exitCode.
       await stopPsiWorkersBeforeExit(psiWorkerExitWait);
-      endProcess(exitCode);
+      endStoppedProcess(exitCode);
     }
   }
   // 128 + the signal number (130, 143): the conventional exit codes for a
@@ -2880,6 +2943,10 @@ export async function runProtocol(
         auth === null || onlineSetup !== undefined
           ? "command-line"
           : "configuration",
+      settingOptions:
+        auth === null || onlineSetup?.kept === false
+          ? FILE_HANDLING_OPTIONS
+          : fileSyncRuntime.settingOptions,
       keptHostKeyPin: onlineSetup?.keptHostKeyPin,
       // A run whose key file was there before it started may hold an older copy.
       fromKeyFile:
@@ -3168,7 +3235,14 @@ export async function runProtocol(
         sanitizeErrorForDisplay(reported),
         reported,
       );
-      const remedy = remedyAboveSetupStep(reported);
+      const statesHostKeyStep =
+        failureCauseOf(reported)?.kind === "sftp-host-key-changed";
+      // The cleanup can have warned of the refused key before this line.
+      const remedy =
+        statesHostKeyStep && run.hostKeyStepStated
+          ? undefined
+          : remedyAboveSetupStep(reported);
+      if (statesHostKeyStep) run.hostKeyStepStated = true;
       log.error(
         `error in flight when ${run.signalReceived} arrived: ` +
           (remedy === undefined ? inFlight : `${inFlight}\n${remedy}`),
@@ -3192,7 +3266,7 @@ export async function runProtocol(
         configWriteError: run.configWriteError,
       };
     }
-    run.endedOnHostKey = hostKeyRefused;
+    run.hostKeyStepStated = hostKeyRefused;
     const terminal =
       refusedHostKey === undefined
         ? reported

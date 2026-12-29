@@ -152,6 +152,9 @@ describe("a partner that stopped over a column the acceptor does not send", () =
       title: TERMS_DIFFER,
       settingsCannotResolve: true,
     });
+    expect(failure.reportedCause).toContain(
+      `payload mismatch: your receive columns ["notes"] do not match your partner's send columns []`,
+    );
   });
 });
 

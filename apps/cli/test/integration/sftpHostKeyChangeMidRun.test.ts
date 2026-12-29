@@ -285,20 +285,29 @@ for (const { mode, perPoll } of MODES) {
   );
 }
 
-for (const { mode, perPoll } of MODES) {
+for (const { mode, perPoll, refusedFirst } of MODES.flatMap((mode) =>
+  [false, true].map((refusedFirst) => ({ ...mode, refusedFirst })),
+)) {
   inProcessOnly(
-    `a host key that changes before the abort marker is written, with ${mode}, is dialed once`,
+    `a host key that ${refusedFirst ? "is refused" : "changes"} before the abort marker is written, with ${mode}, is dialed once`,
     async () => {
       const server = await startChangingServer();
       const folder = server.original.handle.remoteRoot;
-      const conn = new FileSyncConnection(
-        new SSH2SFTPClientAdapter({ ephemeralSessions: perPoll }),
-        { verbose: -1, pollingFrequency: 10 },
-      );
+      const client = new SSH2SFTPClientAdapter({ ephemeralSessions: perPoll });
+      const conn = new FileSyncConnection(client, {
+        verbose: -1,
+        pollingFrequency: 10,
+      });
       try {
         await conn.open(connectionTo(server, folder));
         conn.armAbort(new Uint8Array(32).fill(1), new Uint8Array(32).fill(2));
         server.change();
+        if (refusedFirst) {
+          expect(await failureOf(client.list(folder))).toBeInstanceOf(
+            HostKeyRefusedError,
+          );
+          expect(server.dialsSinceChange()).toBe(1);
+        }
         await conn.writeAbortMarker().catch(() => {});
         await conn.close();
         expect(server.dialsSinceChange()).toBe(1);
@@ -314,7 +323,9 @@ for (const { mode, perPoll } of MODES) {
     },
     TEST_TIMEOUT_MS,
   );
+}
 
+for (const { mode, perPoll } of MODES) {
   inProcessOnly(
     `a host key that changes once the exchange completed, with ${mode}, is warned of once and changes no outcome`,
     async () => {

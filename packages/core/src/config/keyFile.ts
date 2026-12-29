@@ -25,6 +25,11 @@ import type { RotationHistoryEntry } from "../rotationHistory.ts";
  */
 export const KEY_FILE_FORMAT_VERSION = 2;
 
+/** Upper bound, in bytes, on a key file read for a check or an import: above
+ * the largest one Alcove writes, a file with every field and a full rotation
+ * history. */
+export const MAX_KEY_FILE_BYTES = 10_000;
+
 /**
  * The key file's migrations: an earlier version is read into the current one
  * in memory, never rewritten on load. Version 2 adds the optional

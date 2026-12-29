@@ -3138,6 +3138,24 @@ describe("runOnlineBootstrap", () => {
     },
   );
 
+  test("hands the run the options given in place of a configuration's settings", async () => {
+    vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));
+    try {
+      const settingOptions = new Set(["--retain-files"]);
+      await runOnlineBootstrap({
+        ...onlineBootstrapParams(path.join(dir, "alcove.yaml")),
+        settingOptions,
+      }).catch(() => undefined);
+      expect(
+        vi.mocked(runProtocol).mock.lastCall?.[0].fileSyncRuntime
+          ?.settingOptions,
+      ).toBe(settingOptions);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("records no source for a folder pair taken from the invitation", async () => {
     vi.mocked(runProtocol).mockImplementation((async () => ({})) as never);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-bootstrap-"));

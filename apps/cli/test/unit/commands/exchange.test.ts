@@ -2227,6 +2227,41 @@ test.each([
   },
 );
 
+test.each([
+  { given: [], options: [] },
+  {
+    given: ["--server-password", "x", "--server-port", "2222"],
+    options: ["--server-password", "--server-port"],
+  },
+  { given: ["--retain-files"], options: ["--retain-files"] },
+  { given: ["--no-retain-files"], options: ["--retain-files"] },
+])(
+  "handler: given $given, the run is told which settings came from options",
+  async ({ given, options }) => {
+    fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
+    saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+    const input = path.join(dir, "in.csv");
+    fs.writeFileSync(input, "ssn\n123456789\n");
+    vi.mocked(runProtocol).mockReset();
+    vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
+    await builder(yargs([]))
+      .command("$0 <input>", "", (parser) => parser, handler as never)
+      .parseAsync([
+        input,
+        "--config-file",
+        configFile,
+        "--key-file",
+        keyFile,
+        "--log-level",
+        "silent",
+        ...given,
+      ]);
+    expect(
+      vi.mocked(runProtocol).mock.calls[0]?.[0].fileSyncRuntime?.settingOptions,
+    ).toEqual(new Set(options));
+  },
+);
+
 test("runExchangeFromConfiguration runs on the configuration's connection with the rows its caller hands it", async () => {
   fs.writeFileSync(configFile, YAML.stringify(minimalFiledropConfig));
   saveKeyFile(keyFile, { sharedSecret: TOKEN_A });

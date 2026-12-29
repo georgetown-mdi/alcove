@@ -58,6 +58,7 @@ import {
   DEFAULT_KEY_FILE_NAME,
   EXPORTED_KEY_FILE_NAME,
   warnOfDefaultKeyFileConflict,
+  warnOfUnusedExportedKeyFile,
 } from "@alcove/party-files/configFilePaths";
 import {
   detectFileConflicts,
@@ -131,13 +132,15 @@ export function needsNoKeyFileFlag(
 
 // The default key files this process uses, each with the configuration file
 // it is beside, so a read or write of one warns where the working directory
-// holds another (warnOfDefaultKeyFileConflict).
+// holds another (warnOfDefaultKeyFileConflict) or that folder does
+// (warnOfUnusedExportedKeyFile).
 const configFileOfDefaultKeyFile = new Map<string, string>();
 
 /**
  * {@link defaultKeyFileFor} for a command that reads or writes it: the first
- * read or write of the returned path warns, once, where the working directory
- * holds a different key file.
+ * read or write of the returned path warns, once each, where the working
+ * directory holds a different key file, and where the configuration's folder
+ * holds an `alcove.key` it does not use.
  */
 export function useDefaultKeyFileFor(configFile: string): string {
   const keyFile = defaultKeyFileFor(configFile);
@@ -150,8 +153,9 @@ function warnIfDefaultKeyFileConflicts(
   operation: "read" | "write",
 ): void {
   const configFile = configFileOfDefaultKeyFile.get(keyFilePath);
-  if (configFile !== undefined)
-    warnOfDefaultKeyFileConflict(configFile, keyFilePath, operation);
+  if (configFile === undefined) return;
+  warnOfDefaultKeyFileConflict(configFile, keyFilePath, operation);
+  warnOfUnusedExportedKeyFile(configFile, keyFilePath);
 }
 
 // The key files this process loaded under `savesNextSecret`, found readable by

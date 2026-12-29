@@ -1437,6 +1437,8 @@ test("a plain partner column name displays as its own text", async () => {
 const PARTNER_REFUSED =
   "Your partner stopped the exchange because the linkage terms differ: ";
 const REFUSED = "Your partner's linkage terms and yours differ: ";
+const NOT_NAMED =
+  ". These differ too, though your partner's refusal did not name them: ";
 
 /** Each party's rendered failure: the initiator's first. */
 function bothRenders(settled: PromiseSettledResult<unknown>[]): string[] {
@@ -1859,6 +1861,35 @@ test("an unsent column is not the only difference where the received columns dif
     onlyDifference: false,
     sendsUnaskedColumns: false,
   });
+  expect(sanitizeErrorForDisplay(refusal)).toBe(
+    PARTNER_REFUSED +
+      `payload mismatch: your send columns [] do not match your partner's receive columns ["email"]` +
+      NOT_NAMED +
+      `payload mismatch: your receive columns ["notes"] do not match your partner's send columns []`,
+  );
+});
+
+test("a partner's refusal over a term lists the received columns and the other terms it did not name", async () => {
+  const refusal = await initiatorErrorForAbort(
+    [termsDifferenceReason("linkage-strategy")],
+    {
+      ...termsB,
+      linkageStrategy: "single-pass",
+      legalAgreement: agreement,
+      payload: { send: [{ name: "a" }] },
+    },
+    { ...termsA, payload: { receive: [{ name: "notes" }] } },
+  );
+  const strategy = `linkage strategy mismatch: yours is "cascade", your partner's is "single-pass"`;
+  expect(sanitizeErrorForDisplay(refusal)).toBe(
+    PARTNER_REFUSED +
+      strategy +
+      NOT_NAMED +
+      `your partner has a legal agreement but you do not; payload mismatch: your receive columns ["notes"] do not match your partner's send columns ["a"]`,
+  );
+  expect(partnerRefusedTermsDelta(refusal)).toMatchObject({
+    otherTerms: [strategy, "your partner has a legal agreement but you do not"],
+  });
 });
 
 test("an unsent column is not the only difference where the partner's deduplicate differs too", async () => {
@@ -1876,6 +1907,9 @@ test("an unsent column is not the only difference where the partner's deduplicat
   expect(partnerRefusedTermsDelta(refusal)).toMatchObject({
     partnerDeduplicate: { expected: false, presented: true },
   });
+  expect((refusal as Error).message).toContain(
+    `${NOT_NAMED}deduplicate mismatch: you expect your partner's to be false, your partner's is true`,
+  );
 });
 
 test("a refusal naming the payload columns records the unsent ones, and one over another term does not", async () => {

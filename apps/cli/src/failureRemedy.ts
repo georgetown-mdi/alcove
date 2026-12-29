@@ -160,6 +160,10 @@ export interface RemedyContext {
   /** Where the run took its SFTP settings from; the configuration where
    * absent. */
   readonly sftpSettings?: SftpSettingsSource;
+  /** The options, each as `--name`, the run took a setting from in place of
+   * its configuration; a step names these, and the configuration's key for
+   * any other setting. */
+  readonly settingOptions?: ReadonlySet<string>;
   /** See {@link KeptHostKeyPin}; absent where no kept configuration bears on
    * the pinned key. */
   readonly keptHostKeyPin?: KeptHostKeyPin;
@@ -385,11 +389,17 @@ const PASS_NEW_FINGERPRINT =
 
 const hostKeyChangedStep = (
   _cause: FailureCauseOfKind<"sftp-host-key-changed">,
-  { sftpSettings, keptHostKeyPin }: RemedyContext,
+  { sftpSettings, keptHostKeyPin, settingOptions }: RemedyContext,
 ): string => {
   const confirm =
     "Confirm the new fingerprint with whoever runs the server before you " +
     "accept it. If they changed the key, ";
+  // The option replaces the configuration's pin, so editing that changes nothing.
+  if (
+    sftpSettings !== "command-line" &&
+    settingOptions?.has("--server-host-key-fingerprint") === true
+  )
+    return `${confirm}${PASS_NEW_FINGERPRINT}, then run again.`;
   if (
     sftpSettings !== "command-line" ||
     keptHostKeyPin === "from-configuration"
@@ -415,12 +425,34 @@ const CREDENTIAL_OPTIONS = {
     "--server-private-key",
 } as const;
 
+/** Where a run that has a configuration took the username and `credential` it
+ * signed in with: each option of `settingOptions`, and the configuration for
+ * the rest. */
+const configuredCredentialSource = (
+  credential: keyof typeof CREDENTIAL_OPTIONS,
+  settingOptions: ReadonlySet<string> = new Set(),
+): string => {
+  const settings = [
+    ["--server-username", "username"],
+    ...(credential === "key" ? [] : [["--server-password", "password"]]),
+    ...(credential === "password"
+      ? []
+      : [["--server-private-key", "private_key"]]),
+  ];
+  if (!settings.some(([option]) => settingOptions.has(option)))
+    return "under connection.server";
+  const sources = settings.map(([option, key]) =>
+    settingOptions.has(option) ? option : `connection.server.${key}`,
+  );
+  return `${sources.slice(0, -1).join(", ")} and ${sources.at(-1)}`;
+};
+
 /** A retry with the same credential is refused the same way, so each step
  * changes something first. A sign-in the server did not finish may have been
  * refused or not, so its step says to check first. */
 const signInStep = (
   cause: FailureCauseOfKind<"sftp-sign-in-refused" | "sftp-sign-in-unfinished">,
-  { sftpSettings }: RemedyContext,
+  { sftpSettings, settingOptions }: RemedyContext,
 ): string => {
   const { credential } = cause;
   const onCommandLine = sftpSettings === "command-line";
@@ -432,7 +464,7 @@ const signInStep = (
           "under connection.server, then run again.";
   const setWhere = onCommandLine
     ? CREDENTIAL_OPTIONS[credential]
-    : "under connection.server";
+    : configuredCredentialSource(credential, settingOptions);
   if (cause.kind === "sftp-sign-in-unfinished")
     return (
       `Check the username and ${
@@ -464,7 +496,7 @@ const signInStep = (
 
 const serverUnreachableStep = (
   { failure }: FailureCauseOfKind<"sftp-server-unreachable">,
-  { sftpSettings = "configuration" }: RemedyContext,
+  { sftpSettings = "configuration", settingOptions }: RemedyContext,
 ): string => {
   const configured = sftpSettings === "configuration";
   if (failure === "name-not-resolved")
@@ -474,7 +506,9 @@ const serverUnreachableStep = (
         : `the host name ${ADDRESS_GIVEN}`
     }, and that this computer can look it up, then run again.`;
   const hostAndPort = configured
-    ? "the server's host and port (connection.server)"
+    ? settingOptions?.has("--server-port") === true
+      ? "the server's host (connection.server.host) and port (--server-port)"
+      : "the server's host and port (connection.server)"
     : `the host and port ${ADDRESS_GIVEN}` +
       (sftpSettings === "command-line" ? " (or in --server-port)" : "");
   return failure === "no-connection"
@@ -491,13 +525,16 @@ const serverUnreachableStep = (
 
 const sftpFolderMissingStep = (
   _cause: FailureCauseOfKind<"sftp-folder-missing">,
-  { sftpSettings }: RemedyContext,
+  { sftpSettings, settingOptions }: RemedyContext,
 ): string =>
   "Ask your partner or the server's administrator which folder to use, " +
   `correct its path ${
     sftpSettings === "command-line"
       ? `${ADDRESS_GIVEN} (or in --outbound-path)`
-      : "under connection.server"
+      : "under connection.server" +
+        (settingOptions?.has("--outbound-path") === true
+          ? " (or in --outbound-path)"
+          : "")
   } or have it created, then run again.`;
 
 const SFTP_SERVER_NOT_SSH_REMEDIES = {
@@ -662,6 +699,22 @@ const FILE_HANDLING_SETTING_KEYS = {
   "retain-files": "retain_files",
   "lockless-rendezvous": "lockless_rendezvous",
 } as const;
+
+/** The `settingOptions` of a run with no configuration, which has only these
+ * options to change how it handles files. */
+export const FILE_HANDLING_OPTIONS: ReadonlySet<string> = new Set(
+  Object.keys(FILE_HANDLING_SETTING_KEYS).map((setting) => `--${setting}`),
+);
+
+const fileHandlingMismatchStep = (
+  { setting }: FailureCauseOfKind<"file-handling-mismatch">,
+  { settingOptions }: RemedyContext,
+): string =>
+  settingOptions?.has(`--${setting}`) === true
+    ? `Run again with --${setting} or --no-${setting}, whichever matches ` +
+      "your partner's setting."
+    : `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
+      "partner's, then run again.";
 
 const interceptedTlsStep = (interceptor: string): string =>
   `If ${interceptor} intercepts TLS, ${TRUST_THE_NETWORK_CA}`;
@@ -1073,9 +1126,7 @@ export const CLI_FAILURE_REMEDIES: {
   "sftp-lock-file-not-created": () => SFTP_LOCK_FILE_NOT_CREATED_REMEDY,
   "exchange-file-not-regular": () =>
     "Remove it from the exchange folder, then run again.",
-  "file-handling-mismatch": ({ setting }) =>
-    `Set ${FILE_HANDLING_SETTING_KEYS[setting]} to the same value as your ` +
-    "partner's, then run again.",
+  "file-handling-mismatch": fileHandlingMismatchStep,
   "result-not-delivered": ({ failure }) =>
     "The exchange itself completed, so re-running conducts a second one: " +
     `fix the receiving command to ${RECEIVING_COMMAND_FIXES[failure]}, and ` +
@@ -1126,6 +1177,7 @@ export type RunRemedyContext = Partial<
     | "invitationExpired"
     | "acceptingInvitation"
     | "sftpSettings"
+    | "settingOptions"
     | "keptHostKeyPin"
     | "blankColumnsAllowedIn"
     | "fromKeyFile"
@@ -1150,6 +1202,7 @@ const KINDS_READING_RUN_CONTEXT: ReadonlySet<FailureCauseKind> = new Set([
   "sftp-host-key-not-read",
   "sftp-host-key-changed",
   "sftp-folder-missing",
+  "file-handling-mismatch",
   "matching-column-blank",
 ]);
 
