@@ -492,6 +492,12 @@ function renderEachSpan(
   return rendered;
 }
 
+/** A rendered text, and the rendered parts that join to it. */
+export interface RenderedSpans {
+  readonly text: Displayable;
+  readonly spans: ReadonlyArray<DisplaySpan>;
+}
+
 /**
  * {@link sanitizeKeepingLineBreaks} for a text that may mark parts as the
  * operator's: those are rendered as typed and every other escaped as there,
@@ -504,7 +510,7 @@ function renderEachSpan(
 export function sanitizeSpansKeepingLineBreaks(
   message: string | MessageWithOperatorText,
   maxLength: number,
-): { readonly text: Displayable; readonly spans: ReadonlyArray<DisplaySpan> } {
+): RenderedSpans {
   const parts = displaySpansOf(message).map((span) => ({
     ...span,
     operatorSupplied:
