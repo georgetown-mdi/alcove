@@ -17,7 +17,6 @@
 
 import {
   displayText,
-  firstPartyNote,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
@@ -241,14 +240,14 @@ function cleaningRow({
       const field =
         fieldLabel === undefined
           ? sanitizeForDisplay(output)
-          : firstPartyNote(fieldLabel);
+          : sanitizeForDisplay(fieldLabel);
       const column = sanitizeForDisplay(input);
       const applied = cleaningText(
         cleaning,
         linkageTerms.linkageFields.find(({ name }) => name === output)?.type,
         metadata?.find(({ name }) => name === input)?.type,
       );
-      return displayText`${field}, from column ${column}: ${firstPartyNote(applied)}`;
+      return displayText`${field}, from column ${column}: ${sanitizeForDisplay(applied)}`;
     }),
   };
 }
@@ -263,7 +262,7 @@ function duplicateMatchesRows({
   const own =
     OWN_DUPLICATE_MATCHES[linkageTerms.deduplicate ? "allowed" : "notAllowed"];
   return [
-    { label: DUPLICATE_MATCHES_LABEL, value: firstPartyNote(own) },
+    { label: DUPLICATE_MATCHES_LABEL, value: sanitizeForDisplay(own) },
     ...(expectedPartnerDeduplicate === undefined
       ? []
       : [

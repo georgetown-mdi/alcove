@@ -447,17 +447,64 @@ describe("saved list route: the always-list surface", () => {
       .element(row.getByRole("heading", { level: 2, name: shown }))
       .toBeInTheDocument();
     await expect.element(row.getByText(PARTNER_NAME_NOTE)).toBeInTheDocument();
+    const controlName = `(unnamed exchange) with ${shown}, a name not verified`;
     for (const button of ["Open exchange", "Remove"])
       await expect
         .element(
-          row.getByRole("button", { name: `${button}: ${shown}`, exact: true }),
+          row.getByRole("button", {
+            name: `${button}: ${controlName}`,
+            exact: true,
+          }),
         )
         .toBeInTheDocument();
-    await row.getByRole("button", { name: `Remove: ${shown}` }).click();
+    await row.getByRole("button", { name: `Remove: ${controlName}` }).click();
     await expect
       .element(page.getByText("Remove this exchange?", { exact: false }))
       .toBeInTheDocument();
     expect((await getManagedExchange(stored.id))?.label).toBe("");
+  });
+
+  test("a partner's name equal to another exchange's label gives the two rows different control names", async () => {
+    const opensAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const ids: Array<string> = [];
+    for (const label of ["Riverbend", ""]) {
+      const stored = await createRunnableExchange(newExchange({ label }));
+      await putManagedExchange({
+        ...stored,
+        ...repeatedMisses(schedule(-60 * 60 * 1000, { nextWindow: opensAt }), [
+          "no-partner",
+          "no-partner",
+        ]),
+      });
+      ids.push(stored.id);
+    }
+    await appendDisclosureRecordToStore(
+      ids[1],
+      await disclosureRecord({ partnerIdentity: "Riverbend" }),
+    );
+
+    app.render(createElement(SavedExchanges));
+
+    for (const name of [
+      "Riverbend",
+      "(unnamed exchange) with Riverbend, a name not verified",
+    ]) {
+      for (const button of ["Open exchange", "Remove"])
+        await expect
+          .element(
+            page.getByRole("button", {
+              name: `${button}: ${name}`,
+              exact: true,
+            }),
+          )
+          .toBeInTheDocument();
+      for (const link of ["Not backed up - back up now", "Compare schedules"])
+        await expect
+          .element(
+            page.getByRole("link", { name: `${link}: ${name}`, exact: true }),
+          )
+          .toBeInTheDocument();
+    }
   });
 
   test("a populated list offers the quick path as a one-off alternative", async () => {
