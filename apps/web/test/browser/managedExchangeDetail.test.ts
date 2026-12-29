@@ -369,8 +369,8 @@ describe("managed exchange detail configuration", () => {
     const entries = [...app.container.querySelectorAll("li")].map(
       (item) => item.textContent,
     );
-    expect(entries).toContain(separatorName);
-    expect(entries).toContain("LN\\u202eEVIL");
+    expect(entries).toContain(`"${separatorName}" (SSN)`);
+    expect(entries).toContain('"LN\\u202eEVIL" (last name)');
     expect(app.container.textContent).not.toContain("\u202e");
   });
 
