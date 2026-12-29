@@ -1,6 +1,6 @@
 # Builds the PSI engine: the native addon and the C++ tests with an ordinary
 # compiler, and the WebAssembly module and its tests under `emcmake cmake`.
-# README.md, Building, has the commands.
+# engine/README.md, Building, has the commands.
 
 cmake_minimum_required(VERSION 3.25)
 
@@ -45,8 +45,8 @@ elseif(MSVC)
 endif()
 
 # --- Dependencies -----------------------------------------------------------
-# Each is a release archive held to its sha256. DEPENDENCY_PINS.md says how
-# each moves.
+# Each is a release archive held to its sha256. engine/DEPENDENCY_PINS.md says
+# how each moves.
 
 include(FetchContent)
 set(BUILD_TESTING OFF)
@@ -60,8 +60,9 @@ if(NOT MSVC)
 endif()
 
 # Both patches must apply whole and, with -F0, with every context line as it
-# was; DEPENDENCY_PINS.md, Moving the patched BoringSSL. SOURCE_SUBDIR names no directory, so BoringSSL's own CMakeLists,
-# which needs NASM on Windows and builds more than libcrypto, is not run.
+# was; engine/DEPENDENCY_PINS.md, Moving the patched BoringSSL. SOURCE_SUBDIR
+# names no directory, so BoringSSL's own CMakeLists, which needs NASM on Windows
+# and builds more than libcrypto, is not run.
 FetchContent_Declare(boringssl
   URL https://github.com/google/boringssl/releases/download/0.20250514.0/boringssl-0.20250514.0.tar.gz
   URL_HASH SHA256=71ef1eb84a035a033ad55867f89a141ddb2e5c5829dd4035ea7803bfff0257ed

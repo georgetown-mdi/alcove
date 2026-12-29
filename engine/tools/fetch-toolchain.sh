@@ -6,7 +6,7 @@
 #   tools/fetch-toolchain.sh zig          the C++ compiler of the Linux prebuilds
 #
 # They go under engine/.tools, or the folder ENGINE_TOOLS names.
-# DEPENDENCY_PINS.md says how each pin moves.
+# engine/DEPENDENCY_PINS.md says how each pin moves.
 set -euo pipefail
 
 ZIG=0.12.0
