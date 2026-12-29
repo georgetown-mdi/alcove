@@ -6,7 +6,11 @@ import {
   serializeFileSyncMessage,
 } from "@alcove/connection/fileSyncFraming";
 import { ackMarkerName } from "../../src/connection/fileSyncNames.ts";
-import { ConnectionError, UsageError } from "@alcove/errors/errors";
+import {
+  ConnectionError,
+  HostKeyRefusedError,
+  UsageError,
+} from "@alcove/errors/errors";
 import {
   driveUntilError,
   makeRetainConn,
@@ -16,7 +20,8 @@ import { makeMockClient } from "../utils/support.ts";
 // Once the encryption layer has taken over, a partner's JSON message is
 // refused as a security failure and its file consumed: deleted in delete mode,
 // acknowledged in retain mode. A failure of that cleanup is warned of and the
-// run still ends with the refusal.
+// run still ends with the refusal, except where the cleanup met a refused host
+// key, which the run ends with.
 
 const SELF = "self";
 const PEER = "peer";
@@ -140,6 +145,21 @@ describe.each(MODES)(
         warning(f.conn.role),
       ]);
       expect(f.warn.mock.calls[0][0]).not.toContain("[truncated]");
+    });
+
+    test("a cleanup that meets a refused host key ends with that, and no warning", async () => {
+      const f = build();
+      open.push(f.conn);
+      const refusal = new HostKeyRefusedError("refused key");
+      const cleanup = vi.fn(() => Promise.reject(refusal));
+      f.failCleanupWith(cleanup);
+
+      const { errors } = await driveUntilError(f.conn, { settleMs: 60 });
+
+      expect(errors).toEqual([refusal]);
+      expect(errors[0]).toBe(refusal);
+      expect(cleanup).toHaveBeenCalledOnce();
+      expect(f.warn).not.toHaveBeenCalled();
     });
 
     test("a successful cleanup logs no warning and ends with the refusal", async () => {

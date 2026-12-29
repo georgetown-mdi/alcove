@@ -12,6 +12,7 @@ import {
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
+  HostKeyRefusedError,
   TransportOperationStalledError,
   TransportWriteIndeterminateError,
   causeChainSome,
@@ -421,6 +422,34 @@ describe("a direct write that throws leaves its final name tracked for cleanup()
     await conn.cleanup();
     expect(files.size).toBe(0);
   });
+});
+
+test("a direct write ended by a refused host key raises that refusal and still spends its seq", async () => {
+  const a = recordingClient(new Map<string, Buffer>());
+  const refusal = new HostKeyRefusedError("refused key");
+  a.client.put = () => Promise.reject(refusal);
+  const conn = party(ID_A, a.client, { writeWithoutRenaming: true });
+  conn.peerId = ID_B;
+
+  await expect(conn.send({ m: 1 })).rejects.toBe(refusal);
+  await expect(conn.send({ m: 2 })).rejects.toThrow(
+    /sequence number 0 was spent/,
+  );
+});
+
+test("a lock joiner's sentinel delete ended by a refused host key ends the rendezvous", async () => {
+  const files = new Map<string, Buffer>();
+  files.set(`${DIR}/${helloName(ID_A)}`, LOCK_HELLO_BODY);
+  const b = recordingClient(files);
+  const refusal = new HostKeyRefusedError("refused key");
+  const performDelete = b.client.delete;
+  b.client.delete = (p) =>
+    baseName(p) === joiningName(ID_B)
+      ? Promise.reject(refusal)
+      : performDelete(p);
+  const conn = party(ID_B, b.client, { writeWithoutRenaming: true });
+
+  await expect(conn.synchronize()).rejects.toBe(refusal);
 });
 
 describe("a payload send whose put throws, through the message bridge", () => {

@@ -501,6 +501,7 @@ import {
   ConnectionError,
   causeChainSome,
   FrameSizeExceededError,
+  HostKeyRefusedError,
   InternalConsistencyError,
   OperatorConfigError,
   isPeerWaitTimeout,
@@ -5327,64 +5328,78 @@ test("a security failure wrapped in a transport failure removes the marker and l
   expect(loadKeyFile(keyFileB)).toEqual({ sharedSecret: TOKEN_A });
 }, 20_000);
 
-test("a key exchange the partner never answers leaves the marker set", async () => {
-  const keyFileA = path.join(tmpDir, "a.key");
-  saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
-  const keyFileB = path.join(tmpDir, "b.key");
-  saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
-  // The partner, the initiator, stops before its key exchange, so this side's
-  // marked key exchange ends on the transport, not on a failed-closed
-  // handshake.
-  const realAuthenticate = vi
-    .mocked(authenticateConnection)
-    .getMockImplementation()!;
-  vi.mocked(authenticateConnection).mockImplementation(
-    async (mc, authentication, role, requestEncryption, rotationState) => {
-      if (role === "initiator")
-        throw new ConnectionError("the partner stopped", "transport");
-      return realAuthenticate(
-        mc,
-        authentication,
-        role,
-        requestEncryption,
-        rotationState,
-      );
-    },
-  );
-  // The partner's close sweeps its hello; a partner that joined and closed
-  // before this side next listed the directory would strand this side in the
-  // rendezvous, short of its marker. Hold every close until this side's marker
-  // is written, or until twice the budget, past which its rendezvous has ended.
-  let backstop: ReturnType<typeof setTimeout> | undefined;
-  mockState.teardownGate = Promise.race([
-    new Promise<void>((resolve) => {
-      mockState.onRotationMarked = (keyFilePath) => {
-        if (keyFilePath === keyFileA) resolve();
-      };
-    }),
-    new Promise<void>((resolve) => {
-      backstop = setTimeout(resolve, 2 * LONE_PARTY_PEER_BUDGET_MS);
-    }),
-  ]);
-
-  // A is the responder, the side that writes a marker.
-  const [, resultA] = await runResponderBThenInitiatorA(keyFileB, keyFileA, {
-    connection: {
-      channel: "filedrop",
-      path: dropDir,
-      options: {
-        ...TWO_PARTY_OPTIONS,
-        peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
-        inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+test.each([
+  {
+    ending: "the partner never answers",
+    failure: undefined,
+  },
+  {
+    ending: "a refused SFTP host key ends",
+    failure: new HostKeyRefusedError("refused key"),
+  },
+])(
+  "a key exchange $ending leaves the marker set",
+  async ({ failure }) => {
+    const keyFileA = path.join(tmpDir, "a.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    // The partner, the initiator, stops before its key exchange, so this side's
+    // marked key exchange ends on the transport, not on a failed-closed
+    // handshake.
+    const realAuthenticate = vi
+      .mocked(authenticateConnection)
+      .getMockImplementation()!;
+    vi.mocked(authenticateConnection).mockImplementation(
+      async (mc, authentication, role, requestEncryption, rotationState) => {
+        if (role === "initiator")
+          throw new ConnectionError("the partner stopped", "transport");
+        if (failure !== undefined) throw failure;
+        return realAuthenticate(
+          mc,
+          authentication,
+          role,
+          requestEncryption,
+          rotationState,
+        );
       },
-    },
-  });
-  clearTimeout(backstop);
-  expect(resultA.status).toBe("rejected");
-  const left = loadKeyFile(keyFileA);
-  expect(left?.sharedSecret).toBe(TOKEN_A);
-  expect(left?.rotationInFlightSince).toBeDefined();
-}, 20_000);
+    );
+    // The partner's close sweeps its hello; a partner that joined and closed
+    // before this side next listed the directory would strand this side in the
+    // rendezvous, short of its marker. Hold every close until this side's marker
+    // is written, or until twice the budget, past which its rendezvous has ended.
+    let backstop: ReturnType<typeof setTimeout> | undefined;
+    mockState.teardownGate = Promise.race([
+      new Promise<void>((resolve) => {
+        mockState.onRotationMarked = (keyFilePath) => {
+          if (keyFilePath === keyFileA) resolve();
+        };
+      }),
+      new Promise<void>((resolve) => {
+        backstop = setTimeout(resolve, 2 * LONE_PARTY_PEER_BUDGET_MS);
+      }),
+    ]);
+
+    // A is the responder, the side that writes a marker.
+    const [, resultA] = await runResponderBThenInitiatorA(keyFileB, keyFileA, {
+      connection: {
+        channel: "filedrop",
+        path: dropDir,
+        options: {
+          ...TWO_PARTY_OPTIONS,
+          peerTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+          inactivityTimeoutMs: LONE_PARTY_PEER_BUDGET_MS,
+        },
+      },
+    });
+    clearTimeout(backstop);
+    expect(resultA.status).toBe("rejected");
+    const left = loadKeyFile(keyFileA);
+    expect(left?.sharedSecret).toBe(TOKEN_A);
+    expect(left?.rotationInFlightSince).toBeDefined();
+  },
+  20_000,
+);
 
 test("a token_max_age_days policy stamps expires onto both rotated key files", async () => {
   // The no-policy test above locks in the absent-expiry default; this exercises
@@ -6037,6 +6052,72 @@ test(
     expect(
       fs.readdirSync(dropDir).filter((f) => /-abort-\d+\.json$/.test(f)),
     ).toHaveLength(1);
+  },
+);
+
+test.each([
+  { met: "ending the exchange", atMarkerWrite: false },
+  { met: "at the abort marker write", atMarkerWrite: true },
+])(
+  "a host key refused $met is what the run ends on, with no word of an invitation",
+  { timeout: BOTH_ARMED_HANG_BACKSTOP_MS + 5_000 },
+  async ({ atMarkerWrite }) => {
+    const keyFileA = path.join(tmpDir, "a.key");
+    const keyFileB = path.join(tmpDir, "b.key");
+    saveKeyFile(keyFileA, { sharedSecret: TOKEN_A });
+    saveKeyFile(keyFileB, { sharedSecret: TOKEN_A });
+    const refusal = markFailureCause(new HostKeyRefusedError("refused key"), {
+      kind: "sftp-host-key-changed",
+      presented: `SHA256:${"A".repeat(43)}`,
+    });
+    let refused = false;
+    const refusalSpy = vi
+      .spyOn(FileSyncConnection.prototype, "hostKeyRefusal", "get")
+      .mockImplementation(() => (refused ? refusal : undefined));
+    const markerSpy = vi
+      .spyOn(FileSyncConnection.prototype, "writeAbortMarker")
+      .mockImplementation(async () => {
+        refused = true;
+        // Both parties are past their key-file line before either ends.
+        await vi.waitFor(() => expect(markerSpy).toHaveBeenCalledTimes(2));
+        throw refusal;
+      });
+    vi.mocked(runExchange).mockImplementation((async () => {
+      await awaitBothArmed();
+      if (atMarkerWrite)
+        throw new ConnectionError("simulated transport fault", "transport");
+      refused = true;
+      throw refusal;
+    }) as never);
+
+    try {
+      const results = await Promise.allSettled([
+        runAbortParty(keyFileA, "test-a"),
+        runAbortParty(keyFileB, "test-b"),
+      ]);
+      for (const result of results) {
+        const { reason } = result as PromiseRejectedResult;
+        expect(reason).toBe(refusal);
+        expect(exitCodeForError(reason)).toBe(77);
+        expect(failureRemedy(reason)).toContain("Confirm the new fingerprint");
+      }
+    } finally {
+      refusalSpy.mockRestore();
+      markerSpy.mockRestore();
+    }
+    expect(mockState.runExchangeEntries).toBe(2);
+    expect(mockState.errors.join("\n")).not.toMatch(/invitation/);
+    expect(
+      mockState.errors.filter((line) =>
+        line.includes("before the SFTP server's host key was refused"),
+      ),
+    ).toEqual(
+      atMarkerWrite
+        ? Array.from({ length: 2 }, () =>
+            expect.stringContaining("simulated transport fault"),
+          )
+        : [],
+    );
   },
 );
 

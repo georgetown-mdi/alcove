@@ -31,12 +31,11 @@ import {
 } from "@alcove/connection-settings/peerIdTemplate";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import {
-  AuthenticationError,
+  HostKeyRefusedError,
   InternalConsistencyError,
   UsageError,
   ConnectionClosedError,
   TransportOperationStalledError,
-  chainDetailCauses,
   errorMessage,
 } from "@alcove/errors/errors";
 import { cancellableDelay } from "../internal/connection/fileSyncConstants.ts";
@@ -301,6 +300,17 @@ export interface GetOptions {
 }
 
 /**
+ * The run's error for a connection on which the last host-key check refused the
+ * server's key, with `failure` last in its cause chain, or undefined where that
+ * check accepted it or none ran. Core sets it on an SFTP dial's options as
+ * `explainHostKeyRefusal`: a transport that re-dials with options it kept
+ * rejects with this, so the run ends as a refused first connection does.
+ */
+export type ExplainHostKeyRefusal = (
+  failure: unknown,
+) => HostKeyRefusedError | undefined;
+
+/**
  * Abstract file transport used by {@link FileSyncConnection}. Implemented by
  * {@link SSH2SFTPClientAdapter} for real SFTP servers and by `LocalFSClient`
  * for locally-mounted network folders.
@@ -425,6 +435,13 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   // cross-party fingerprint reconciliation.
   get observedHostKey(): PresentedHostKey | undefined {
     return this.sftpSession.observedHostKey;
+  }
+
+  /** The refusal of the host key the SFTP server presented on a connection of
+   * this run, whether or not an operation rejected with it; undefined while
+   * every key was accepted. */
+  get hostKeyRefusal(): HostKeyRefusedError | undefined {
+    return this.sftpSession.hostKeyRefusal;
   }
   // Aborted by close() so an in-flight wait rejects. Re-armed per session in
   // synchronize(), not in resetSessionState(), so a recovery reset
@@ -934,7 +951,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       });
       // Installed after buildConnectOptions applies providerOptions, so no
       // providerOptions entry can replace it.
-      const hostKeyVerifier = this.sftpSession.installEnforcingVerifier(
+      const explainHostKeyRefusal = this.sftpSession.installEnforcingVerifier(
         connectOptions,
         config,
       );
@@ -958,18 +975,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       try {
         await this.client.connect(connectOptions);
       } catch (err) {
-        const refusal = hostKeyVerifier.refusal();
-        if (refusal !== undefined) {
-          // A pinned-fingerprint mismatch or the no-pin refusal.
-          const failure = new AuthenticationError(
-            `SFTP host-key verification failed: ${refusal.summary}`,
-            { cause: chainDetailCauses(refusal.details, err) },
-          );
-          throw refusal.cause === undefined
-            ? failure
-            : markFailureCause(failure, refusal.cause);
-        }
-        throw err;
+        throw explainHostKeyRefusal(err) ?? err;
       }
       // Set only once the server accepted the session: close() keys its
       // teardown I/O on `path`.

@@ -144,26 +144,32 @@ describe("the key-file state step", () => {
     expect(step("unchanged", FAILED)).toBeUndefined();
   });
 
-  test("an authentication failure names its cause first where it is known, and a host key only on SFTP", () => {
-    const authenticationFailure = {
+  test("an authentication failure names its cause first where it is known", () => {
+    const verification = failureCauseSentence({ kind: "partner-not-verified" });
+    const line = step("unchanged", {
       ...FAILED_STEP_STATED,
       authenticationFailed: true,
-    };
-    const verification = failureCauseSentence({ kind: "partner-not-verified" });
-    for (const overSftp of [true, false]) {
-      const line = step("unchanged", {
-        ...authenticationFailure,
-        partnerNotVerified: true,
-        overSftp,
-      })!;
-      expect(
-        line.startsWith(`${verification} A retry with this key file `),
-      ).toBe(true);
-      expect(line).not.toContain("host key");
-    }
-    expect(
-      step("unchanged", { ...authenticationFailure, overSftp: true }),
-    ).toContain("If the SFTP server's host key is not the pinned one");
+      partnerNotVerified: true,
+    })!;
+    expect(line.startsWith(`${verification} A retry with this key file `)).toBe(
+      true,
+    );
+  });
+
+  test("a refused host key never names a new invitation", () => {
+    const refused = { ...FAILED_STEP_STATED, hostKeyRefused: true };
+    for (const standing of [
+      "unchanged",
+      "partner-may-lag",
+      "both-stored",
+    ] as const)
+      expect(step(standing, refused)).toBeUndefined();
+    expect(step("partner-may-lead", refused)).toBe(
+      "This side had not saved the next shared secret when this error " +
+        "occurred, and your partner may already have saved it. Once the " +
+        "server's administrator has confirmed its host key, run the exchange " +
+        "again with the existing key file.",
+    );
   });
 
   test("an online setup behind its partner states the unsaved key file on either ending", () => {

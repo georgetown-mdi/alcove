@@ -471,6 +471,9 @@ export async function startInProcessSftpServer(): Promise<InProcessSftpServer> {
     refuseSignIns: (how = "refusal") => {
       refusingSignIns = how;
     },
+    changeHostKeyOnOpenConnections: () => {
+      for (const client of clients) rekeyUnderAnotherHostKey(client);
+    },
     acceptedConnectionsClosed(timeoutMs = 5_000): Promise<void> {
       if (clients.size === 0) return Promise.resolve();
       return new Promise<void>((resolve, reject) => {

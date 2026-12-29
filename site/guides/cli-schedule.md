@@ -152,7 +152,7 @@ Act on the exit code alone. A `69` that comes quickly (the server or folder was 
 | `70` | `0x46` | A fault inside Alcove. | Report it with the message; do not retry. |
 | `73` | `0x49` | The exchange completed, but a local file write did not. | Do not re-run; fix the local write the message names. |
 | `76` | `0x4C` | Your partner or the agreed terms refused the run. | Do not retry; contact the partner. |
-| `77` | `0x4D` | Authentication failed: the shared secret, or the SFTP host key did not match the pinned one. | Do not retry. Re-invite for the shared secret; verify the server out of band for the host key. Treat an unexpected one as a possible security event. |
+| `77` | `0x4D` | Authentication failed: the shared secret, or the SFTP host key did not match the pinned one. | Do not retry. Re-invite for the shared secret. For the host key, which can also change during a run, confirm the new key with the server's administrator before you pin it; no new invitation is needed. Treat an unexpected one as a possible security event. |
 | `125`, `126`, `127` | `0x7D`, `0x7E`, `0x7F`, or `0x1` when Docker or the folder is not found | Not from Alcove: Docker or Podman did not start the container, or was not found. No exchange ran. | Check that Docker or Podman is running and that the line has the right path to it, then run again. |
 | `137` | `0x89` | Not from Alcove: the run was killed, as by `docker kill` or for lack of memory. Your data may already have been sent. | Alert, and look for the note the run leaves ([The run was killed](../../docs/CLI.md#exits-134-and-137-the-run-was-killed)). |
 

@@ -9,6 +9,7 @@ import {
   PeerAbortError,
   causeChainSome,
   ConnectionError,
+  HostKeyRefusedError,
   isPeerWaitTimeout,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
@@ -121,6 +122,7 @@ import {
   type OnlineSetupConfiguration,
   type OnlineSetupState,
   type RotationStanding,
+  type RunRemedyContext,
 } from "./failureRemedy";
 import {
   markQuickExchangeContactColumns,
@@ -1565,8 +1567,10 @@ async function authenticateRun(params: {
     },
     await detectSupportedVersions({ approvedKexSuitesOnly: getFips() === 1 }),
   ).catch(async (err: unknown) => {
+    // A refused host key says nothing about the secret, so a marker stays.
     if (
       isTrustBoundaryFailure(classifyFailure(err)) &&
+      !(err instanceof HostKeyRefusedError) &&
       !beganWithEmptyKeyStore(auth)
     )
       await clearRotationInFlightMarker(keyStore, auth.sharedSecret, log);
@@ -2848,7 +2852,7 @@ export async function runProtocol(
     // what reads the abort itself: the echo gate and the disclosed record.
     const reported =
       partnerSaveFailure(err, run, build.keyStore, nextRunHeals) ?? err;
-    markRemedyContext(err, {
+    const remedyContext: RunRemedyContext = {
       arrivalWait,
       // A quick exchange, which runs without authentication, and an online
       // setup take the address and credentials from the command line.
@@ -2867,7 +2871,8 @@ export async function runProtocol(
         connection.channel === "webrtc" && connection.role === "acceptor",
       keyStoreKind: auth?.keyStore.kind,
       noConfiguration: onlineSetup !== undefined && !onlineSetup.kept,
-    });
+    };
+    markRemedyContext(err, remedyContext);
     if (signing !== null)
       markSigningKey(err, signingKeyArgument(signing.identityFilePath));
     markInactivityLimitRun(err, {
@@ -3022,9 +3027,11 @@ export async function runProtocol(
     const hintAlreadyEmitted = statesItsOwnNextStep(reported);
     const authenticationFailed =
       exitCodeForError(reported) === AUTHENTICATION_FAILED_EXIT_CODE;
+    const hostKeyRefused = build.fileSync?.hostKeyRefusal !== undefined;
     const retryRuledOut =
       hintAlreadyEmitted ||
       authenticationFailed ||
+      hostKeyRefused ||
       fixedNextStep(reported) !== undefined;
     run.rotation?.release();
     const standing = rotationStanding(run);
@@ -3067,10 +3074,11 @@ export async function runProtocol(
         {
           kind: "failed",
           errorStatesItsStep: retryRuledOut,
-          authenticationFailed: run.authStarted && authenticationFailed,
+          authenticationFailed:
+            run.authStarted && authenticationFailed && !hostKeyRefused,
           partnerNotVerified:
             failureCauseOf(reported)?.kind === "partner-not-verified",
-          overSftp: connection.channel === "sftp",
+          hostKeyRefused,
           exchangeComplete: run.exchangeComplete,
         },
       );
@@ -3141,6 +3149,33 @@ export async function runProtocol(
         configWriteError: run.configWriteError,
       };
     }
+    // The run ends on a refused host key even where the refusal came after the
+    // failure, on the connection the abort marker needed, or was absorbed on
+    // the way here: a scheduler that reads 69 would connect to that server
+    // again. A completed exchange keeps its own outcome.
+    const refusedHostKey = run.exchangeComplete
+      ? undefined
+      : build.fileSync?.hostKeyRefusal;
+    const terminal =
+      refusedHostKey === undefined
+        ? reported
+        : markRemedyContext(refusedHostKey, remedyContext);
+    if (setup !== undefined && configurationStepIncomplete(setup))
+      markKeyFileSavedConfigNotWritten(terminal, setup);
+    if (
+      terminal !== reported &&
+      !causeChainSome(reported, (link) => link === terminal)
+    ) {
+      const displaced = withCommandsToCopyBeneath(
+        sanitizeErrorForDisplay(reported),
+        reported,
+      );
+      const remedy = remedyAboveSetupStep(reported);
+      log.error(
+        "before the SFTP server's host key was refused, this run failed: " +
+          (remedy === undefined ? displaced : `${displaced}\n${remedy}`),
+      );
+    }
     // The single failure terminal event for an organic (non-signal) fault,
     // classified against the phase the run reached: "output" once the exchange
     // completed, otherwise "run" or "prepare". Exactly one terminal event fires
@@ -3155,7 +3190,7 @@ export async function runProtocol(
     // interrupt paths do, rather than propagating: it must not displace the
     // original fault.
     emitMetrics();
-    emit((e) => e.error(reported, terminalPhase));
+    emit((e) => e.error(terminal, terminalPhase));
     try {
       await doCleanup();
     } catch (cleanupErr: unknown) {
@@ -3172,7 +3207,7 @@ export async function runProtocol(
     // boundaries map their class to 76. The `output` category on the
     // terminal event stays the finer-grained discriminator for a
     // supervisor that reads fd 3, covering the whole stage either way.
-    throw reported;
+    throw terminal;
   } finally {
     await doCleanup();
   }

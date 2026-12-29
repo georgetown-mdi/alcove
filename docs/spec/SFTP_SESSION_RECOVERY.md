@@ -69,8 +69,18 @@ The adapter retains the full original connect options (including the pinned host
 It re-attaches the guarded fatal-`'error'` listener (a listener-free wrapper would turn the next malformed packet into a process crash - see the [crash-safety control](SFTP_CONNECTION.md#sftp-fatal-packet-crash-safety)), clears `fatalSftpError`, re-runs the enforcing fail-closed host-key verifier that rides the options, re-verifies the raw `sftp` methods, advances the heartbeat epoch, and re-applies `setNoDelay`/keepalive.
 There is **no re-prompt**: the pinned fingerprint and credentials are reused.
 A host-key mismatch on the re-dial is terminal through `connect()`'s own retry predicate, which reads the verdict the verifier gave in that dial and not the text of the rejection ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
-Such a re-dial ends the run, having sent no sign-in where the key was refused at its first key exchange, but it is reported as a transport failure: the run exits 69 with the dial's own rejection, and with neither the `sftp-host-key-changed` cause nor its next step, both of which only a run's first connection gives ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
-The next run's first connection reports the changed key, if the server still presents it.
+
+**A host key refused partway through a run ends the run as one refused at its first connection does.**
+The run exits 77 with the same message, the `sftp-host-key-changed` cause and that cause's next step, after one connection to the server that presented the key, and sends no sign-in on it where the key was refused at its first key exchange.
+The rule is the same at a re-dial after a lost session, at a `connection_per_poll` cycle's start, and at a later key exchange on a connection already open, where the server can also present another key.
+
+- **What decides it** is the answer of this side's own verifier, never an event or text from the server. The verifier answers asynchronously, and the connection can end first, so a failed dial or operation is classified only once every check begun on that connection has answered (`apps/cli/src/connection/sftpDialEnding.ts`). The answer belongs to that connection alone.
+- **What is raised** is a `HostKeyRefusedError`. Core builds it in one place (`installEnforcingVerifier` in `packages/core/src/internal/connection/sftpSession.ts`) and passes the adapter the function that returns it as `explainHostKeyRefusal`, on the connect options a re-dial keeps.
+- **No connection follows it.** The adapter keeps the failure, and every later operation, a teardown's and the abort marker's included, gets it without a dial. Every operation the same connection had outstanding rejects with it too.
+- **Core lets it through.** The file-sync callers that retry or absorb a failed operation rethrow it (`fileSyncMessageLoop.ts`, `fileSyncRendezvous.ts`, `abortMarker.ts`), as they do a `UsageError`, and the key exchange does not report it as a partner not verified.
+- **A run that had already failed ends on it too**, where the abort marker's write is what meets the changed key: the run exits 77 with this cause, and logs its first failure at error level ahead of it (`runProtocol` in `apps/cli/src/protocol.ts`). A completed exchange, and a run a signal stopped, keep their own outcome, and the adapter logs a warning that names the refused key.
+
+Held by `apps/cli/test/integration/sftpHostKeyChangeMidRun.test.ts`, in both session modes, by the connections and sign-ins the changed server received, and the run's ending by `apps/cli/test/unit/protocol.test.ts`.
 
 **A failed sign-in ends the run, in either session mode.**
 The re-dial makes no further attempt, whatever `max_reconnect_attempts` is, and the operation that needed it rejects with the cause a first connection has ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)): `sftp-sign-in-refused` where the server refused the sign-in, and `sftp-sign-in-unfinished` where the connection ended after the key exchange and before the sign-in had succeeded.

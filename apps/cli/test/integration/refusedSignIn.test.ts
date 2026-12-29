@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 
 import ssh2 from "ssh2";
 import { FileSyncConnection } from "@alcove/core/connection/fileSyncConnection";
+import { HostKeyRefusedError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import { expect } from "vitest";
@@ -35,7 +36,8 @@ const failureOf = (work: Promise<unknown>): Promise<unknown> =>
 
 const OFFERED = { username: "usera", credential: "password" } as const;
 
-// A host key refused after open() is reported in ssh2's words, with no cause.
+// The cause of a refused host key is core's, which an adapter dialed directly
+// is not given.
 const ANSWERS = [
   [
     "refuses",
@@ -278,8 +280,13 @@ inProcessOnly.each(ANSWERS)(
       );
       expect(srv.passwordsOffered()).toBe(offered);
       expect(failures).toHaveLength(1);
-      expect(String(failures[0])).toContain(report);
-      expect(failureCauseOf(failures[0])).toEqual(cause);
+      if (how === "rekey") {
+        expect(failures[0]).toBeInstanceOf(HostKeyRefusedError);
+        expect(failureCauseOf(failures[0])?.kind).toBe("sftp-host-key-changed");
+      } else {
+        expect(String(failures[0])).toContain(report);
+        expect(failureCauseOf(failures[0])).toEqual(cause);
+      }
     } finally {
       await run.close().catch(() => {});
       await partner.close().catch(() => {});

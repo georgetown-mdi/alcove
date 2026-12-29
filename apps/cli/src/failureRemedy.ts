@@ -1066,7 +1066,7 @@ export function remedyForCause(
  * The part of {@link RemedyContext} {@link markRemedyContext} records; each
  * other field has a mark of its own.
  */
-type RunRemedyContext = Partial<
+export type RunRemedyContext = Partial<
   Pick<
     RemedyContext,
     | "arrivalWait"
@@ -1419,7 +1419,8 @@ export function configurationStepIncomplete(
 /**
  * How a run ended: on a failure, whose message or fixed next step states a step
  * of its own or not, or on a signal. `authenticationFailed` marks a failure
- * that began the key exchange and failed to authenticate (exit 77).
+ * that began the key exchange and failed to authenticate (exit 77), and never a
+ * refused host key, which exits 77 too.
  * `exchangeComplete` marks a run whose exchange had completed, which no step
  * tells the person to retry or start over.
  */
@@ -1430,8 +1431,9 @@ export type RunEnding = (
       readonly authenticationFailed?: boolean;
       /** The partner check is what failed, not another security check. */
       readonly partnerNotVerified?: boolean;
-      /** The run dialed an SFTP server, whose host key it checks. */
-      readonly overSftp?: boolean;
+      /** The SFTP server presented a host key this side refused. The failure's
+       * own step says what to do about the server. */
+      readonly hostKeyRefused?: boolean;
     }
   | { readonly kind: "interrupted" }
 ) & { readonly exchangeComplete?: boolean };
@@ -1687,8 +1689,7 @@ export interface RunKeyFileState {
   readonly keyStoreKind: KeyStoreKind;
 }
 
-/** The cause first where the catalog names it, then the step. A failure with
- * no cause may be a refused host key, on a run that checks one. */
+/** The cause first where the catalog names it, then the step. */
 const authenticationFailedStep = (
   kind: KeyStoreKind,
   onlineSetup: Pick<OnlineSetupConfiguration, "kept"> | undefined,
@@ -1700,11 +1701,7 @@ const authenticationFailedStep = (
   `with this ${keyStoreWords(kind).noun} fails the same way. ` +
   (onlineSetup === undefined
     ? newInvitationRemedy(kind, "holds-key")
-    : onlineSetupRemedy(kind, onlineSetup.kept)) +
-  (ending.partnerNotVerified === true || ending.overSftp !== true
-    ? ""
-    : " If the SFTP server's host key is not the pinned one, confirm the " +
-      "server's key with its administrator and pin that key instead.");
+    : onlineSetupRemedy(kind, onlineSetup.kept));
 
 /**
  * The line stating what `state` leaves the two parties holding on a run that
@@ -1742,6 +1739,11 @@ export function keyFileStateStep(
     case "partner-may-lead":
       if (setup !== undefined)
         return keyFileNotSavedRemedy(ending, state.keyStoreKind, setup.kept);
+      if (ending.kind === "failed" && ending.hostKeyRefused === true)
+        return (
+          `${behind}. Once the server's administrator has confirmed its host ` +
+          `key, run the exchange again with the existing ${noun}.`
+        );
       return retryRuledOut
         ? `${behind}, so the next run may need a new invitation from your ` +
             "partner."
