@@ -1252,8 +1252,8 @@ async function validateOnlineInvite(
         ? { inviterRetainsFiles: true }
         : {}),
     });
-  // Refuses an invitation the partner could not use before anything is
-  // contacted; the one disclosed is minted once the server is up.
+  // Refuses an invitation the partner could not use before the server is
+  // started or connected to; the one disclosed is minted once it is up.
   await mintInvitation();
   // prepareForOnlineExchange can throw; run it here, before the token print in
   // the caller's commit step, so a failure never follows disclosure.
