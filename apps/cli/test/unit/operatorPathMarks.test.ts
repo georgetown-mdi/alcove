@@ -4,7 +4,12 @@ import path from "node:path";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  operatorSuppliedSpans,
+  type MessageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { WarningSource } from "@alcove/cli-contract";
 import type {
   ExchangeRecord,
   VerificationKeys,
@@ -12,12 +17,18 @@ import type {
 import type { DualSignedRecord } from "@alcove/core/records/signedReceipt";
 
 import { assertNoProvisionConflicts } from "../../src/commands/provision";
+import {
+  buildWarningEvent,
+  type EventStreamEmitter,
+} from "../../src/eventStream";
+import { loadKeyFile } from "../../src/keyFile";
 import { logOnlineBootstrapOutcome } from "../../src/onlineBootstrap";
 import {
   receiptFilePathIn,
   writeDualSignedRecord,
 } from "../../src/receiptFile";
 import { recordFilePathIn, writeExchangeRecord } from "../../src/recordFile";
+import { warnUndeclaredColumns } from "../../src/run/prepare";
 import { openInputSource } from "../../src/util/dataIo";
 
 // Every message the record and receipt writers, the online-bootstrap summary
@@ -332,6 +343,82 @@ const LINES: readonly SinkCase<LineOutcome>[] = [
       const lines = captureLines("record-marks");
       writeExchangeRecord(folder, RECORD, KEYS, "record-marks");
       return { filePaths: [filePath.replace(/\.json$/, ".keys.json")], lines };
+    },
+  },
+  {
+    name: "record file: a write that failed, with the system's own error",
+    says: ["exchange record could not be written", "EISDIR"],
+    drive: async () => {
+      const folder = backslashedFolder();
+      const filePath = recordFilePathIn(folder, RECORD.createdAt);
+      fs.mkdirSync(filePath);
+      const lines = captureLines("record-marks");
+      writeExchangeRecord(folder, RECORD, KEYS, "record-marks");
+      return { filePaths: [filePath], lines };
+    },
+  },
+  {
+    name: "receipt file: a write that failed, with the system's own error",
+    says: ["could not be written", "EISDIR"],
+    drive: async () => {
+      const folder = backslashedFolder();
+      const filePath = receiptFilePathIn(folder, "2026-01-01T00:00:00Z");
+      fs.mkdirSync(filePath);
+      const lines = captureLines("receipt-marks");
+      writeDualSignedRecord(
+        DUAL_SIGNED_RECORD,
+        folder,
+        "2026-01-01T00:00:00Z",
+        "receipt-marks",
+      );
+      return { filePaths: [filePath], lines };
+    },
+  },
+  {
+    name: "key file: a file that cannot be read, with the system's own error",
+    says: ["EIO"],
+    drive: async () => {
+      const filePath = backslashedPath(".alcove.key");
+      vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+        throw Object.assign(new Error(`EIO: i/o error, open '${filePath}'`), {
+          code: "EIO",
+          path: filePath,
+        });
+      });
+      const thrown = await raised(() => loadKeyFile(filePath));
+      return {
+        filePaths: [filePath],
+        lines: [sanitizeErrorForDisplay(thrown)],
+      };
+    },
+  },
+  {
+    name: "undeclared columns: the configuration to declare them in",
+    says: ["notes"],
+    drive: async () => {
+      const filePath = backslashedPath("alcove.yaml");
+      const { log, lines } = stubLog();
+      const events: string[] = [];
+      const reported = warnUndeclaredColumns({
+        prepared: {
+          metadata: [],
+          metadataInferred: true,
+          undeclaredColumns: ["notes"],
+        },
+        alreadyWarned: false,
+        log,
+        emit: (send: (stream: EventStreamEmitter) => void) =>
+          send({
+            warning: (
+              source: WarningSource,
+              message: string | MessageWithOperatorText,
+            ) => events.push(buildWarningEvent(source, message).message),
+          } as unknown as EventStreamEmitter),
+        configuration: { path: filePath, csvDelimiter: undefined },
+      } as unknown as Parameters<typeof warnUndeclaredColumns>[0]);
+      expect(reported).toBe(true);
+      expect(events).toEqual(lines);
+      return { filePaths: [filePath], lines };
     },
   },
   {

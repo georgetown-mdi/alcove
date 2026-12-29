@@ -5,7 +5,15 @@ import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { prepareForExchange } from "@alcove/core/exchange";
 import { assertDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+import {
+  redactAndRenderWarning,
+  sanitizeErrorForDisplay,
+} from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -107,6 +115,7 @@ import { BareInvocationError, unknownCommandMessage } from "../usageHints";
 import { positionalAt, refuseSurplusPositionals } from "../util/positionals";
 import { isWindowsDrivePath } from "@alcove/cli-contract/config-paths";
 import { shownPath } from "@alcove/party-files/commandLine";
+import { withOwnPathMarked } from "@alcove/party-files/ownPathError";
 import { assertPathsSavable } from "@alcove/party-files/configFilePaths";
 import {
   detectFileConflicts,
@@ -744,33 +753,18 @@ function unsavedBootstrapNotice(params: {
   configLeftOnDisk: boolean;
   configFile: string;
   keyFile: string;
-}): string {
+}): MessageWithOperatorText {
   if (!params.save)
-    return (
-      "the exchange completed and its results are written, but the " +
-      "post-exchange bootstrap step did not complete; this run was asked to " +
-      "save nothing, and the exchange must not be re-run"
-    );
+    return messageWithOperatorText`the exchange completed and its results are written, but the post-exchange bootstrap step did not complete; this run was asked to save nothing, and the exchange must not be re-run`;
+  const configFile = operatorSuppliedText(params.configFile);
+  const keyFile = operatorSuppliedText(params.keyFile);
   if (params.configLeftOnDisk)
-    return (
-      `the exchange completed and its results are written, but the key file ` +
-      `at ${params.keyFile} did not reach disk, so no recurring exchange is ` +
-      `set up; the configuration at ${params.configFile} was written and ` +
-      `could not be removed, so move or remove it, then run 'alcove invite' ` +
-      `and share the invitation with your partner. Do not re-run this ` +
-      `exchange`
-    );
+    return messageWithOperatorText`the exchange completed and its results are written, but the key file at ${keyFile} did not reach disk, so no recurring exchange is set up; the configuration at ${configFile} was written and could not be removed, so move or remove it, then run 'alcove invite' and share the invitation with your partner. Do not re-run this exchange`;
   const files =
     params.sharedSecret !== undefined
-      ? `the configuration at ${params.configFile} and the key file at ` +
-        `${params.keyFile}`
-      : `the configuration at ${params.configFile}`;
-  return (
-    `the exchange completed and its results are written, but ${files} did ` +
-    "not reach disk, so no recurring exchange is set up; do not re-run this " +
-    "exchange. Run 'alcove invite' and share the invitation with your " +
-    "partner instead"
-  );
+      ? messageWithOperatorText`the configuration at ${configFile} and the key file at ${keyFile}`
+      : messageWithOperatorText`the configuration at ${configFile}`;
+  return messageWithOperatorText`the exchange completed and its results are written, but ${files} did not reach disk, so no recurring exchange is set up; do not re-run this exchange. Run 'alcove invite' and share the invitation with your partner instead`;
 }
 
 export async function handler(argv: Arguments): Promise<void> {
@@ -1101,7 +1095,9 @@ export async function handler(argv: Arguments): Promise<void> {
                 configFile: options.configFile,
                 keyFile: options.keyFile,
               });
-              log.error(`${notice}: ${sanitizeErrorForDisplay(err)}`);
+              log.error(
+                `${redactAndRenderWarning(notice)}: ${sanitizeErrorForDisplay(withOwnPathMarked(err))}`,
+              );
               if (filledPayloadReceive !== undefined)
                 reportPayloadReceiveFill({
                   columns: filledPayloadReceive,

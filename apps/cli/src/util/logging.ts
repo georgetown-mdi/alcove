@@ -18,7 +18,12 @@ import {
   setDiagnosticSink,
   setLogLevel,
 } from "@alcove/untrusted-text/logger";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   restrictNewFileToOwnerOnWindows,
   stripExtendedAcls,
@@ -492,7 +497,7 @@ let activeLogFile: ActiveLogFile | undefined;
  * whatever was lost after that.
  */
 export function takeLogFileLossReport():
-  { notice: string; lostLines: number } | undefined {
+  { notice: MessageWithOperatorText; lostLines: number } | undefined {
   return activeLogFile === undefined
     ? undefined
     : summarizeLogFileLoss(activeLogFile.loss);
@@ -500,15 +505,16 @@ export function takeLogFileLossReport():
 
 function summarizeLogFileLoss(
   loss: LogFileLoss,
-): { notice: string; lostLines: number } | undefined {
+): { notice: MessageWithOperatorText; lostLines: number } | undefined {
   if (loss.lost === loss.reported) return undefined;
   const lostLines = loss.lost - loss.reported;
   loss.reported = loss.lost;
-  const notice =
-    `${lostLines} diagnostic ${lostLines === 1 ? "line" : "lines"} could not ` +
-    `be written to log file ${loss.path}, and the file is missing them. ` +
-    "Check the disk or mount holding the file before the next run.";
-  writeStderrLine(`${notice}\n`);
+  const notice = messageWithOperatorText`${lostLines} diagnostic ${
+    lostLines === 1 ? "line" : "lines"
+  } could not be written to log file ${operatorSuppliedText(
+    loss.path,
+  )}, and the file is missing them. Check the disk or mount holding the file before the next run.`;
+  writeStderrLine(`${notice.text}\n`);
   return { notice, lostLines };
 }
 

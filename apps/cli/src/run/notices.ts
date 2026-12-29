@@ -3,9 +3,14 @@ import {
   identifierTypedColumnNames,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
+import {
+  messageWithOperatorText,
+  operatorSuppliedText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { SLOWER_MATCHING_DOC_URL } from "../docLinks";
 import {
@@ -260,16 +265,14 @@ export function partnerCertificatePinnedNotice(
   fingerprint: string,
   configPath: string,
   selfSignature: PinnedCertificateSelfSignature = "verified",
-): string {
-  return (
-    "Pinned the partner's signing certificate on this first contact: " +
-    `fingerprint ${fingerprint}, recorded as signing.partner_fingerprint in ` +
-    `${configPath}. ` +
-    "Every later exchange refuses a certificate that does not match it." +
-    (selfSignature === "ml-dsa-87-not-checked"
+): MessageWithOperatorText {
+  return messageWithOperatorText`Pinned the partner's signing certificate on this first contact: fingerprint ${fingerprint}, recorded as signing.partner_fingerprint in ${operatorSuppliedText(
+    configPath,
+  )}. Every later exchange refuses a certificate that does not match it.${
+    selfSignature === "ml-dsa-87-not-checked"
       ? ML_DSA_87_NOT_CHECKED_QUALIFIER
-      : "")
-  );
+      : ""
+  }`;
 }
 
 /**

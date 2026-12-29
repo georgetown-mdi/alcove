@@ -1,7 +1,13 @@
 import { describe, expect, test } from "vitest";
 
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+
 import {
+  BrowserSshAuthenticationRefusedError,
   BrowserSshNoCommonAlgorithmError,
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshPasswordRefusedError,
+  BrowserSshSignInUnfinishedError,
   noCommonAlgorithmError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 
@@ -85,4 +91,20 @@ describe("noCommonAlgorithmError", () => {
   ])("returns null for $label", ({ error }) => {
     expect(noCommonAlgorithmError(error)).toBeNull();
   });
+});
+
+const TYPED_USERNAME = "COUNTY\\ana\u001b[2J";
+
+test.each([
+  new BrowserSshAuthenticationRefusedError(TYPED_USERNAME),
+  new BrowserSshPasswordRefusedError(TYPED_USERNAME),
+  new BrowserSshPasswordNotOfferedError(TYPED_USERNAME),
+  new BrowserSshSignInUnfinishedError(TYPED_USERNAME, "password"),
+  new BrowserSshSignInUnfinishedError(TYPED_USERNAME, "key", {
+    serverEnded: true,
+  }),
+])("$name shows a DOMAIN\\user name as typed", (error) => {
+  const shown = sanitizeErrorForDisplay(error);
+  expect(shown).toContain("COUNTY\\ana<1b>[2J");
+  expect(shown).not.toContain("COUNTY\\\\ana");
 });

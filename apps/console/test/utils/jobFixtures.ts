@@ -61,6 +61,9 @@ export const STUB_CLI_PATH = fileURLToPath(
  */
 export const STUB_CONFIG_FILE_TOKEN = "__CONFIG_FILE__";
 
+/** The same value as typed, as a message that marks the path spells it. */
+export const STUB_CONFIG_FILE_AS_TYPED_TOKEN = "__CONFIG_FILE_AS_TYPED__";
+
 /** The name a stubbed `alcove terms update` reports saving its update to. */
 export const STUB_TERMS_UPDATE_FILE = "terms-update-20261210T090503Z.txt";
 

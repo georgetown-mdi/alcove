@@ -115,7 +115,7 @@ test("writeDualSignedRecord warns rather than throws on a write failure", () => 
   const fileAsParent = path.join(dir, "afile");
   fs.writeFileSync(fileAsParent, "x");
   const target = receiptFilePathIn(fileAsParent, "2026-01-01T00:00:00Z");
-  let failure: string | undefined;
+  let failure: ReturnType<typeof writeDualSignedRecord>;
   expect(() => {
     failure = writeDualSignedRecord(
       record,
@@ -129,6 +129,6 @@ test("writeDualSignedRecord warns rather than throws on a write failure", () => 
   // The returned message is the machine-interface half of the same failure: a
   // supervisor that reads only fd 3 and the exit code learns the receipt is
   // missing from it. It names the destination and no cause.
-  expect(failure).toContain("the signed receipt could not be written to");
-  expect(failure).toContain(target);
+  expect(failure?.text).toContain("the signed receipt could not be written to");
+  expect(failure?.text).toContain(target);
 });

@@ -15,6 +15,10 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { serverLostError } from "@alcove/core/connection/fileSyncMessageLoop";
+import {
+  keepOperatorSuppliedText,
+  messageWithOperatorText,
+} from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
   FailureCause,
@@ -22,6 +26,7 @@ import type {
   SftpSignInCredential,
 } from "@alcove/failure-causes/failureCause";
 
+import { sentenceWithOwnValue } from "../ownValueSentence";
 import { peerProbeTargetFromConnectOptions } from "./sftpPeerIdentification";
 import { isFailedSignIn } from "./sftpDialEnding";
 import type { DialEnding } from "./sftpDialEnding";
@@ -113,13 +118,22 @@ function keepingCode(failure: Error, error: unknown): Error {
   return code === undefined ? failure : Object.assign(failure, { code });
 }
 
-/** `error` under the catalog's sentence for `cause`, keeping its `code` and
- * itself as the `cause` link. */
+/**
+ * `error` under the catalog's sentence for `cause`, keeping its `code` and
+ * itself as the `cause` link. The username is marked as this party's own: no
+ * invitation has one, so it is typed or written in this party's configuration.
+ * A host and a folder can come from the partner's invitation and stay unmarked.
+ */
 function explained(error: unknown, cause: FailureCause): Error {
+  const message =
+    cause.kind === "sftp-sign-in-refused" ||
+    cause.kind === "sftp-sign-in-unfinished"
+      ? sentenceWithOwnValue(cause)
+      : messageWithOperatorText`${failureCauseSentence(cause)}`;
   return markFailureCause(
-    keepingCode(
-      new Error(failureCauseSentence(cause), { cause: error }),
-      error,
+    keepOperatorSuppliedText(
+      keepingCode(new Error(message.text, { cause: error }), error),
+      message,
     ),
     cause,
   );

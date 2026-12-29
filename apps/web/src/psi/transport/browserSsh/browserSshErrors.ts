@@ -4,7 +4,18 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 
+import {
+  keepOperatorSuppliedText,
+  markOwnValue,
+} from "@alcove/untrusted-text/operatorSuppliedText";
+
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
+
+/** Mark `username` in `error`'s message as this party's own: it is typed into
+ * the app or kept with the exchange, and no invitation has one. */
+function markUsername(error: Error, username: string): void {
+  keepOperatorSuppliedText(error, markOwnValue(error.message, username));
+}
 
 /** The algorithm lists an SSH key exchange negotiates, one at a time. */
 export type BrowserSshNegotiationCategory =
@@ -98,6 +109,7 @@ export class BrowserSshAuthenticationRefusedError extends Error {
       credential: "key",
     };
     super(`${failureCauseSentence(cause)} ${SIGN_IN_KEY_STEP}`);
+    markUsername(this, username);
     markFailureCause(this, cause);
   }
 }
@@ -116,6 +128,7 @@ export class BrowserSshPasswordRefusedError extends Error {
       `${failureCauseSentence(cause)} ` +
         "Check the username and password, then run the exchange again.",
     );
+    markUsername(this, username);
     markFailureCause(this, cause);
   }
 }
@@ -162,6 +175,7 @@ export class BrowserSshSignInUnfinishedError extends Error {
           : SIGN_IN_KEY_STEP),
       options,
     );
+    markUsername(this, username);
     markFailureCause(this, cause);
   }
 }
@@ -177,6 +191,7 @@ export class BrowserSshPasswordNotOfferedError extends Error {
       `The SFTP server does not accept a password for user ${username}. ` +
         "Run this exchange with the command-line tool.",
     );
+    markUsername(this, username);
   }
 }
 

@@ -8,6 +8,7 @@ import {
 import { buildOutputTableRows } from "@alcove/core/payloadExchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { PreparedExchange } from "@alcove/core/exchange";
 import type { OutputTableRows } from "@alcove/core/payloadExchange";
 import { pathForSystem } from "@alcove/party-files/realPath";
@@ -218,7 +219,7 @@ export async function writeExchangeOutputs(params: {
 
   // Every audit artifact this run was asked for and could not produce,
   // as the messages the machine-interface stream states below.
-  const missingArtifacts: string[] = [];
+  const missingArtifacts: Array<string | MessageWithOperatorText> = [];
 
   // Persist the self-attested record after the results: a secondary
   // audit artifact, written last, whose failure is non-fatal (see

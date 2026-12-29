@@ -161,6 +161,7 @@ export const DISPLAYABLE_PRODUCERS = [
   "renderOperatorSuppliedText",
   "renderOperatorSuppliedSpanText",
   "redactAndRenderOperatorSuppliedText",
+  "redactAndRenderWarning",
   "shownOperatorText",
   "shownPath",
   "displayText",

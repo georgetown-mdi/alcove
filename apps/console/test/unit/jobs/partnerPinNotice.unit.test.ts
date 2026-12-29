@@ -14,12 +14,14 @@ import {
 import { ERROR_MESSAGE_CHAIN_FIELD } from "@alcove/console-job-api/relayErrorChain";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
+import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 import { composeConfigDocument } from "@jobs/intentConfig";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import {
   STUB_CLI_PATH,
+  STUB_CONFIG_FILE_AS_TYPED_TOKEN,
   STUB_CONFIG_FILE_TOKEN,
   awaitTerminalEmitted,
   openedConfigurationRun,
@@ -331,6 +333,26 @@ describe("the relayed notice states no container path", () => {
     );
   });
 
+  test("the parts the CLI marked its path in do not cross either", async () => {
+    const before = `Pinned ${ADOPTED_FINGERPRINT} in `;
+    const { dataRoot, record } = await runCertificateJob(
+      "pin-spans",
+      pinAdoptingChildEnv({
+        unescapedMessage: `${before}${STUB_CONFIG_FILE_AS_TYPED_TOKEN}`,
+        unescapedMessageSpans: [
+          { text: before, operatorSupplied: false },
+          { text: STUB_CONFIG_FILE_AS_TYPED_TOKEN, operatorSupplied: true },
+        ],
+      }),
+    );
+    const notice = soleWarning(record);
+    expect(notice.message).toBe(
+      partnerCertificatePinnedNotice(ADOPTED_FINGERPRINT),
+    );
+    expect(notice).not.toHaveProperty(WARNING_MESSAGE_SPANS_FIELD);
+    expectNothingCrossed(record, dataRoot);
+  });
+
   test("a run that signs nothing relays the CLI's warning as written", async () => {
     // Only a signing run pins a certificate, so console copy stating this run
     // adopted a pin is composed only where this server launched one that could:
@@ -435,6 +457,18 @@ describe("the relayed first-contact failure states no container path", () => {
     expect(failure[ERROR_MESSAGE_CHAIN_FIELD]).toEqual([
       PARTNER_PIN_UNRECORDABLE_FAILURE,
     ]);
+    expectNothingCrossed(record, dataRoot);
+  });
+
+  test("a data root the CLI's message spells as typed is still recognized", async () => {
+    const { dataRoot, record, failure } = await runWithTerminalFailure(
+      "pin-typed-back\\slash",
+      ADOPTION_WRITE_FAILURE.replaceAll(
+        STUB_CONFIG_FILE_TOKEN,
+        STUB_CONFIG_FILE_AS_TYPED_TOKEN,
+      ),
+    );
+    expect(failure.message).toBe(PARTNER_PIN_UNRECORDABLE_FAILURE);
     expectNothingCrossed(record, dataRoot);
   });
 

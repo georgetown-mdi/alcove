@@ -6,16 +6,21 @@ import {
   joinRawErrorCauseChain,
   redactPrivateKeyMaterial,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import {
+  renderOperatorSuppliedText,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/errors/failureAnnotation";
 import { TERMS_DIFFER_STOPPED } from "@alcove/failure-causes/termsDifference";
 import { errorWithPartnerCauseLinks } from "@alcove/untrusted-text/partnerOriginText";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import {
   ERROR_MESSAGE_CHAIN_FIELD,
   ERROR_NEXT_STEP_FIELD,
   ERROR_PROXY_STEPS_FIELD,
 } from "@alcove/console-job-api/relayErrorChain";
+import { WARNING_MESSAGE_SPANS_FIELD } from "@alcove/console-job-api/relayEvent";
 
 import {
   PARTNER_CERTIFICATE_PINNED_SOURCE,
@@ -255,8 +260,10 @@ function rewrittenPartnerPinNotice(
     record.partnerFingerprintPinnedAtCreation
   )
     return event;
+  // The CLI's spans hold the path this notice is composed to leave out.
+  const { [WARNING_MESSAGE_SPANS_FIELD]: _spans, ...rest } = event;
   return {
-    ...event,
+    ...rest,
     message: partnerCertificatePinnedNotice(
       recordedPartnerFingerprint(record.exchangeFiles.configPath),
       statesMlDsa87NotChecked(event),
@@ -289,7 +296,7 @@ function statesMlDsa87NotChecked(event: RelayEvent): boolean {
  * raw spelling would not be found there -- leaving the path to cross. The path
  * is escaped to the same form rather than the event's text unescaped, since the
  * escaped text is what would reach the operator
- * ({@link configPathAsRelayed}). Matching one spelling of one path is a stopgap:
+ * ({@link configPathsAsRelayed}). Matching one spelling of one path is a stopgap:
  * the general close is a partner-origin type that makes a path-bearing message
  * unrenderable at this boundary rather than searched for here.
  */
@@ -304,9 +311,11 @@ function rewrittenPartnerPinFailure(
   )
     return event;
   const { configPath } = record.exchangeFiles;
-  const searchedPath = configPathAsRelayed(configPath);
+  const searchedPaths = configPathsAsRelayed(configPath);
   if (
-    !errorDisplayStrings(event).some((text) => text.includes(searchedPath)) ||
+    !errorDisplayStrings(event).some((text) =>
+      searchedPaths.some((searched) => text.includes(searched)),
+    ) ||
     recordedPartnerFingerprint(configPath) !== undefined
   )
     return event;
@@ -314,28 +323,26 @@ function rewrittenPartnerPinFailure(
 }
 
 /**
- * A container path as it reads on a relayed `error` event, which is the form
- * {@link rewrittenPartnerPinFailure} has to search for.
+ * The forms a container path takes on a relayed `error` event, which are the
+ * ones {@link rewrittenPartnerPinFailure} has to search for.
  *
- * TWO display escapes stand between the path and that search, not one. The CLI
- * escapes its whole terminal message where it builds the event (`buildErrorEvent`
- * in `apps/cli/src/eventStream.ts`), and the relay escapes every string field it
- * validates again at the trust boundary (`validateAndSanitizeEvent` in
- * `./cliDriver.ts`, whose derivation of the chain field escapes per link). The
- * second pass doubles the first pass's backslashes, so a data root spelled
- * `root-\xfc` after the CLI's escape reads `root-\\xfc` on the event and a
- * once-escaped needle does not occur in it. A path of printable ASCII with no
- * backslash is unchanged by either pass, so this is the one spelling that
- * matches whatever the path holds.
+ * The CLI renders its terminal message where it builds the event
+ * (`buildErrorEvent` in `apps/cli/src/eventStream.ts`), as typed where the
+ * message marks the path as the operator's and escaped where it does not, and
+ * the relay escapes the result again (`validateAndSanitizeEvent` in
+ * `./cliDriver.ts`). So a data root spelled `root-\xfc` after one escape reads
+ * that way from a marked path and `root-\\xfc` from an unmarked one. A path of
+ * printable ASCII with no backslash is unchanged by either pass.
  *
- * `Infinity` on both passes: what is wanted here is the escape and not the cap,
+ * `Infinity` on every pass: what is wanted here is the form and not the cap,
  * whose truncation is the callers' own and would cut the needle short.
  */
-function configPathAsRelayed(configPath: string): string {
-  return sanitizeForDisplay(
-    sanitizeForDisplay(configPath, { maxLength: Infinity }),
-    { maxLength: Infinity },
-  );
+function configPathsAsRelayed(configPath: string): Array<string> {
+  const maxLength = Infinity;
+  return [
+    sanitizeForDisplay(configPath, { maxLength }),
+    renderOperatorSuppliedText(operatorSuppliedText(configPath), { maxLength }),
+  ].map((written) => sanitizeForDisplay(written, { maxLength }));
 }
 
 /** Every string a relayed `error` event puts in front of the operator: the flat
