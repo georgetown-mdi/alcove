@@ -131,11 +131,19 @@ export function nameRepeatsCommonIdLabel(name: string): boolean {
 }
 
 /**
+ * A partner's name, already redacted and escaped, in double quotes. A quote
+ * inside it is escaped, so the name cannot close its own quotes.
+ */
+export function inDisplayQuotes(shown: Displayable): Displayable {
+  const inner = shown.replaceAll('"', '\\"') as Displayable;
+  return displayText`"${inner}"`;
+}
+
+/**
  * Each field's labels by field name. A `common_id` label is followed by the
  * field's name, redacted, escaped, and in quotes, since the type alone does not
  * say which ID is meant. The name is left out where it repeats the label, unless
- * a second field's name does too. A quote inside the name is escaped, so a name
- * cannot close its own quotes in a line that lists several fields.
+ * a second field's name does too.
  */
 export function fieldLabelsByName(
   fields: ReadonlyArray<LinkageField>,
@@ -154,15 +162,12 @@ export function fieldLabelsByName(
         (nameRepeatsCommonIdLabel(name) && !severalRepeatTheLabel)
       )
         return [name, { full, compact }];
-      const shown = redactAndSanitizeForDisplay(name).replaceAll(
-        '"',
-        '\\"',
-      ) as Displayable;
+      const shown = inDisplayQuotes(redactAndSanitizeForDisplay(name));
       return [
         name,
         {
-          full: displayText`${full} "${shown}"`,
-          compact: displayText`${compact} "${shown}"`,
+          full: displayText`${full} ${shown}`,
+          compact: displayText`${compact} ${shown}`,
         },
       ];
     }),

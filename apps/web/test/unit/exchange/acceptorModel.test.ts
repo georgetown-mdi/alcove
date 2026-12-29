@@ -31,6 +31,8 @@ import {
 
 import { isolatedColumnName } from "@components/ColumnName";
 
+import { quotedKeyNames } from "../../utils/quotedKeyNames";
+
 import type {
   FileDropEndpoint,
   InvitationToken,
@@ -220,8 +222,8 @@ describe("acceptor ledger rows", () => {
 
   test("matched-on rows are numbered, and a key that is not built in is followed by its fields", () => {
     const expected = [
-      "1. SSN + DOB + last name (SSN - date of birth - last name)",
-      "2. last name + DOB + ZIP (last name - date of birth - ZIP)",
+      '1. "SSN + DOB + last name" (SSN - date of birth - last name)',
+      '2. "last name + DOB + ZIP" (last name - date of birth - ZIP)',
     ];
     expect(
       rowValue(acceptorLedgerRows(makeToken(), HOW_IT_RUNS), "Matched on"),
@@ -256,7 +258,7 @@ describe("acceptor ledger rows", () => {
     );
     expect(rowValue(rows, "Matched on")).toEqual([
       ...linkageKeys.map((key, index) => `${index + 1}. ${key.name}`),
-      `${linkageKeys.length + 1}. New key (SSN - last name)`,
+      `${linkageKeys.length + 1}. "New key" (SSN - last name)`,
     ]);
   });
 
@@ -296,9 +298,9 @@ describe("acceptor ledger rows", () => {
       HOW_IT_RUNS,
     );
     expect(rowValue(rows, "Matched on")).toEqual([
-      "1. SSN + DOB (SSN - date of birth (partial))",
-      "2. LN + FN + DOB (last name - first name (matched in either order))",
-      '3. FN + PHONE (first name - common ID "member_id" - date of birth ' +
+      '1. "SSN + DOB" (SSN - date of birth (partial))',
+      '2. "LN + FN + DOB" (last name - first name (matched in either order))',
+      '3. "FN + PHONE" (first name - common ID "member_id" - date of birth ' +
         "(only whether it is present))",
     ]);
   });
@@ -329,15 +331,32 @@ describe("acceptor ledger rows", () => {
     const names = rowValue(rows, "Matched on") ?? [];
     expect(names).toHaveLength(2);
     const [long, hostile] = names;
-    expect(long).toMatch(/^1\. K+/);
+    expect(long).toMatch(/^1\. "K+\.\.\.\[truncated\]" /);
     expect(long).toMatch(/ \(SSN\)$/);
     expect(long.length).toBeLessThanOrEqual(
-      "1. ".length + 64 + " (SSN)".length,
+      '1. ""'.length + 64 + " (SSN)".length,
     );
-    expect(hostile).toMatch(/^2\. SSN/);
+    expect(hostile).toMatch(/^2\. "SSN/);
     expect(hostile).toMatch(/ \(SSN - date of birth\)$/);
     expect(hostile).not.toMatch(/[\u202a-\u202e\u2066-\u2069\n\r]/u);
   });
+
+  test.each(quotedKeyNames(50))(
+    "a matched-on row quotes a key name %s",
+    (_case, name, shown) => {
+      const { linkageFields } = getDefaultLinkageTerms(undefined);
+      const rows = acceptorLedgerRows(
+        makeToken({
+          linkageFields,
+          linkageKeys: [{ name, elements: [{ field: "last_name" }] }],
+        }),
+        HOW_IT_RUNS,
+      );
+      expect(rowValue(rows, "Matched on")).toEqual([
+        `1. "${shown}" (last name)`,
+      ]);
+    },
+  );
 
   test("the expiry row is the absolute decoded moment, not a relative phrase", () => {
     const rows = acceptorLedgerRows(makeToken(), HOW_IT_RUNS);

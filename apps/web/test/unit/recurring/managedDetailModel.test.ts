@@ -37,6 +37,7 @@ import { managedExchangeLapsed } from "@psi/managed/managedExpiry";
 import { parseManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import { quotedKeyNames } from "../../utils/quotedKeyNames";
 import { repeatedMisses } from "../../utils/repeatedMisses";
 
 import type {
@@ -280,12 +281,12 @@ describe("linkageTermsRows states what a saved exchange runs with", () => {
     [
       "a custom key with its fields",
       { name: "New key", elements },
-      "New key (SSN - last name)",
+      '"New key" (SSN - last name)',
     ],
     [
       "a key that borrows a built-in name with its fields",
       { name: builtInKey.name, elements },
-      `${builtInKey.name} (SSN - last name)`,
+      `"${builtInKey.name}" (SSN - last name)`,
     ],
   ])("matches on %s", (_case, key, shown) => {
     const row = rowsOf({
@@ -293,6 +294,19 @@ describe("linkageTermsRows states what a saved exchange runs with", () => {
     })("Matched on");
     expect(row?.values).toEqual([shown]);
   });
+
+  test.each(quotedKeyNames(256))(
+    "quotes a key name %s",
+    (_case, name, shown) => {
+      const row = rowsOf({
+        linkageTerms: {
+          ...linkageTerms,
+          linkageKeys: [{ name, elements: [{ field: "last_name" }] }],
+        },
+      })("Matched on");
+      expect(row?.values).toEqual([`"${shown}" (last name)`]);
+    },
+  );
 
   test("the cleaning of each field, in words and escaped", () => {
     const row = rowsOf({

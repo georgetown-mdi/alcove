@@ -1,6 +1,5 @@
 import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/linkage-terms/linkageTermsSchema";
-import { clipToRenderedCost } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -19,7 +18,7 @@ import {
   settledReceiveValue,
 } from "@psi/ledger";
 import { dateTimeLabel } from "@psi/formatting";
-import { matchedOnKeyFields } from "@psi/keyFieldsLine";
+import { matchedOnKeyText } from "@psi/keyFieldsLine";
 
 import {
   TRANSPORT_LEDGER_LABELS,
@@ -320,20 +319,14 @@ export function acceptorLedgerRows(
  * panel shows each name to the summary's own bound. */
 const LEDGER_KEY_NAME_MAX_LENGTH = 64;
 
-/** One key of the "Matched on" row: its name, which the summary has already
- * made safe to display, then what {@link matchedOnKeyFields} adds. */
-function matchedOnKeyText(key: InvitationSummary["linkageKeys"][number]) {
-  const name = clipToRenderedCost(key.name, LEDGER_KEY_NAME_MAX_LENGTH);
-  return `${name}${matchedOnKeyFields(key)}`;
-}
-
 /** The per-key "Matched on" row. The number before each key is this page's. */
 function acceptorMatchedOnRow(summary: InvitationSummary): AcceptorLedgerRow {
   return summary.linkageKeys.length > 0
     ? {
         label: "Matched on",
         value: summary.linkageKeys.map(
-          (key, index) => `${index + 1}. ${matchedOnKeyText(key)}`,
+          (key, index) =>
+            `${index + 1}. ${matchedOnKeyText(key, LEDGER_KEY_NAME_MAX_LENGTH)}`,
         ),
         shareBar: true,
         info: PARTNER_NAMED_KEYS_INFO,

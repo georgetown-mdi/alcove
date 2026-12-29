@@ -1,4 +1,9 @@
-import { displayText } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  DISPLAY_TRUNCATION_MARKER,
+  displayText,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
+import { inDisplayQuotes } from "@alcove/core/consent/invitationSummary";
+import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { InvitationKeySummary } from "@alcove/core/consent/invitationSummary";
@@ -16,13 +21,31 @@ function keyMatchedFields(key: InvitationKeySummary): Displayable {
 }
 
 /**
- * What follows a key's name in a "Matched on" row: nothing for a built-in key,
- * and otherwise the fields it matches on. They are never cut short: the name
- * is free text a partner may have written, and only the fields say what the
- * key uses.
+ * One key of a "Matched on" row: a built-in key's name alone, and any other
+ * key's name in quotes followed by the fields it matches on. That name is free
+ * text a partner may have written, in the form of a field list too, so the
+ * quotes show where it ends. `nameBudget` cuts a long name to that many
+ * characters; the fields are never cut.
  */
-export function matchedOnKeyFields(key: InvitationKeySummary): Displayable {
-  return key.builtIn ? displayText`` : displayText` (${keyMatchedFields(key)})`;
+export function matchedOnKeyText(
+  key: InvitationKeySummary,
+  nameBudget?: number,
+): Displayable {
+  const name =
+    nameBudget === undefined ? key.name : cutKeyName(key, nameBudget);
+  return key.builtIn
+    ? name
+    : displayText`${inDisplayQuotes(name)} (${keyMatchedFields(key)})`;
+}
+
+/** The key's name in at most `budget` characters, the truncation marker
+ * included. It is escaped again from the raw name, so the cut never falls
+ * inside an escape. */
+function cutKeyName(key: InvitationKeySummary, budget: number): Displayable {
+  if (key.name.length <= budget) return key.name;
+  return redactAndSanitizeForDisplay(key.id, {
+    maxLength: budget - DISPLAY_TRUNCATION_MARKER.length,
+  });
 }
 
 /**

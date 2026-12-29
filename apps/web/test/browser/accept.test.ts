@@ -3791,10 +3791,10 @@ describe("WebAcceptorScreen: the matched-on list shows the inviter's key names a
       (entry) => entry.textContent,
     );
     expect(entries).toHaveLength(acceptorTerms.linkageKeys.length);
-    expect(entries[0]).toMatch(/^1\. SSN -/);
+    expect(entries[0]).toMatch(/^1\. "SSN -/);
     expect(entries[0]).not.toContain("Results go to");
-    expect(entries[0]).toMatch(/ \(first name\)$/);
-    expect(entries.slice(1)).toEqual(["2. last (last name)"]);
+    expect(entries[0]).toMatch(/\.\.\.\[truncated\]" \(first name\)$/);
+    expect(entries.slice(1)).toEqual(['2. "last" (last name)']);
   });
 });
 

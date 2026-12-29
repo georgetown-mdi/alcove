@@ -50,7 +50,7 @@ import { countedNoun, dateTimeLabel } from "@psi/formatting";
 import { blankColumnsClause } from "@psi/blankColumns";
 import { defaultRelayRefusalReason } from "@psi/transport/defaultRelayRefusal";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
-import { matchedOnKeyFields } from "@psi/keyFieldsLine";
+import { matchedOnKeyText } from "@psi/keyFieldsLine";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedHealNote } from "@psi/managed/managedHealNote";
 import { turnKeyFailureText } from "@psi/transport/providerTurn";
@@ -113,9 +113,9 @@ export interface ConfigRow {
  * The read-only linkage-terms rows for the configuration view, derived from this
  * party's persisted exchange-file document: the matched-on keys, the cleaning,
  * the duplicate matches each side allows, what this party sends and receives,
- * and the legal agreement. A key that is not a built-in one is followed by the
- * fields it matches on. Renders names and categories only, never a row
- * value, exactly as the document states (see
+ * and the legal agreement. A key that is not a built-in one has its name in
+ * quotes, followed by the fields it matches on. Renders names and categories
+ * only, never a row value, exactly as the document states (see
  * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `exchangeFile` row).
  */
 export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
@@ -125,7 +125,7 @@ export function linkageTermsRows(exchangeFile: ExchangeSpec): Array<ConfigRow> {
       ? disclosedColumnNames(exchangeFile.metadata)
       : [];
   const keys = summarizeInvitation({ linkageTerms: terms }).linkageKeys.map(
-    (key) => displayText`${key.name}${matchedOnKeyFields(key)}`,
+    (key) => matchedOnKeyText(key),
   );
   return [
     terms.identity === undefined
