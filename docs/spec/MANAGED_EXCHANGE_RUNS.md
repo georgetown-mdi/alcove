@@ -125,7 +125,10 @@ surfaces name the cause and the remedy in the row above:
   after it, with two exceptions: each run that ends as
   `"partner-data-unusable"` is notified, since each sent records, and an import
   over the exchange sets the earlier failure aside, so the first one after it is
-  notified.
+  notified. That second exception holds for a failure before the run stores its
+  new shared secret, as each failed sign-in is: that write removes the import
+  marker, so a later failure of a kind notified of before the import is not
+  notified again.
 - **Only a live launch** shows what no entry holds, since an entry holds no
   count, no file name, and no free text but the names in `blankColumns`: the size of a set over a bound and why a count
   failed, the terms that differ, what was refused as nonconforming or unusable,

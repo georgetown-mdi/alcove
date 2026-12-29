@@ -392,6 +392,11 @@ The limits of this rule:
 - **A schedule turned off and on again with the same values** between two wakes,
   while the app holds a write the store refused, is not seen as a change, so the
   window stays over.
+- **The write the app holds** records the window as it stood when the sign-in
+  failed. Where the input file was then missing until the window closed, the
+  write that lands can say `"missed"`, and count a no-show, where the refused one
+  said `"failed"`. A wake that read the record just before the run's own entry was
+  stored can list that entry twice.
 - **An app started again after a refusal.** The entry does not hold who ended
   the sign-in, so an app started again after a sign-in the server refused, and
   before the window's own write, makes one more attempt.
