@@ -640,6 +640,7 @@ import {
   configAppearedLateStep,
   failureRemedy,
   markTermsApplyCommand,
+  remedyForCause,
 } from "../../src/failureRemedy";
 import { runOnlineBootstrap } from "../../src/onlineBootstrap";
 import { captureProcessExit, recordProcessExit } from "../exitCapture";
@@ -6183,6 +6184,99 @@ test.each(
           ]
         : [],
     );
+  },
+);
+
+test.each([
+  {
+    failure: "the partner not verified",
+    raise: () =>
+      markFailureCause(
+        new AuthenticationError("key exchange authentication failed"),
+        { kind: "partner-not-verified" },
+      ),
+    step: "A retry with this key file fails the same way. ",
+  },
+  {
+    failure: "another catalog cause",
+    raise: () =>
+      markFailureCause(
+        new ConnectionError("the partner never arrived", "transport"),
+        { kind: "partner-never-arrived" },
+      ),
+    step: remedyForCause({ kind: "partner-never-arrived" })!,
+  },
+  {
+    failure: "no catalog cause",
+    raise: () =>
+      new ConnectionError("the exchange directory went away", "transport"),
+    step: undefined,
+  },
+])(
+  "a first failure displaced by a refused host key keeps the step the run would have stated, after the confirmation, for $failure",
+  { timeout: 2 * BOTH_ARMED_HANG_BACKSTOP_MS },
+  async ({ raise, step }) => {
+    const hostKey = changedHostKey();
+    const runBoth = async (folder: string, refused: boolean) => {
+      const shared = path.join(tmpDir, folder);
+      fs.mkdirSync(shared);
+      // Each side raises only once both are in the key exchange, so neither
+      // ends on the other's abort marker.
+      let started = 0;
+      let bothStarted: () => void = () => {};
+      const bothInKeyExchange = new Promise<void>((resolve) => {
+        bothStarted = resolve;
+      });
+      vi.mocked(authenticateConnection).mockImplementation(async () => {
+        started += 1;
+        if (started === 2) bothStarted();
+        await bothInKeyExchange;
+        if (refused) hostKey.refuse();
+        throw raise();
+      });
+      mockState.errors.length = 0;
+      const results = await Promise.allSettled(
+        ["a", "b"].map((party) => {
+          const keyFile = path.join(tmpDir, `${folder}-${party}.key`);
+          saveKeyFile(keyFile, { sharedSecret: TOKEN_A });
+          return runProtocol({
+            connection: {
+              channel: "filedrop",
+              path: shared,
+              options: TWO_PARTY_OPTIONS,
+            },
+            auth: { sharedSecret: TOKEN_A, keyStore: fileKeyStore(keyFile) },
+            prepared: minimalPrepared,
+            output: undefined,
+            verbosity: -1,
+            loggerName: `test-${party}`,
+          });
+        }),
+      );
+      return {
+        reasons: results.map(
+          (result) => (result as PromiseRejectedResult).reason as unknown,
+        ),
+        errors: [...mockState.errors],
+      };
+    };
+    try {
+      const asStated = await runBoth("accepted", false);
+      const displaced = await runBoth("refused", true);
+
+      expect(displaced.reasons).toEqual([hostKey.refusal, hostKey.refusal]);
+      const rendered = renderFailureForOperator(asStated.reasons[0]);
+      const stated = [rendered, ...asStated.errors.slice(0, 1)].join("\n");
+      if (step === undefined) expect(stated).toBe(rendered);
+      else expect(stated).toContain(step);
+      const line =
+        "this run failed before the SFTP server's host key was refused. " +
+        "Confirm that key with the server's administrator before you act " +
+        `on this first failure: ${stated}`;
+      expect(displaced.errors).toEqual([line, line]);
+    } finally {
+      hostKey.restore();
+    }
   },
 );
 

@@ -200,6 +200,7 @@ import {
 import {
   exitCodeForError,
   fixedNextStep,
+  renderFailureForOperator,
   withCommandsToCopyBeneath,
   withExitCode,
 } from "./util/exit";
@@ -3181,16 +3182,35 @@ export async function runProtocol(
       terminal !== reported &&
       !causeChainSome(reported, (link) => link === terminal)
     ) {
-      const displaced = withCommandsToCopyBeneath(
-        sanitizeErrorForDisplay(reported),
-        reported,
-      );
-      const remedy = remedyAboveSetupStep(reported);
+      // An authentication failure's step is on the key file line, which the
+      // refused host key left out above.
+      const authenticationStep =
+        standing === "unchanged" &&
+        !hintAlreadyEmitted &&
+        (setup === undefined || setup.state === "key-not-saved")
+          ? keyFileStateStep(
+              {
+                standing,
+                onlineSetup: setup,
+                keyStoreKind: auth?.keyStore.kind ?? "file",
+              },
+              {
+                kind: "failed",
+                errorStatesItsStep: true,
+                authenticationFailed: run.authStarted && authenticationFailed,
+                partnerNotVerified:
+                  failureCauseOf(reported)?.kind === "partner-not-verified",
+              },
+            )
+          : undefined;
+      const displaced = renderFailureForOperator(reported);
       log.error(
         "this run failed before the SFTP server's host key was refused. " +
           "Confirm that key with the server's administrator before you act " +
           "on this first failure: " +
-          (remedy === undefined ? displaced : `${displaced}\n${remedy}`),
+          (authenticationStep === undefined
+            ? displaced
+            : `${displaced}\n${authenticationStep}`),
       );
     }
     // The single failure terminal event for an organic (non-signal) fault,
