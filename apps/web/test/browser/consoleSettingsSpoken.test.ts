@@ -23,6 +23,7 @@ import {
 import { ARRIVAL_DELAY_MS } from "@components/useDeferredAnnouncement";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { ConsoleLobby } from "@console/ConsoleLobby";
+import { CredentialSourceField } from "@console/CredentialSourceField";
 import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
 import { ExchangeFilesCard } from "@exchange/ExchangeFilesCard";
 import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
@@ -43,6 +44,7 @@ import { listenForStatus } from "./spokenStatus";
 import { openDisclosure } from "./collapsePanels";
 
 import type { ReceiptsDraft } from "@psi/receiptsModel";
+import type { SftpCredentialSource } from "@console/sftpConnectionForm";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
 // What the console's settings, credential and file controls say after a press:
@@ -312,6 +314,54 @@ test("a partner who may not reach the coordination server is spoken of after the
   spoken.stop();
 });
 
+test.each<{ button: string; source: SftpCredentialSource }>([
+  {
+    button: "Choose a different file",
+    source: {
+      kind: "mount",
+      mount: "secrets",
+      subPath: ["partner-password"],
+    },
+  },
+  {
+    button: "Edit pasted value",
+    source: { kind: "raw", value: "placeholder" },
+  },
+])(
+  "a credential's error that is an alert is still the description of $button",
+  async ({ button: name, source }) => {
+    const error = "That credential was refused.";
+    function Card() {
+      const [shown, setShown] = useState<string>();
+      return createElement(
+        "div",
+        null,
+        createElement(CredentialSourceField, {
+          source,
+          error: shown,
+          onWindows: false,
+          pickerOpen: false,
+          onPickerOpen: () => undefined,
+          onPickerClose: () => undefined,
+          onChange: () => undefined,
+        }),
+        createElement("button", { onClick: () => setShown(error) }, "Refuse"),
+      );
+    }
+    app.render(createElement(Card));
+    if (source.kind === "raw")
+      await button("Hide paste-the-value fallback").click();
+    await button("Refuse").click();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(error);
+    await expect.element(button(name)).toHaveAccessibleDescription(error);
+    // VoiceOver reads no description from an element with a live role.
+    const described = button(name).element().getAttribute("aria-describedby")!;
+    expect(document.getElementById(described)!.hasAttribute("role")).toBe(
+      false,
+    );
+  },
+);
+
 describe("the coordination server's address, refused", () => {
   const address = page.getByLabelText("Coordination server or web app address");
 
@@ -365,6 +415,36 @@ describe("the coordination server's address, refused", () => {
     await flushPendingUpdates();
     await expect.element(relayUrl).toHaveFocus();
     await expect.element(page.getByRole("alert")).toHaveTextContent(reason);
+  });
+
+  test("stays the text it was when Done refuses a relay", async () => {
+    const reason = "That address names no coordination server.";
+    stubConsoleJobApi({
+      routes: {
+        "PUT /api/jobs/webrtc": { status: 400, body: { error: reason } },
+      },
+    });
+    app.render(
+      createElement(SignalingServerCard, {
+        server: null,
+        onSet: () => undefined,
+        onCleared: () => undefined,
+      }),
+    );
+    await userEvent.fill(address, "https://wrong.example");
+    await button(/^Set address/).click();
+    await expect.element(address).toHaveFocus();
+    const shown = page.getByText(reason).element();
+    await button("Set a relay").click();
+    await userEvent.fill(
+      page.getByLabelText("Relay (TURN) servers, optional"),
+      "not a relay",
+    );
+    await button("Done").click();
+    await expect.element(page.getByRole("alert")).toBeInTheDocument();
+    await expect.element(page.getByRole("alert")).not.toHaveTextContent(reason);
+    expect(page.getByText(reason).element()).toBe(shown);
+    expect(shown.closest("[role=alert]")).toBeNull();
   });
 
   test("leaves the focus on a relay that does not read", async () => {

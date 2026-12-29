@@ -291,9 +291,12 @@ export function SignalingServerCard({
   const { fieldRef, focusFieldNext } = useOpenCloseFocus<HTMLInputElement>();
   const formRef = useRef<HTMLDivElement>(null);
   const [focusError, setFocusError] = useState(false);
-  // Whether the last refusal gave its field the focus. Where it did not, its
-  // text is an alert.
-  const [errorTakesFocus, setErrorTakesFocus] = useState(false);
+  // Whether the address's error, and those of the relay fields, are left to the
+  // field with the focus to read. Where not, they are alerts. Done in the relay
+  // fields changes the second alone, so that an address's error already on the
+  // page is not spoken again.
+  const [addressTakesFocus, setAddressTakesFocus] = useState(false);
+  const [relayTakesFocus, setRelayTakesFocus] = useState(false);
   const pressedSetRef = useRef<Element>(null);
   useEffect(() => {
     if (!focusError) return;
@@ -321,14 +324,15 @@ export function SignalingServerCard({
 
   function focusRefused() {
     const takesFocus = focusNotMovedFrom(pressedSetRef.current);
-    setErrorTakesFocus(takesFocus);
+    setAddressTakesFocus(takesFocus);
+    setRelayTakesFocus(takesFocus);
     setFocusError(takesFocus);
   }
 
   function closeRelay() {
     const read = ownRelayFromDraft(relay);
     if (!read.ok) {
-      setErrorTakesFocus(false);
+      setRelayTakesFocus(false);
       setRelayProblems(relayProblemsOf(read));
       return;
     }
@@ -504,12 +508,12 @@ export function SignalingServerCard({
         value={address}
         onChange={(event) => setAddress(event.currentTarget.value)}
         error={refusal}
-        errorProps={errorTakesFocus ? {} : { role: "alert" }}
+        errorProps={addressTakesFocus ? {} : { role: "alert" }}
       />
       <OwnRelayFields
         relay={relay}
         problems={relayProblems}
-        errorTakesFocus={errorTakesFocus}
+        errorTakesFocus={relayTakesFocus}
         open={relayOpen}
         onChange={changeRelay}
         onOpen={() => setRelayOpen(true)}

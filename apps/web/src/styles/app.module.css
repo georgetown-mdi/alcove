@@ -1572,6 +1572,11 @@
     min-width: max-content;
   }
 
+  /* A long name breaks, so that it does not push the button out of view. */
+  .fileList td:first-child {
+    overflow-wrap: anywhere;
+  }
+
   .fileList :global(.mantine-Button-root) {
     height: auto;
     min-height: var(--button-height);
@@ -1583,7 +1588,7 @@
   }
 }
 
-/* Breaks a file's name only where it would not fit beside the other columns. */
+/* The narrowest widths leave no room for the other columns' words whole. */
 @media (max-width: 360px) {
   .fileList td {
     overflow-wrap: anywhere;

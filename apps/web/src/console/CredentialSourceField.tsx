@@ -16,6 +16,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { pastedCredentialEndsWithContainer } from "@psi/jobClient/sftpAuthoringClient";
 
 import { BusyButton } from "@components/BusyButton";
+import { FieldError } from "@components/FieldError";
 import { StatusRegion } from "@components/StatusRegion";
 import styles from "@styles/app.module.css";
 
@@ -92,6 +93,10 @@ export function CredentialSourceField({
 
   const errorOnReference = picked === undefined && !pasteActive;
   const errorOnPaste = pasteActive && pasteOpen;
+  const errorAlone = error !== undefined && !errorOnReference && !errorOnPaste;
+  // An error on its own cannot be tabbed to, so the button that changes the
+  // chosen value is described by it.
+  const describedByError = errorAlone ? errorId : undefined;
 
   const [endsWithContainer, setEndsWithContainer] = useState(false);
   useEffect(() => {
@@ -186,6 +191,7 @@ export function CredentialSourceField({
           style={{ alignSelf: "flex-start" }}
           ref={triggerRef}
           onClick={onPickerOpen}
+          aria-describedby={picked !== undefined ? describedByError : undefined}
         >
           {picked !== undefined
             ? "Choose a different file"
@@ -216,6 +222,9 @@ export function CredentialSourceField({
             className={styles.wrapLabel}
             onClick={togglePaste}
             aria-expanded={pasteOpen}
+            aria-describedby={
+              !pasteOpen && pastedValue !== "" ? describedByError : undefined
+            }
           >
             {pasteOpen
               ? "Hide paste-the-value fallback"
@@ -263,8 +272,9 @@ export function CredentialSourceField({
           />
         </Collapse>
       </div>
-      {error !== undefined && !errorOnReference && !errorOnPaste && (
+      {errorAlone && (
         <Text
+          component={FieldError}
           id={errorId}
           size="sm"
           c="error"

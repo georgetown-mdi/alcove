@@ -978,11 +978,44 @@ describe("console SFTP connection authoring", () => {
       )
       .toHaveFocus();
     expect(page.getByRole("alert").query()).toBeNull();
+    await expect
+      .element(
+        passphrase.getByRole("button", { name: "Choose a different file" }),
+      )
+      .toHaveAccessibleDescription(PASSPHRASE_REQUIRES_PRIVATE_KEY);
     expect(api.captured.some((request) => request.method === "PUT")).toBe(
       false,
     );
     await passphrase.getByRole("button", { name: "Clear" }).click();
     await expect.element(passphrase).not.toBeInTheDocument();
+  });
+
+  test("a collapsed pasted passphrase under a password describes the button that edits it", async () => {
+    stubJobApi();
+    app.render(createElement(ConsoleInviterScreen));
+    await reachReviewCreate();
+    await openAndFillForm();
+    await userEvent.fill(
+      page.getByLabelText("File reference"),
+      "@/run/secrets/partner-key",
+    );
+    await page.getByRole("radio", { name: "Private key" }).click();
+    const passphrase = page.getByRole("group", { name: "Key passphrase" });
+    await passphrase
+      .getByRole("button", { name: "Or paste the value instead" })
+      .click();
+    await userEvent.fill(
+      passphrase.getByLabelText("Paste value"),
+      "placeholder phrase",
+    );
+    await passphrase
+      .getByRole("button", { name: "Hide paste-the-value fallback" })
+      .click();
+    await page.getByRole("radio", { name: "Password" }).click();
+    await page.getByRole("button", { name: "Save connection" }).click();
+    await expect
+      .element(passphrase.getByRole("button", { name: "Edit pasted value" }))
+      .toHaveAccessibleDescription(PASSPHRASE_REQUIRES_PRIVATE_KEY);
   });
 
   test("a signing fingerprint is caught before any PUT", async () => {

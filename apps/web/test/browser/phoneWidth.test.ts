@@ -96,6 +96,35 @@ describe.each([
     expect(pastItsBox(table.element())).toBe(0);
   });
 
+  test("the console's file list breaks a long file name, so its button stays in the box", async () => {
+    await page.viewport(width, 800);
+    const long = "hospital_admissions_2026.csv";
+    stubConsoleJobApi({
+      inputs: {
+        configured: true,
+        files: [CLIENTS_FILE, { ...CLIENTS_FILE, name: long }],
+      },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    const select = page.getByRole("button", { name: `Select ${long}` });
+    await expect.element(select).toBeVisible();
+    const table = page.getByRole("table", { name: "Files in your folder" });
+    expect(pastItsBox(table.element())).toBe(0);
+    const box = table.element().parentElement!.getBoundingClientRect();
+    expect(select.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      box.right,
+    );
+    if (width === 390) {
+      const name = document.createRange();
+      name.selectNodeContents(
+        table
+          .getByRole("cell", { name: CLIENTS_FILE.name, exact: true })
+          .element().firstChild!,
+      );
+      expect(name.getClientRects()).toHaveLength(1);
+    }
+  });
+
   test("the step box stands clear of the top bar's edges with a label of two lines", async () => {
     await page.viewport(width, 800);
     app.render(
