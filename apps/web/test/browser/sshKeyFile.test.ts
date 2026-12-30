@@ -4,14 +4,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
+import { BrowserSshAuthenticationRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { connectBrowserSsh } from "@psi/transport/browserSsh/browserSshClient";
 import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
-
-import {
-  SshClientSession,
-  SshProtocolExtensionNames,
-} from "@psi/transport/browserSsh/sshLibrary";
-import { BrowserSshAuthenticationRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 
 import { READABLE_KEY_FILES, refusedKeyFiles } from "../sshKeyFileCases";
 import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
@@ -49,17 +44,12 @@ const keyFileTest = test.skipIf(!(await commands.sshKeyFileToolsAvailable()));
 
 const cleanups: Array<() => Promise<void>> = [];
 let signatures: number;
-/** The hash of each RSA signature. */
-let rsaHashes: Array<string>;
 
 beforeEach(() => {
   signatures = 0;
-  rsaHashes = [];
   const sign = crypto.subtle.sign.bind(crypto.subtle);
   vi.spyOn(crypto.subtle, "sign").mockImplementation((...args) => {
     signatures += 1;
-    const { name, hash } = args[1].algorithm as RsaHashedKeyAlgorithm;
-    if (name === "RSASSA-PKCS1-v1_5") rsaHashes.push(hash.name);
     return sign(...args);
   });
 });
@@ -118,62 +108,19 @@ sshTest.for([
   },
 );
 
-/** Sign in with a new RSA key file to an sshd that takes only `algorithm`, and
- * give the error where it is refused. */
-async function rsaSignIn(algorithm: string): Promise<unknown> {
-  const target = await startTarget([`PubkeyAcceptedAlgorithms ${algorithm}`]);
-  const key = await authorizedFileKey(target, { kind: "rsa" });
-  try {
-    const session = await connectBrowserSsh({
+sshTest(
+  "tries an sshd that takes only rsa-sha2-256 once, and names rsa-sha2-512 in the refusal",
+  async () => {
+    const target = await startTarget(["PubkeyAcceptedAlgorithms rsa-sha2-256"]);
+    const error = await connectBrowserSsh({
       relayUrl: target.relayUrl,
       username: target.username,
-      key,
+      key: await authorizedFileKey(target, { kind: "rsa" }),
       onHostKey: () => true,
-    });
-    await session.close();
-    return undefined;
-  } catch (error) {
-    return error;
-  }
-}
-
-sshTest("signs in to an sshd that takes only rsa-sha2-512", async () => {
-  expect(await rsaSignIn("rsa-sha2-512")).toBeUndefined();
-  expect(rsaHashes).toEqual(["SHA-512"]);
-});
-
-sshTest(
-  "signs in to an sshd that takes only rsa-sha2-256, where its list says so",
-  async () => {
-    const session = Object.getPrototypeOf(
-      SshClientSession.prototype,
-    ) as SshClientSession;
-    vi.spyOn(session, "protocolExtensions", "get").mockReturnValue(
-      new Map([
-        [
-          SshProtocolExtensionNames.serverSignatureAlgorithms,
-          "ssh-ed25519,rsa-sha2-256",
-        ],
-      ]),
-    );
-    expect(await rsaSignIn("rsa-sha2-256")).toBeUndefined();
-    expect(rsaHashes).toEqual(["SHA-256"]);
-  },
-);
-
-// OpenSSH 9.2 lists every algorithm it knows, whatever PubkeyAcceptedAlgorithms
-// states, so the client cannot tell that it takes rsa-sha2-256 alone.
-sshTest(
-  "tries an sshd that takes only rsa-sha2-256 once, and names the algorithm where it is refused",
-  async () => {
-    const error = await rsaSignIn("rsa-sha2-256");
-    expect(signatures).toBe(1);
-    if (rsaHashes[0] === "SHA-256") {
-      expect(error).toBeUndefined();
-      return;
-    }
+    }).catch((reason: unknown) => reason);
     expect(error).toBeInstanceOf(BrowserSshAuthenticationRefusedError);
     expect((error as Error).message).toContain("rsa-sha2-512");
+    expect(signatures).toBe(1);
   },
 );
 

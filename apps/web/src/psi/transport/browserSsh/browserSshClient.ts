@@ -15,14 +15,10 @@ import {
   CommandRequestMessage,
   SshAuthenticationType,
   SshClientSession,
-  SshProtocolExtensionNames,
 } from "./sshLibrary";
-import { KEY_FILE_KINDS, KeyFileKeyPair, RSA_SHA256 } from "./keyFileKeyPair";
-import {
-  createBrowserSshConfiguration,
-  signInWithRsaSha256,
-} from "./sshSessionConfiguration";
+import { KeyFileKeyPair } from "./keyFileKeyPair";
 import { SshRelayStream } from "./sshRelayStream";
+import { createBrowserSshConfiguration } from "./sshSessionConfiguration";
 
 import type { BrowserSshSignInKey } from "./browserSshErrors";
 import type { NonExtractableEcdsaP256KeyPair } from "./nonExtractableEcdsaKey";
@@ -236,52 +232,18 @@ function authenticateClient(
   });
 }
 
-const AUTHENTICATION_SERVICE = "ssh-userauth";
-
-/**
- * Choose what a key file's RSA key signs as, before it signs: rsa-sha2-256
- * where the server's `server-sig-algs` list (RFC 8308) has it and not
- * rsa-sha2-512, and rsa-sha2-512 otherwise. A server sends the list ahead of
- * its answer to the service request, so this waits for that answer, which the
- * library's own sign-in does not. Gives whether the key signs as rsa-sha2-512.
- */
-async function chooseRsaSignature(session: SshClientSession): Promise<boolean> {
-  await Promise.race([
-    session.requestService(AUTHENTICATION_SERVICE),
-    new Promise<never>((_resolve, reject) => {
-      session.onClosed(({ message, error }) =>
-        reject(error ?? new Error(message)),
-      );
-    }),
-  ]);
-  // Else the library requests the service again.
-  session.activateService(AUTHENTICATION_SERVICE);
-  const accepted = session.protocolExtensions
-    ?.get(SshProtocolExtensionNames.serverSignatureAlgorithms)
-    ?.split(",");
-  if (
-    accepted === undefined ||
-    accepted.includes(KEY_FILE_KINDS.rsa.signatureName) ||
-    !accepted.includes(RSA_SHA256.signatureName)
-  )
-    return true;
-  signInWithRsaSha256(session.config);
-  return false;
-}
-
 /** The error for a sign-in the server refused. */
 function signInRefusal(
   session: BrowserSshClientSession,
   username: string,
   credential: BrowserSshCredential,
-  signedRsaSha512: boolean,
 ): Error {
   const kind = signInCredentialKind(credential);
   if (kind !== "password")
     return new BrowserSshAuthenticationRefusedError(
       username,
       kind,
-      signedRsaSha512,
+      credential.key instanceof KeyFileKeyPair && credential.key.kind === "rsa",
     );
   return session.methodsServerOffered?.includes("password") === false
     ? new BrowserSshPasswordNotOfferedError(username)
@@ -348,10 +310,6 @@ export async function connectBrowserSsh(
       throw new BrowserSshHostKeyRefusedError();
     const acceptedHostKey = hostKey;
     setSigningIn(true);
-    const isRsaKeyFile =
-      options.key instanceof KeyFileKeyPair && options.key.kind === "rsa";
-    const signsRsaSha512 = isRsaKeyFile && (await chooseRsaSignature(session));
-    signal?.throwIfAborted();
     const authenticated = await authenticateClient(
       session,
       options.username,
@@ -360,12 +318,7 @@ export async function connectBrowserSsh(
     signal?.throwIfAborted();
     setSigningIn(false);
     if (!authenticated) {
-      refusal = signInRefusal(
-        session,
-        options.username,
-        options,
-        signsRsaSha512,
-      );
+      refusal = signInRefusal(session, options.username, options);
       throw refusal;
     }
     const channel = await session.openChannel("session");

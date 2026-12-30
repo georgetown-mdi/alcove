@@ -839,9 +839,7 @@ choose to save it. The code is
   - `method: "key-file"`, with the private `CryptoKey`, its `kind`, and the SSH
     public-key blob. The key is the one a key file's read gives, which is not
     extractable ([Browser SSH key files](#browser-ssh-key-files)); the file, its
-    text, its name and its passphrase are not stored. An RSA key is stored as its
-    two imports, the second as `rsaSha256Key`, and one stored without it is
-    refused rather than used.
+    text, its name and its passphrase are not stored.
   - `method: "password"`, with the password as plain text.
   - No `method`, with an ECDSA P-256 `CryptoKeyPair` whose private key is not
     extractable: the key an earlier build made for each saved SFTP exchange. A
@@ -1275,17 +1273,11 @@ retry, and a saved SFTP exchange's page offers it for its runs
 - **What it reads.** Ed25519, RSA, and ECDSA over P-256, P-384 and P-521, in
   OpenSSH's format (`openssh-key-v1`), PKCS#8, and the older PEM forms, PKCS#1
   for RSA and SEC1 for ECDSA.
-- **What an RSA key signs as.** `rsa-sha2-256` where the server's
-  `server-sig-algs` list (RFC 8308) has it and not `rsa-sha2-512`, and
-  `rsa-sha2-512` otherwise, also where the server sends no list. The client
-  waits for the server's answer to the service request, which the list comes
-  ahead of, then signs once: a refusal is never followed by the other algorithm.
-  WebCrypto binds an RSA key to one hash at import, so the key is imported
-  twice. Stated limit: OpenSSH's sshd can list algorithms its
-  `PubkeyAcceptedAlgorithms` refuses (9.2 lists every one it knows, driven on
-  2026-12-30), so one that takes `rsa-sha2-256` alone still refuses the key. The
-  message of a refused `rsa-sha2-512` signature therefore names that algorithm
-  for the server's administrator to check.
+- **What an RSA key signs as.** `rsa-sha2-512` only. A server that takes only
+  `rsa-sha2-256` refuses it, and the refusal's message names `rsa-sha2-512` for
+  the server's administrator to check. The server's `server-sig-algs` list
+  (RFC 8308) does not show this case: OpenSSH 9.2p1 limited to `rsa-sha2-256`
+  still lists both (driven on 2026-12-30).
 - **Protected files.** An OpenSSH file under `bcrypt` with AES-CTR, AES-CBC or
   AES-GCM; a PKCS#8 file under PBES2 with PBKDF2 (HMAC with SHA-1, SHA-256,
   SHA-384 or SHA-512) and AES-CBC; and an older PEM file under AES-CBC, whose
@@ -1327,9 +1319,9 @@ retry, and a saved SFTP exchange's page offers it for its runs
   Firefox imports an ECDSA key whose file states a wrong public point, and gives
   back that point, so the comparison passes there; the server then refuses the
   sign-in.
-- **The key it gives.** The session's `CryptoKey`, and an RSA key's second one,
-  are not extractable, and WebCrypto refuses to export them. They live in the
-  page's memory, unless they are saved for an exchange.
+- **The key it gives.** The session's `CryptoKey` is not extractable, and
+  WebCrypto refuses to export it. It lives in the page's memory, unless it is
+  saved for an exchange.
 - **bcrypt runs in a worker**
   (`apps/web/src/psi/workers/bcryptPbkdf.worker.ts`), so the page stays
   responsive, and an abort ends the worker.
@@ -1353,26 +1345,24 @@ retry, and a saved SFTP exchange's page offers it for its runs
 - **Measured in.** Playwright's builds of Chromium 161.0.8219.4, Firefox 162.0.1
   and WebKit 27.2, on 2026-12-30: in each, 58 files of the kinds and formats
   above were read, gave their own public key, and signed in to OpenSSH's sshd.
-  Safari itself is not measured. The RSA files signed as `rsa-sha2-512`.
+  Safari itself is not measured.
 
 **Held by**: `apps/web/test/unit/psi/browserSsh/sshKeyFile.test.ts` (each kind
 and format, each refusal, each bound at its value and one past it, a few hundred
 seeded damages a kind, each copy of the public key changed, bytes and elements
 left over in each format, a refusal by WebCrypto at each call a read makes, no
 further call by a read ended during any of them,
-signatures checked by `node:crypto`, with an RSA key's under each hash, no message
+signatures checked by `node:crypto`, no message
 quoting a damaged file, and, after a read of each format accepted or refused, no
 run of the file (but its public key and its format's fixed bytes), its private
 numbers, the passphrase or a derived key in any buffer the read copied, filled
 or exchanged with the platform);
-`browserSshRsaSignature.test.ts` beside it (which algorithm an RSA key signs as
-for each list, and one signature whether accepted or refused); `bcryptPbkdf.test.ts`
-beside it (the derivation against the `bcrypt-pbkdf`
+`bcryptPbkdf.test.ts` beside it (the derivation against the `bcrypt-pbkdf`
 package, and MD5 against `node:crypto`); `apps/web/test/browser/sshKeyFile.test.ts`
 (each format, cipher and derivation read in Chromium, a sign-in to OpenSSH's sshd
-with each kind, one limited to each RSA algorithm, no signature before the host key is
-accepted on the first connection and on a retry, an abort ending the worker, and
-nothing written, logged or sent on success or on any refusal);
+with each kind, the refusal by one that takes only `rsa-sha2-256`, no signature
+before the host key is accepted on the first connection and on a retry, an abort
+ending the worker, and nothing written, logged or sent on success or on any refusal);
 `apps/web/test/browser/sftpSignInFields.test.ts` (the page's control: refusals
 shown, a wrong passphrase, Cancel, and a choice made during a read);
 `apps/web/test/browser/acceptHostedSftp.test.ts` (no sign-in where the server's

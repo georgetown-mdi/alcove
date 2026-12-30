@@ -3,10 +3,6 @@ import { createPublicKey, verify } from "node:crypto";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { mulberry32 } from "@alcove/testkit/mulberry32";
 
-import {
-  BrowserSshKeyFileError,
-  BrowserSshVerifyOnlyError,
-} from "@psi/transport/browserSsh/browserSshErrors";
 import { Buffer, SshDataReader } from "@psi/transport/browserSsh/sshLibrary";
 import {
   DER,
@@ -21,13 +17,14 @@ import {
   readSshKeyFile,
 } from "@psi/transport/browserSsh/sshKeyFile";
 import {
-  createBrowserSshConfiguration,
-  signInWithRsaSha256,
-} from "@psi/transport/browserSsh/sshSessionConfiguration";
+  KeyFileKeyPair,
+  KeyFileSigningAlgorithm,
+} from "@psi/transport/browserSsh/keyFileKeyPair";
 import { BcryptWorkerFailedError } from "@psi/workers/bcryptPbkdfWorkerClient";
+import { BrowserSshKeyFileError } from "@psi/transport/browserSsh/browserSshErrors";
 import { KEY_FILE_MAX_PBKDF2_ITERATIONS } from "@psi/transport/browserSsh/keyFileCiphers";
-import { KeyFileKeyPair } from "@psi/transport/browserSsh/keyFileKeyPair";
 import { bcryptPbkdf } from "@psi/transport/browserSsh/bcryptPbkdf";
+import { createBrowserSshConfiguration } from "@psi/transport/browserSsh/sshSessionConfiguration";
 
 import {
   KEY_FILE_KIND_NAMES,
@@ -97,17 +94,11 @@ toolTest.for(READABLE_KEY_FILES)("reads %s", async ([, spec]) => {
   const key = await read(file.text, spec.encrypted ? KEY_FILE_PASSPHRASE : "");
   expect(key.kind).toBe(spec.kind);
   expect(base64(key.publicKeyBlob)).toBe(blobOf(file));
-  const held = [key.privateKey, key.rsaSha256Key].filter(
-    (privateKey) => privateKey !== undefined,
-  );
-  expect(held).toHaveLength(spec.kind === "rsa" ? 2 : 1);
-  for (const privateKey of held) {
-    expect(privateKey.extractable).toBe(false);
-    for (const format of ["pkcs8", "jwk"] as const)
-      await expect(
-        crypto.subtle.exportKey(format, privateKey),
-      ).rejects.toThrow();
-  }
+  expect(key.privateKey.extractable).toBe(false);
+  for (const format of ["pkcs8", "jwk"] as const)
+    await expect(
+      crypto.subtle.exportKey(format, key.privateKey),
+    ).rejects.toThrow();
 });
 
 /** The public key of an SSH blob, for `node:crypto` to verify with. */
@@ -137,7 +128,6 @@ describe("signing", () => {
   toolTest.for([
     ["ed25519", "ssh-ed25519", null],
     ["rsa", "rsa-sha2-512", "sha512"],
-    ["rsa", "rsa-sha2-256", "sha256"],
     ["ecdsa-p256", "ecdsa-sha2-nistp256", "sha256"],
     ["ecdsa-p384", "ecdsa-sha2-nistp384", "sha384"],
     ["ecdsa-p521", "ecdsa-sha2-nistp521", "sha512"],
@@ -145,11 +135,10 @@ describe("signing", () => {
     "%s signs as %s, the algorithm the session picks for it",
     async ([kind, name, hash]) => {
       const key = await read(makeSshKeyFile({ kind }).text);
-      const config = createBrowserSshConfiguration();
-      if (name === "rsa-sha2-256") signInWithRsaSha256(config);
-      const algorithm = config.publicKeyAlgorithms.find(
-        (entry) => entry?.keyAlgorithmName === key.keyAlgorithmName,
-      );
+      const algorithm =
+        createBrowserSshConfiguration().publicKeyAlgorithms.find(
+          (entry) => entry?.keyAlgorithmName === key.keyAlgorithmName,
+        );
       expect(algorithm?.name).toBe(name);
       const data = Buffer.from("example session data");
       const signature = await algorithm!.createSigner(key).sign(data);
@@ -173,20 +162,7 @@ describe("signing", () => {
     },
   );
 
-  test("moving rsa-sha2-256 ahead leaves every other entry in its place", () => {
-    const config = createBrowserSshConfiguration();
-    signInWithRsaSha256(config);
-    expect(config.publicKeyAlgorithms.map((entry) => entry?.name)).toEqual([
-      "ssh-ed25519",
-      "ecdsa-sha2-nistp256",
-      "ecdsa-sha2-nistp384",
-      "ecdsa-sha2-nistp521",
-      "rsa-sha2-256",
-      "rsa-sha2-512",
-    ]);
-  });
-
-  toolTest("only the two RSA entries sign with an RSA key", async () => {
+  toolTest("no entry but rsa-sha2-512 signs with an RSA key", async () => {
     const key = await read(makeSshKeyFile({ kind: "rsa" }).text);
     const algorithms = createBrowserSshConfiguration().publicKeyAlgorithms;
     const signing = algorithms.filter((algorithm) => {
@@ -198,49 +174,10 @@ describe("signing", () => {
     });
     expect(signing.map((algorithm) => algorithm?.name)).toEqual([
       "rsa-sha2-512",
-      "rsa-sha2-256",
     ]);
-    await expect(key.sign(new Uint8Array(1), "ssh-ed25519")).rejects.toThrow(
-      BrowserSshVerifyOnlyError,
-    );
-  });
-
-  test("an RSA key pair takes its two imports, each for its own hash", async () => {
-    const imported = async (hash: string, extractable = false) =>
-      (
-        await crypto.subtle.generateKey(
-          {
-            name: "RSASSA-PKCS1-v1_5",
-            modulusLength: 2048,
-            publicExponent: new Uint8Array([1, 0, 1]),
-            hash,
-          },
-          extractable,
-          ["sign", "verify"],
-        )
-      ).privateKey;
-    const [sha512, sha256] = [
-      await imported("SHA-512"),
-      await imported("SHA-256"),
-    ];
-    const blob = new Uint8Array(1);
-    const pair = (privateKey: CryptoKey, second?: CryptoKey) => () =>
-      new KeyFileKeyPair("rsa", privateKey, blob, second);
-    expect(pair(sha512, sha256)).not.toThrow();
-    expect(pair(sha512)).toThrow("not of the kind");
-    expect(pair(sha256, sha512)).toThrow("not of the kind");
-    expect(pair(sha512, sha512)).toThrow("not of the kind");
-    expect(pair(sha512, await imported("SHA-256", true))).toThrow(
-      "must not be extractable",
-    );
-    const { privateKey } = await crypto.subtle.generateKey(
-      { name: "ECDSA", namedCurve: "P-256" },
-      false,
-      ["sign", "verify"],
-    );
-    expect(
-      () => new KeyFileKeyPair("ecdsa-p256", privateKey, blob, sha256),
-    ).toThrow("not of the kind");
+    expect(() =>
+      new KeyFileSigningAlgorithm(algorithms.at(-1)!).createSigner(key),
+    ).toThrow("rsa-sha2-256");
   });
 
   test("a key pair takes no extractable key and none of another kind", async () => {
@@ -292,26 +229,12 @@ describe("refusals", () => {
     },
   );
 
-  toolTest.for([
-    ["ecdsa-p256", 1],
-    ["ed25519", 1],
-    ["rsa", 1],
-    ["rsa", 2],
-  ] as const)(
-    "a whole %s file whose import %i WebCrypto refuses is not called damaged, and keeps the cause",
-    async ([kind, refusedImport]) => {
+  toolTest.for(["ecdsa-p256", "ed25519", "rsa"] as const)(
+    "a whole %s file whose key WebCrypto refuses to import is not called damaged, and keeps the cause",
+    async (kind) => {
       const { text } = makeSshKeyFile({ kind });
-      const importKey = crypto.subtle.importKey.bind(crypto.subtle) as (
-        ...args: Array<unknown>
-      ) => Promise<CryptoKey>;
       const cause = new DOMException("no reason", "DataError");
-      let imports = 0;
-      vi.spyOn(crypto.subtle, "importKey").mockImplementation((...args) => {
-        imports += 1;
-        return imports === refusedImport
-          ? Promise.reject(cause)
-          : importKey(...args);
-      });
+      vi.spyOn(crypto.subtle, "importKey").mockRejectedValue(cause);
       const error = await refusalOf(read(text));
       expect(error.refusal).toBe("not-imported");
       expect(error.message).toBe(

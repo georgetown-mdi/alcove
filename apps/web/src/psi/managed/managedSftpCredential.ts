@@ -43,8 +43,6 @@ export type ManagedSftpCredential =
       privateKey: CryptoKey;
       /** The SSH wire-format public-key blob. */
       publicKeyBlob: Uint8Array<ArrayBuffer>;
-      /** An RSA key's second import, which signs as rsa-sha2-256. */
-      rsaSha256Key?: CryptoKey;
     }
   | { method: "password"; password: string };
 
@@ -98,28 +96,22 @@ function isPrivateKey(value: unknown): value is CryptoKey {
  * can use. The value an earlier build stored for its own key names no
  * `method`. */
 function credentialOf(raw: unknown): ManagedSftpCredential | undefined {
-  const { method, password, kind, privateKey, publicKey } = (raw ??
-    {}) as Record<string, unknown>;
-  const { publicKeyBlob, rsaSha256Key } = (raw ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const { method, password, kind, privateKey, publicKey, publicKeyBlob } =
+    (raw ?? {}) as Record<string, unknown>;
   if (method === "password")
     return typeof password === "string" && password !== ""
       ? { method, password }
       : undefined;
   if (!isPrivateKey(privateKey)) return undefined;
-  if (method === "key-file") {
-    if (!(publicKeyBlob instanceof Uint8Array)) return undefined;
-    const held = {
-      method,
-      kind: kind as KeyFileKind,
-      privateKey,
-      publicKeyBlob: new Uint8Array(publicKeyBlob),
-    } as const;
-    if (kind !== "rsa") return held;
-    return isPrivateKey(rsaSha256Key) ? { ...held, rsaSha256Key } : undefined;
-  }
+  if (method === "key-file")
+    return publicKeyBlob instanceof Uint8Array
+      ? {
+          method,
+          kind: kind as KeyFileKind,
+          privateKey,
+          publicKeyBlob: new Uint8Array(publicKeyBlob),
+        }
+      : undefined;
   return method === undefined &&
     publicKey instanceof CryptoKey &&
     publicKey.type === "public"
@@ -170,9 +162,6 @@ export async function rememberManagedSftpCredential(
           privateKey: given.key.privateKey,
           // A copy: storing a view would store the whole buffer behind it.
           publicKeyBlob: new Uint8Array(given.key.publicKeyBlob),
-          ...(given.key.rsaSha256Key !== undefined && {
-            rsaSha256Key: given.key.rsaSha256Key,
-          }),
         };
   void requestPersistentStorage();
   return await runTransaction(
@@ -246,16 +235,9 @@ export async function managedSshCredential(
     case "key-file": {
       const { KeyFileKeyPair } =
         await import("../transport/browserSsh/keyFileKeyPair");
-      const { kind, privateKey, publicKeyBlob, rsaSha256Key } = credential;
+      const { kind, privateKey, publicKeyBlob } = credential;
       try {
-        return {
-          key: new KeyFileKeyPair(
-            kind,
-            privateKey,
-            publicKeyBlob,
-            rsaSha256Key,
-          ),
-        };
+        return { key: new KeyFileKeyPair(kind, privateKey, publicKeyBlob) };
       } catch (cause) {
         throw new BrowserSshSignInKeyUnusableError({
           cause,
