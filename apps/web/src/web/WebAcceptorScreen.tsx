@@ -253,6 +253,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
       message: fileRejectionMessage(rejections, {
         maxMb: MAX_FILE_MB,
         noun: "csv",
+        dataFile: true,
         log,
       }),
     });

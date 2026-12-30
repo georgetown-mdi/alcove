@@ -1,9 +1,26 @@
+import {
+  SPREADSHEET_FILE_MESSAGE,
+  isSpreadsheetFileName,
+} from "@alcove/csv/spreadsheetFile";
+
 import type { FileRejection } from "@mantine/dropzone";
 
 const REJECTED_FILE_KINDS = {
   csv: { wrongType: "not a supported file type", choose: "a CSV file" },
   json: { wrongType: "not a JSON file", choose: "a .json file" },
 } as const;
+
+/**
+ * A data-file dropzone's `validator`. The MIME type that admits a CSV on Windows
+ * is also an .xls file's, so the type alone lets a spreadsheet through.
+ */
+export function refuseSpreadsheetFile(
+  file: File,
+): { code: string; message: string } | null {
+  return isSpreadsheetFileName(file.name)
+    ? { code: "spreadsheet-file", message: SPREADSHEET_FILE_MESSAGE }
+    : null;
+}
 
 /**
  * What a dropzone says when it refuses a drop, which it otherwise only marks
@@ -15,11 +32,15 @@ export function fileRejectionMessage(
   {
     maxMb,
     noun,
+    dataFile = false,
     log,
   }: {
     /** The dropzone's `maxSize` bound, in MB. */
     maxMb: number;
     noun: keyof typeof REJECTED_FILE_KINDS;
+    /** Whether the dropzone takes the party's data file, so a drop of
+     * spreadsheets alone is told how to make a CSV of one. */
+    dataFile?: boolean;
     log: { warn: (...args: Array<unknown>) => void };
   },
 ): string {
@@ -29,6 +50,12 @@ export function fileRejectionMessage(
     ),
   );
   log.warn(`rejected ${rejections.length} file(s):`, [...codes]);
+  if (
+    dataFile &&
+    rejections.length > 0 &&
+    rejections.every((rejection) => isSpreadsheetFileName(rejection.file.name))
+  )
+    return SPREADSHEET_FILE_MESSAGE;
   const kind = REJECTED_FILE_KINDS[noun];
   const reasons: Array<string> = [];
   if (codes.has("file-too-large"))

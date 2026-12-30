@@ -10,7 +10,10 @@ import {
 } from "@components/CsvDelimiterField";
 import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
-import { fileRejectionMessage } from "@components/csvIntake";
+import {
+  fileRejectionMessage,
+  refuseSpreadsheetFile,
+} from "@components/csvIntake";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import { fileCardMeta } from "@psi/formatting";
@@ -56,7 +59,14 @@ export function DroppedFileIntake({
   const [refusal, setRefusal] = useState<string>();
   const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
   function handleReject(rejections: Array<FileRejection>) {
-    setRefusal(fileRejectionMessage(rejections, { maxMb, noun: "csv", log }));
+    setRefusal(
+      fileRejectionMessage(rejections, {
+        maxMb,
+        noun: "csv",
+        dataFile: true,
+        log,
+      }),
+    );
   }
   const delimiterUsable = resolveCsvDelimiter(delimiter).ok;
   return (
@@ -79,6 +89,7 @@ export function DroppedFileIntake({
         refusal={refusal}
         onReject={handleReject}
         accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
+        validator={refuseSpreadsheetFile}
         maxSize={MAX_CSV_FILE_BYTES}
         loading={reading}
         mt="md"

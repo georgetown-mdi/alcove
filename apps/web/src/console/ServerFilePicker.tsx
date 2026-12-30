@@ -13,6 +13,10 @@ import {
 } from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
+import {
+  SPREADSHEET_FILE_FINDING,
+  SPREADSHEET_FILE_STEP,
+} from "@alcove/csv/spreadsheetFile";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -63,6 +67,10 @@ const PROFILE_UNAVAILABLE_COPY: Record<
   too_large: {
     title: "This file is too large to read",
     body: "It has a header, field, or line beyond the size this can read. Check that it is a normal CSV, then try another.",
+  },
+  spreadsheet: {
+    title: SPREADSHEET_FILE_FINDING,
+    body: SPREADSHEET_FILE_STEP,
   },
   not_a_csv: {
     title: "This does not look like a CSV",

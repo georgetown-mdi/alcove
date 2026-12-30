@@ -50,6 +50,7 @@ Screen: Step 1 of 3 - Your file
 
 Enter **Your name or agency**. Your partner sees it in the invitation.
 Drag your CSV onto the page, or select it to browse.
+From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV) and check in the saved file that ID numbers and ZIP codes still show their leading zeros.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
 To see how it was read, choose **Show the first rows**.
 If the screen lists **Problems** saying a column "produces no" value "in any row", Alcove found no usable value in that column, so it cannot match on it. Check the column; made-up test values such as `123-45-6789` are rejected. If the column is meant to be empty, tick **May be blank** under it on the next screen.

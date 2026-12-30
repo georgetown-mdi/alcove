@@ -373,6 +373,17 @@ describe("profileJobInput", () => {
     });
   });
 
+  test.each([
+    ["a spreadsheet's name", "cohort.xlsx", "ssn\n111223334\n"],
+    ["a zip's first bytes", "cohort.csv", "PK\u0003\u0004\n"],
+  ])("classifies %s as spreadsheet", async (_, name, content) => {
+    const dir = tempDir("input");
+    fs.writeFileSync(path.join(dir, name), content);
+    await expect(profileJobInput(dir, name, new Set())).rejects.toMatchObject({
+      code: "spreadsheet",
+    });
+  });
+
   test("classifies a single-line ceiling trip as too_large", async () => {
     // A header line with no terminator past the CSV single-line byte ceiling trips
     // the core guard, which the profile pass maps to the too_large code.

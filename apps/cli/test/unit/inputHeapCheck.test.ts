@@ -16,6 +16,7 @@ import {
 import { UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { loadCSVFile } from "@alcove/csv/file";
+import { SPREADSHEET_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import {
@@ -565,6 +566,18 @@ describe("the CLI's input read", () => {
         stdin.mockRestore();
       }
       expect(warn).toHaveBeenCalledTimes(warnings);
+    },
+  );
+});
+
+describe("a spreadsheet as the input", () => {
+  it.each([false, true])(
+    "is refused as bad input, with runsExchange %s",
+    async (runsExchange) => {
+      const file = writeCsv("PK\u0003\u0004\u0014\u0000;\n");
+      const refused = loadInputRows(file, { runsExchange });
+      await expect(refused).rejects.toBeInstanceOf(UsageError);
+      await expect(refused).rejects.toThrow(SPREADSHEET_FILE_MESSAGE);
     },
   );
 });

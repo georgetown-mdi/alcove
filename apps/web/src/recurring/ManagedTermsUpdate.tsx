@@ -10,6 +10,7 @@ import {
   Textarea,
 } from "@mantine/core";
 
+import { SPREADSHEET_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { UsageError } from "@alcove/errors/errors";
 import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
 import { termsDeltaIsEmpty } from "@alcove/core/linkageTermsNegotiation";
@@ -259,13 +260,15 @@ function SentColumnsEditor({
         <NewColumnsFile
           choose={inputFile.choose}
           status={
-            inputFile.chosenUnreadable
-              ? NEW_COLUMNS_FILE_UNREADABLE_TEXT
-              : noneDeclared
-                ? NO_DECLARED_COLUMNS_TEXT
-                : inputFile.chosenHadNoNewColumns
-                  ? NO_NEW_COLUMNS_TEXT
-                  : undefined
+            inputFile.chosenSpreadsheet
+              ? SPREADSHEET_FILE_MESSAGE
+              : inputFile.chosenUnreadable
+                ? NEW_COLUMNS_FILE_UNREADABLE_TEXT
+                : noneDeclared
+                  ? NO_DECLARED_COLUMNS_TEXT
+                  : inputFile.chosenHadNoNewColumns
+                    ? NO_NEW_COLUMNS_TEXT
+                    : undefined
           }
         />
       ) : (

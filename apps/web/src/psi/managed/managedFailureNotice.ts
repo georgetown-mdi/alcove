@@ -21,6 +21,7 @@ import {
   TERMS_DIFFER_PLAN,
 } from "@alcove/failure-causes/termsDifference";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
+import { SPREADSHEET_FILE_STEP } from "@alcove/csv/spreadsheetFile";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
@@ -338,6 +339,16 @@ export function oversizedInputText(): ManagedFailureText {
       "takes larger files.",
     sent: "nothing-left",
     tag: "oversized",
+  };
+}
+
+/** The input file is a spreadsheet, by its name or its first bytes. */
+export function spreadsheetInputText(): ManagedFailureText {
+  return {
+    cause: "Your input file is a spreadsheet, not a CSV.",
+    step: SPREADSHEET_FILE_STEP,
+    sent: "nothing-left",
+    tag: "spreadsheet",
   };
 }
 

@@ -11,6 +11,10 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import {
+  SPREADSHEET_FILE_STEP,
+  SpreadsheetFileError,
+} from "@alcove/csv/spreadsheetFile";
 import { describe, expect, test, vi } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
@@ -408,6 +412,24 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       throw new Error("expected the input alert state");
     expect(recorded.message).toContain(said);
     expect(recorded.message).not.toContain("maximum");
+  });
+
+  test("a spreadsheet as the input file says to save it as CSV", () => {
+    const failure = classifyAgainstOneRecord(
+      new ManagedInputError({
+        reason: "acquire",
+        cause: new SpreadsheetFileError(),
+      }),
+      record(),
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure.kind).toBe("input");
+    expect(failure.message).toContain(
+      "Your input file is a spreadsheet, not a CSV.",
+    );
+    expect(failure.message).toContain(SPREADSHEET_FILE_STEP);
   });
 
   test("a refused folder permission says the site was not allowed to edit the folder, and a parse failure keeps the fixed copy", () => {

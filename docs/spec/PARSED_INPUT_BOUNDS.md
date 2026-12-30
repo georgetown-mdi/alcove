@@ -197,6 +197,18 @@ The caveat also lives in the code (the `guardStreamLineByteCeiling` JSDoc and an
 A second limit is not about this ceiling: the date-format sample `alcove init --input` reads (`loadCSVColumnSample`) does not refuse a row-level parse fault, so it can infer a format from shifted cells or infer none; the exchange's own read refuses that file ([What the CSV read refuses](../CLI.md#what-the-csv-read-refuses)).
 Unlike the partner-parsed bounds in this family, the ceiling is not gated on the explicit security review -- it is operator-local robustness.
 
+## CSV-read spreadsheet refusal
+
+Every streamed CSV read refuses a source whose first bytes are a spreadsheet's, before any of its text reaches the parser (`SpreadsheetFileError`, `packages/csv/src/spreadsheetFile.ts`):
+
+- `50 4B 03 04`, a zip: `.xlsx`, `.xlsm`, `.xlsb`, `.ods`, and `.numbers` files, and any other zip.
+- `D0 CF 11 E0 A1 B1 1A E1`, an OLE compound file: `.xls`, and a password-protected `.xlsx`.
+
+A browser `File` is also refused unread where its name ends `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`, or `.numbers`, in any case of letters.
+A Node stream has no name, so the CLI decides by the bytes alone.
+
+This is a message for the operator about their own file, not a control against an adversary.
+
 ## CSV header sanitation at ingestion
 
 Every CSV read in `packages/csv/src/file.ts` applies one header transform: each column name loses every character `NAME_CONTROL_CHAR_PATTERN` (`packages/untrusted-text/src/nameControls.ts`) holds, and the 1-based positions of the names that lost one are reported on the parse metadata (`CSVParseMeta.sanitizedColumnPositions`).

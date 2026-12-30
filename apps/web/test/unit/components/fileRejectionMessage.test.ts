@@ -1,6 +1,9 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { fileRejectionMessage } from "@components/csvIntake";
+import {
+  fileRejectionMessage,
+  refuseSpreadsheetFile,
+} from "@components/csvIntake";
 
 import type { FileRejection } from "@mantine/dropzone";
 
@@ -13,6 +16,19 @@ function rejection(...codes: Array<string>): FileRejection {
     errors: codes.map((code) => ({ code, message: code })),
   };
 }
+
+function rejectedFile(name: string, ...codes: Array<string>): FileRejection {
+  return {
+    ...rejection(...codes),
+    file: Object.assign(new File(["x"], name), {
+      path: name,
+      relativePath: name,
+    }),
+  };
+}
+
+const SPREADSHEET_REFUSAL =
+  "That file is a spreadsheet, not a CSV. Save it as CSV from the program it came from (in Excel: File, Save As, CSV), and check in the saved file that ID numbers and ZIP codes still show their leading zeros.";
 
 function silentLog() {
   return { warn: vi.fn() };
@@ -142,5 +158,79 @@ describe("fileRejectionMessage", () => {
       "file-too-large",
     ]);
     expect(JSON.stringify(log.warn.mock.calls)).not.toContain("private-name");
+  });
+});
+
+describe("a spreadsheet as the data file", () => {
+  const options = {
+    maxMb: 200,
+    noun: "csv",
+    dataFile: true,
+    log: silentLog(),
+  } as const;
+
+  test.each(["xlsx", "xls", "xlsm", "xlsb", "ods", "numbers", "XLSX"])(
+    "a .%s file is told how to make a CSV of it",
+    (extension) => {
+      const name = `cohort.${extension}`;
+      expect(
+        fileRejectionMessage(
+          [rejectedFile(name, "file-invalid-type")],
+          options,
+        ),
+      ).toBe(SPREADSHEET_REFUSAL);
+      expect(refuseSpreadsheetFile(new File(["x"], name))?.message).toBe(
+        SPREADSHEET_REFUSAL,
+      );
+    },
+  );
+
+  test("one over the size bound gets the same words", () => {
+    expect(
+      fileRejectionMessage(
+        [rejectedFile("cohort.xlsx", "file-too-large", "file-invalid-type")],
+        options,
+      ),
+    ).toBe(SPREADSHEET_REFUSAL);
+  });
+
+  test("several spreadsheets dropped together get the same words", () => {
+    expect(
+      fileRejectionMessage(
+        [
+          rejectedFile("a.xlsx", "too-many-files", "file-invalid-type"),
+          rejectedFile("b.ods", "too-many-files", "file-invalid-type"),
+        ],
+        options,
+      ),
+    ).toBe(SPREADSHEET_REFUSAL);
+  });
+
+  test("a drop of a spreadsheet and another file keeps the general words", () => {
+    expect(
+      fileRejectionMessage(
+        [
+          rejectedFile("a.xlsx", "too-many-files", "file-invalid-type"),
+          rejectedFile("a.csv", "too-many-files"),
+        ],
+        options,
+      ),
+    ).toBe(
+      "That file is not a supported file type. Choose a CSV file under 200 MB.",
+    );
+  });
+
+  test("a dropzone for another file keeps its own words", () => {
+    expect(
+      fileRejectionMessage(
+        [rejectedFile("receipt.xlsx", "file-invalid-type")],
+        { maxMb: 1, noun: "json", log: silentLog() },
+      ),
+    ).toBe("That file is not a JSON file. Choose a .json file under 1 MB.");
+  });
+
+  test("the validator takes a CSV, and a dragged item with no name", () => {
+    expect(refuseSpreadsheetFile(new File(["x"], "cohort.csv"))).toBeNull();
+    expect(refuseSpreadsheetFile({} as File)).toBeNull();
   });
 });

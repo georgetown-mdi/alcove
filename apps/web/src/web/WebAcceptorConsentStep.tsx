@@ -71,6 +71,7 @@ export function WebAcceptorConsentStep({
             refusal={rejectionMessage}
             onReject={onReject}
             accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
+            validator={refuseSpreadsheetFile}
             maxSize={MAX_CSV_FILE_BYTES}
             loading={parsing}
             mt="md"

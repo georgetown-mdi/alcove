@@ -9,6 +9,10 @@ import {
   readRowColumn,
   streamCSVRows,
 } from "@alcove/csv/file";
+import {
+  isSpreadsheetFileError,
+  isSpreadsheetFileName,
+} from "@alcove/csv/spreadsheetFile";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { createDateFormatInferrer } from "@alcove/standardization/date";
@@ -276,6 +280,8 @@ export function isSeparateInputDir(
  * fault embedding the mounted path, or a parser error holding cell bytes) is
  * never exposed. A ceiling trip is the one distinguishable non-generic case. */
 function csvReadFault(error: unknown): JobInputProfileError {
+  if (isSpreadsheetFileError(error))
+    return new JobInputProfileError("spreadsheet");
   return new JobInputProfileError(
     error instanceof CsvLineByteCeilingError ? "too_large" : "parse_failed",
   );
@@ -345,6 +351,8 @@ export async function profileJobInput(
     credentialPaths,
     workingFolder,
   );
+  if (isSpreadsheetFileName(name))
+    throw new JobInputProfileError("spreadsheet");
   const stream = fs.createReadStream(filePath);
   const samples = new Map<string, Array<string>>();
   const dateInferrers = new Map<string, DateFormatInferrer>();

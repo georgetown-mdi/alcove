@@ -334,7 +334,12 @@ describe("fetchJobInputProfile", () => {
   });
 
   test("reads each closed profile-fault code off a 400 body", async () => {
-    for (const reason of ["too_large", "not_a_csv", "parse_failed"] as const) {
+    for (const reason of [
+      "too_large",
+      "spreadsheet",
+      "not_a_csv",
+      "parse_failed",
+    ] as const) {
       expect(
         await fetchJobInputProfile("x", undefined, () =>
           Promise.resolve(jsonResponse({ error: reason }, 400)),

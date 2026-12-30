@@ -6,6 +6,7 @@ needs: "[Alcove installed](./cli-install.md) and your input CSV"
 # Other ways to exchange
 
 Run one exchange with no setup, or invite a partner who uses the web app.
+From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV) and check in the saved file that ID numbers and ZIP codes still show their leading zeros.
 
 ## Try one exchange with no setup
 
