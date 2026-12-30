@@ -1,7 +1,7 @@
 ---
 title: "Alcove Security Design"
 review_owner: "Alcove maintainers"
-last_reviewed: "2026-12-29"
+last_reviewed: "2026-12-30"
 ---
 
 # Alcove security
@@ -187,7 +187,7 @@ The invitation is confidential because it holds the setup secret an attacker nee
 
 The hosted inviter keeps the encoded invitation in the tab's session storage while the invitation can still be waited on, so a reload does not strand the partner:
 
-- **What is kept.** The encoded invitation, with its secret, and this party's own settings for the run: its name, the file's name, column names and row count, its cleaning and disclosure choices, and the columns it allowed to be blank. For a run that signs a receipt, the fingerprint of the browser signing key it signs with, never the key itself; a resume signs with that key or, where this browser no longer holds it, does not start until the operator loads that key's file, which is taken only where its certificate's fingerprint is the one kept. For an exchange over SFTP, whose server, folders and relay the invitation names: the username, any server fingerprint the operator typed, the id the last run named its files by, and the id the partner that run met named its files by. The SFTP password is never kept, nor anything derived from it, and neither is a server key the operator confirmed at the run, so a resume asks for both again. Nothing else the partner sent, and no row of the file. The partner's id is a file name's part that anyone who can write the folder can choose; it only selects which files a resume deletes or acknowledges in that folder.
+- **What is kept.** The encoded invitation, with its secret, and this party's own settings for the run: its name, the file's name, column names and row count, its cleaning and disclosure choices, and the columns it allowed to be blank. For a run that signs a receipt, the fingerprint of the browser signing key it signs with, never the key itself; a resume signs with that key or, where this browser no longer holds it, does not start until the operator loads that key's file, which is taken only where its certificate's fingerprint is the one kept. For an exchange over SFTP, whose server, folders and relay the invitation names: the username, any server fingerprint the operator typed, the id the last run named its files by, and the id the partner that run met named its files by. The SFTP password is never kept, nor anything derived from it, and neither is anything of a private key file or its passphrase, or a server key the operator confirmed at the run, so a resume asks for each again. Nothing else the partner sent, and no row of the file. The partner's id is a file name's part that anyone who can write the folder can choose; it only selects which files a resume deletes or acknowledges in that folder.
 - **When it is removed.** When the run completes or fails in a way the same invitation cannot retry, when the operator discards it or starts over, and when the invitation expires while the inviter screen is open. An invitation that expires after the operator has left that screen is removed the next time the app loads or the inviter screen opens. An expired invitation is never offered.
 - **Exposure.** Session storage is scoped to the origin and the tab. Two browser behaviors may extend it. With session restore on, Chromium 156.0.8078.4 (under Playwright 1.64.1, on macOS arm64) wrote a test value in a tab's session storage to disk when the tab closed, unencrypted, in the profile's `Default/Session Storage/` folder, and the restored tab read it back, so the kept invitation and its secret can sit in the browser profile on disk. The test used a marker value, not an invitation. Not measured: a duplicated tab receiving a copy of session storage, and any other browser.
 
@@ -438,10 +438,21 @@ A recurring SFTP exchange saved in the browser has its own key pair, which the b
 - **What the browser does not let them do.** The private key is created so that the browser never hands it out: no page or script can export or copy it.
 - **What reading the disk gives.** Someone who reads the profile's files directly, from a disk image, a profile backup, or a second account with access, can recover the private key and use it from another machine. Chromium stores the key's bytes unencrypted in its browser storage files.
 - **What bounds it.** Removing the exchange removes the key from the browser. So does an import that replaces the exchange with one that no longer runs over SFTP here. Removing the key from the server's account refuses any later login with it, from a copy too; that is the remedy for a suspected exposure.
-- **Where it is made.** Either exchange page's save of a completed SFTP run makes it. The one-off run itself signs in with a password typed for that run, which the saved exchange does not keep; its later runs sign in with the key alone. An exchange imported from a backup, a pair of command-line files, or a configuration given its relay has no key until its sign-in key panel first opens or it first runs, either makes one, and the panel shows its line.
+- **Where it is made.** Either exchange page's save of a completed SFTP run makes it. The one-off run itself signs in with a password typed for that run or a key read from the person's own private key file, neither of which the saved exchange keeps; its later runs sign in with the key alone. An exchange imported from a backup, a pair of command-line files, or a configuration given its relay has no key until its sign-in key panel first opens or it first runs, either makes one, and the panel shows its line.
 - **A stated limit: it ties the exchange to this browser profile.** A backup and a command-line export carry an SFTP exchange but never its key, whose private half cannot leave the browser. An imported or restored exchange gets a new key, whose public line the server's administrator must add before it can sign in. A cleared profile is recovered by importing the backup and then giving the administrator the new line ([MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 
 How the key is generated and stored: [CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-sftp-client-key).
+
+### A person's own key file in a one-off SFTP run
+
+A one-off SFTP exchange in the browser can sign in with the person's own SSH private key file. That key often opens more than this one account, so the page treats it more strictly than a password.
+
+- **What the page keeps.** Nothing at rest: the file, its passphrase and the key go to no browser storage, address, log or backup, and are not sent to the server, the relay or the partner. The key is dropped when the run completes or fails, and a reload loses it, so the person chooses the file again.
+- **What script in the page could do.** Script running in the app's origin while the file is open can read it as the person chooses it, or its passphrase as it is typed. Once the file is read, the key the page holds cannot be exported.
+- **What the server sees.** One signature for each connection, made only after the server's own key was confirmed. The key signs in to the server the exchange names and to no other.
+- **A stated limit.** The browser's memory cannot be cleared on demand, so text of the file and the passphrase can stay in the tab's memory until the browser reclaims it.
+
+What is read, refused and cleared: [CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STORAGE.md#browser-ssh-key-files).
 
 ### Egress hardening and its limits
 

@@ -18,7 +18,7 @@ const HOSTED: NonNullable<MintPlanInputs["hostedSftp"]> = {
     username: "ana",
   },
   relay: { kind: "set", url: RELAY_URL },
-  passwordTyped: true,
+  signInReady: true,
 };
 
 const CONSOLE_SFTP: SftpConnectionProjection = {
@@ -145,7 +145,7 @@ describe("mintPlanFor", () => {
         "a relay setting that cannot be read",
         { relay: { kind: "unreadable" } },
       ],
-      ["no password", { passwordTyped: false }],
+      ["nothing to sign in with", { signInReady: false }],
     ])("is refused with %s", (_case, change) => {
       expect(
         planFor("sftp", { hostedSftp: { ...HOSTED, ...change } }),

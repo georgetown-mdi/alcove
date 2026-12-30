@@ -13,7 +13,7 @@ Review your partner's invitation at [psi.alcoveproject.org](https://psi.alcovepr
 ## Before you open the link
 
 - **Ask your partner for a web app invitation.** The web app accepts an invitation your partner created with **Live, in this browser** or **Over SFTP, in this browser**, or a WebRTC or SFTP invitation from the console or the command line ([If your partner uses the console or the web app](./cli-invite.md#if-your-partner-uses-the-console-or-the-web-app)). The web app does not run a shared-folder exchange, and refuses an invitation that names no server ([If the link does not open](#if-the-link-does-not-open)). Which app accepts what: [Your partner uses a different app](./index.md#your-partner-uses-a-different-app).
-- For an SFTP invitation, have ready your username and password on your partner's server, and the `wss://` address of your organization's SFTP relay unless the invitation names one. Have the server's fingerprint too if its administrator gave you one; it starts `SHA256:`.
+- For an SFTP invitation, have ready your username on your partner's server with its password or your private key file, and the `wss://` address of your organization's SFTP relay unless the invitation names one. Have the server's fingerprint too if its administrator gave you one; it starts `SHA256:`.
 - **Agree on a time.** Your partner must be ready while you accept and run. Over WebRTC their page waits 10 minutes, and they can choose **Keep waiting** to listen again. Over SFTP your run waits up to 1 hour, or until the invitation expires if that is sooner.
 - **Know what you agreed on.** Check each term against [Agree on terms](./agree-on-terms.md) as you go.
 
@@ -76,7 +76,7 @@ A use ending "sent to your partner" sends that column for matched records. If yo
 For an SFTP invitation, this step also shows **Connect to your partner's SFTP server**, with the server and its directory, or the folder each of you writes to, fixed from the invitation:
 
 - Choose **Set SFTP relay** and enter your relay's `wss://` address, unless the invitation names one. A relay you set replaces it.
-- Enter your **Username** and **Password**. The password is used for this run only.
+- Enter your **Username**. Under **Sign in with**, enter your **SFTP password**, or choose **Private key file** and then your file, with its passphrase if it has one. Alcove uses it for this run only.
 - Enter the **Server fingerprint** if you have one. Left blank, the run shows the key the server presents and asks whether to trust it, so check it against the one from the server's administrator.
 
 ### 5. Start the exchange
@@ -94,7 +94,7 @@ If the screen shows **Your partner asked for a column you do not send**, choose 
 
 On SFTP, if the screen shows **A message in the folder ended this run**, your partner may have started their side again: choose **Try again** to run with the same invitation. If that run ends the same way, ask your partner for a new invitation.
 
-On SFTP, after a declined key or a dropped connection, the alert asks for your password again beside **Try again**. After a refused password or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
+On SFTP, after a declined key or a dropped connection, the alert asks for your password or key file again beside **Try again**. After a refused password or key file, or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 
 You should see: **Exchange complete** with the downloads below.
 

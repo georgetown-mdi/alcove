@@ -15,6 +15,7 @@ import {
   connectBrowserSsh,
   provideBufferGlobal,
 } from "@psi/transport/browserSsh/browserSshClient";
+import { KeyFileKeyPair } from "@psi/transport/browserSsh/keyFileKeyPair";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
 import { createBrowserSshConfiguration } from "@psi/transport/browserSsh/sshSessionConfiguration";
 
@@ -109,15 +110,20 @@ test.each(
   "a refused sign-in is reported as refused where the relay closes with $code $when",
   async ({ code, when }) => {
     provideBufferGlobal();
-    const key = await NonExtractableEcdsaP256KeyPair.fromCryptoKeyPair(
-      await crypto.subtle.generateKey(
-        { name: "ECDSA", namedCurve: "P-256" },
-        false,
-        ["sign", "verify"],
-      ),
+    const pair = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign", "verify"],
+    );
+    const key = await NonExtractableEcdsaP256KeyPair.fromCryptoKeyPair(pair);
+    const keyFile = new KeyFileKeyPair(
+      "ecdsa-p256",
+      pair.privateKey,
+      new Uint8Array(await key.getPublicKeyBytes()),
     );
 
     const byKey = await refusedThenClosed({ key }, code, when);
+    const byKeyFile = await refusedThenClosed({ key: keyFile }, code, when);
     const byPassword = await refusedThenClosed(
       { password: "wrong" },
       code,
@@ -126,6 +132,12 @@ test.each(
 
     expect(byKey.closed).toBe(true);
     expect(byKey.error).toBeInstanceOf(BrowserSshAuthenticationRefusedError);
+    expect(byKey.error).toMatchObject({ credential: "key" });
+    expect(byKeyFile.closed).toBe(true);
+    expect(byKeyFile.error).toBeInstanceOf(
+      BrowserSshAuthenticationRefusedError,
+    );
+    expect(byKeyFile.error).toMatchObject({ credential: "key-file" });
     expect(byPassword.closed).toBe(true);
     expect(byPassword.error).toBeInstanceOf(BrowserSshPasswordRefusedError);
   },

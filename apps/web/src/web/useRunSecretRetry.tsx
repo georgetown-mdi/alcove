@@ -1,43 +1,39 @@
 import { useState } from "react";
 
-import { PasswordInput } from "@mantine/core";
+import { Box, PasswordInput } from "@mantine/core";
 
 import {
   TURN_PROVIDER_TOKEN_LABEL,
   turnProviderTokenProblem,
 } from "@psi/transport/providerTurn";
 
-import { runPasswordError } from "@exchange/hostedSftpConnection";
+import { sftpSignInError } from "@exchange/sftpSignIn";
+
+import { RETRY_SECRET_DESCRIPTION, SftpSignInFields } from "./SftpSignInFields";
 
 import type { ReactNode } from "react";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 
-/** The label of the password field beside a browser SFTP run's retry. */
-export const RETRY_PASSWORD_LABEL = "SFTP password";
+/** What a run in this browser signs in with, dropped when the run fails and
+ * given again beside the alert's retry. */
+export type RunSecret =
+  | {
+      kind: "sftp-sign-in";
+      value: SftpSignIn;
+      onChange: (value: SftpSignIn) => void;
+    }
+  | {
+      kind: "turn-token";
+      value: string;
+      onChange: (value: string) => void;
+    };
 
-/** Why the retry asks for the secret again. */
-export const RETRY_SECRET_DESCRIPTION =
-  "Alcove does not keep it after a run fails. Enter it again for the next run.";
-
-/** A secret typed for one run in this browser, dropped when the run fails and
- * typed again beside the alert's retry. */
-export interface RunSecret {
-  kind: "sftp-password" | "turn-token";
-  value: string;
-  onChange: (value: string) => void;
+/** Why `secret` cannot be used yet, if it cannot. */
+function secretProblem(secret: RunSecret): string | undefined {
+  return secret.kind === "sftp-sign-in"
+    ? sftpSignInError(secret.value)
+    : turnProviderTokenProblem(secret.value);
 }
-
-const RUN_SECRETS: Readonly<
-  Record<
-    RunSecret["kind"],
-    { label: string; problem: (value: string) => string | undefined }
-  >
-> = {
-  "sftp-password": { label: RETRY_PASSWORD_LABEL, problem: runPasswordError },
-  "turn-token": {
-    label: TURN_PROVIDER_TOKEN_LABEL,
-    problem: turnProviderTokenProblem,
-  },
-};
 
 /**
  * The field that takes `secret` again beside a retry, none where `secret` is
@@ -50,26 +46,38 @@ export function useRunSecretRetry(
 ): { field: ReactNode; retry: () => void } {
   const [error, setError] = useState<string>();
   if (secret === undefined) return { field: null, retry: onTryAgain };
-  const { label, problem } = RUN_SECRETS[secret.kind];
   return {
-    field: (
-      <PasswordInput
-        label={label}
-        description={RETRY_SECRET_DESCRIPTION}
-        value={secret.value}
-        error={error}
-        errorProps={{ role: "alert" }}
-        autoComplete="new-password"
-        visibilityToggleFocusable
-        mb="sm"
-        onChange={(event) => {
-          secret.onChange(event.currentTarget.value);
-          setError(undefined);
-        }}
-      />
-    ),
+    field:
+      secret.kind === "sftp-sign-in" ? (
+        <Box mb="sm">
+          <SftpSignInFields
+            signIn={secret.value}
+            error={error}
+            retry
+            onChange={(signIn) => {
+              secret.onChange(signIn);
+              setError(undefined);
+            }}
+          />
+        </Box>
+      ) : (
+        <PasswordInput
+          label={TURN_PROVIDER_TOKEN_LABEL}
+          description={RETRY_SECRET_DESCRIPTION}
+          value={secret.value}
+          error={error}
+          errorProps={{ role: "alert" }}
+          autoComplete="new-password"
+          visibilityToggleFocusable
+          mb="sm"
+          onChange={(event) => {
+            secret.onChange(event.currentTarget.value);
+            setError(undefined);
+          }}
+        />
+      ),
     retry: () => {
-      const found = problem(secret.value);
+      const found = secretProblem(secret);
       if (found === undefined) onTryAgain();
       else setError(found);
     },

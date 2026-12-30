@@ -271,16 +271,18 @@ export interface RunFailure {
    * started from, may be the cause of a failure a retry can also get past.
    * Each seat offers its way back to it beside the retry. */
   connectionMayResolve?: true;
-  /** Set when the fix for a browser SFTP run's failure is in this party's
-   * SFTP connection: a server key matching none of the exchange's pins, or, on
-   * the acceptor's seat, a password missing or refused. Each seat offers one way back to where it is
-   * set -- the inviter's Review & create, the acceptor's columns step -- and
-   * no retry, fresh invitation, or start-over. */
+  /** Set when the fix for a browser SFTP run's failure is in this party's SFTP
+   * connection: a server key matching none of the exchange's pins, or, on the
+   * acceptor's seat, a password or key file missing or refused. Each seat
+   * offers one way back to where it is set -- the inviter's Review & create,
+   * the acceptor's columns step -- and no retry, fresh invitation, or
+   * start-over. */
   changeSftpConnection?: true;
-  /** Set on the inviter's browser SFTP run when its password was missing or
-   * refused. Beside its retry on the same invitation, the seat offers a way
-   * back to the SFTP connection, where the username is set. */
-  passwordRefused?: true;
+  /** Set on the inviter's browser SFTP run when its password or private key
+   * file was missing or refused. Beside its retry on the same invitation, the
+   * seat offers a way back to the SFTP connection, where the username is
+   * set. */
+  signInRefused?: true;
   /** What the acceptor's seat states beside its way back to the Connection
    * settings, where the TURN key is changed or removed, set when the run's
    * TURN provider issued no credential for that key. The seat shows both only
@@ -297,11 +299,10 @@ export interface RunFailure {
   /** What to do before the retry. Each seat states it beside the retry alone,
    * so an alert whose invitation has expired does not. */
   retryStep?: string;
-  /** Set when the failure's own message states a step outside this
-   * application, as for an SFTP server that takes no password or a
-   * coordination server certificate this host does not trust, or leaves the
-   * step to the report beneath it. The seat offers no action, save the start
-   * page where {@link offersStartPage} is set. */
+  /** Set when the failure's own message states a step outside this application,
+   * as for a coordination server certificate this host does not trust, or
+   * leaves the step to the report beneath it. The seat offers no action, save
+   * the start page where {@link offersStartPage} is set. */
   stepOutsideApp?: true;
   /** Set beside {@link stepOutsideApp} where the report may state no step: the
    * inviter's and the acceptor's seat then offer the start page, the only way
@@ -1578,22 +1579,15 @@ function browserSftpSignInContent(
   // with the one recovery that step allows. A declined first-use question is
   // asked again by a retry, so it takes the retryable category.
   const signInRecovery = browserSftpSignInRecovery(error);
-  // The inviter's password is typed at the run, so a missing or refused one
-  // is typed again under the alert and the run retried on the same invitation.
+  // The inviter signs in with what is given at the run, so a missing or refused
+  // password or key file is given again under the alert and the run retried on
+  // the same invitation.
   if (signInRecovery === "change-connection" && seat === "inviter")
     return {
       category: "exchange",
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       message: sanitizedFailureMessage(error),
-      passwordRefused: true,
-    };
-  // This browser signs in only with a password, so the inviter's way on is a
-  // fresh invitation saved for the command-line tool.
-  if (signInRecovery === "none" && seat === "inviter")
-    return {
-      category: "config",
-      title: SFTP_SIGN_IN_REFUSED_TITLE,
-      message: SFTP_NO_PASSWORD_INVITER_MESSAGE,
+      signInRefused: true,
     };
   if (signInRecovery !== undefined)
     return {
@@ -1606,7 +1600,6 @@ function browserSftpSignInContent(
       ...(signInRecovery === "change-connection" && {
         changeSftpConnection: true as const,
       }),
-      ...(signInRecovery === "none" && { stepOutsideApp: true as const }),
     };
   return undefined;
 }
@@ -2070,14 +2063,6 @@ export {
 /** The alert's title when the operator's first-use answer gave no pin. */
 export const SFTP_KEY_NOT_TRUSTED_TITLE =
   "The SFTP server's key was not trusted";
-
-/** The inviter's alert when the SFTP server takes no password. */
-export const SFTP_NO_PASSWORD_INVITER_MESSAGE =
-  "The SFTP server does not accept a password for this account, and this " +
-  "browser signs in only with a password, so this invitation cannot run " +
-  "here. Start over with a fresh invitation and choose Run it in my own " +
-  "command-line tool instead: the exchange file you save comes with a new " +
-  "invitation to send your partner.";
 
 /**
  * What the run's alert says when the coordination server the invitation's

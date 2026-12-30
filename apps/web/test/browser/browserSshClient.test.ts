@@ -655,7 +655,7 @@ passwordTest(
 );
 
 sshTest(
-  "points a password sign-in on a server that takes only keys to the command-line tool",
+  "points a password sign-in on a server that takes only keys to the private key file choice",
   async () => {
     const target = await startTarget();
     const failure = connectBrowserSsh({
@@ -668,7 +668,7 @@ sshTest(
       BrowserSshPasswordNotOfferedError,
     );
     await expect(failure).rejects.toThrow(
-      "Run this exchange with the command-line tool",
+      "Choose a private key file to sign in with instead",
     );
   },
 );

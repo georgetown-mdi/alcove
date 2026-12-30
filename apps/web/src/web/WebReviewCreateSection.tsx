@@ -44,6 +44,7 @@ import type { BrowserSigningChoice } from "@psi/browserSigning";
 import type { ExchangeFilesDraft } from "@exchange/exchangeFilesModel";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 import type { TurnKeyEntry } from "./ExchangeConnectionSettings";
 
 /**
@@ -91,18 +92,18 @@ export function WebReviewCreateSection({
   /** What the step says first ({@link ReviewCreateSection}). */
   notice?: string | undefined;
   /** The SFTP run in this tab, shown in the SFTP card: the connection
-   * fields, the password, and this browser's SFTP relay. Absent where SFTP
+   * fields, what it signs in with, and this browser's SFTP relay. Absent where SFTP
    * does not run in this tab. */
   hostedSftp?: {
     values: HostedSftpConnectionValues;
     errors: HostedSftpConnectionErrors;
-    password: string;
+    signIn: SftpSignIn;
     /** Why Create holds the run, naming the relay or the first field to
      * fill in or correct; undefined once all are set. */
     held: string | undefined;
     fixed: boolean;
     onChange: (change: Partial<HostedSftpConnectionValues>) => void;
-    onPasswordChange: (password: string) => void;
+    onSignInChange: (signIn: SftpSignIn) => void;
     onRelayChange: (setting: SftpRelayRead) => void;
   };
   /** The browser exchange's Allowed relays, shown in the browser transport
@@ -247,8 +248,8 @@ export function WebReviewCreateSection({
                   values={hostedSftp.values}
                   errors={hostedSftp.errors}
                   onChange={hostedSftp.onChange}
-                  password={hostedSftp.password}
-                  onPasswordChange={hostedSftp.onPasswordChange}
+                  signIn={hostedSftp.signIn}
+                  onSignInChange={hostedSftp.onSignInChange}
                   fixed={hostedSftp.fixed}
                 />
                 {!hostedSftp.fixed && (

@@ -30,7 +30,11 @@ import {
   SftpNoSuchFileError,
   SftpSessionClosedError,
 } from "./sftp/sftpErrors";
-import { connectBrowserSsh, onHostKeyFromVerifier } from "./browserSshClient";
+import {
+  connectBrowserSsh,
+  onHostKeyFromVerifier,
+  signInCredentialKind,
+} from "./browserSshClient";
 import { BrowserSftpPasswordMissingError } from "./browserSftpSignInRefusal";
 import { BrowserSshSignInUnfinishedError } from "./browserSshErrors";
 import { Buffer } from "./sshLibrary";
@@ -584,7 +588,7 @@ export class BrowserSftpTransport implements FileTransportClient {
           signingIn
             ? new BrowserSshSignInUnfinishedError(
                 username,
-                credential.key === undefined ? "password" : "key",
+                signInCredentialKind(credential),
                 { timedOutMs: timeoutMs },
               )
             : new BrowserSftpConnectTimeoutError("handshake", timeoutMs),

@@ -100,6 +100,7 @@ import {
   hostedSftpCreateHeld,
 } from "@exchange/hostedSftpConnection";
 
+import { sftpSignInStep } from "@exchange/sftpSignIn";
 import { useInviterSteps } from "@exchange/useInviterSteps";
 
 import {
@@ -335,14 +336,15 @@ export function WebInviterScreen() {
         switchedOn: () => connectionShown.defaultRelayOn,
       }));
   // A hosted SFTP run in this tab: the connection typed on its card, this
-  // browser's own SFTP relay, and the password. Create takes the connection
-  // and the relay.
+  // browser's own SFTP relay, and what it signs in with. Create takes the
+  // connection and the relay.
   const hostedSftpOffered = transport === "sftp" && chosenRunMode === "browser";
   const [hostedSftpValues, setHostedSftpValues] =
     useState<HostedSftpConnectionValues>(EMPTY_HOSTED_SFTP_CONNECTION);
   const {
-    password: sftpPassword,
-    setPassword: setSftpPassword,
+    signIn: sftpSignIn,
+    setSignIn: setSftpSignIn,
+    dropSignIn: dropSftpSignIn,
     ownRelay: ownSftpRelay,
     setOwnRelay: setOwnSftpRelay,
     commit: commitHostedSftp,
@@ -353,7 +355,7 @@ export function WebInviterScreen() {
   } = useHostedSftpRun();
   const hostedSftpHeld = hostedSftpCreateHeld(
     hostedSftpValues,
-    sftpPassword,
+    sftpSignIn,
     ownSftpRelay.kind === "set",
   );
   // Separate folders turn keeping every exchange file on for the run. The
@@ -420,7 +422,7 @@ export function WebInviterScreen() {
   // where the next create mints a fresh secret.
   function startOver() {
     abandonRun();
-    setSftpPassword("");
+    dropSftpSignIn();
     changeTurnKey({ token: "" });
     dispatch({ type: "started-over" });
     goTo("review");
@@ -747,7 +749,7 @@ export function WebInviterScreen() {
         ? {
             values: hostedSftpValues,
             relay: ownSftpRelay,
-            passwordTyped: sftpPassword !== "",
+            signInReady: sftpSignInStep(sftpSignIn) === undefined,
           }
         : undefined,
       sftpConnection: undefined,
@@ -981,7 +983,7 @@ export function WebInviterScreen() {
                   hostedSftp: {
                     values: hostedSftpValues,
                     errors: typedFieldErrors(hostedSftpValues),
-                    password: sftpPassword,
+                    signIn: sftpSignIn,
                     held: hostedSftpHeld,
                     fixed: minting || invitation !== undefined,
                     onChange: (change: Partial<HostedSftpConnectionValues>) =>
@@ -989,7 +991,7 @@ export function WebInviterScreen() {
                         ...values,
                         ...change,
                       })),
-                    onPasswordChange: setSftpPassword,
+                    onSignInChange: setSftpSignIn,
                     onRelayChange: setOwnSftpRelay,
                   },
                 }
@@ -1067,9 +1069,9 @@ export function WebInviterScreen() {
               {...(hostedSftpRun !== undefined && transport === "sftp"
                 ? {
                     runSecret: {
-                      kind: "sftp-password",
-                      value: sftpPassword,
-                      onChange: setSftpPassword,
+                      kind: "sftp-sign-in",
+                      value: sftpSignIn,
+                      onChange: setSftpSignIn,
                     },
                   }
                 : {})}

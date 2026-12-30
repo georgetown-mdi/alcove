@@ -1,0 +1,324 @@
+import { useEffect, useRef, useState } from "react";
+
+import {
+  Button,
+  FileButton,
+  Group,
+  Input,
+  PasswordInput,
+  Radio,
+  Stack,
+  Text,
+} from "@mantine/core";
+
+import { BrowserSshKeyFileError } from "@psi/transport/browserSsh/browserSshErrors";
+
+import { BusyButton } from "@components/BusyButton";
+import { focusNotMovedFrom } from "@components/focusWhenGone";
+import styles from "@styles/app.module.css";
+
+import { emptySftpSignIn } from "@exchange/sftpSignIn";
+
+import type { KeyFileKeyPair } from "@psi/transport/browserSsh/keyFileKeyPair";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
+
+/** The password field's label. */
+export const SFTP_PASSWORD_LABEL = "SFTP password";
+
+/** The description of a password or key file given for the first run. */
+export const RUN_SIGN_IN_DESCRIPTION =
+  "Used for this run only. Alcove does not save it.";
+
+/** Why a retry asks for a typed secret again. */
+export const RETRY_SECRET_DESCRIPTION =
+  "Alcove does not keep it after a run fails. Enter it again for the next run.";
+
+/** Why a retry asks for the key file again. */
+export const RETRY_KEY_FILE_DESCRIPTION =
+  "Alcove does not keep it after a run fails. Choose it again for the next run.";
+
+/** Shown where the code that reads a key file did not load. */
+export const KEY_FILE_READER_NOT_LOADED =
+  "This page could not load a part it needs to open the key file. Reload the " +
+  "page and choose the file again.";
+
+/** Read `file`, loading the SSH code on the first one chosen. What it throws
+ * is in words for the page, except where `signal` ended the read. */
+async function openKeyFile(
+  file: File,
+  passphrase: string | undefined,
+  signal: AbortSignal,
+): Promise<KeyFileKeyPair> {
+  const { readSshKeyFile } =
+    await import("@psi/transport/browserSsh/sshKeyFile").catch(() => {
+      throw new Error(KEY_FILE_READER_NOT_LOADED);
+    });
+  return await readSshKeyFile(file, {
+    signal,
+    ...(passphrase !== undefined && { passphrase }),
+  });
+}
+
+interface SignInFieldProps<TMethod extends SftpSignIn["method"]> {
+  signIn: Extract<SftpSignIn, { method: TMethod }>;
+  onChange: (signIn: SftpSignIn) => void;
+  description: string;
+  error: string | undefined;
+  fixed: boolean;
+  /** Takes the control a person starts with. */
+  firstRef: ((node: HTMLElement | null) => void) | undefined;
+}
+
+/**
+ * The person's private key file, opened as it is chosen. A file that needs a
+ * passphrase stays chosen, unopened, while the passphrase is asked for. The
+ * file and the passphrase are held here alone, until the file is open.
+ */
+function KeyFileField({
+  signIn,
+  onChange,
+  description,
+  error,
+  fixed,
+  firstRef,
+}: SignInFieldProps<"key-file">) {
+  const [locked, setLocked] = useState<{ file: File; asks: string }>();
+  const [passphrase, setPassphrase] = useState("");
+  const [opening, setOpening] = useState<"file" | "passphrase">();
+  const [refusal, setRefusal] = useState<string>();
+  const reading = useRef<AbortController>(undefined);
+  const resetChoice = useRef<() => void>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const passphraseField = useRef<HTMLInputElement>(null);
+
+  useEffect(() => () => reading.current?.abort(), []);
+  useEffect(() => {
+    if (locked !== undefined && focusNotMovedFrom(chooseButton.current))
+      passphraseField.current?.focus();
+  }, [locked]);
+
+  async function open(file: File, typed?: string) {
+    reading.current?.abort();
+    const controller = new AbortController();
+    const { signal } = controller;
+    reading.current = controller;
+    setOpening(typed === undefined ? "file" : "passphrase");
+    setRefusal(undefined);
+    try {
+      const key = await openKeyFile(file, typed, signal);
+      if (signal.aborted) return;
+      // The passphrase controls leave the page with the focus on one of them.
+      if (typed !== undefined) chooseButton.current?.focus();
+      setLocked(undefined);
+      setPassphrase("");
+      onChange({ method: "key-file", keyFile: { name: file.name, key } });
+    } catch (caught) {
+      if (signal.aborted) return;
+      const { message } = caught as Error;
+      const refused =
+        caught instanceof BrowserSshKeyFileError ? caught.refusal : undefined;
+      if (typed === undefined && refused === "passphrase-needed")
+        setLocked({ file, asks: message });
+      else setRefusal(message);
+    }
+    setOpening(undefined);
+  }
+
+  function choose(file: File | null) {
+    if (file === null) return;
+    resetChoice.current?.();
+    setLocked(undefined);
+    setPassphrase("");
+    onChange({ method: "key-file" });
+    void open(file);
+  }
+
+  function cancel() {
+    reading.current?.abort();
+    setOpening(undefined);
+    passphraseField.current?.focus();
+  }
+
+  const working = opening === "passphrase";
+  const shownError = refusal ?? error;
+  const fileName = signIn.keyFile?.name ?? locked?.file.name;
+  return (
+    <Stack gap="xs">
+      <Text size="sm" c="dimmed">
+        {description}
+      </Text>
+      <div>
+        <Group>
+          <FileButton
+            onChange={choose}
+            resetRef={resetChoice}
+            disabled={fixed}
+            inputProps={{ "aria-label": "Choose private key file" }}
+          >
+            {(props) => (
+              <BusyButton
+                {...props}
+                ref={(node) => {
+                  chooseButton.current = node;
+                  firstRef?.(node);
+                }}
+                variant="default"
+                busy={opening === "file"}
+                disabled={fixed}
+              >
+                Choose private key file
+              </BusyButton>
+            )}
+          </FileButton>
+        </Group>
+        <Text size="sm" role="status" mt={fileName === undefined ? 0 : "xs"}>
+          {signIn.keyFile !== undefined ? (
+            <>
+              <span className={styles.fileName}>{signIn.keyFile.name}</span> is
+              open.
+            </>
+          ) : (
+            locked !== undefined && (
+              <>
+                <span className={styles.fileName}>{locked.file.name}</span>{" "}
+                {working
+                  ? "is being opened. This can take a while."
+                  : "is not open yet."}
+              </>
+            )
+          )}
+        </Text>
+      </div>
+      {locked !== undefined && (
+        <>
+          <PasswordInput
+            ref={passphraseField}
+            label="Passphrase"
+            description={locked.asks}
+            value={passphrase}
+            error={refusal}
+            errorProps={{ role: "alert" }}
+            readOnly={working}
+            autoComplete="new-password"
+            visibilityToggleFocusable
+            onChange={(event) => {
+              setPassphrase(event.currentTarget.value);
+              setRefusal(undefined);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              if (!working) void open(locked.file, passphrase);
+            }}
+          />
+          <Group>
+            <BusyButton
+              variant="default"
+              busy={working}
+              onClick={() => void open(locked.file, passphrase)}
+            >
+              Open key file
+            </BusyButton>
+            {working && (
+              <Button variant="default" onClick={cancel}>
+                Cancel
+              </Button>
+            )}
+          </Group>
+        </>
+      )}
+      {shownError !== undefined &&
+        (locked === undefined || refusal === undefined) && (
+          <Input.Error role="alert">{shownError}</Input.Error>
+        )}
+    </Stack>
+  );
+}
+
+/** The password typed for the SFTP account. Its field is `new-password`: the
+ * value is the server's password, never one the browser saved for this
+ * site. */
+function PasswordField({
+  signIn,
+  onChange,
+  description,
+  error,
+  fixed,
+  firstRef,
+}: SignInFieldProps<"password">) {
+  return (
+    <PasswordInput
+      ref={firstRef}
+      label={SFTP_PASSWORD_LABEL}
+      description={description}
+      value={signIn.password}
+      error={error}
+      errorProps={{ role: "alert" }}
+      readOnly={fixed}
+      autoComplete="new-password"
+      visibilityToggleFocusable
+      onChange={(event) =>
+        onChange({ method: "password", password: event.currentTarget.value })
+      }
+    />
+  );
+}
+
+/**
+ * How a one-off browser SFTP run signs in: with a password, or with the
+ * person's own private key file. The caller holds `signIn` in memory only.
+ */
+export function SftpSignInFields({
+  signIn,
+  onChange,
+  error,
+  retry = false,
+  fixed = false,
+  firstRef,
+}: {
+  signIn: SftpSignIn;
+  onChange: (signIn: SftpSignIn) => void;
+  error?: string | undefined;
+  /** Whether the run before this one failed and dropped what it was given. */
+  retry?: boolean;
+  /** Whether a started exchange took the choice, so nothing changes. */
+  fixed?: boolean;
+  firstRef?: (node: HTMLElement | null) => void;
+}) {
+  const shared = { onChange, error, fixed, firstRef };
+  return (
+    <Stack gap="xs">
+      <Radio.Group
+        label="Sign in with"
+        value={signIn.method}
+        onChange={(method) =>
+          onChange(
+            emptySftpSignIn(method === "key-file" ? "key-file" : "password"),
+          )
+        }
+      >
+        <Group gap="lg" mt={4}>
+          <Radio value="password" label="Password" disabled={fixed} />
+          <Radio value="key-file" label="Private key file" disabled={fixed} />
+        </Group>
+      </Radio.Group>
+      {signIn.method === "password" ? (
+        <PasswordField
+          {...shared}
+          signIn={signIn}
+          description={
+            retry ? RETRY_SECRET_DESCRIPTION : RUN_SIGN_IN_DESCRIPTION
+          }
+        />
+      ) : (
+        <KeyFileField
+          {...shared}
+          signIn={signIn}
+          description={
+            retry ? RETRY_KEY_FILE_DESCRIPTION : RUN_SIGN_IN_DESCRIPTION
+          }
+        />
+      )}
+    </Stack>
+  );
+}

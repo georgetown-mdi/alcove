@@ -1181,8 +1181,9 @@ the allowed relays leave the provider out).
 
 ## Browser SFTP run password
 
-A one-off browser SFTP run signs in with a password typed at the run, and the
-web application writes it nowhere.
+A one-off browser SFTP run signs in with a password typed at the run, or with
+the person's own key file (below), and the web application writes neither
+anywhere.
 
 - **Apart from the connection.** The typed password is never put in the SFTP
   connection (`SFTPConnectionConfig`), which a page may keep or save. It goes
@@ -1194,15 +1195,15 @@ web application writes it nowhere.
   invitation back holds the username, and neither the password nor anything
   derived from it (`sftpFieldsToKeep` in
   `apps/web/src/exchange/pendingInvitationSftp.ts`); an entry read back with
-  any other member is removed. The offer asks for the password again, and
-  drops it when the invitation is discarded or left.
+  any other member is removed. The offer asks for the password or the key file
+  again, and drops it when the invitation is discarded or left.
 - **The field.** It is a password input with `autocomplete="new-password"`, as
   the console's pasted credential field is, since the value is the SFTP
   server's password and never one the browser saved for this site. Whether a
   browser's password manager still offers to save it is not measured.
 - **A key-only server.** A server that takes no password is told apart from a
   refused password by the methods its authentication failure names, and its
-  message points to the command-line tool. The client sends the password as
+  message points to the private key file choice. The client sends the password as
   its first sign-in request, once the server's host key has passed, so a
   key-only server receives it before its failure names its methods (measured
   against an ssh2 server with dev-tunnels-ssh 3.12.42).
@@ -1218,7 +1219,19 @@ entry kept for a reload identical whatever the password).
 
 `readSshKeyFile` (`apps/web/src/psi/transport/browserSsh/sshKeyFile.ts`) reads
 a person's own SSH private key file and gives a key the browser SSH client
-signs in with. No page offers it yet.
+signs in with. A one-off SFTP run offers it beside the password, on either
+exchange page, on an invitation taken up again after a reload, and beside a
+retry (`SftpSignInFields`, `apps/web/src/web/`).
+
+- **In the page.** The file is read as it is chosen. While a passphrase is asked
+  for, the unopened file and the typed passphrase are held in that control alone,
+  and both are dropped once the file is open. The opened key is held where a typed
+  password is (`SftpSignIn`, `apps/web/src/exchange/sftpSignIn.ts`), and is
+  dropped where a password is. Choosing another file, or the password, drops the
+  key at once and ends a read under way.
+- **After a saved run.** An exchange saved from a run with a key file signs in
+  with a key of its own ([Browser SFTP client key](#browser-sftp-client-key)),
+  and the page that saves it says so.
 
 - **What it reads.** Ed25519, RSA, and ECDSA over P-256, P-384 and P-521, in
   OpenSSH's format (`openssh-key-v1`), PKCS#8, and the older PEM forms, PKCS#1
@@ -1294,7 +1307,15 @@ package, and MD5 against `node:crypto`); `apps/web/test/browser/sshKeyFile.test.
 (each format, cipher and derivation read in Chromium, a sign-in to OpenSSH's sshd
 with each kind, no signature before the host key is
 accepted on the first connection and on a retry, an abort ending the worker, and
-nothing written, logged or sent on success or on any refusal).
+nothing written, logged or sent on success or on any refusal);
+`apps/web/test/browser/sftpSignInFields.test.ts` (the page's control: refusals
+shown, a wrong passphrase, Cancel, and a choice made during a read);
+`apps/web/test/browser/acceptHostedSftp.test.ts` (no sign-in where the server's
+key is declined, with a password and with a key file);
+`apps/web/test/browser/hostedSftpScreenExchange.test.ts` (a whole exchange with an
+encrypted key file against OpenSSH's sshd, across a reload, with nothing of the
+file or passphrase in the browser's storage or the URL, and the saved exchange's
+own key).
 
 ## Vault key store
 

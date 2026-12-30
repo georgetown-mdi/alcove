@@ -21,6 +21,7 @@ import {
   usePendingInvitationRecord,
   writePendingInvitation,
 } from "@exchange/pendingInvitation";
+import { NO_SFTP_SIGN_IN } from "@exchange/sftpSignIn";
 import { PendingInvitationPrune } from "@exchange/PendingInvitationPrune";
 import { ResumeInvitationOffer } from "@web/ResumeInvitation";
 import { TURN_PROVIDER_TOKEN_LABEL } from "@psi/transport/providerTurn";
@@ -226,8 +227,8 @@ describe("the resume offer", () => {
         pending: { ...pending, invitation: { ...pending.invitation, expires } },
         turnToken: "",
         onTurnTokenChange: () => undefined,
-        sftpPassword: "",
-        onSftpPasswordChange: () => undefined,
+        sftpSignIn: NO_SFTP_SIGN_IN,
+        onSftpSignInChange: () => undefined,
         onResume: () => undefined,
         onDiscard: () => undefined,
       }),
@@ -268,8 +269,8 @@ describe("the resume offer", () => {
         pending,
         turnToken: "",
         onTurnTokenChange: () => undefined,
-        sftpPassword: "",
-        onSftpPasswordChange: () => undefined,
+        sftpSignIn: NO_SFTP_SIGN_IN,
+        onSftpSignInChange: () => undefined,
         onResume: () => undefined,
         onDiscard: () => undefined,
       }),
@@ -318,8 +319,8 @@ describe("the resume offer of an invitation created to sign", () => {
         pending,
         turnToken: "",
         onTurnTokenChange: () => undefined,
-        sftpPassword: "",
-        onSftpPasswordChange: () => undefined,
+        sftpSignIn: NO_SFTP_SIGN_IN,
+        onSftpSignInChange: () => undefined,
         onResume,
         onDiscard,
       }),

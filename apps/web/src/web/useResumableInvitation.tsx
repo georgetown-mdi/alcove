@@ -61,11 +61,12 @@ export function useResumableInvitation({
   // The API token of the TURN key a kept invitation names, typed again: the
   // kept entry holds the key id alone.
   const [resumeTurnToken, setResumeTurnToken] = useState("");
-  // The sign-in of a kept SFTP invitation: the kept entry holds no password.
+  // The sign-in of a kept SFTP invitation: the kept entry holds no
+  // password or key.
   const hostedSftp = useHostedSftpRun();
   const dropSecrets = () => {
     setResumeTurnToken("");
-    hostedSftp.setPassword("");
+    hostedSftp.dropSignIn();
   };
   useEffect(() => {
     if (!offered) return;
@@ -108,8 +109,8 @@ export function useResumableInvitation({
               pending={pending}
               turnToken={resumeTurnToken}
               onTurnTokenChange={setResumeTurnToken}
-              sftpPassword={hostedSftp.password}
-              onSftpPasswordChange={hostedSftp.setPassword}
+              sftpSignIn={hostedSftp.signIn}
+              onSftpSignInChange={hostedSftp.setSignIn}
               onResume={(resumedOne, signer) => {
                 hostedSftp.commit(pending.hostedSftp);
                 setResumed({ invitation: resumedOne, pending, signer });

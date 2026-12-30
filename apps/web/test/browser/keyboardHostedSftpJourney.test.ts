@@ -123,7 +123,7 @@ async function reachSftpFormByKeyboard(): Promise<void> {
 async function typeAccountByKeyboard(): Promise<void> {
   await typeInto(control("textbox", "Username"), "sam");
   expect(document.activeElement?.getAttribute("autocomplete")).toBe("username");
-  await typeInto(control("textbox", "Password"), "a-typed-password");
+  await typeInto(control("textbox", "SFTP password"), "a-typed-password");
 }
 
 const keyQuestion = () =>
@@ -257,7 +257,7 @@ test("accept over SFTP: what holds Start is spoken as each field of the account 
   expect(reason()).toMatch(/password/i);
   expect(heard()).toEqual([passwordHolds]);
 
-  await tabTo(control("textbox", "Password"));
+  await tabTo(control("textbox", "SFTP password"));
   await userEvent.keyboard("a-typed-password");
   await pastTheDelay();
   expect(reason()).toBe("");

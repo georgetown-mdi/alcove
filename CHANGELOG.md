@@ -8,6 +8,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 ## [Unreleased]
 
+### Added
+
+- A one-off SFTP exchange in the web app can sign in with your own SSH private key file, with or without a passphrase, in place of a password. See `docs/WEB_APP.md`.
+
 ### Changed
 
 - The engine for transform regular expressions, re2js, is updated to 2.12.0, which refuses a pattern with groups nested more than 250 deep. It also corrects how it measures very large patterns, so a few with large counted repeats change between accepted and refused. See `docs/spec/TRANSFORM_REGEX_DIALECT.md`.

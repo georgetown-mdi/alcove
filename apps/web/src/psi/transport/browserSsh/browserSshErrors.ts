@@ -92,18 +92,34 @@ export class BrowserSshHostKeyRefusedError extends Error {
   }
 }
 
+/** The key a sign-in offers: `key` is one this browser made for a saved
+ * exchange, `key-file` one read from the person's own file. */
+export type BrowserSshSignInKey = "key" | "key-file";
+
 /**
  * This browser could not sign with the key it signs in with, so it offered the
  * server no sign-in. What failed is the `cause` link.
  */
 export class BrowserSshSignInKeyUnusableError extends Error {
   override readonly name = "BrowserSshSignInKeyUnusableError";
-  constructor(options: { cause: unknown }) {
+  readonly credential: BrowserSshSignInKey;
+  constructor({
+    cause,
+    credential = "key",
+  }: {
+    cause: unknown;
+    credential?: BrowserSshSignInKey;
+  }) {
     super(
-      "This browser could not sign with its SFTP sign-in key, so it did not " +
-        "try to sign in to the SFTP server.",
-      options,
+      credential === "key"
+        ? "This browser could not sign with its SFTP sign-in key, so it did " +
+            "not try to sign in to the SFTP server."
+        : "This browser could not sign with the key in your private key file, " +
+            "so it did not try to sign in to the SFTP server. Choose the file " +
+            "of another key, then run the exchange again.",
+      { cause },
     );
+    this.credential = credential;
   }
 }
 
@@ -113,17 +129,32 @@ export const SIGN_IN_KEY_STEP =
   "administrator that the authorized_keys line for this browser's sign-in " +
   "key is on the account: repeated failed sign-ins can lock the account.";
 
+/** The step after a sign-in with the person's own key file that did not
+ * succeed. */
+const KEY_FILE_STEP =
+  "Before you run the exchange again, check the username, and that you chose " +
+  "the key file this account signs in with: repeated failed sign-ins can lock " +
+  "the account.";
+
+const SIGN_IN_KEY_STEPS: Readonly<Record<BrowserSshSignInKey, string>> = {
+  key: SIGN_IN_KEY_STEP,
+  "key-file": KEY_FILE_STEP,
+};
+
 /** The server refused the client's key, tagged with the
  * `sftp-sign-in-refused` cause its message states before the step. */
 export class BrowserSshAuthenticationRefusedError extends Error {
   override readonly name = "BrowserSshAuthenticationRefusedError";
-  constructor(readonly username: string) {
+  constructor(
+    readonly username: string,
+    readonly credential: BrowserSshSignInKey = "key",
+  ) {
     const cause: FailureCause = {
       kind: "sftp-sign-in-refused",
       username,
       credential: "key",
     };
-    super(`${failureCauseSentence(cause)} ${SIGN_IN_KEY_STEP}`);
+    super(`${failureCauseSentence(cause)} ${SIGN_IN_KEY_STEPS[credential]}`);
     markUsername(this, username);
     markFailureCause(this, cause);
   }
@@ -163,7 +194,7 @@ export class BrowserSshSignInUnfinishedError extends Error {
   readonly serverEnded: boolean;
   constructor(
     readonly username: string,
-    readonly credential: "password" | "key",
+    readonly credential: "password" | BrowserSshSignInKey,
     {
       serverEnded = false,
       timedOutMs,
@@ -173,7 +204,7 @@ export class BrowserSshSignInUnfinishedError extends Error {
     const cause: FailureCause = {
       kind: "sftp-sign-in-unfinished",
       username,
-      credential,
+      credential: credential === "password" ? "password" : "key",
       ...(timedOutMs === undefined ? {} : { timedOutMs }),
     };
     const ended = serverEnded
@@ -190,7 +221,7 @@ export class BrowserSshSignInUnfinishedError extends Error {
           ? "Check the username and password before you run the exchange " +
             "again: a server can refuse a wrong one this way, and repeats can " +
             "lock the account."
-          : SIGN_IN_KEY_STEP),
+          : SIGN_IN_KEY_STEPS[credential]),
       options,
     );
     this.serverEnded = serverEnded;
@@ -199,16 +230,14 @@ export class BrowserSshSignInUnfinishedError extends Error {
   }
 }
 
-/**
- * The server does not offer password sign-in, the one way this browser signs
- * in for a one-off run.
- */
+/** The server does not offer password sign-in, and a password was given. */
 export class BrowserSshPasswordNotOfferedError extends Error {
   override readonly name = "BrowserSshPasswordNotOfferedError";
   constructor(readonly username: string) {
     super(
       `The SFTP server does not accept a password for user ${username}. ` +
-        "Run this exchange with the command-line tool.",
+        "Choose a private key file to sign in with instead, then run the " +
+        "exchange again.",
     );
     markUsername(this, username);
   }

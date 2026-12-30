@@ -56,12 +56,12 @@ import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
 
+import { emptySftpSignIn, sftpSignInError } from "@exchange/sftpSignIn";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
-import { RETRY_PASSWORD_LABEL } from "@web/useRunSecretRetry";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@exchange/exchangeFilesModel";
-import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 // The ledger and demotion-notice expectations derive their form from this
@@ -4551,7 +4551,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       )
       .toBeInTheDocument();
     await userEvent.fill(
-      page.getByLabelText("Password", { exact: true }),
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
     await create.click();
@@ -4633,7 +4633,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     await expect
       .element(page.getByText(SFTP_SIGN_IN_REFUSED_TITLE))
       .toBeInTheDocument();
-    const retype = (await failureArea()).getByLabelText(RETRY_PASSWORD_LABEL, {
+    const retype = (await failureArea()).getByLabelText(SFTP_PASSWORD_LABEL, {
       exact: true,
     });
     await expect.element(retype).toHaveValue("");
@@ -4675,7 +4675,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     records.push(...observer.takeRecords());
     observer.disconnect();
     const field = (await failureArea())
-      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true })
+      .getByLabelText(SFTP_PASSWORD_LABEL, { exact: true })
       .element() as HTMLInputElement;
     return [
       field.getAttribute("value"),
@@ -4740,11 +4740,11 @@ describe("a hosted SFTP invite run in this tab", () => {
         [],
       );
       const password = (await failureArea()).getByLabelText(
-        RETRY_PASSWORD_LABEL,
+        SFTP_PASSWORD_LABEL,
         { exact: true },
       );
       const retry = page.getByRole("button", { name: action });
-      const missing = runPasswordError("") ?? "";
+      const missing = sftpSignInError(emptySftpSignIn("password")) ?? "";
       await retry.click();
       await expect.element(page.getByText(missing)).toBeVisible();
       expect(lifecycleCalls).toHaveLength(1);
@@ -4773,7 +4773,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     );
     await userEvent.fill(page.getByLabelText("Username"), "ana");
     await userEvent.fill(
-      page.getByLabelText("Password", { exact: true }),
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
     await openDisclosure(/How files are handled/);
@@ -5110,7 +5110,9 @@ describe("a hosted SFTP invite run in this tab", () => {
   test("saves an SFTP exchange file instead when the operator chooses their own command-line tool", async () => {
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    expect(page.getByLabelText("Password", { exact: true }).query()).toBeNull();
+    expect(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }).query(),
+    ).toBeNull();
     await page
       .getByRole("button", { name: "Run it in this browser instead" })
       .click();

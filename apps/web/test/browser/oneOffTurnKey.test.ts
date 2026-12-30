@@ -35,7 +35,7 @@ import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
-import { RETRY_SECRET_DESCRIPTION } from "@web/useRunSecretRetry";
+import { RETRY_SECRET_DESCRIPTION } from "@web/SftpSignInFields";
 import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";

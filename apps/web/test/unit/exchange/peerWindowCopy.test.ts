@@ -13,7 +13,8 @@ describe("browserListeningBody", () => {
   test("asks for the SFTP password beside the file where a reload needs it", () => {
     expect(browserListeningBody(undefined, true, true)).toContain(
       "Closing the tab cancels the invitation; if you reload, enter your " +
-        "SFTP password and choose your file again to keep waiting.",
+        "SFTP password or choose your private key file, and choose your file " +
+        "again to keep waiting.",
     );
     expect(browserListeningBody(undefined, true)).toContain(
       "if you reload, choose your file again to keep waiting.",

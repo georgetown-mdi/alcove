@@ -11,7 +11,6 @@ import {
   hostedSftpPasted,
   hostedSftpStartHeld,
   invitingHostedSftpConnection,
-  runPasswordError,
 } from "@exchange/hostedSftpConnection";
 import {
   SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
@@ -19,11 +18,14 @@ import {
   SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
 } from "@psi/sftpServerFields";
 import { acceptorHostedSftpValues } from "@web/AcceptorHostedSftpCard";
+import { emptySftpSignIn } from "@exchange/sftpSignIn";
 
 import type { SFTPEndpoint } from "@alcove/exchange-file/invitation";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 const FINGERPRINT = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
+
+const PASSWORD = { method: "password", password: "pw" } as const;
 
 const FILLED = {
   ...EMPTY_HOSTED_SFTP_CONNECTION,
@@ -94,7 +96,7 @@ describe("a separate outbound directory", () => {
     expect(hostedSftpConnectionErrors(values)).toEqual({
       path: SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
     });
-    expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
+    expect(hostedSftpCreateHeld(values, PASSWORD, true)).toBe(
       "Enter the folder your partner writes to above to create the invitation.",
     );
   });
@@ -109,7 +111,7 @@ describe("a separate outbound directory", () => {
             : {}),
           outboundPath: SPLIT_DIRECTORY_OUTBOUND_REQUIREMENT,
         });
-        expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
+        expect(hostedSftpCreateHeld(values, PASSWORD, true)).toBe(
           path === ""
             ? "Enter the folder your partner writes to above to create the invitation."
             : "Enter the folder you write to above to create the invitation.",
@@ -123,7 +125,7 @@ describe("a separate outbound directory", () => {
     expect(hostedSftpConnectionErrors(values)).toEqual({
       outboundPath: SPLIT_DIRECTORY_DISTINCT_REQUIREMENT,
     });
-    expect(hostedSftpCreateHeld(values, "pw", true)).toBe(
+    expect(hostedSftpCreateHeld(values, PASSWORD, true)).toBe(
       "Correct the SFTP connection above to create the invitation.",
     );
   });
@@ -252,11 +254,13 @@ describe("hostedSftpCreateHeld", () => {
       held: "Correct the SFTP connection above to create the invitation.",
     },
   ])("names $name", ({ values, password, relaySet, held }) => {
-    expect(hostedSftpCreateHeld(values, password, relaySet)).toBe(held);
+    expect(
+      hostedSftpCreateHeld(values, { method: "password", password }, relaySet),
+    ).toBe(held);
   });
 
   test("holds nothing once the relay, the connection and the password are set", () => {
-    expect(hostedSftpCreateHeld(FILLED, "pw", true)).toBeUndefined();
+    expect(hostedSftpCreateHeld(FILLED, PASSWORD, true)).toBeUndefined();
   });
 });
 
@@ -305,25 +309,31 @@ describe("hostedSftpStartHeld", () => {
   ] as const)(
     "holds the start where %s",
     (_, values, password, relay, held) => {
-      expect(hostedSftpStartHeld(values, password, relay)).toBe(held);
+      expect(
+        hostedSftpStartHeld(values, { method: "password", password }, relay),
+      ).toBe(held);
     },
   );
 
   test("holds nothing through either party's relay once the account is typed", () => {
-    expect(hostedSftpStartHeld(FILLED, "pw", RELAY)).toBeUndefined();
+    expect(hostedSftpStartHeld(FILLED, PASSWORD, RELAY)).toBeUndefined();
     expect(
-      hostedSftpStartHeld(FILLED, "pw", { kind: "own", url: RELAY.url }),
+      hostedSftpStartHeld(FILLED, PASSWORD, { kind: "own", url: RELAY.url }),
     ).toBeUndefined();
   });
 });
 
-describe("runPasswordError", () => {
-  test("asks for a password only when none is typed; a space is a password", () => {
-    expect(runPasswordError("")).toBe(
-      "Enter the password for the SFTP account.",
-    );
-    expect(runPasswordError(" ")).toBeUndefined();
-  });
+test("a key-file sign-in holds the run until its file is open", () => {
+  const signIn = emptySftpSignIn("key-file");
+  expect(hostedSftpCreateHeld(FILLED, signIn, true)).toBe(
+    "Choose and open your private key file above to create the invitation.",
+  );
+  expect(
+    hostedSftpStartHeld(FILLED, signIn, {
+      kind: "own",
+      url: "wss://relay.example.org/sftp",
+    }),
+  ).toBe("Choose and open your private key file above to start the exchange.");
 });
 
 describe("acceptedHostedSftpConnection", () => {

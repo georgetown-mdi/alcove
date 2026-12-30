@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Alert, Button, FileButton, Group, PasswordInput } from "@mantine/core";
+import {
+  Alert,
+  Box,
+  Button,
+  FileButton,
+  Group,
+  PasswordInput,
+} from "@mantine/core";
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -41,11 +48,11 @@ import {
 import { TopBar } from "@exchange/TopBar";
 import { WorkShell } from "@exchange/WorkShell";
 import { downloadAcceptKit } from "@exchange/createFromSteps";
+import { sftpSignInStep } from "@exchange/sftpSignIn";
 import { timelineSteps } from "@exchange/exchangeRun";
 import { useBeforeUnloadPrompt } from "@exchange/useUnloadGuard";
 
-import { RETRY_PASSWORD_LABEL } from "./useRunSecretRetry";
-import { RUN_PASSWORD_DESCRIPTION } from "./HostedSftpConnectionFields";
+import { SftpSignInFields } from "./SftpSignInFields";
 import { TURN_PROVIDER_TOKEN_RESUMED } from "./TurnProviderFields";
 import { WebInviterExchangeSection } from "./WebInviterExchangeSection";
 import { useWebInviterExchange } from "./useWebInviterExchange";
@@ -56,6 +63,7 @@ import type { GeneratedInvitation } from "@psi/invitation";
 import type { HostedSftpRunState } from "@exchange/hostedSftpRun";
 import type { PendingInvitation } from "@exchange/pendingInvitation";
 import type { ResumeSigning } from "@psi/browserSigning";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 /**
  * The offer, on the inviter's file step, to wait again on an invitation this
@@ -68,16 +76,16 @@ import type { ResumeSigning } from "@psi/browserSigning";
  * identity's file, matched by certificate fingerprint and stored as the
  * signed-receipt card's load stores it; a file holding another identity
  * stores nothing. An invitation whose own relay names a Cloudflare TURN key
- * takes its API token again before the file, and one over SFTP the password of
- * the account it signs in to. When the invitation expires, the offer removes
- * the kept entry and gives way to a sentence saying so.
+ * takes its API token again before the file, and one over SFTP the password or
+ * private key file it signs in with. When the invitation expires, the offer
+ * removes the kept entry and gives way to a sentence saying so.
  */
 export function ResumeInvitationOffer({
   pending,
   turnToken,
   onTurnTokenChange,
-  sftpPassword,
-  onSftpPasswordChange,
+  sftpSignIn,
+  onSftpSignInChange,
   onResume,
   onDiscard,
 }: {
@@ -86,10 +94,10 @@ export function ResumeInvitationOffer({
    * which the kept entry does not hold. */
   turnToken: string;
   onTurnTokenChange: (token: string) => void;
-  /** The password typed for the SFTP account the invitation's run signs in to,
-   * which the kept entry does not hold. */
-  sftpPassword: string;
-  onSftpPasswordChange: (password: string) => void;
+  /** What the invitation's SFTP run signs in with, which the kept entry does
+   * not hold. */
+  sftpSignIn: SftpSignIn;
+  onSftpSignInChange: (signIn: SftpSignIn) => void;
   /** Run the invitation on the file chosen again, signing with `signer`
    * where it is defined. */
   onResume: (
@@ -111,7 +119,10 @@ export function ResumeInvitationOffer({
   const [loadedIdentityName, setLoadedIdentityName] = useState<string>();
   const resetIdentityChoice = useRef<() => void>(null);
   const chooseFileButton = useRef<HTMLButtonElement>(null);
-  const secretField = useRef<HTMLInputElement>(null);
+  const secretField = useRef<HTMLElement>(null);
+  const takeSecretField = (node: HTMLElement | null) => {
+    secretField.current = node;
+  };
   const { fileName, signingFingerprint } = pending;
   const sftpServer = pending.hostedSftp?.connection.server;
   const { expires, ownRelay } = pending.invitation;
@@ -122,7 +133,7 @@ export function ResumeInvitationOffer({
     turnKeyId === undefined ? undefined : turnProviderTokenProblem(turnToken);
   const secretMissing =
     tokenProblem !== undefined ||
-    (sftpServer !== undefined && sftpPassword === "");
+    (sftpServer !== undefined && sftpSignInStep(sftpSignIn) !== undefined);
 
   useEffect(() => {
     if (loadedIdentityName === undefined) return;
@@ -294,7 +305,7 @@ export function ResumeInvitationOffer({
           </p>
           <ErrorAfterLeavingField
             input={PasswordInput}
-            ref={secretField}
+            ref={takeSecretField}
             label={TURN_PROVIDER_TOKEN_LABEL}
             description={TURN_PROVIDER_TOKEN_RESUMED}
             autoComplete="off"
@@ -318,20 +329,16 @@ export function ResumeInvitationOffer({
             <span className={styles.mono}>
               {sanitizeForDisplay(sftpServer.username ?? "")}
             </span>
-            . Enter the password before you choose the file.
+            . Enter the password or choose your private key file again before
+            you choose the file you created it from.
           </p>
-          <PasswordInput
-            ref={secretField}
-            label={RETRY_PASSWORD_LABEL}
-            description={RUN_PASSWORD_DESCRIPTION}
-            autoComplete="new-password"
-            visibilityToggleFocusable
-            value={sftpPassword}
-            mb="sm"
-            onChange={(event) =>
-              onSftpPasswordChange(event.currentTarget.value)
-            }
-          />
+          <Box mb="sm">
+            <SftpSignInFields
+              firstRef={takeSecretField}
+              signIn={sftpSignIn}
+              onChange={onSftpSignInChange}
+            />
+          </Box>
         </>
       )}
       <Group>
@@ -590,9 +597,9 @@ export function ResumedInvitationRun({
         {...(hostedSftp !== undefined
           ? {
               runSecret: {
-                kind: "sftp-password",
-                value: hostedSftp.password,
-                onChange: hostedSftp.setPassword,
+                kind: "sftp-sign-in",
+                value: hostedSftp.signIn,
+                onChange: hostedSftp.setSignIn,
               },
               serverRefusalNotice: hostedSftp.serverRefusalNotice,
             }
