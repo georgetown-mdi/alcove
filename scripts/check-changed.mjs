@@ -49,6 +49,7 @@ import {
   libraryPackageDirs,
 } from "./lib/libraryPackages.mjs";
 import { compilerOptions, moduleResolver } from "./lib/moduleResolution.mjs";
+import { consumersOf, workspacePackages } from "./lib/packageGraph.mjs";
 import { loadVitestConfig, projectGlobs } from "./lib/vitestConfigs.mjs";
 import {
   CHECKS,
@@ -469,27 +470,8 @@ export async function repositoryFacts(root = repositoryRoot()) {
   };
   const exists = (path) => fileSet.has(path);
   const scripts = rootScripts(root);
-  const { workspaces } = JSON.parse(read("package.json"));
 
-  const packages = matchPaths(
-    root,
-    files,
-    workspaces.map((glob) => globPathspec(`${glob}/package.json`)),
-  )
-    .sort()
-    .map((path) => {
-      const json = JSON.parse(read(path));
-      return {
-        name: json.name,
-        dir: posix.dirname(path),
-        hasTests: json.scripts?.test !== undefined,
-        depends: Object.keys({
-          ...json.dependencies,
-          ...json.devDependencies,
-          ...json.peerDependencies,
-        }),
-      };
-    });
+  const packages = workspacePackages(root);
   const configOf = (dir) =>
     ["vitest.config", "vite.config"]
       .flatMap((stem) =>
@@ -562,33 +544,6 @@ export async function repositoryFacts(root = repositoryRoot()) {
       packageSource: packageSources(files, read),
     }),
   };
-}
-
-/**
- * The workspaces consuming each workspace package, directly or through
- * another, by directory.
- */
-export function consumersOf(packages) {
-  const byName = new Map(packages.map((pkg) => [pkg.name, pkg.dir]));
-  const direct = new Map(packages.map((pkg) => [pkg.dir, new Set()]));
-  for (const pkg of packages) {
-    for (const name of pkg.depends) {
-      if (byName.has(name)) direct.get(byName.get(name)).add(pkg.dir);
-    }
-  }
-  const closure = new Map();
-  for (const pkg of packages) {
-    const seen = new Set();
-    const queue = [...direct.get(pkg.dir)];
-    while (queue.length > 0) {
-      const next = queue.shift();
-      if (seen.has(next) || next === pkg.dir) continue;
-      seen.add(next);
-      queue.push(...direct.get(next));
-    }
-    closure.set(pkg.dir, seen);
-  }
-  return closure;
 }
 
 // Whether `configText` names `path` as a string relative to `configDir`.

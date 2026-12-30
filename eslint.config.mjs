@@ -18,8 +18,10 @@ import {
   noRegexInToMatchObject,
 } from "./eslint.boundaries.mjs";
 import declaredImports from "./eslint.declared-imports.mjs";
+import outsidePaths from "./eslint.outside-paths.mjs";
 import relativeImport from "./eslint.relative-imports.mjs";
 import {
+  OUTSIDE_TEST_SUFFIX,
   libraryPackageDirs,
   WEB_RULE_PACKAGES,
   librarySourceDirs,
@@ -446,12 +448,30 @@ export default tseslint.config(
     plugins: { "relative-import": relativeImport },
     rules: { "relative-import/file-extension": "error" },
   },
-  // A library package or a service imports only what its package.json declares,
-  // and no other workspace by a path. Shipped source takes the "dependencies"
-  // alone; everything else (tests, src/testing, tool configs) takes the
-  // development ones too, its own and the root's.
+  // A library test that reads outside its package says so in its file name, which
+  // makes CI run it whenever it runs the library tests. The stress and fuzz trees
+  // are left out: no pull request chooses them by package.
+  // Coverage: scripts/eslint-outside-paths.test.mjs.
+  ...libraryPackageDirs().map((dir) => ({
+    files: [`${dir}/test/**/*.ts`],
+    ignores: [
+      `${dir}/test/*${OUTSIDE_TEST_SUFFIX}`,
+      `${dir}/test/stress/**`,
+      `${dir}/test/fuzz/**`,
+    ],
+    plugins: { "outside-paths": outsidePaths },
+    rules: { "outside-paths/outside-path": ["error", { workspace: dir }] },
+  })),
+  // A library package, a service or the CLI's machine interface imports only what
+  // its package.json declares, and no other workspace by a path. Shipped source
+  // takes the "dependencies" alone; everything else (tests, src/testing, tool
+  // configs) takes the development ones too, its own and the root's.
   // Coverage: scripts/eslint-declared-imports.test.mjs.
-  ...[...libraryPackageDirs(), ...SERVICE_PACKAGES].flatMap((dir) => [
+  ...[
+    ...libraryPackageDirs(),
+    ...SERVICE_PACKAGES,
+    "packages/cli-contract",
+  ].flatMap((dir) => [
     {
       files: [`${dir}/**/*.{ts,tsx,js,jsx,mjs}`],
       plugins: { "declared-imports": declaredImports },

@@ -166,7 +166,7 @@ export const UNGENERATED_VECTORS = [
   {
     vectors: "psi-prebuild-manifest.json",
     reason:
-      "the hand-maintained expected side of packages/psi/test/psiPrebuildManifest.test.ts, which re-derives the same facts from the committed lib/*.tgz. Deriving it from that tarball here would pin the tarball against itself.",
+      "the hand-maintained expected side of packages/psi/test/psiPrebuildManifest.repository.test.ts, which re-derives the same facts from the committed lib/*.tgz. Deriving it from that tarball here would pin the tarball against itself.",
   },
 ];
 

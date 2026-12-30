@@ -18,5 +18,8 @@
   "dependencies": {
     "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
     "@alcove/errors": "file:../../packages/errors"
+  },
+  "devDependencies": {
+    "@alcove/testkit": "file:../../packages/testkit"
   }
 }

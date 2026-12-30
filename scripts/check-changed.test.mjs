@@ -18,7 +18,6 @@ import {
   CHECK_INPUTS,
   REPLACED_CHECKS,
   addedPackageImports,
-  consumersOf,
   directImports,
   formatPlan,
   importClosure,
@@ -37,6 +36,7 @@ import {
 } from "./check-changed.mjs";
 import { globPathspec, matchPaths } from "./lib/changedPaths.mjs";
 import { moduleResolver } from "./lib/moduleResolution.mjs";
+import { consumersOf } from "./lib/packageGraph.mjs";
 import { CHECKS } from "./run-checks.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");

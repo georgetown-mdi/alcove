@@ -1196,6 +1196,7 @@ Other sessions shared the machine, so each figure holds only near the load it wa
 Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.mjs`.
 
 - Every workspace consuming a changed package, by its `package.json` dependencies and through other workspace packages, is typechecked against the package's source.
+  A development dependency is followed one step: the workspace declaring it is typechecked, and nothing that depends on that workspace.
   A change to a package's own tests reaches no consumer.
 - Nothing is built. The suites that run the built CLI are not among those selected here, and each refuses a bundle older than its sources ([TESTING.md](../TESTING.md#a-stale-cli-bundle-fails-the-suites-that-run-it)).
 - A unit test runs when it changed or imports a changed file directly.

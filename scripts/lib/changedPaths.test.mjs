@@ -11,8 +11,8 @@ import {
   MissingBaseError,
   changedPaths,
   matchPaths,
+  scopePathspecs,
 } from "./changedPaths.mjs";
-import { scopePathspecs } from "../required-suites.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 

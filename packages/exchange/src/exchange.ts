@@ -146,6 +146,7 @@ import {
   AlgorithmDivergenceError,
 } from "@alcove/errors/errors";
 import { snakeizeKeyForDisplay } from "@alcove/document-schema/camelizeKeys";
+import type { FormatInfoBlock } from "@alcove/document-schema/formatVersion";
 import type {
   Metadata,
   MetadataInferenceMode,
@@ -163,7 +164,6 @@ import { partnerStepWaitMs } from "@alcove/file-sync/partnerStepWait";
 import type { ExchangedSetSizes } from "@alcove/file-sync/partnerStepWait";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
-import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { PartnerPayload } from "./payloadExchange.ts";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
@@ -202,21 +202,29 @@ export {
 } from "./internal/termsRefusals.ts";
 export type { PayloadDisclosureDirections } from "./internal/termsRefusals.ts";
 
-type Prettify<T> = {
-  [K in keyof T]: T[K];
-} & {};
-
 /**
- * The subset of an exchange specification that governs data preparation.
- * Connection-agnostic, so both the CLI and the web application can pass their
- * respective config objects (only the shared fields are consumed). The
- * `connection` and `authentication` blocks are excluded: both are connection /
- * partner-trust concerns, not data-preparation inputs.
+ * The settings of an exchange file that govern data preparation. The CLI and
+ * the web application pass what they read from the file, whose schema
+ * (@alcove/exchange-file) owns each setting's meaning; test/exchangeDataSpec.test.ts
+ * holds the two to the same fields and types. The file's `connection`,
+ * `authentication` and `keyStore` blocks are left out, since preparing data
+ * reads none of them, and the linkage terms are optional because a run without
+ * a file takes default ones.
  */
-export type ExchangeDataSpec = Prettify<
-  Omit<ExchangeSpec, "connection" | "authentication" | "linkageTerms"> &
-    Partial<Pick<ExchangeSpec, "linkageTerms">>
->;
+export interface ExchangeDataSpec {
+  formatVersion?: number;
+  about?: FormatInfoBlock;
+  linkageTerms?: LinkageTerms;
+  metadata?: Metadata;
+  standardization?: Standardization;
+  signing?: SigningConfig;
+  retentionDisposition?: string;
+  expectedPartnerDeduplicate?: boolean;
+  includeOwnColumns?: OwnColumnSelection;
+  allowedBlankColumns?: Array<string>;
+  includeMatchingKey?: boolean;
+  csvDelimiter?: string;
+}
 
 /**
  * The result of {@link prepareForExchange}: everything needed to run the PSI

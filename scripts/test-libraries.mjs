@@ -1,28 +1,104 @@
 #!/usr/bin/env node
-// Runs the unit tests of every library package but packages/exchange, whose
-// tests drive whole exchanges and are a leg of their own. The packages come from lib/libraryPackages.mjs, so a
-// new one is tested before anyone lists it.
+// Runs the library packages' tests, one part of them per run:
+//
+//   npm run test:libraries              every package but packages/exchange
+//   npm run test:libraries -- exchange  packages/exchange, whose tests drive
+//                                       whole exchanges
+//   npm run test:libraries -- corpus    the corpus project of each package that
+//                                       has one
+//
+// The packages come from lib/libraryPackages.mjs, so a new one is tested before
+// anyone lists it. With LIBRARY_TEST_RANGE set to a git range, as CI sets it on
+// a pull request, a part runs the packages that range reaches and, of the
+// others, only the tests that read files outside their package
+// (lib/affectedLibraries.mjs).
 
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { libraryPackageDirs } from "./lib/libraryPackages.mjs";
+import { hasOutsideTests, selectLibraries } from "./lib/affectedLibraries.mjs";
+import { changedPaths } from "./lib/changedPaths.mjs";
+import {
+  OUTSIDE_TEST_SUFFIX,
+  libraryPackageDirs,
+  packageManifest,
+} from "./lib/libraryPackages.mjs";
 
-/** The run, as npm's argv. */
-export const LIBRARY_TEST_ARGS = [
-  "run",
-  "test:unit",
-  ...libraryPackageDirs()
-    .filter((dir) => dir !== "packages/exchange")
-    .flatMap((dir) => ["-w", dir]),
-];
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const EXCHANGE = "packages/exchange";
 
-if (import.meta.main) {
-  const { status, error } = spawnSync("npm", LIBRARY_TEST_ARGS, {
-    cwd: resolve(dirname(fileURLToPath(import.meta.url)), ".."),
-    stdio: "inherit",
-  });
-  if (error) throw error;
-  process.exitCode = status ?? 1;
+/** The parts, each with the package script it runs and its packages. */
+export const PARTS = {
+  packages: {
+    script: "test:unit",
+    dirs: libraryPackageDirs().filter((dir) => dir !== EXCHANGE),
+  },
+  exchange: { script: "test:unit", dirs: [EXCHANGE] },
+  corpus: {
+    script: "test:corpus",
+    dirs: libraryPackageDirs().filter(
+      (dir) => packageManifest(dir).scripts?.["test:corpus"],
+    ),
+  },
+};
+
+const workspaces = (dirs) => dirs.flatMap((dir) => ["-w", dir]);
+
+/**
+ * The npm argument lists that run `part` when the tests of the `chosen`
+ * packages run whole; `outside` tells the packages with a test that reads
+ * outside them.
+ */
+export function partCommands(part, chosen, outside) {
+  const { script, dirs } = PARTS[part];
+  const whole = dirs.filter((dir) => chosen.includes(dir));
+  const rest =
+    script === "test:unit"
+      ? dirs.filter((dir) => !chosen.includes(dir) && outside(dir))
+      : [];
+  return [
+    ...(whole.length > 0 ? [["run", script, ...workspaces(whole)]] : []),
+    ...(rest.length > 0
+      ? [["run", script, ...workspaces(rest), "--", OUTSIDE_TEST_SUFFIX]]
+      : []),
+  ];
 }
+
+function main([part = "packages", ...rest]) {
+  if (!Object.hasOwn(PARTS, part) || rest.length > 0) {
+    console.error(
+      `Usage: npm run test:libraries [-- ${Object.keys(PARTS).join("|")}]`,
+    );
+    return 64;
+  }
+  const range = process.env.LIBRARY_TEST_RANGE;
+  const { dirs, everything } = range
+    ? selectLibraries(ROOT, () => changedPaths(ROOT, range))
+    : {
+        dirs: libraryPackageDirs(),
+        everything: "no pull request to narrow to",
+      };
+  console.log(
+    everything
+      ? `Every library package is tested: ${everything}.`
+      : `The change reaches ${dirs.length === 0 ? "no library package" : dirs.join(", ")}.`,
+  );
+  const commands = partCommands(part, dirs, (dir) =>
+    hasOutsideTests(ROOT, dir),
+  );
+  if (commands.length === 0)
+    console.log(`Nothing to run: the change reaches no ${part} tests.`);
+  let failed = 0;
+  for (const args of commands) {
+    const { status, error } = spawnSync("npm", args, {
+      cwd: ROOT,
+      stdio: "inherit",
+    });
+    if (error) throw error;
+    failed ||= status ?? 1;
+  }
+  return failed;
+}
+
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));

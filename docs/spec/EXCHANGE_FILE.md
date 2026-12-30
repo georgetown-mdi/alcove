@@ -450,8 +450,9 @@ release shipped, or a page production served
 
 - **Backward.** A change to either file's schema or to a reader of it keeps
   every file a served build wrote readable, with the meaning it had there.
-  The `shippedStoredFormats.test.ts` of `packages/exchange-file` reads the
-  `alcove.yaml` and that of `packages/session` the key file as each shipped
+  The `shippedStoredFormats.repository.test.ts` of `packages/exchange-file` reads
+  the `alcove.yaml` and the `shippedStoredFormats.test.ts` of
+  `packages/session` the key file as each shipped
   image's CLI wrote them, from the release's directory under
   `packages/testkit/shipped/`, and compares what it reads with the expected
   value beside each file. Each release adds its own, and the

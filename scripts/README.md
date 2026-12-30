@@ -13,8 +13,9 @@ check off it. Beside them:
 - `revendor-psi.mjs`, the tree rewrite of a PSI re-vendor that
   `psi_revendor.yaml` runs, and the producer identity it and
   `psi_engine_rebuild.yaml` read with `--producer`;
-- `test-libraries.mjs`, the `npm run test:libraries` run of every library
-  package's unit tests but `packages/exchange`'s;
+- `test-libraries.mjs`, the `npm run test:libraries` run of the library
+  packages' tests, which a pull request narrows to the packages it reaches
+  ([TESTING.md](../docs/TESTING.md#what-a-pull-request-runs-of-the-library));
 - `npm-audit-retry.mjs`, the production-scope dependency audit with a bounded
   retry, the blocking audit step of `static_checks.yaml`;
 - `check-node-modules-drift.mjs`, the dependency-drift check

@@ -1,13 +1,11 @@
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-const REPOSITORY_ROOT_URL = new URL("../../../", import.meta.url);
-
-/** Absolute path of a file named relative to the repository root. */
-function repositoryPath(relative: string): string {
-  return fileURLToPath(new URL(relative, REPOSITORY_ROOT_URL));
-}
+const PACKAGE_CONFIG_PATH = fileURLToPath(
+  new URL("../tsconfig.json", import.meta.url),
+);
 
 /**
  * Type flags holding no properties of their own, so a position of that type is
@@ -28,8 +26,8 @@ const STRUCTURELESS_TYPE =
 
 /** What to walk, and the two respects in which callers differ. */
 export interface DeclaredPositionsRequest {
-  /** The file declaring {@link rootInterface}, relative to the repository root. */
-  sourcePathFromRoot: string;
+  /** The file declaring {@link rootInterface}. */
+  source: URL;
   /** Name of the interface the walk descends from. */
   rootInterface: string;
   /**
@@ -71,22 +69,21 @@ export interface DeclaredPositions {
  * keeps a walk that stops short from silently shrinking that coverage.
  */
 export function declaredPositions({
-  sourcePathFromRoot,
+  source: sourceUrl,
   rootInterface,
   stringIntersectionEndsPath = false,
   recordValuePositions = [],
 }: DeclaredPositionsRequest): DeclaredPositions {
-  const sourcePath = repositoryPath(sourcePathFromRoot);
-  const configPath = repositoryPath("tsconfig.library.json");
-  const config = ts.readConfigFile(configPath, ts.sys.readFile);
+  const sourcePath = fileURLToPath(sourceUrl);
+  const config = ts.readConfigFile(PACKAGE_CONFIG_PATH, ts.sys.readFile);
   if (config.error !== undefined)
     throw new Error(
-      `cannot read ${configPath} for the ${rootInterface} derivation`,
+      `cannot read ${PACKAGE_CONFIG_PATH} for the ${rootInterface} derivation`,
     );
   const parsed = ts.parseJsonConfigFileContent(
-    { ...config.config, files: [] },
+    { ...config.config, files: [], include: [] },
     ts.sys,
-    repositoryPath("."),
+    dirname(PACKAGE_CONFIG_PATH),
   );
   const program = ts.createProgram({
     rootNames: [sourcePath],
