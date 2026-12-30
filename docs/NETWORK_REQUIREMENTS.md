@@ -8,9 +8,9 @@ This page is for the network or firewall team of an organization where someone r
 
 Every link an Alcove deployment opens, by role. "Out" means the named party opens the connection; "in" means it accepts one. A default port is the one used when the configuration names none. Each row links to the field or command that sets it, which is the authoritative statement. What each service's operator can observe is in [PRIVACY.md](../PRIVACY.md#what-supporting-services-can-observe), and which links have the application-layer encryption is in [SECURITY_DESIGN.md](SECURITY_DESIGN.md#channel-security).
 
-Not documented for any role: the ports and transports of a direct (non-relayed) WebRTC path between the two parties, and whether a WebRTC exchange works on an IPv6-only network. What works behind an explicit HTTP proxy, or with only TCP 443 out, is in [Behind an HTTP proxy, or with only TCP 443 out](#behind-an-http-proxy-or-with-only-tcp-443-out). How a coordination-server certificate failure is reported when the connection went through a proxy is in [CLI.md](CLI.md#when-a-webrtc-exchange-does-not-connect).
+Not documented for any role: the ports and transports of a direct (non-relayed) WebRTC path between the two parties, and whether a WebRTC exchange works on an IPv6-only network. What works behind an explicit HTTP proxy, or with only TCP 443 out, is in [Behind an HTTP proxy, or with only TCP 443 out](#behind-an-http-proxy-or-with-only-tcp-443-out). How a coordination-server certificate failure is reported when the connection went through a proxy is in [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md#when-a-webrtc-exchange-does-not-connect).
 
-To restrict the container's outbound traffic for an SFTP or shared-folder exchange, see [Restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access); no tested allowlist for a WebRTC exchange is documented. What to set on a network that intercepts TLS is in [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect).
+To restrict the container's outbound traffic for an SFTP or shared-folder exchange, see [Restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access); no tested allowlist for a WebRTC exchange is documented. What to set on a network that intercepts TLS is in [When a WebRTC exchange does not connect](WHEN_A_RUN_FAILS.md#when-a-webrtc-exchange-does-not-connect).
 
 ## Installing and updating
 
@@ -60,7 +60,7 @@ A machine without internet access can be given the files another way: [Verifying
 | Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange | A request to start the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
 | Partner's computer | WebRTC data channel; ports not documented | Both, by ICE | The exchange, under application-layer encryption | -- |
 
-To find which of these a failed run could not reach, see [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect) and [Checking the relay of a WebRTC exchange](CLI.md#checking-the-relay-of-a-webrtc-exchange).
+To find which of these a failed run could not reach, see [When a WebRTC exchange does not connect](WHEN_A_RUN_FAILS.md#when-a-webrtc-exchange-does-not-connect) and [Checking the relay of a WebRTC exchange](CLI.md#checking-the-relay-of-a-webrtc-exchange).
 
 ## Console
 
@@ -151,7 +151,7 @@ What the network and the exchange need:
 
 The command line app behind a proxy:
 
-- **Set `HTTPS_PROXY`** to the proxy's address ([what goes through it, and the line that names it](CLI.md#when-a-webrtc-exchange-does-not-connect)). In a container, pass it with `--env HTTPS_PROXY=http://proxy.example:8080`. The measured run also set `HTTP_PROXY` to the same address and `NODE_USE_ENV_PROXY=1`, Node's own switch for the same proxy. The exchange moved to the WebSocket relay about 40 s after the run started, and its TURN connection did not go through the proxy.
+- **Set `HTTPS_PROXY`** to the proxy's address ([what goes through it, and the line that names it](WHEN_A_RUN_FAILS.md#when-a-webrtc-exchange-does-not-connect)). In a container, pass it with `--env HTTPS_PROXY=http://proxy.example:8080`. The measured run also set `HTTP_PROXY` to the same address and `NODE_USE_ENV_PROXY=1`, Node's own switch for the same proxy. The exchange moved to the WebSocket relay about 40 s after the run started, and its TURN connection did not go through the proxy.
 - **List internal hosts in `NO_PROXY`.** Vault, a coordination server or a relay on your own network is otherwise asked for through the proxy.
 - **With no proxy used** it does not connect. It exits 69 with `Could not connect to the coordination server.` after its `--peer-timeout`, which the run set to two minutes.
 - **The console** passes the proxy variables on to the command line app and uses them itself ([CONSOLE.md](CONSOLE.md#running-the-container)).

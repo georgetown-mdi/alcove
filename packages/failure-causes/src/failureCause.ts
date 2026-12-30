@@ -2594,7 +2594,8 @@ export const SFTP_LOCK_FILE_NOT_CREATED_REMEDY =
 /**
  * What a webrtc no-show from a key file adds: two parties on different
  * secrets derive different rendezvous ids and never meet, so an older copy of
- * the key file is reported only here (docs/CLI.md, "Out-of-sync tokens").
+ * the key file is reported only here (docs/WHEN_A_RUN_FAILS.md, "Out-of-sync
+ * tokens").
  */
 export const OLDER_KEY_FILE_NO_SHOW_REMEDY =
   "If your partner did start, one of you may be running from an older copy " +

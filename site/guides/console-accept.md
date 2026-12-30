@@ -150,4 +150,4 @@ Your next run needs `alcove.yaml` and `.alcove.key`.
 | "This invitation does not include a connection endpoint this build can accept, so it cannot be run here." | Your partner made it on the command line from an `alcove.yaml` that names no server or folder. Ask for one as **Before you start** shows, or invite them yourself. |
 | "This invitation has expired. Ask your partner to send a new one." | Ask your partner for a new invitation. |
 
-More detail: [How the console accepts a WebRTC invitation](../../docs/CONSOLE.md#accepting-a-webrtc-invitation), [How the console holds your SFTP sign-in](../../docs/CONSOLE.md#authoring-the-sftp-connection).
+More detail: [How the console accepts a WebRTC invitation](../../docs/CONSOLE.md#accepting-a-webrtc-invitation), [How the console holds your SFTP sign-in](../../docs/CONSOLE.md#authoring-the-sftp-connection), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

@@ -2067,9 +2067,9 @@ test("handler warns when an expiring-soon token is not refreshed by a failed exc
 });
 
 test("handler: a result file the exchange could not write exits 73, not 69", async () => {
-  // The costly case docs/CLI.md publishes: the exchange completed, the result did
-  // not reach disk, and a supervisor that retries conducts a SECOND exchange with
-  // this party's data. runProtocol stamps that error with the persistence-loss
+  // The costly case docs/WHEN_A_RUN_FAILS.md publishes: the exchange completed, the
+  // result did not reach disk, and a supervisor that retries conducts a SECOND
+  // exchange with this party's data. runProtocol stamps that error with the persistence-loss
   // code (protocol.test.ts drives the real stamp against a real write failure);
   // what is measured here is the code the COMMAND reports. A boundary that maps
   // every non-usage error to 69 passes every other test here and fails this one.
@@ -3608,10 +3608,10 @@ test("handler: --event-stream on a config with a duplicate credential key names 
 // --- handler: the exit code each error boundary reports ----------------------
 // Each boundary below routes its caught error through the one exitCodeForError
 // (src/util/exit.ts): one error per class it distinguishes, planted at the
-// module call the boundary wraps, against the code docs/CLI.md's exit-code table
-// states. The other commands' boundaries: exitBoundaryMapping.test.ts. These say
-// what a boundary reports for an error that reaches it, and nothing about which
-// classes can reach it.
+// module call the boundary wraps, against the code the table in
+// docs/WHEN_A_RUN_FAILS.md states. The other commands' boundaries:
+// exitBoundaryMapping.test.ts. These say what a boundary reports for an error
+// that reaches it, and nothing about which classes can reach it.
 
 /** Run the handler, asserting it exits with `code` and never reaches the
  * exchange. */

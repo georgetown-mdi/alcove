@@ -75,7 +75,7 @@ Two invitation flows are supported: an offline flow where no server is involved 
 
 If only one party uses `--save` during a quick exchange, no shared secret is established; see [Bootstrapping a shared secret](SECURITY_DESIGN.md#bootstrapping-a-shared-secret) for the full set of outcomes.
 
-For full documentation of each subcommand, configuration files, invitations, and recovery procedures, see [CLI.md](CLI.md).
+For full documentation of each subcommand, configuration files, and invitations, see [CLI.md](CLI.md); for recovery procedures, see [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md#recovery).
 
 # Possible extensions
 

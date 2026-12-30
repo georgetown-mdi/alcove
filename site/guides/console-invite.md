@@ -148,4 +148,4 @@ Your next run needs `alcove.yaml` and `.alcove.key`.
 
 If you run the SFTP server yourself, set it up as [If you run the SFTP server](./cli-invite.md#if-you-run-the-sftp-server) shows.
 
-More detail: [Every file a run writes](../../docs/CONSOLE.md#where-a-runs-files-land), [What the instructions file tells your partner](../../docs/CONSOLE.md#sending-the-partner-an-accept-kit).
+More detail: [Every file a run writes](../../docs/CONSOLE.md#where-a-runs-files-land), [What the instructions file tells your partner](../../docs/CONSOLE.md#sending-the-partner-an-accept-kit), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

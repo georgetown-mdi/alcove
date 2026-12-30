@@ -317,7 +317,8 @@ If you will not run an exchange whose `alcove.yaml` names a file there again, de
 
 ## See also
 
-- [CLI.md](CLI.md) - every command, scheduling, recovery, and exit codes
+- [CLI.md](CLI.md) - every command, and scheduling
+- [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md) - exit codes and recovery
 - [CONSOLE.md](CONSOLE.md) - the console's screens and settings
 - [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md) - the container image
 - [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) - the network links each kind of exchange opens

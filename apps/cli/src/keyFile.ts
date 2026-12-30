@@ -693,7 +693,7 @@ export function withoutRelayRegistrationPending(
  * partner may hold a secret this file does not. A new invitation needs both
  * parties to remove their key material, so the step is stated as conditional
  * on the failures it predicts and sends the operator to the documented
- * recovery first (docs/CLI.md, "Out-of-sync tokens").
+ * recovery first (docs/WHEN_A_RUN_FAILS.md, "Out-of-sync tokens").
  */
 export function rotationInFlightNotice(
   store: StoreNamed,

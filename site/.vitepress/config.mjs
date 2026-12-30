@@ -321,6 +321,7 @@ export default {
             "docs/MANAGED_EXCHANGE.md",
           ),
           page("Command line", "docs/CLI.md"),
+          page("When a run fails", "docs/WHEN_A_RUN_FAILS.md"),
           page(
             "Exchange configuration reference",
             "docs/EXCHANGE_REFERENCE.md",

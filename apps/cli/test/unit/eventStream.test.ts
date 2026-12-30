@@ -1155,8 +1155,8 @@ test("openEventStream takes the fail-closed preflight before it hands back an em
 test("reportPersistenceLoss warns on the stream and sets the persistence-loss exit code", () => {
   // Both machine channels at once: a supervisor reading fd 3 gets the warning, a
   // supervisor reading only exit status gets 73 (EX_CANTCREAT) -- the literal the
-  // exit-code contract in docs/CLI.md publishes, and not the 69 that says the
-  // exchange did not happen and may be retried.
+  // exit-code contract in docs/WHEN_A_RUN_FAILS.md publishes, and not the 69 that
+  // says the exchange did not happen and may be retried.
   const cap = captureFd3Writes();
   const exitCodeBefore = process.exitCode;
   try {

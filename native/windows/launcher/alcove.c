@@ -28,10 +28,10 @@ static const wchar_t kServerRelativePath[] =
 // apps/console/src/server/nativeWorkingFolder.ts passes this option.
 static const wchar_t kChooseFolderOption[] = L"--choose-folder";
 
-// The launcher's own exit codes, as docs/CLI.md, Exit codes, defines them:
-// invalid caller input (do not retry unchanged), an availability failure
-// (retry) and an internal fault, here an install that is incomplete, damaged
-// or blocked (do not retry).
+// The launcher's own exit codes, as docs/WHEN_A_RUN_FAILS.md, Exit codes,
+// defines them: invalid caller input (do not retry unchanged), an availability
+// failure (retry) and an internal fault, here an install that is incomplete,
+// damaged or blocked (do not retry).
 enum {
   kInvalidInputExitCode = 64,
   kUnavailableExitCode = 69,

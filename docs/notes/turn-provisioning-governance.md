@@ -222,7 +222,7 @@ What the sources say about each difference:
 **Advisory:** TLS on 443 usually passes without anyone filing a request, which
 is its advantage over SFTP. When it fails, it fails in the gateway -- a system
 neither exchange operator runs -- and the CLI reports it only as
-[no relay candidate gathered](../CLI.md#when-a-webrtc-exchange-does-not-connect).
+[no relay candidate gathered](../WHEN_A_RUN_FAILS.md#when-a-webrtc-exchange-does-not-connect).
 The request to make of a partner's network team is "allow, and do not inspect,
 TLS to this relay name on 443", made at the point in onboarding where the SFTP
 rule would be requested, not after the first failed exchange.

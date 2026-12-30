@@ -25,7 +25,7 @@ In this note, "today" and "the shipped derivation" mean the build before this ch
 - **A one-sided rotation.**
   Both parties end the key exchange holding the next secret, and each stores it before it sends anything else.
   When one side's store fails, or the process stops between the handshake and the store, that side keeps the old secret and the other has the new one; so does a lost third key-exchange message, which leaves the initiator with the next secret and the responder on the old one, and which a party on the path of the shared folder can cause on purpose ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering); `authenticateRun` in `apps/cli/src/protocol.ts`).
-  A secret that expires during the key exchange has the same effect: that side refuses the next secret and the other stores it ([CLI.md](../CLI.md#out-of-sync-tokens)).
+  A secret that expires during the key exchange has the same effect: that side refuses the next secret and the other stores it ([WHEN_A_RUN_FAILS.md](../WHEN_A_RUN_FAILS.md#out-of-sync-tokens)).
   Today the only recovery is a re-invite, and each side keeps exactly one secret ([EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-rotation-in-flight-marker)).
 
 What the operator sees today:
@@ -341,7 +341,7 @@ Where no path forms, the run reports a no-show and re-invite recovers, as today.
 A heal is always reported, on both sides, so that it cannot hide a copy running elsewhere.
 Each note says what happened and has the reader rule out a second copy of the exchange.
 
-- **On the command line** the run exits 0 ([CLI.md](../CLI.md#out-of-sync-tokens)) and warns on the terminal and the event stream (`rotationHeal`, [CLI_EVENTS.md](../spec/CLI_EVENTS.md#warning-sources)).
+- **On the command line** the run exits 0 ([WHEN_A_RUN_FAILS.md](../WHEN_A_RUN_FAILS.md#out-of-sync-tokens)) and warns on the terminal and the event stream (`rotationHeal`, [CLI_EVENTS.md](../spec/CLI_EVENTS.md#warning-sources)).
   The text is `rotationHealWarning` in `apps/cli/src/protocol.ts`.
 - **In the browser** it is a note on the run and beside the run's history entry (`healedCutRotation`, [MANAGED_EXCHANGE_RUNS.md](../spec/MANAGED_EXCHANGE_RUNS.md#the-other-members-of-an-entry)).
   The text is in `apps/web/src/psi/managed/managedHealNote.ts`.
@@ -415,7 +415,7 @@ A match is a fact, not an explanation: someone holding a copy of this partnershi
 That is the partner's restored backup or second copy in the case the product guards first, and a stolen old copy otherwise, so the message keeps the confirm-with-your-partner step:
 
 - The current side fails with `PartnerCopyBehindError`, which states how many rotations behind the other copy is at most and gives the confirm-with-your-partner and compromise steps ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), When no secret matches).
-- The command line exits 77, the authentication failure code, as any failed key exchange does ([CLI.md](../CLI.md#out-of-sync-tokens)).
+- The command line exits 77, the authentication failure code, as any failed key exchange does ([WHEN_A_RUN_FAILS.md](../WHEN_A_RUN_FAILS.md#out-of-sync-tokens)).
 
 ### Telling the stale side
 
@@ -429,7 +429,7 @@ The count is the sender's statement: every newer copy holds that verifier and ca
   A responder answers every abort that contains a proof, with or without a notice, so the reply's arrival tells nothing to a peer with no copy.
   The initiator waits for that reply only when its own check found no match, within the per-message handshake bound ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), Failure handling), and a peer that sends none leaves the generic failure.
 - The stale side fails with `LocalCopyBehindError`, which states that its copy is the older one ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#p-256-authenticated-key-exchange), When no secret matches).
-  Its steps are to run from the newest copy or ask for a new invitation, and the command line exits 65 ([CLI.md](../CLI.md#out-of-sync-tokens)).
+  Its steps are to run from the newest copy or ask for a new invitation, and the command line exits 65 ([WHEN_A_RUN_FAILS.md](../WHEN_A_RUN_FAILS.md#out-of-sync-tokens)).
 
 A notice from the current side states to a holder of an old copy how many rotations the partnership has made since.
 That holder is the partner's own operator in the case the product guards first, and the count is no more than the run cadence the shared folder's operator or the coordination server can already observe ([KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md#webrtc-rendezvous-peer-id-derivation)), so the notice is sent.
@@ -511,7 +511,7 @@ Library stage 1 amended this note, library stage 2 built the independent next se
 - **What each application stores**: [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) and [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs).
 - **Why the AEAD layer still binds no associated data**: [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#associated-data-is-not-bound).
 - **The threat model and the compliance claims**: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-exchange-authentication), [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#sc-12-how-keys-are-established) (SC-12) and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap).
-- **What the operator does**: [CLI.md](../CLI.md#out-of-sync-tokens) and [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#desync-detection-and-recovery).
+- **What the operator does**: [WHEN_A_RUN_FAILS.md](../WHEN_A_RUN_FAILS.md#out-of-sync-tokens) and [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#desync-detection-and-recovery).
 
 The browser heal's own choices, the timing of its live note among them, were its builder's.
 The docket of 2026-12-23 screened them and put one to the maintainer: what a run does when it cannot remove the previous secret. It is to finish and show a notice (owner ruling, 2026-12-23: "Option 1.").

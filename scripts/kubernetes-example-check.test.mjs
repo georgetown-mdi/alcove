@@ -350,8 +350,8 @@ describe("the Kubernetes example in docs/RUNNING_THE_CONTAINER.md", () => {
   });
 
   it("retries no pod and fails outright on the re-invite codes", () => {
-    const cliDoc = read("docs/CLI.md");
-    const reinviteCodes = cliDoc
+    const failuresDoc = read("docs/WHEN_A_RUN_FAILS.md");
+    const reinviteCodes = failuresDoc
       .split("\n")
       .filter((line) => /^\| `\d+` \|/.test(line))
       .filter((line) => /re-invite/i.test(line.split(" | ").at(-1)))

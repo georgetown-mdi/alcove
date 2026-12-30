@@ -2000,8 +2000,8 @@ test("a record the run was asked for and could not write warns on fd 3 and exits
   // supervisor that discards stderr would otherwise see a clean exit 0 for a
   // run that produced no audit artifact. Both machine channels must send it: a
   // warning event ahead of the terminal event, and exit code 73 (EX_CANTCREAT,
-  // per docs/CLI.md) rather than 69, which tells a supervisor to retry. The
-  // terminal event stays `result` since the exchange itself succeeded.
+  // per docs/WHEN_A_RUN_FAILS.md) rather than 69, which tells a supervisor to retry.
+  // The terminal event stays `result` since the exchange itself succeeded.
   const folderA = path.join(tmpDir, "out-a");
   const folderB = path.join(tmpDir, "out-b");
   fs.mkdirSync(recordFilePathIn(folderA, sampleRecord.createdAt), {

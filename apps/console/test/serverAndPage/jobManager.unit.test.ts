@@ -646,7 +646,7 @@ describe("a synthesized persistence-loss terminal reaches the operator's alert",
 });
 
 describe("a run that exits with no terminal event, by the CLI's exit-code table", () => {
-  test("exit 70 (EX_SOFTWARE, docs/CLI.md Exit codes) is an internal fault whose alert withholds Try again", async ({
+  test("exit 70 (EX_SOFTWARE, docs/WHEN_A_RUN_FAILS.md Exit codes) is an internal fault whose alert withholds Try again", async ({
     signal,
   }) => {
     const manager = makeManager({
@@ -714,7 +714,7 @@ describe("a run that exits with no terminal event, by the CLI's exit-code table"
     );
   });
 
-  test("exit 69 (EX_UNAVAILABLE, docs/CLI.md Exit codes) is a broken stream whose alert offers Try again", async ({
+  test("exit 69 (EX_UNAVAILABLE, docs/WHEN_A_RUN_FAILS.md Exit codes) is a broken stream whose alert offers Try again", async ({
     signal,
   }) => {
     const manager = makeManager({

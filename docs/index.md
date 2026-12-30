@@ -31,6 +31,7 @@ How many records each one handles, and roughly how long an exchange takes: [How 
 ## User guides
 
 - [Documentation index](README.md), with a reading guide for each role: analysts, invited partners, program officers, security reviewers, compliance officers, and IT staff.
+- [When a run fails](WHEN_A_RUN_FAILS.md), for whoever looks after a command line exchange: what each exit code calls for, and recovery.
 - [Deployment](DEPLOYMENT.md), for IT staff hosting Alcove or its supporting services.
 - [Network and firewall requirements](NETWORK_REQUIREMENTS.md), for a network team: the hosts, ports, and protocols each role opens.
 - [Running the container](RUNNING_THE_CONTAINER.md), for IT staff running the image: Docker, Kubernetes, and Helm.

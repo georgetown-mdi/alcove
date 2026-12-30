@@ -31,11 +31,6 @@ function headingsOf(relativePath: string): string[] {
 describe("the CLI's documentation links are full URLs", () => {
   test.each([
     [
-      OUT_OF_SYNC_TOKENS_DOC_URL,
-      "https://alcoveproject.org/docs/CLI#out-of-sync-tokens",
-      "Out-of-sync tokens",
-    ],
-    [
       SHARED_FOLDER_CHECK_DOC_URL,
       "https://alcoveproject.org/docs/CLI#checking-a-network-shared-folder",
       "Checking a network shared folder",
@@ -89,6 +84,15 @@ describe("the CLI's documentation links are full URLs", () => {
       expect(headingsOf("docs/NATIVE_INSTALL.md")).toContain(heading);
     },
   );
+
+  test("the re-invite steps are a section docs/WHEN_A_RUN_FAILS.md has", () => {
+    expect(OUT_OF_SYNC_TOKENS_DOC_URL).toBe(
+      "https://alcoveproject.org/docs/WHEN_A_RUN_FAILS#out-of-sync-tokens",
+    );
+    expect(headingsOf("docs/WHEN_A_RUN_FAILS.md")).toContain(
+      "Out-of-sync tokens",
+    );
+  });
 
   test("the troubleshooting page is linked where the repository holds it", () => {
     expect(WINDOWS_TROUBLESHOOTING_URL).toBe(
