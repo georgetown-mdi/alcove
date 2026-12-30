@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { UsageError } from "@alcove/errors/errors";
 import { redactAndRenderWarning } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { recordFilePathIn } from "../../src/recordFile";
@@ -464,6 +465,54 @@ describe("runFilesInSharedFolderWarnings", () => {
         "so anyone who can read that folder, your partner included, can " +
         "read what this run logs. Name a log file outside it with " +
         "--log-file.",
+    ]);
+  });
+
+  /** The output folder warning for `shared`, reached through a short link. */
+  function warningThroughLink(shared: string): {
+    output: string;
+    warnings: Array<string>;
+  } {
+    fs.mkdirSync(shared, { recursive: true });
+    const link = path.join(dir, "link");
+    fs.symlinkSync(shared, link, "junction");
+    const output = path.join(link, "results");
+    const warnings = shownWarnings({
+      connection: { channel: "filedrop", path: shared },
+      output,
+      writeRecord: true,
+      keyFilePath: undefined,
+    });
+    return { output, warnings };
+  }
+
+  const OUTPUT_FOLDER_REMEDY =
+    "so anyone who can read that folder, your partner included, can read " +
+    "the result, the exchange record, and its keys. Name an output folder " +
+    "outside it.";
+
+  test("a private key marker in the shared folder's path is redacted, and the remedy after it stays", () => {
+    const { output, warnings } = warningThroughLink(
+      path.join(dir, "-----BEGIN PRIVATE KEY-----"),
+    );
+    expect(warnings).toEqual([
+      `the output folder ${output} is inside the shared folder ` +
+        `${sharedFolderAsOpened(dir)}/[redacted private key], ` +
+        OUTPUT_FOLDER_REMEDY,
+    ]);
+  });
+
+  test("a long shared folder path is cut, and the remedy after it stays", () => {
+    const shared = path.join(dir, "a".repeat(200), "b".repeat(200));
+    const { output, warnings } = warningThroughLink(shared);
+    const marker = "...[truncated]";
+    const cut = sharedFolderAsOpened(shared).slice(
+      0,
+      DEFAULT_MAX_DISPLAY_LENGTH - marker.length,
+    );
+    expect(warnings).toEqual([
+      `the output folder ${output} is inside the shared folder ` +
+        `${cut}${marker}, ${OUTPUT_FOLDER_REMEDY}`,
     ]);
   });
 
