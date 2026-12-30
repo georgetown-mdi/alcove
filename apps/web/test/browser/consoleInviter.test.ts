@@ -2939,9 +2939,10 @@ describe("console inviter run teardown and abandonment", () => {
     await expect
       .element(await failureArea())
       .toMatchTextContent(
-        "Your invitation has expired, so this exchange cannot be tried " +
-          "again. Choose Start over with a fresh invitation and send your " +
-          "partner the new invitation. Before you create the new one, move ",
+        "Your invitation has expired, so trying again or going back " +
+          "to editing will not help. Choose Start over with a fresh " +
+          "invitation and send your partner the new invitation. Before " +
+          "you create the new one, move ",
       );
     expect(failureControlNames()).toEqual([
       "Start over with a fresh invitation",

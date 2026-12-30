@@ -189,8 +189,9 @@ export function ConsoleInviterExchangeSection({
             )}
             {lapsed && failure.runGone !== true && (
               <p>
-                Your invitation has expired, so this exchange cannot be tried
-                again. {FRESH_INVITATION_REMEDY.inviter} {MOVE_FILES_FIRST}
+                Your invitation has expired, so trying again or going back to
+                editing will not help. {FRESH_INVITATION_REMEDY.inviter}{" "}
+                {MOVE_FILES_FIRST}
               </p>
             )}
           </>
