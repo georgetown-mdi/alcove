@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 
-import {
-  isSpreadsheetFileError,
-  isSpreadsheetNameError,
-} from "@alcove/csv/spreadsheetFile";
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 
 import { managedNewFileColumns } from "@psi/managed/managedRecordTerms";
 import { readManagedInputColumns } from "@psi/managed/managedInputHandle";
@@ -50,10 +47,9 @@ async function columnsOf(
     whenDiagnostic(() => console.error(error));
     return {
       columns: undefined,
-      refusal:
-        isSpreadsheetFileError(error) || isSpreadsheetNameError(error)
-          ? (error as Error).message
-          : undefined,
+      refusal: isSpreadsheetFileError(error)
+        ? (error as Error).message
+        : undefined,
     };
   }
 }

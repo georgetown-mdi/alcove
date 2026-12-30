@@ -19,6 +19,7 @@ import { dialAsAcceptor, listenAsInviter } from "@psi/transport/rendezvous";
 import { HELD_ID_RUN_NOTICE } from "@psi/runWarnings";
 import { INVITATION_DISCARDED } from "@web/useResumableInvitation";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
+import { SPREADSHEET_OR_ZIP_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { guardInboundConnections } from "@psi/transport/inboundConnections";
 import { timeOfDayLabel } from "@exchange/exchangeRun";
@@ -241,6 +242,40 @@ describe("a wait for an id the coordination server still holds", () => {
       expect(await waiting).toMatchObject({ message: "aborted" });
     },
   );
+});
+
+describe("the create step's data file", () => {
+  async function chooseXls(content: BlobPart) {
+    app.render(createElement(InviterScreen));
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector('input[type="file"]') as HTMLElement,
+      ),
+      new File([content], "clients.xls", { type: "application/vnd.ms-excel" }),
+    );
+  }
+
+  test("a real .xls is refused by its first bytes", async () => {
+    await chooseXls(
+      new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]),
+    );
+    await expect
+      .element(page.getByText(SPREADSHEET_OR_ZIP_FILE_MESSAGE))
+      .toBeInTheDocument();
+  });
+
+  test("a text file named .xls is read", async () => {
+    await chooseXls(INVITER_CSV);
+    await expect
+      .element(page.getByText("clients.xls", { exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByRole("button", { name: "Continue to matching & sharing" }),
+      )
+      .toBeEnabled();
+  });
 });
 
 describe("the inviting seat's wait for its partner", () => {

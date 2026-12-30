@@ -8,10 +8,6 @@ import {
   separatorInSingleColumn,
 } from "./csvDelimiter.ts";
 import { decodedCSVTextSource } from "./internal/csvTextSource.ts";
-import {
-  SpreadsheetNameError,
-  isSpreadsheetFileName,
-} from "./spreadsheetFile.ts";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { stripNameControlChars } from "@alcove/untrusted-text/nameControls";
 
@@ -213,8 +209,7 @@ export function guardStreamLineByteCeiling(
  * Open `file` for one PapaParse read: attach the line-ceiling guard and decode
  * its bytes as UTF-8 ({@link decodedCSVTextSource}). `release` detaches the
  * guard, stops the decoded read, and destroys a Node source, which PapaParse's
- * teardown does not close. A browser `File` with a spreadsheet's name is
- * refused unread; a Node stream has no `name`, so it is told by its bytes.
+ * teardown does not close.
  */
 function openCSVSource(
   file: LocalFile,
@@ -224,9 +219,6 @@ function openCSVSource(
   text: ReturnType<typeof decodedCSVTextSource>;
   release: () => void;
 } {
-  const { name } = file as { name?: unknown };
-  if (typeof name === "string" && isSpreadsheetFileName(name))
-    throw new SpreadsheetNameError();
   const source = file as StreamSource;
   const detachGuard = guardStreamLineByteCeiling(source, byteCeiling);
   const text = decodedCSVTextSource(file);

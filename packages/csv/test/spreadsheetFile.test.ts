@@ -9,10 +9,8 @@ import {
   streamCSVRows,
 } from "../src/file.ts";
 import {
-  SPREADSHEET_FILE_MESSAGE,
   SPREADSHEET_OR_ZIP_FILE_MESSAGE,
   SpreadsheetFileError,
-  SpreadsheetNameError,
   isSpreadsheetFileName,
 } from "../src/spreadsheetFile.ts";
 
@@ -64,11 +62,14 @@ describe.each(Object.entries(reads))("%s", (_name, read) => {
     }
   });
 
-  test("refuses a browser File with a spreadsheet's name", async () => {
+  test("refuses an OLE file under an .xls name", async () => {
+    const file = new File([spreadsheetBytes(OLE)], "export.xls");
+    await expect(read(file as never)).rejects.toThrow(SpreadsheetFileError);
+  });
+
+  test("reads a text file under a spreadsheet's name", async () => {
     const file = new File(["id\tname\n1\ta\n"], "export.XLS");
-    const refused = read(file as never);
-    await expect(refused).rejects.toThrow(SpreadsheetNameError);
-    await expect(refused).rejects.toThrow(SPREADSHEET_FILE_MESSAGE);
+    await expect(read(file as never)).resolves.toBeDefined();
   });
 });
 

@@ -204,10 +204,10 @@ Every streamed CSV read refuses a source whose first bytes are a spreadsheet's, 
 - `50 4B 03 04`, a zip: `.xlsx`, `.xlsm`, `.xlsb`, `.ods`, and `.numbers` files, and any other zip.
 - `D0 CF 11 E0 A1 B1 1A E1`, an OLE compound file: `.xls`, and a password-protected `.xlsx`.
 
-A browser `File` is also refused unread where its name ends `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`, or `.numbers`, in any case of letters.
-A Node stream is refused by its bytes alone.
+The bytes alone decide, whatever the file's name, for a browser `File` as for a Node stream: a delimited text file named `.xls` is read.
+The refusal says "a spreadsheet or a zip file" (`SpreadsheetFileError`).
 
-A refusal by bytes says "a spreadsheet or a zip file" (`SpreadsheetFileError`); a refusal by name says "a spreadsheet" (`SpreadsheetNameError`).
+A web app data-file dropzone that refuses a drop as an unsupported type says "a spreadsheet" where every refused name ends `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`, or `.numbers`, in any case of letters (`fileRejectionMessage`, `apps/web/src/components/csvIntake.ts`).
 
 This is a message for the operator about their own file, not a control against an adversary.
 

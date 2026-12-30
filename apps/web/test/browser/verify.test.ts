@@ -228,6 +228,13 @@ function jsonFile(name: string, content: string): File {
 function csvFile(name: string, content: string): File {
   return new File([content], name, { type: "text/csv" });
 }
+/** A file typed as Windows types an .xls. */
+function xlsFile(name: string, content: BlobPart): File {
+  return new File([content], name, { type: "application/vnd.ms-excel" });
+}
+const OLE_BYTES = new Uint8Array([
+  0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0,
+]);
 /** The file the exchange's run saved both parties' terms in. */
 function agreedTermsFile(name: string, partnerTerms = PARTNER_TERMS): File {
   return jsonFile(
@@ -494,6 +501,24 @@ async function expectBothVerdictsGone() {
 
 // The slowest full-suite run measured under container load (load average ~26
 // on 10 cores) took 24 s for one test here; 40 s is a 1.7x margin over it.
+/** Verify a fresh record and its keys with `input` and `result` re-supplied. */
+async function verifyWithCsvs(input: File, result: File): Promise<void> {
+  const { record, keys } = await buildFixture();
+  await mountVerifyScreen();
+  await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+  await uploadAt(1, jsonFile("rec.keys.json", serializeVerificationKeys(keys)));
+  await clickSettled(
+    page.getByRole("button", {
+      name: "Re-supply your files to open the commitments",
+    }),
+  );
+  await uploadAt(3, input);
+  await uploadAt(4, result);
+  await clickSettled(
+    page.getByRole("button", { name: "Verify with these files" }),
+  );
+}
+
 describe("verify receipt screen", { timeout: 40_000 }, () => {
   test("full happy path: record + keys + re-supplied files reach a verified verdict", async () => {
     const { record, keys } = await buildFixture();
@@ -681,28 +706,12 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
   });
 
   test.each([
-    ["by its name", () => csvFile("input.xlsx", INPUT_CSV)],
-    ["by its first bytes", () => csvFile("input.csv", "PK\u0003\u0004\n")],
+    ["a real .xls", () => xlsFile("input.xls", OLE_BYTES)],
+    ["a zip under a .csv name", () => csvFile("input.csv", "PK\u0003\u0004\n")],
   ])(
-    "a file refused as a spreadsheet %s is not answered with advice to re-save it",
-    async (_how, refused) => {
-      const { record, keys } = await buildFixture();
-      await mountVerifyScreen();
-      await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
-      await uploadAt(
-        1,
-        jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
-      );
-      await clickSettled(
-        page.getByRole("button", {
-          name: "Re-supply your files to open the commitments",
-        }),
-      );
-      await uploadAt(3, refused());
-      await uploadAt(4, csvFile("result.csv", RESULT_CSV));
-      await clickSettled(
-        page.getByRole("button", { name: "Verify with these files" }),
-      );
+    "%s is refused by its first bytes, with no advice to re-save it",
+    async (_what, refused) => {
+      await verifyWithCsvs(refused(), csvFile("result.csv", RESULT_CSV));
       await expect
         .poll(() => document.activeElement?.textContent)
         .toContain(
@@ -712,6 +721,16 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
       expect(document.body.textContent).not.toContain("Save As");
     },
   );
+
+  test("text files named .xls are read", async () => {
+    await verifyWithCsvs(
+      xlsFile("input.xls", INPUT_CSV),
+      xlsFile("result.xls", RESULT_CSV),
+    );
+    await expect
+      .element(page.getByText("Opened and matches").first())
+      .toBeInTheDocument();
+  });
 
   test("a second run with the same inputs says the signed verdict again", async () => {
     await verifyRecordAndSignedRecord();

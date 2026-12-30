@@ -11,18 +11,6 @@ const REJECTED_FILE_KINDS = {
 } as const;
 
 /**
- * A data-file dropzone's `validator`. The MIME type that admits a CSV on Windows
- * is also an .xls file's, so the type alone lets a spreadsheet through.
- */
-export function refuseSpreadsheetFile(
-  file: File,
-): { code: string; message: string } | null {
-  return isSpreadsheetFileName(file.name)
-    ? { code: "spreadsheet-file", message: SPREADSHEET_FILE_MESSAGE }
-    : null;
-}
-
-/**
  * What a dropzone says when it refuses a drop, which it otherwise only marks
  * with a reject icon. The rejection codes go to `log`, never the file's name,
  * which can itself be sensitive.
@@ -38,8 +26,8 @@ export function fileRejectionMessage(
     /** The dropzone's `maxSize` bound, in MB. */
     maxMb: number;
     noun: keyof typeof REJECTED_FILE_KINDS;
-    /** Whether the dropzone takes the party's data file, so a drop of
-     * spreadsheets alone is told how to make a CSV of one. */
+    /** Whether the dropzone takes the party's data file, so a drop refused
+     * for its type, of spreadsheet names alone, is told how to make a CSV. */
     dataFile?: boolean;
     log: { warn: (...args: Array<unknown>) => void };
   },
@@ -53,7 +41,11 @@ export function fileRejectionMessage(
   if (
     dataFile &&
     rejections.length > 0 &&
-    rejections.every((rejection) => isSpreadsheetFileName(rejection.file.name))
+    rejections.every(
+      (rejection) =>
+        rejection.errors.some((error) => error.code === "file-invalid-type") &&
+        isSpreadsheetFileName(rejection.file.name),
+    )
   )
     return SPREADSHEET_FILE_MESSAGE;
   const kind = REJECTED_FILE_KINDS[noun];

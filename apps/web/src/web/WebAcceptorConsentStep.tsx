@@ -9,7 +9,6 @@ import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
 import { byteSizeLabel } from "@psi/formatting";
 import { focusHeadingWhenGone } from "@components/focusWhenGone";
-import { refuseSpreadsheetFile } from "@components/csvIntake";
 import styles from "@styles/app.module.css";
 
 import { AcceptorConsentStep } from "@exchange/AcceptorConsentStep";
@@ -72,7 +71,6 @@ export function WebAcceptorConsentStep({
             refusal={rejectionMessage}
             onReject={onReject}
             accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
-            validator={refuseSpreadsheetFile}
             maxSize={MAX_CSV_FILE_BYTES}
             loading={parsing}
             mt="md"

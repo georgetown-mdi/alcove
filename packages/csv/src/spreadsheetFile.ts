@@ -1,31 +1,26 @@
 import { UsageError } from "@alcove/errors/errors";
 
-const SAVE_AS_CSV =
-  "save it as CSV from the program it came from (in Excel: File, Save As, CSV)";
+const FROM_ITS_PROGRAM =
+  "from the program it came from (in Excel: File, Save As, CSV)";
 
 const CHECK_LEADING_ZEROS =
   "open the saved file in a text editor and check that ID numbers and ZIP " +
   "codes still have their leading zeros.";
 
-/** What is wrong with a data file refused by a spreadsheet's name, with no
- * period so a title can take it as it stands. */
-export const SPREADSHEET_FILE_FINDING = "That file is a spreadsheet, not a CSV";
-
-/** What to do about {@link SPREADSHEET_FILE_FINDING}. */
-export const SPREADSHEET_FILE_STEP = `S${SAVE_AS_CSV.slice(1)}. Then ${CHECK_LEADING_ZEROS}`;
-
-/** The refusal of a data file by a spreadsheet's name. */
-export const SPREADSHEET_FILE_MESSAGE = `${SPREADSHEET_FILE_FINDING}. ${SPREADSHEET_FILE_STEP}`;
+/** What a dropzone says of a file it refuses as an unsupported type, where the
+ * file's name is a spreadsheet's. */
+export const SPREADSHEET_FILE_MESSAGE = `That file is a spreadsheet, not a CSV. Save it as CSV ${FROM_ITS_PROGRAM}. Then ${CHECK_LEADING_ZEROS}`;
 
 /** What is wrong with a data file refused by its first bytes, which a zip file
- * and some spreadsheets share, with no period. */
+ * and some spreadsheets share, with no period so a title can take it as it
+ * stands. */
 export const SPREADSHEET_OR_ZIP_FILE_FINDING =
   "That file is a spreadsheet or a zip file, not a CSV";
 
 /** What to do about {@link SPREADSHEET_OR_ZIP_FILE_FINDING}. */
 export const SPREADSHEET_OR_ZIP_FILE_STEP =
   "If it is a zip file, extract the CSV from it. If it is a spreadsheet, " +
-  `${SAVE_AS_CSV}, then ${CHECK_LEADING_ZEROS}`;
+  `save it as CSV ${FROM_ITS_PROGRAM}, then ${CHECK_LEADING_ZEROS}`;
 
 /** The refusal of a data file by its first bytes. */
 export const SPREADSHEET_OR_ZIP_FILE_MESSAGE = `${SPREADSHEET_OR_ZIP_FILE_FINDING}. ${SPREADSHEET_OR_ZIP_FILE_STEP}`;
@@ -57,33 +52,19 @@ export function hasSpreadsheetSignature(head: ReadonlyArray<number>): boolean {
   );
 }
 
-const BYTES_ERROR_NAME = "SpreadsheetFileError";
-const NAME_ERROR_NAME = "SpreadsheetNameError";
+const SPREADSHEET_ERROR_NAME = "SpreadsheetFileError";
 
 /** A CSV read of a source whose first bytes are a spreadsheet's or a zip
  * file's. A {@link UsageError}, so the CLI reports bad input (exit 64). */
 export class SpreadsheetFileError extends UsageError {
   constructor() {
     super(SPREADSHEET_OR_ZIP_FILE_MESSAGE);
-    this.name = BYTES_ERROR_NAME;
-  }
-}
-
-/** A CSV read of a browser `File` with a spreadsheet's name. */
-export class SpreadsheetNameError extends UsageError {
-  constructor() {
-    super(SPREADSHEET_FILE_MESSAGE);
-    this.name = NAME_ERROR_NAME;
+    this.name = SPREADSHEET_ERROR_NAME;
   }
 }
 
 /** Whether `error` is a {@link SpreadsheetFileError}, by its name, which is
  * what survives the post from a parse worker. */
 export function isSpreadsheetFileError(error: unknown): boolean {
-  return error instanceof Error && error.name === BYTES_ERROR_NAME;
-}
-
-/** Whether `error` is a {@link SpreadsheetNameError}, by its name. */
-export function isSpreadsheetNameError(error: unknown): boolean {
-  return error instanceof Error && error.name === NAME_ERROR_NAME;
+  return error instanceof Error && error.name === SPREADSHEET_ERROR_NAME;
 }

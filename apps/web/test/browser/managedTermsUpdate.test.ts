@@ -3,14 +3,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
-  SPREADSHEET_FILE_MESSAGE,
-  SPREADSHEET_OR_ZIP_FILE_MESSAGE,
-} from "@alcove/csv/spreadsheetFile";
-import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdateFor,
 } from "@alcove/core/config/termsUpdate";
+import { SPREADSHEET_OR_ZIP_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -608,13 +605,12 @@ describe("sending a column new in the input file", () => {
     await expect.element(newColumn("county")).toBeEnabled();
   });
 
-  test.each([
-    ["march.xlsx", `${HEADER}\n`, SPREADSHEET_FILE_MESSAGE],
-    ["march.csv", "PK\u0003\u0004\n", SPREADSHEET_OR_ZIP_FILE_MESSAGE],
-  ])("says %s is no CSV and how to make one", async (name, content, said) => {
+  test("says a chosen file is a spreadsheet or a zip file, and how to make a CSV", async () => {
     renderSection(savedRecord());
-    await chooseInputFile(new File([content], name));
-    expect(await regionSaying(said)).toHaveTextContent(said);
+    await chooseInputFile(new File(["PK\u0003\u0004\n"], "march.csv"));
+    expect(
+      await regionSaying(SPREADSHEET_OR_ZIP_FILE_MESSAGE),
+    ).toHaveTextContent(SPREADSHEET_OR_ZIP_FILE_MESSAGE);
     expect(page.getByText(NEW_COLUMNS_FILE_UNREADABLE_TEXT).query()).toBeNull();
   });
 

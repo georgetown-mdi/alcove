@@ -275,7 +275,7 @@ export function isSeparateInputDir(
 
 /** Classify a CSV read's fault into a closed code; the underlying error (a read
  * fault embedding the mounted path, or a parser error holding cell bytes) is
- * never exposed. A ceiling trip is the one distinguishable non-generic case. */
+ * never exposed. */
 function csvReadFault(error: unknown): JobInputProfileError {
   if (isSpreadsheetFileError(error))
     return new JobInputProfileError("spreadsheet");

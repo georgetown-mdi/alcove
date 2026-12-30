@@ -1,9 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  fileRejectionMessage,
-  refuseSpreadsheetFile,
-} from "@components/csvIntake";
+import { fileRejectionMessage } from "@components/csvIntake";
 
 import type { FileRejection } from "@mantine/dropzone";
 
@@ -179,9 +176,6 @@ describe("a spreadsheet as the data file", () => {
           options,
         ),
       ).toBe(SPREADSHEET_REFUSAL);
-      expect(refuseSpreadsheetFile(new File(["x"], name))?.message).toBe(
-        SPREADSHEET_REFUSAL,
-      );
     },
   );
 
@@ -229,8 +223,14 @@ describe("a spreadsheet as the data file", () => {
     ).toBe("That file is not a JSON file. Choose a .json file under 1 MB.");
   });
 
-  test("the validator takes a CSV, and a dragged item with no name", () => {
-    expect(refuseSpreadsheetFile(new File(["x"], "cohort.csv"))).toBeNull();
-    expect(refuseSpreadsheetFile({} as File)).toBeNull();
+  test("a spreadsheet name refused for its size alone keeps the size words", () => {
+    expect(
+      fileRejectionMessage(
+        [rejectedFile("cohort.xls", "file-too-large")],
+        options,
+      ),
+    ).toBe(
+      "That file is larger than the 200 MB maximum. Choose a CSV file under 200 MB. The command-line tool takes larger files.",
+    );
   });
 });

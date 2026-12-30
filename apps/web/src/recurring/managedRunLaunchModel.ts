@@ -27,11 +27,8 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
-import {
-  isSpreadsheetFileError,
-  isSpreadsheetNameError,
-} from "@alcove/csv/spreadsheetFile";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
 import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -358,9 +355,7 @@ function liveInputText(
         };
   if (cause instanceof ManagedInputFileTooLargeError)
     return oversizedInputText();
-  const byName = isSpreadsheetNameError(cause);
-  if (byName || isSpreadsheetFileError(cause))
-    return spreadsheetInputText({ byName, inFolder });
+  if (isSpreadsheetFileError(cause)) return spreadsheetInputText(inFolder);
   if (!(cause instanceof ManagedInputFileMissingError)) return undefined;
   const { fileName, folderName } = cause;
   return {

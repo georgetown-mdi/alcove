@@ -21,13 +21,10 @@ import {
   toRetainedResult,
   verifyExchangeRecord,
 } from "@alcove/records/recordVerification";
-import {
-  isSpreadsheetFileError,
-  isSpreadsheetNameError,
-} from "@alcove/csv/spreadsheetFile";
 import { MAX_AGREED_TERMS_FILE_BYTES } from "@alcove/records/agreedTerms";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -886,7 +883,7 @@ export function VerifyReceiptScreen() {
         setVerdict(undefined);
         setSignedVerdict(undefined);
         setVerifyError(
-          isSpreadsheetFileError(error) || isSpreadsheetNameError(error)
+          isSpreadsheetFileError(error)
             ? NOT_A_CSV_TEXT
             : sanitizeErrorForDisplay(error),
         );

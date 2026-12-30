@@ -8,12 +8,9 @@ import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
-import {
-  fileRejectionMessage,
-  refuseSpreadsheetFile,
-} from "@components/csvIntake";
 import { FileDropzone } from "@components/FileDropzone";
 import { FirstRows } from "@components/FirstRows";
+import { fileRejectionMessage } from "@components/csvIntake";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import { fileCardMeta } from "@psi/formatting";
@@ -89,7 +86,6 @@ export function DroppedFileIntake({
         refusal={refusal}
         onReject={handleReject}
         accept={["text/plain", "text/csv", "application/vnd.ms-excel"]}
-        validator={refuseSpreadsheetFile}
         maxSize={MAX_CSV_FILE_BYTES}
         loading={reading}
         mt="md"

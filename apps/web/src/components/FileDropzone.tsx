@@ -118,14 +118,7 @@ export function FileDropzone({
   ...zone
 }: Pick<
   DropzoneProps,
-  | "accept"
-  | "disabled"
-  | "loading"
-  | "maxSize"
-  | "mt"
-  | "onReject"
-  | "openRef"
-  | "validator"
+  "accept" | "disabled" | "loading" | "maxSize" | "mt" | "onReject" | "openRef"
 > & {
   /** Which file the zone takes. */
   label: string;
