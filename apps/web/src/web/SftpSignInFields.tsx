@@ -205,11 +205,6 @@ function KeyFileField({
               setPassphrase(event.currentTarget.value);
               setRefusal(undefined);
             }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
-              event.preventDefault();
-              if (!working) void open(locked.file, passphrase);
-            }}
           />
           <Group>
             <BusyButton

@@ -147,7 +147,7 @@ describe("a private key file with a passphrase", () => {
       expect(page.getByRole("alert").query()).toBeNull();
 
       await userEvent.fill(passphrase(), "another one");
-      await userEvent.keyboard("{Enter}");
+      await open().click();
       await expect
         .element(page.getByRole("alert"))
         .toMatchTextContent(/^The passphrase does not open this key file\./);
