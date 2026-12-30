@@ -2516,7 +2516,7 @@ test.each([false, true])(
       keyFileStateStep(
         {
           standing: "unchanged",
-          onlineSetup: { state: "key-not-saved", kept },
+          onlineSetup: { state: "key-not-saved", kept, accepting: true },
           keyStoreKind: "file",
         },
         RETRY_ENDING,
@@ -2762,7 +2762,11 @@ describe.each(COMPLETED_ENDINGS)(
       (standing) => {
         for (const onlineSetup of [
           undefined,
-          { state: "key-not-saved", kept: false } as const,
+          {
+            state: "key-not-saved",
+            kept: false,
+            accepting: true,
+          } as const,
         ])
           for (const keyStoreKind of ["file", "vault"] as const)
             expect(

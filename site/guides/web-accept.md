@@ -92,6 +92,8 @@ If the screen shows **Your networks did not allow a direct connection**, turn on
 
 If the screen shows **Your partner asked for a column you do not send**, choose **Back to your columns**, set that column to be sent to your partner, ask your partner to start their side again, and start the exchange. If your partner made the invitation in the web app for a single exchange, that invitation cannot run again: ask for a new one, accept it, and set the column there.
 
+On SFTP, if the screen shows **The other side ended this run**, your partner may have started their side again: choose **Try again** to run with the same invitation. If that run ends the same way, ask your partner for a new invitation.
+
 On SFTP, after a declined key or a dropped connection, the alert asks for your password again beside **Try again**. After a refused password or a changed server key, the alert's **Change SFTP connection** goes back to **Confirm your columns**, where you set the connection. The invitation stays valid until it expires.
 
 You should see: **Exchange complete** with the downloads below.

@@ -11,6 +11,7 @@ import "@mantine/core/styles.css";
 
 import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
+import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@exchange/exchangeFilesModel";
@@ -130,8 +131,11 @@ vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
     ) =>
       actual.openSftpRunConnection({
         ...options,
-        transport: (transportOptions) =>
-          cuttableTransport(new BrowserSftpTransport(transportOptions)),
+        // Only the inviter's page is reloaded, and only it keeps a run.
+        ...(options.runRecord !== undefined && {
+          transport: (transportOptions) =>
+            cuttableTransport(new BrowserSftpTransport(transportOptions)),
+        }),
         ...(options.runRecord !== undefined && {
           runRecord: {
             ...options.runRecord,
@@ -953,8 +957,61 @@ describe("an invitation over SFTP offered back after a reload", () => {
           .element(page.getByText(PARTNER_RUN_ENDED_RUN_NOTICE))
           .toBeInTheDocument();
 
+        if ("atPartner" in cutAt) {
+          expect(ended.output).toContain("Run the same command again");
+          expect(ended.output).not.toContain("A retry with this key file");
+        }
+
         await commands.rerunCliSftpParty(cli.id);
         await expectCompletedWith(cli.id);
+      },
+      3 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
+
+  for (const [name, fileHandling] of FILE_HANDLINGS)
+    passwordTest(
+      `tells a web partner whose run the reload ended to try again, which completes the exchange ${name}`,
+      async () => {
+        const target = await startTarget(fileHandling);
+        reloadedPage.atPartner = true;
+        const encoded = await createInScreen(target, fileHandling);
+        await acceptInScreen(
+          encoded,
+          target.username,
+          target.hostKeyFingerprints.ed25519 ?? "",
+          partnerApp,
+        );
+        await expect
+          .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
+            timeout: 60_000,
+          })
+          .toContain('"partnerId":');
+
+        await reload();
+        await resumeInScreen(target);
+        const accepting = page.getByTestId("accepting-party");
+        await expect
+          .element(accepting.getByText("Exchange stopped"), { timeout: 60_000 })
+          .toBeInTheDocument();
+        expect(partnerApp.container.textContent).toContain(
+          "The other side ended this run",
+        );
+        expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
+          encoded,
+        );
+
+        await userEvent.fill(
+          accepting.getByLabelText("SFTP password"),
+          TEST_PASSWORD,
+        );
+        await accepting.getByRole("button", { name: "Try again" }).click();
+        for (const mount of [app, partnerApp])
+          await expect
+            .poll(() => mount.container.querySelector("h1")?.textContent, {
+              timeout: EXCHANGE_TEST_TIMEOUT_MS - 30_000,
+              interval: 1_000,
+            })
+            .toBe("Exchange complete");
       },
       3 * EXCHANGE_TEST_TIMEOUT_MS,
     );

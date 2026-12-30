@@ -1,0 +1,209 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, expect, test } from "vitest";
+
+import { KEY_EXCHANGE_ABORT } from "@alcove/connection/keyExchangeAbort";
+import { fromEventConnection } from "@alcove/connection/messageConnection";
+import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import {
+  NEW_INVITATION_REMEDY,
+  authenticateConnection,
+} from "@alcove/session/auth";
+import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
+
+import { LocalFSClient } from "../../src/connection/localFSClient";
+import { saveKeyFile } from "../../src/keyFile";
+import { fileKeyStore } from "../../src/keyStore";
+import {
+  runProtocol,
+  type ProtocolConnectionConfig,
+  type RunProtocolOptions,
+} from "../../src/protocol";
+import {
+  ensureNamespace,
+  remotePath,
+  serverAuth,
+  sftpServer,
+} from "../sftpServer/testContext";
+import { preparedFor } from "../support";
+
+// What a run says when its partner's side ends the key exchange, as a partner
+// that starts again does (docs/spec/FILE_SYNC_RUN.md, Clearing an interrupted
+// run): over SFTP to run again, and on a failed check to ask for a new
+// invitation.
+
+const srv = sftpServer();
+const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const OTHER_SECRET = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA";
+const OPTIONS = {
+  pollIntervalMs: 20,
+  peerTimeoutMs: 20_000,
+  inactivityTimeoutMs: 20_000,
+};
+
+const HAPPENED =
+  "A message in the exchange folder ended this run before the two sides had " +
+  "verified each other, as happens when your partner starts their run again.";
+/** The time, level and logger name a captured line starts with. */
+const LOG_PREFIX = /^(?:\[[^\]]*\] )+/;
+const FAILS_THE_SAME_WAY = "A retry with this key file fails the same way.";
+
+let work: string;
+let caseNumber = 0;
+
+beforeEach(() => {
+  work = fs.mkdtempSync(path.join(os.tmpdir(), "alcove-stopped-kex-"));
+});
+afterEach(() => {
+  fs.rmSync(work, { recursive: true, force: true });
+});
+
+async function folderFor(
+  channel: "sftp" | "filedrop",
+): Promise<{ local: string; connection: ProtocolConnectionConfig }> {
+  if (channel === "filedrop") {
+    const local = fs.mkdtempSync(path.join(work, "drop-"));
+    return {
+      local,
+      connection: { channel, path: local, options: OPTIONS },
+    };
+  }
+  const namespace = `stopped-kex-${process.pid}-${caseNumber++}`;
+  return {
+    local: await ensureNamespace(srv, namespace),
+    connection: {
+      channel,
+      server: {
+        host: srv.host,
+        port: srv.port,
+        path: remotePath(srv, namespace),
+        ...serverAuth(srv.usera),
+      },
+      options: OPTIONS,
+    },
+  };
+}
+
+/** The error lines a run prints whose partner, once met, does `then`. */
+async function errorsOfRunWhosePartner(
+  then: (partner: FileSyncConnection) => Promise<unknown>,
+  channel: "sftp" | "filedrop",
+  onlineSetup?: { accepting: boolean },
+): Promise<string[]> {
+  const { local, connection } = await folderFor(channel);
+  const partner = new FileSyncConnection(new LocalFSClient(), {
+    verbose: -1,
+    pollingFrequency: 20,
+  });
+  const partnerRun = (async () => {
+    await partner.open({ channel: "filedrop", path: local });
+    await partner.synchronize();
+    partner.start();
+    await then(partner).catch(() => {});
+  })();
+  const keyFile = path.join(work, "own.key");
+  if (onlineSetup === undefined) saveKeyFile(keyFile, { sharedSecret: SECRET });
+  const online: Pick<RunProtocolOptions, "onlineSetup"> =
+    onlineSetup === undefined
+      ? {}
+      : {
+          onlineSetup: {
+            ...onlineSetup,
+            kept: false,
+            configPath: path.join(work, "alcove.yaml"),
+            writeConfig: () => {},
+          },
+        };
+  try {
+    const [[result], logs] = await withCapturedLogs(
+      () =>
+        Promise.allSettled([
+          runProtocol({
+            connection,
+            auth: {
+              sharedSecret: SECRET,
+              keyStore: fileKeyStore(keyFile),
+              ...(onlineSetup !== undefined && {
+                saveKeyFileExclusively: true,
+              }),
+            },
+            prepared: preparedFor("Party A", [{ first_name: "Bob" }]),
+            output: path.join(work, "out"),
+            verbosity: -1,
+            loggerName: "stopped-kex",
+            ...online,
+          }),
+          partnerRun,
+        ]),
+      (level) => level === "WARN" || level === "ERROR",
+    );
+    expect(result).toMatchObject({
+      status: "rejected",
+      reason: { message: "key exchange authentication failed" },
+    });
+    return logs.map((line) => line.message.replace(LOG_PREFIX, ""));
+  } finally {
+    await partner.close().catch(() => {});
+  }
+}
+
+const startsAgain = (partner: FileSyncConnection): Promise<void> =>
+  partner.send(KEY_EXCHANGE_ABORT);
+
+const holdsAnotherSecret = (partner: FileSyncConnection): Promise<unknown> =>
+  authenticateConnection(
+    fromEventConnection(partner, { inactivityTimeoutMs: 20_000 }),
+    { sharedSecret: OTHER_SECRET },
+    partner.handshakeRole!,
+    true,
+    { history: [] },
+  );
+
+test.each([
+  [
+    "from a key file, says to run again with it",
+    undefined,
+    `${HAPPENED} Run the same command again, with the same key file. If that ` +
+      `run ends the same way, start over. ${NEW_INVITATION_REMEDY}`,
+  ],
+  [
+    "of an online accept, says to run again with the same invitation",
+    { accepting: true },
+    `${HAPPENED} Run the same command again, with the same invitation. If ` +
+      `that run ends the same way, start over. ${NEW_INVITATION_REMEDY}`,
+  ],
+  [
+    "of an online invite, whose secret goes with it, asks for a new invitation",
+    { accepting: false },
+    `${HAPPENED} This run's invitation cannot be used again. ` +
+      NEW_INVITATION_REMEDY,
+  ],
+])(
+  "an SFTP run %s where its partner starts again",
+  async (_name, onlineSetup, line) => {
+    expect(
+      await errorsOfRunWhosePartner(startsAgain, "sftp", onlineSetup),
+    ).toEqual([line]);
+  },
+);
+
+test("an SFTP run whose partner holds another secret does not say to run again", async () => {
+  const [line, ...others] = await errorsOfRunWhosePartner(
+    holdsAnotherSecret,
+    "sftp",
+  );
+  expect(others).toEqual([]);
+  expect(line).toContain(FAILS_THE_SAME_WAY);
+  expect(line).not.toContain("Run the same command again");
+});
+
+test("a shared-folder run the same message ends does not say to run again", async () => {
+  const [line, ...others] = await errorsOfRunWhosePartner(
+    startsAgain,
+    "filedrop",
+  );
+  expect(others).toEqual([]);
+  expect(line).toContain(FAILS_THE_SAME_WAY);
+});

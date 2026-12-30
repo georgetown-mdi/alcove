@@ -1,0 +1,109 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  AuthenticationError,
+  LocalCopyBehindError,
+} from "@alcove/errors/errors";
+import {
+  KEY_EXCHANGE_ABORT,
+  markPartnerAbortedKeyExchange,
+} from "@alcove/connection/keyExchangeAbort";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { generateSharedSecret } from "@alcove/connection-settings/connection";
+
+import {
+  PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
+  failureFor,
+} from "@exchange/runFailure";
+import { authenticateExchange } from "@psi/authenticateExchange";
+
+import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+
+/** The failure of a key exchange whose first message from the other side is
+ * the abort a partner that starts again sends. */
+async function stoppedByPartner(role: HandshakeRole): Promise<unknown> {
+  const [own, partner] = createMessagePipe();
+  await partner.send(KEY_EXCHANGE_ABORT);
+  return authenticateExchange(own, role, generateSharedSecret()).then(
+    () => {
+      throw new Error("the key exchange completed");
+    },
+    (error: unknown) => error,
+  );
+}
+
+/** Both sides' failures where they hold different secrets. */
+async function differentSecrets(): Promise<Array<unknown>> {
+  const [a, b] = createMessagePipe();
+  const settled = await Promise.allSettled([
+    authenticateExchange(a, "initiator", generateSharedSecret()),
+    authenticateExchange(b, "responder", generateSharedSecret()),
+  ]);
+  return settled.map((side) =>
+    side.status === "rejected" ? (side.reason as unknown) : undefined,
+  );
+}
+
+describe("a key exchange the other side's abort ended", () => {
+  test.each(["initiator", "responder"] as const)(
+    "over SFTP offers each seat the retry on the same invitation, as the %s",
+    async (role) => {
+      const error = await stoppedByPartner(role);
+      for (const seat of ["inviter", "acceptor"] as const) {
+        const failure = failureFor("security", error, {
+          channel: "sftp",
+          seat,
+        });
+        expect(failure).toMatchObject({
+          category: "exchange",
+          retry: "offered",
+          title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
+        });
+        expect(failure.message).not.toContain("invitation");
+        expect(failure.retryStep).toContain("with the same invitation");
+        expect(failure.freshInvitationBesideRetry).toBe(
+          seat === "inviter" ? true : undefined,
+        );
+      }
+    },
+  );
+
+  test.each(["browser", "filedrop", undefined] as const)(
+    "on the %s channel keeps the partner check's copy",
+    async (channel) => {
+      const error = await stoppedByPartner("initiator");
+      expect(failureFor("security", error, { channel })).toMatchObject({
+        category: "security",
+        retry: "withheld",
+        title: "Could not verify your partner",
+      });
+    },
+  );
+});
+
+test("different secrets keep the partner check's copy on both sides over SFTP", async () => {
+  const failures = await differentSecrets();
+  for (const error of failures)
+    expect(failureFor("security", error, { channel: "sftp" })).toMatchObject({
+      category: "security",
+      retry: "withheld",
+      title: "Could not verify your partner",
+    });
+});
+
+test("an abort that states something keeps the copy it had over SFTP", () => {
+  expect(
+    failureFor(
+      "security",
+      markPartnerAbortedKeyExchange(new AuthenticationError("refused")),
+      { channel: "sftp" },
+    ).title,
+  ).toBe("Could not verify your partner");
+  const behind = failureFor(
+    "security",
+    markPartnerAbortedKeyExchange(new LocalCopyBehindError()),
+    { channel: "sftp" },
+  );
+  expect(behind.retry).toBe("withheld");
+  expect(behind.message).toContain("older than the one on the other side");
+});

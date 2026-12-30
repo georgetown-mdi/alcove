@@ -36,7 +36,10 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/connection/failureClass";
 import { describeKexSuite, detectSupportedVersions } from "@alcove/session/kex";
-import { partnerAbortedKeyExchange } from "@alcove/connection/keyExchangeAbort";
+import {
+  partnerAbortedKeyExchange,
+  partnerStoppedKeyExchange,
+} from "@alcove/connection/keyExchangeAbort";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   describeResolvedMatching,
@@ -1273,7 +1276,7 @@ function onlineSetupState(
   if (onlineSetup === undefined) return undefined;
   const { configPath, kept, accepting } = onlineSetup;
   if (keyStore === undefined || !run.tokenRotated)
-    return { state: "key-not-saved", kept };
+    return { state: "key-not-saved", kept, accepting };
   const files = {
     configPath,
     keyPath: keyStore.location,
@@ -3243,6 +3246,9 @@ export async function runProtocol(
           authenticationFailed:
             run.authStarted && authenticationFailed && !stepsSeeRefusal,
           partnerNotVerified,
+          partnerStoppedKeyExchange:
+            connection.channel === "sftp" &&
+            partnerStoppedKeyExchange(reported),
           hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,
         },
