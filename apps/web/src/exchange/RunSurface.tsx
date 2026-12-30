@@ -22,6 +22,7 @@ import { describeKexSuite } from "@alcove/session/kex";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { BusyButton } from "@components/BusyButton";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { FocusedAlert } from "@components/FocusedAlert";
 import { NewTabNote } from "@components/NewTabLink";
@@ -1211,15 +1212,20 @@ const RECOVERY_SPACING = { mt: "sm", mr: "xs" } as const;
 export function FailureRecoveryButton({
   label,
   onAct,
+  busy,
   heldReason,
   to,
   recordConfirm,
+  confirmNote,
   folder,
 }: {
   label: string;
   /** Fires once the operator has committed to the recovery -- immediately when
    * nothing is at risk, or from the confirm when something is. */
   onAct: () => void;
+  /** Whether the recovery is under way, for one that acts in place and can
+   * leave this seat as it is. */
+  busy?: boolean;
   /** Why a recovery that acts in place cannot be chosen yet, shown beside
    * it. */
   heldReason?: string | undefined;
@@ -1229,6 +1235,8 @@ export function FailureRecoveryButton({
   /** The confirm this run's record offer calls for, or undefined where the
    * recovery destroys no record the seat can name or suspect. */
   recordConfirm: UntakenRecordConfirm | undefined;
+  /** What the confirm adds where the recovery may yet leave the run. */
+  confirmNote?: string;
   /** The run's folder and the files in it the recovery deletes, named in the
    * confirm when it shows; undefined where the console did not say. */
   folder?: DiscardFolder;
@@ -1242,6 +1250,24 @@ export function FailureRecoveryButton({
   const heldLine = heldReason !== undefined && (
     <p id={heldReasonId}>{heldReason}</p>
   );
+  // A closing dialog cannot give the focus back to a button that is disabled
+  // while it works, so the button takes it first.
+  const opener = useRef<HTMLButtonElement>(null);
+  const busyButton = busy !== undefined && (
+    <BusyButton
+      ref={opener}
+      {...hold}
+      color="error"
+      variant="light"
+      className={styles.wrapLabel}
+      {...RECOVERY_SPACING}
+      busy={busy}
+      data-asks-first={recordConfirm === undefined ? undefined : true}
+      onClick={recordConfirm === undefined ? onAct : () => setConfirming(true)}
+    >
+      {label}
+    </BusyButton>
+  );
   const commit = (spacing: typeof RECOVERY_SPACING | undefined) =>
     to === undefined ? (
       <Button
@@ -1250,7 +1276,11 @@ export function FailureRecoveryButton({
         variant="light"
         className={styles.wrapLabel}
         {...spacing}
-        onClick={() => onAct()}
+        onClick={() => {
+          setConfirming(false);
+          opener.current?.focus();
+          onAct();
+        }}
       >
         {label}
       </Button>
@@ -1270,7 +1300,7 @@ export function FailureRecoveryButton({
   if (recordConfirm === undefined && !confirming)
     return (
       <>
-        {commit(RECOVERY_SPACING)}
+        {busyButton || commit(RECOVERY_SPACING)}
         {heldLine}
       </>
     );
@@ -1283,17 +1313,19 @@ export function FailureRecoveryButton({
   };
   return (
     <>
-      <Button
-        {...hold}
-        color="error"
-        variant="light"
-        className={styles.wrapLabel}
-        {...RECOVERY_SPACING}
-        data-asks-first
-        onClick={() => setConfirming(true)}
-      >
-        {label}
-      </Button>
+      {busyButton || (
+        <Button
+          {...hold}
+          color="error"
+          variant="light"
+          className={styles.wrapLabel}
+          {...RECOVERY_SPACING}
+          data-asks-first
+          onClick={() => setConfirming(true)}
+        >
+          {label}
+        </Button>
+      )}
       {heldLine}
       <QuestionDialog
         opened={confirming}
@@ -1302,6 +1334,7 @@ export function FailureRecoveryButton({
         says={
           <>
             <p>{confirm.body}</p>
+            {confirmNote !== undefined && <p>{confirmNote}</p>}
             {folder !== undefined && <DiscardFolderList folder={folder} />}
             <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
           </>

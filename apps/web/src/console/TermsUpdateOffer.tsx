@@ -33,7 +33,8 @@ export function TermsUpdateOffer({
   onReopen,
 }: {
   state: ConsoleTermsUpdateState;
-  /** Whether no update can be made until the configuration is opened again. */
+  /** Whether no update can be made until the configuration is opened again,
+   * or while it is. */
   held?: boolean;
   /** Whether a start is under way, which holds both actions. */
   starting?: boolean;
@@ -42,7 +43,7 @@ export function TermsUpdateOffer({
   fileTermsNote?: string | undefined;
   onMake: () => void;
   /** Open the configuration again, offered where the file changed since it
-   * was opened. */
+   * was opened, or the steps may not show what it holds. */
   onReopen: () => void;
 }) {
   const outcome = state.status === "done" ? state.outcome : undefined;
@@ -79,7 +80,8 @@ export function TermsUpdateOffer({
         >
           {statusLine ?? ""}
         </p>
-        {outcome?.kind === "configuration-changed" && (
+        {(outcome?.kind === "configuration-changed" ||
+          outcome?.kind === "may-hold-another-file") && (
           <ReopenConfigurationButton held={starting} onReopen={onReopen} />
         )}
       </div>

@@ -86,13 +86,14 @@ export function ConsoleAcceptorExchangeSection({
           {jobId !== undefined && failure?.partnerCertificate !== undefined && (
             <PartnerCertificateTrust
               jobId={jobId}
+              seat="acceptor"
               refused={failure.partnerCertificate}
               answer={failure.partnerCertificateAnswer}
               openedRun={failure.openedConfigurationRun === true}
               onAnswered={onPartnerCertificateAnswered}
             />
           )}
-          {failure?.opensFilesFromStartPage === true && <StartPageLink />}
+          {failure?.opensFilesAgain === true && <StartPageLink />}
         </>
       }
       freshInvitationNote={

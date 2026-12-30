@@ -69,6 +69,16 @@ import {
   consolePartnerCertificateRefusal,
 } from "@console/partnerCertificateRefusal";
 import {
+  GO_BACK_TO_EDITING,
+  NEWER_KEY_FILE_REMEDY,
+  NEWER_KEY_FILE_TITLE,
+  OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE,
+  SFTP_SERVER_CHANGED_TITLE,
+  USE_FILE_IDENTITY_LABEL,
+  newInvitationFromConfigurationStep,
+  sftpServerChangedMessage,
+} from "@console/mountedConfiguration";
+import {
   INVITATION_NOT_HELD_REMEDY,
   keptWorkingFolderFilesSteps,
   moveOutOfWorkingFolderStep,
@@ -80,15 +90,6 @@ import {
   RelayedTerminalError,
   readWatchedRunError,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import {
-  NEWER_KEY_FILE_REMEDY,
-  NEWER_KEY_FILE_TITLE,
-  OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE,
-  SFTP_SERVER_CHANGED_TITLE,
-  USE_FILE_IDENTITY_LABEL,
-  newInvitationFromConfigurationStep,
-  sftpServerChangedMessage,
-} from "@console/mountedConfiguration";
 import {
   SERVER_REFUSAL_TEXT,
   serverRefusalOf,
@@ -314,11 +315,12 @@ export interface RunFailure {
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
   /** Set on a console run of an invitation created or accepted here whose way
-   * on is to discard it on the start page and open its files there. Each seat
-   * offers the start page in place of its other ways on: the files refuse the
-   * new invitation the inviter's start-over leads to, and the console runs a
-   * changed file only once it is opened. */
-  opensFilesFromStartPage?: true;
+   * on is to open its files again: the files refuse the new invitation the
+   * inviter's start-over leads to, and the console runs a changed file only
+   * once it is opened. The inviter's seat opens them itself, in place of its
+   * start-over, and the acceptor's offers the start page in place of its other
+   * ways on. */
+  opensFilesAgain?: true;
   /** Set where the console no longer has the run, one started here
    * ({@link goneRunFailure}) or one a busy create re-attached to
    * ({@link reattachedRunFailure}). No way on from it discards anything: a
@@ -596,7 +598,7 @@ export function endedByFailure(failure: RunFailure | undefined): boolean {
  * first offers the retry, and the second does not. A changed pin offers it to a
  * run of the opened file alone: the console retries the pair of an invitation it
  * created or accepted only over the file as that run left it. An answer that
- * does not offer it leads to the start page, as the answer's own step says.
+ * does not offer it opens the run's files again, as the answer's own step says.
  * Any other failure is returned as it is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
@@ -611,7 +613,7 @@ export function withPartnerCertificateAnswered(
     partnerCertificateAnswer: outcome,
     ...(retried
       ? { retry: "offered" as const }
-      : { opensFilesFromStartPage: true as const }),
+      : { opensFilesAgain: true as const }),
   };
 }
 
@@ -745,10 +747,22 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     ...SPLIT_RENDEZVOUS_RETAIN_ALERT,
     message: `The console did not start this exchange. ${SPLIT_RENDEZVOUS_RETAIN_ALERT.message}`,
   }),
-  // An inviter's run refused over exchange files in the working folder that
-  // are not its invitation's mint; the folder is what has to change.
-  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: () =>
-    workingFolderHoldsExchangeFailure(),
+  // A run refused over exchange files in the working folder that are not as
+  // its invitation, or its last run, left them. The inviter's seat opens them.
+  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: ({ seat }) =>
+    seat === "acceptor"
+      ? workingFolderHoldsExchangeFailure()
+      : {
+          category: "config",
+          title: "The files in your working folder may have changed",
+          message:
+            `The console did not start this exchange. The ${JOB_FILE_NAMES.config} ` +
+            `or ${JOB_FILE_NAMES.key} in your working folder is not as this ` +
+            "exchange left it, or the console restarted. To run what is there " +
+            "now, " +
+            `${GO_BACK_TO_EDITING}.`,
+          opensFilesAgain: true,
+        },
   [WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL]: () =>
     workingFolderHoldsExchangeFailure(
       "They belong to another invitation this console created or accepted.",
@@ -1417,6 +1431,7 @@ function relayedTerminalContent(
             openedConfiguration,
             keptConfiguration,
             quickExchange,
+            onStartPage,
           },
         )
       : undefined;
@@ -1451,6 +1466,10 @@ function relayedTerminalContent(
               cause.kind === "sftp-sign-in-refused" ||
               cause.kind === "sftp-sign-in-unfinished" ||
               cause.kind === "sftp-folder-missing" ||
+              // Another try of a run set up here refuses the edited file.
+              (cause.kind === "sftp-host-key-not-pinned" &&
+                causeCopy.opensFilesAgain === true &&
+                openedConfiguration === undefined) ||
               // The columns are on the acceptor's columns step.
               (blankColumns !== undefined &&
                 seat === "acceptor" &&

@@ -514,7 +514,7 @@ test("a save names what it left out and what writes it", () => {
   for (const runWithheld of [false, true])
     for (const termsEdited of [false, true])
       expect(line(runWithheld, termsEdited, true, true)).toBe(
-        `${leftOut} Make them again after you open alcove.yaml again.`,
+        `${leftOut} Make them again after you choose "Go back to editing".`,
       );
   expect(line(false, false, true)).toBe(
     `${leftOut} Choose Start exchange, which saves them first, or close the configuration and open it again without them.`,

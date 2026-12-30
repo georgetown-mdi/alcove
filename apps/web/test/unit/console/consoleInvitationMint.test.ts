@@ -370,8 +370,8 @@ describe("consoleInvitationMintAlert", () => {
       title: "The invitation was not created",
       message:
         "The alcove.yaml in your working folder no longer names the signing " +
-        "key file this page read from it. Choose Open alcove.yaml again on " +
-        "the first step, then choose Create invitation again.",
+        "key file this page read from it. Open alcove.yaml again on the " +
+        "first step, then choose Create invitation again.",
     });
   });
 

@@ -1,40 +1,37 @@
 import { useEffect, useState } from "react";
 
 import {
-  FailureRecoveryButton,
-  SERVER_JOB_KEEP_OPEN_BODY,
-  StartPageLink,
-} from "@exchange/RunSurface";
-import {
   InviterExchangeSection,
   REPLACE_INVITATION_BODY,
 } from "@exchange/InviterExchangeSection";
+import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SharedFolderPartnerNote } from "@exchange/SharedFolderPartnerNote";
 import { awaitingPartner } from "@exchange/exchangeRun";
+import { invitationUsable } from "@psi/formatting";
+import { mintedInvitation } from "@psi/invitation";
 import styles from "@styles/app.module.css";
 
-import {
-  OPENED_EXCHANGE_CONTINUES,
-  REOPEN_CONFIGURATION_LABEL,
-} from "./mountedConfiguration";
+import { BackToEditingButton } from "./ReopenConfigurationButton";
 import { ConfigurationSaveWarnings } from "./MountedConfigurationCard";
+import { OPENED_EXCHANGE_CONTINUES } from "./mountedConfiguration";
 import { PartnerCertificateTrust } from "./PartnerCertificateTrust";
 import { RelayCheckPanel } from "./RelayCheckPanel";
 import { TermsChangeRecovery } from "./TermsChangeRecovery";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 import { useConsoleRunParts } from "./useConsoleRunParts";
 
+import type { BackToEditing } from "./useOpenedConfiguration";
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { ConsoleRunStanding } from "./useConsoleRunParts";
 import type { InviterExchangeSectionProps } from "@exchange/InviterExchangeSection";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 
+const MOVE_FILES_FIRST = `Before you create the new one, ${moveOutOfWorkingFolderStep()}.`;
+
 /** {@link REPLACE_INVITATION_BODY} on the console, whose invitation's files
  * stay in the working folder, where `alcove invite` refuses to create the
  * next invitation over them. */
-export const CONSOLE_REPLACE_INVITATION_BODY =
-  `${REPLACE_INVITATION_BODY} Before you create the new one, ` +
-  `${moveOutOfWorkingFolderStep()}.`;
+export const CONSOLE_REPLACE_INVITATION_BODY = `${REPLACE_INVITATION_BODY} ${MOVE_FILES_FIRST}`;
 
 /**
  * The inviter's run section on the console: {@link InviterExchangeSection} with
@@ -52,7 +49,7 @@ export function ConsoleInviterExchangeSection({
   continuesOpenedExchange = false,
   relayCheckOffered = false,
   peerWindowBody,
-  onReopenConfiguration,
+  backToEditing,
   rewrites,
   onTermsApplied,
   onTermsApplyUnconfirmed,
@@ -83,11 +80,9 @@ export function ConsoleInviterExchangeSection({
     /** The peer-window callout shown while the run waits for the partner
      * (`serverJobPeerWindowBody` for the run's channel and peer timeout). */
     peerWindowBody?: string;
-    /** Leave a run whose partner's changed terms were applied to the mounted
-     * configuration, or which was refused over a file naming another SFTP
-     * server, for Review & create, with that configuration opened again so the
-     * next run is composed from what it now holds. */
-    onReopenConfiguration: () => void;
+    /** The way from a stopped run to Review & create with alcove.yaml opened
+     * again, for a run whose way on is a change in that file. */
+    backToEditing: BackToEditing;
     /** How the page makes the writes to the opened configuration that a
      * stopped run's step offers. */
     rewrites?: ConfigurationRewrites;
@@ -132,6 +127,12 @@ export function ConsoleInviterExchangeSection({
     setTermsApplied(false);
   }, [failure]);
 
+  const opensFiles =
+    failure?.reopensConfiguration === true || failure?.opensFilesAgain === true;
+  const minted = mintedInvitation(section.invitation);
+  const expired =
+    minted !== undefined && !invitationUsable(minted.expires, new Date());
+
   return (
     <InviterExchangeSection
       {...section}
@@ -157,7 +158,7 @@ export function ConsoleInviterExchangeSection({
                   onTermsApplied?.();
                 }}
                 onUnconfirmed={onTermsApplyUnconfirmed}
-                onReviewApplied={onReopenConfiguration}
+                reviewApplied={backToEditing}
                 reviewHeldReason={reopenHeldReason}
               />
             )}
@@ -165,6 +166,7 @@ export function ConsoleInviterExchangeSection({
               failure.partnerCertificate !== undefined && (
                 <PartnerCertificateTrust
                   jobId={jobId}
+                  seat="inviter"
                   refused={failure.partnerCertificate}
                   answer={failure.partnerCertificateAnswer}
                   openedRun={failure.openedConfigurationRun === true}
@@ -173,26 +175,27 @@ export function ConsoleInviterExchangeSection({
                   onUnconfirmed={onPartnerCertificateUnconfirmed}
                 />
               )}
-            {failure.reopensConfiguration === true && (
-              <FailureRecoveryButton
-                label={REOPEN_CONFIGURATION_LABEL}
-                onAct={onReopenConfiguration}
+            {opensFiles && (
+              <BackToEditingButton
+                back={backToEditing}
                 heldReason={reopenHeldReason}
                 recordConfirm={parts.recordConfirm}
                 folder={parts.discardFolder}
               />
             )}
-            {failure.opensFilesFromStartPage === true && <StartPageLink />}
+            {opensFiles && expired && failure.runGone !== true && (
+              <p>
+                Your invitation has expired. If your partner has not joined this
+                exchange yet, choose Start over with a fresh invitation and send
+                your partner the new invitation. {MOVE_FILES_FIRST}
+              </p>
+            )}
           </>
         )
       }
       afterRetry={relayCheckOffered && <RelayCheckPanel />}
       startOverLabel={continuesOpenedExchange ? "Start over" : undefined}
-      startOverWithheld={
-        termsApplied ||
-        failure?.reopensConfiguration === true ||
-        failure?.opensFilesFromStartPage === true
-      }
+      startOverWithheld={termsApplied || (opensFiles && !expired)}
       beforeInvitation={
         <>
           {waiting &&

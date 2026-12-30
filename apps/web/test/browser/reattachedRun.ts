@@ -266,6 +266,13 @@ export async function expectOwnRunLost(
   ).toEqual([]);
 }
 
+/** Move the page's clock on a year, past the end of any invitation. */
+export function lapseInvitation(): void {
+  onTestFinished(() => void vi.useRealTimers());
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
+}
+
 /** Answer as a console restarted under `job-7`, the run the screen starts
  * itself, over the screen's own job API stub: 404 for the run until the screen
  * starts another, but for the folder it left, unless `folderLeft` is false. A
@@ -276,7 +283,6 @@ export function forgetOwnRun({
   invitationLapses = false,
 } = {}): void {
   expectConsole("error", /^JobApiRequestError: .*404/);
-  if (invitationLapses) onTestFinished(() => void vi.useRealTimers());
   const answer = window.fetch.bind(window);
   let starts = 0;
   vi.stubGlobal(
@@ -290,10 +296,8 @@ export function forgetOwnRun({
         !url.startsWith("/api/jobs/job-7")
       )
         return answer(input, init);
-      if (invitationLapses && url === "/api/jobs/job-7/events") {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
-      }
+      if (invitationLapses && url === "/api/jobs/job-7/events")
+        lapseInvitation();
       return Promise.resolve(
         folderLeft && url === "/api/jobs/job-7/folder"
           ? new Response(

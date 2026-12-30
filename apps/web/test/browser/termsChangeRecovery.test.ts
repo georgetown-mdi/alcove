@@ -21,6 +21,8 @@ import { TermsChangeRecovery } from "@console/TermsChangeRecovery";
 import { createAppMount } from "./renderApp";
 import { expectWorkingFolderCommandPerShell } from "./workingFolderCommandBlocks";
 
+import type { BackToEditing } from "@console/useOpenedConfiguration";
+
 const JOB_ID = "job-1";
 
 const app = createAppMount();
@@ -59,7 +61,7 @@ function stubApply(
 /** Render the recovery over a proposal the console can apply, and apply it. */
 async function applyProposal(
   onUnconfirmed: () => void = () => undefined,
-  review: { onReviewApplied?: () => void; reviewHeldReason?: string } = {},
+  review: { reviewApplied?: BackToEditing; reviewHeldReason?: string } = {},
 ): Promise<void> {
   app.render(
     createElement(TermsChangeRecovery, {
@@ -76,7 +78,7 @@ async function applyProposal(
       canApply: true,
       onApplied: () => undefined,
       onUnconfirmed,
-      onReviewApplied: () => undefined,
+      reviewApplied: () => Promise.resolve(undefined),
       ...review,
     }),
   );
@@ -114,9 +116,9 @@ describe("TermsChangeRecovery: an applied change", () => {
 
   test("the applied terms cannot be reviewed while a start is under way", async () => {
     stubApply({ status: "applied" });
-    const onReviewApplied = vi.fn();
+    const reviewApplied = vi.fn<BackToEditing>();
     await applyProposal(undefined, {
-      onReviewApplied,
+      reviewApplied,
       reviewHeldReason: START_UNDER_WAY_HOLD,
     });
 
@@ -128,7 +130,29 @@ describe("TermsChangeRecovery: an applied change", () => {
       .element(review)
       .toHaveAccessibleDescription(START_UNDER_WAY_HOLD);
     await review.click({ force: true });
-    expect(onReviewApplied).not.toHaveBeenCalled();
+    expect(reviewApplied).not.toHaveBeenCalled();
+  });
+
+  test("the run stays, with the reason, while the file does not open for the review", async () => {
+    stubApply({ status: "applied" });
+    const notOpened = "There is no alcove.yaml in your working folder.";
+    const reviewApplied = vi
+      .fn<BackToEditing>()
+      .mockResolvedValueOnce(notOpened)
+      .mockResolvedValue(undefined);
+    await applyProposal(undefined, { reviewApplied });
+    const review = page.getByRole("button", {
+      name: REVIEW_APPLIED_TERMS_LABEL,
+    });
+    await review.click();
+    await expect.element(page.getByText(notOpened)).toBeVisible();
+
+    await review.click();
+    await expect.element(page.getByText(notOpened)).not.toBeInTheDocument();
+    expect(reviewApplied.mock.calls).toEqual([
+      [REVIEW_APPLIED_TERMS_LABEL],
+      [REVIEW_APPLIED_TERMS_LABEL],
+    ]);
   });
 });
 

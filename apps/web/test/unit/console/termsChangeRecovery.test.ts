@@ -440,8 +440,8 @@ describe("applying the proposal from the run step", () => {
       expect(termsApplyOutcomeText(outcome)).toMatch(/\.$/);
     expect(termsApplyOutcomeText("configuration-changed")).toBe(
       "The alcove.yaml in your working folder changed after this run " +
-        "started, so nothing was applied. Start over, and open it again if " +
-        "the step asks you to.",
+        "started, so nothing was applied. Start over, and choose " +
+        '"Go back to editing" if the step offers it.',
     );
   });
 
@@ -521,7 +521,7 @@ describe("applying the proposal from the run step", () => {
       const { message, command } = termsApplyOutcomeMessage(outcome, true);
       expect(message).toContain(
         "apply them from the command line with the command below. Then start " +
-          "over and open alcove.yaml again.",
+          'over and choose "Go back to editing".',
       );
       expect(command).toEqual({
         installedCommand: 'alcove terms apply "@alcove.proposed-terms"',

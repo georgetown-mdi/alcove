@@ -720,19 +720,21 @@ describe("failureFor", () => {
   test.each([
     [
       WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
+      "inviter",
       "another invitation this console created or accepted",
     ],
     [
       WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+      "acceptor",
       "already has alcove.yaml and .alcove.key, and the console left them",
     ],
   ] as const)(
-    "a WebRTC run refused over the working folder's files (%s) says what is there and what to move",
-    (reason, whose) => {
+    "a WebRTC run refused over the working folder's files (%s, %s) says what is there and what to move",
+    (reason, seat, whose) => {
       const failure = failureFor(
         "exchange",
         new JobApiRequestError(400, "refused", undefined, reason),
-        { inputSource: WORK_FILE, channel: "webrtc" },
+        { inputSource: WORK_FILE, channel: "webrtc", seat },
       );
       expect(failure.category).toBe("config");
       expect(failure.retry).toBe("withheld");
@@ -750,7 +752,32 @@ describe("failureFor", () => {
     },
   );
 
-  test("a run refused at its start over the working folder's files is worded as a refused mint", () => {
+  test("an inviter's run refused over files changed since it left them opens them again", () => {
+    expect(
+      failureFor(
+        "exchange",
+        new JobApiRequestError(
+          400,
+          "refused",
+          undefined,
+          WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+        ),
+        { inputSource: WORK_FILE, channel: "sftp", seat: "inviter" },
+      ),
+    ).toMatchObject({
+      category: "config",
+      title: "The files in your working folder may have changed",
+      message:
+        "The console did not start this exchange. The alcove.yaml or " +
+        ".alcove.key in your working folder is not as this exchange left it, " +
+        "or the console restarted. " +
+        'To run what is there now, choose "Go back to editing".',
+      retry: "withheld",
+      opensFilesAgain: true,
+    });
+  });
+
+  test("an accepting run refused at its start over the working folder's files is worded as a refused mint", () => {
     const failure = failureFor(
       "exchange",
       new JobApiRequestError(
@@ -759,7 +786,7 @@ describe("failureFor", () => {
         undefined,
         WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
       ),
-      { inputSource: WORK_FILE, channel: "webrtc" },
+      { inputSource: WORK_FILE, channel: "webrtc", seat: "acceptor" },
     );
     expect(failure.message).toBe(
       "The console did not start this exchange. " +
@@ -972,8 +999,8 @@ describe("failureFor", () => {
     expect(failure.retry).toBe("withheld");
     expect(failure.reopensConfiguration).toBe(true);
     expect(failure.message).toBe(
-      "Your credential was not used. Open alcove.yaml again and choose the " +
-        "credential for sftp.elsewhere.example:2222 as county.",
+      'Your credential was not used. Choose "Go back to editing", then ' +
+        "choose the credential for sftp.elsewhere.example:2222 as county.",
     );
   });
 

@@ -80,7 +80,7 @@ export function TermsUpdateApply({
   onPastedChange: (pasted: string) => void;
   onApply: () => void;
   /** Open the configuration again, offered where the file changed since it
-   * was opened. */
+   * was opened, or the steps do not show the applied terms. */
   onReopen: () => void;
   /** Ask again what the update given would change. */
   onPreviewAgain: () => void;
@@ -107,6 +107,7 @@ export function TermsUpdateApply({
       : termsPreviewWarningNotice(previewOutcome);
   const reopenOffered =
     outcome?.kind === "configuration-changed" ||
+    (outcome?.kind === "applied" && outcome.stepsBehindFile === true) ||
     previewOutcome?.kind === "configuration-changed";
   const withheldReason =
     state.status === "applying"

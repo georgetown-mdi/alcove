@@ -4,10 +4,13 @@ import {
 } from "@alcove/exchange/signingChecks";
 
 import {
+  DISCARD_AND_OPEN_THE_CONFIGURATION,
+  GO_BACK_TO_EDITING,
+} from "./mountedConfiguration";
+import {
   moveOutOfWorkingFolderStep,
   upperFirst,
 } from "./consoleInvitationModel";
-import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 
 import type {
   DivergentPartnerCertificate,
@@ -99,6 +102,11 @@ const PRESENTED_FINGERPRINT_TRUSTED =
   "You trusted the presented fingerprint, and the alcove.yaml in your " +
   "working folder now pins it.";
 
+/** How `seat`'s run screen takes the file as it is: the inviter's opens it
+ * itself. */
+const openTheFiles = (seat: ExchangeSeat): string =>
+  seat === "inviter" ? GO_BACK_TO_EDITING : DISCARD_AND_OPEN_THE_CONFIGURATION;
+
 /** What the console says once the working folder's `alcove.yaml` pins the
  * presented fingerprint. */
 export const TRUSTED_PRESENTED_FINGERPRINT_STEP = `${PRESENTED_FINGERPRINT_TRUSTED} Choose Try again to run the exchange again.`;
@@ -106,9 +114,9 @@ export const TRUSTED_PRESENTED_FINGERPRINT_STEP = `${PRESENTED_FINGERPRINT_TRUST
 /** What the console says on a run's own screen once it answered
  * `trusted-file-changed`: it retries a run of an invitation created or
  * accepted here only over the file as that run left it. */
-export const TRUSTED_FILE_CHANGED_STEP =
+export const trustedFileChangedStep = (seat: ExchangeSeat): string =>
   `${PRESENTED_FINGERPRINT_TRUSTED} That file changed since this run, so ` +
-  `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
+  `${openTheFiles(seat)}.`;
 
 /** The file may hold another pin, one that cannot be read, or none, and a run
  * with none pins whatever certificate the partner presents, so the operator
@@ -134,21 +142,25 @@ export const foundRunTrustAnsweredStep = (
 /** What the console says on a run's own screen once it answered
  * `pin-changed`. Only a run of the `alcove.yaml` the operator opened is
  * retried over a file that changed since. */
-export const pinChangedStep = (openedRun: boolean): string =>
-  `${PIN_ON_FILE_CHANGED} ${openedRun ? "choose Try again" : DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
+export const pinChangedStep = (
+  openedRun: boolean,
+  seat: ExchangeSeat,
+): string =>
+  `${PIN_ON_FILE_CHANGED} ${openedRun ? "choose Try again" : openTheFiles(seat)}.`;
 
 /** What a run's own screen says once the trust step has its answer. */
 export const trustAnsweredStep = (
   answer: PartnerCertificateTrustEnding,
   openedRun: boolean,
+  seat: ExchangeSeat,
 ): string => {
   switch (answer) {
     case "trusted":
       return TRUSTED_PRESENTED_FINGERPRINT_STEP;
     case "trusted-file-changed":
-      return TRUSTED_FILE_CHANGED_STEP;
+      return trustedFileChangedStep(seat);
     case "pin-changed":
-      return pinChangedStep(openedRun);
+      return pinChangedStep(openedRun, seat);
   }
 };
 
@@ -168,7 +180,7 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
     "Alcove could not write the fingerprint, so the alcove.yaml in your " +
     "working folder was not changed. To trust it, set " +
     "signing.partner_fingerprint in that file to the presented fingerprint " +
-    "shown above.",
+    `shown above. Then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' again.`,
   busy:
     "The console is changing the files in your working folder. Choose " +
     `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' again in a moment.`,

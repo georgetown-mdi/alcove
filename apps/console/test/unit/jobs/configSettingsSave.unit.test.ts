@@ -326,6 +326,9 @@ describe("saving an opened configuration's settings", () => {
       message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
       reason: "configuration-changed",
     };
+    expect(refusal.message).toContain(
+      "Changes on the steps that are not saved are lost.",
+    );
     expect(
       await manager.saveOpenedConfigurationSettings({ pollIntervalMs: 100 }),
     ).toEqual(refusal);

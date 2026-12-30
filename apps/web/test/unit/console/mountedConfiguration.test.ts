@@ -15,6 +15,8 @@ import {
   OPENED_SIGNALING_SERVER_NOTE,
   RELAY_ENROLLMENT_NOTICE,
   RELAY_OWNER_ENROLLMENT_NOTICE,
+  REOPEN_CONFIGURATION_HINT,
+  SAVE_OVER_OTHER_FILE_MESSAGE,
   SETTINGS_SAVED_REOPEN_REFUSED,
   USE_FILE_IDENTITY_LABEL,
   carriedThroughNotice,
@@ -30,6 +32,7 @@ import {
   credentialWarningNotice,
   credentialsToSupply,
   editedTermsWarning,
+  fileNotOpenedLine,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
   inlineCredentialNotice,
@@ -50,7 +53,6 @@ import {
   receiptsWithoutOpenedIdentity,
   runWithheldReason,
   runsOpenedConfiguration,
-  savedFileNotOpenedLine,
   termsNotAppliedNotice,
   unsuppliedCredentialWithheldReason,
   withConfigurationCheck,
@@ -453,8 +455,21 @@ describe("a webrtc configuration stating a relay", () => {
   });
 
   test("a start's refused read after its save shows the refusal escaped", () => {
-    expect(savedFileNotOpenedLine({ kind: "refused", error: "a\u202eb" })).toBe(
+    expect(fileNotOpenedLine({ kind: "refused", error: "a\u202eb" })).toBe(
       "The console could not open alcove.yaml again. a\\u202eb",
+    );
+  });
+
+  test("a file that did not open names the control on the screen that shows it", () => {
+    const label = "Review updated terms";
+    expect(fileNotOpenedLine({ kind: "absent" }, label)).toBe(
+      "The console could not open alcove.yaml again. There is no alcove.yaml " +
+        'in your working folder. Put it back, then choose "Review updated ' +
+        'terms" again.',
+    );
+    expect(fileNotOpenedLine({ kind: "unavailable" }, label)).toBe(
+      "The console could not open alcove.yaml again, because it could not " +
+        'read your working folder. Choose "Review updated terms" to try again.',
     );
   });
 
@@ -1337,4 +1352,11 @@ describe("an opened configuration whose key file would refuse its run", () => {
     expect(runsOpenedConfiguration(state)).toBe(true);
     expect(runsOpenedConfiguration(MOUNTED_CONFIGURATION_UNREAD)).toBe(false);
   });
+});
+
+test.each([
+  ["the line beside Go back to editing", REOPEN_CONFIGURATION_HINT],
+  ["a save the page refuses", SAVE_OVER_OTHER_FILE_MESSAGE],
+])("%s says that unsaved changes on the steps are lost", (_where, text) => {
+  expect(text).toContain("Changes on the steps that are not saved are lost.");
 });

@@ -3351,7 +3351,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectChangedPartnerPin("held", ["Go to start page"]);
+    await expectChangedPartnerPin("accepted", ["Go to start page"]);
   });
 
   test("a trust over a file changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
@@ -3363,7 +3363,7 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectTrustOverChangedFile(["Go to start page"]);
+    await expectTrustOverChangedFile("acceptor", ["Go to start page"]);
   });
 
   test.each([

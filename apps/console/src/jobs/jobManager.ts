@@ -351,9 +351,9 @@ export const EXCHANGE_RUNNING_SAVE_MESSAGE =
  * what the file does. */
 export const CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE =
   "The alcove.yaml in your working folder changed since you opened it, or " +
-  "the console restarted, so your changes were not saved. Open alcove.yaml " +
-  "again: that replaces the settings on these steps with what the file " +
-  "holds.";
+  'the console restarted, so your changes were not saved. Choose "Go back to ' +
+  'editing" to read it again. Changes on the steps that are not saved are ' +
+  "lost.";
 
 /** The message reaching the operator when the partner's terms are being
  * applied to the file. */

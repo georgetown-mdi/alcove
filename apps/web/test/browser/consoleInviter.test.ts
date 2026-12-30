@@ -35,6 +35,11 @@ import {
   UNDESCRIBABLE_RECORD_LEAD,
 } from "@exchange/RecordDownload";
 import {
+  REOPEN_CONFIGURATION_HINT,
+  REOPEN_CONFIGURATION_LABEL,
+  START_OPENED_EXCHANGE_LABEL,
+} from "@console/mountedConfiguration";
+import {
   RETAIN_MODE_BILATERAL_NOTICE,
   SPLIT_PAIR_RETAIN_LOCKED_REASON,
   WRITE_WITHOUT_RENAMING_NOTICE,
@@ -60,6 +65,7 @@ import { KEPT_SHARED_FOLDER_UNMOUNTED } from "@exchange/keptConfigurationSetting
 import { RECEIPT_MISSING_LEAD } from "@console/ReceiptDownload";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { generateInvitation } from "@psi/invitation";
+import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { isolatedColumnName } from "@components/ColumnName";
 import { sharedKeyFolderAdvisory } from "@psi/receiptsModel";
 import styles from "@styles/app.module.css";
@@ -87,11 +93,12 @@ import {
   expectReattachedRunLeftForStartPage,
   failedEvents,
   forgetOwnRun,
+  lapseInvitation,
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { failureBox, failureControlNames } from "./failureArea";
+import { failureArea, failureBox, failureControlNames } from "./failureArea";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
@@ -151,6 +158,18 @@ const CLIENTS_FIRST_ROWS = {
     ["1", "Ann", "Lee", "01/02/1990", "A"],
     ["2", "Bo", "Ray", "03/04/1985", "B"],
   ],
+};
+
+const OPENED_CONFIGURATION = {
+  configured: true,
+  present: true,
+  document: {
+    channel: "sftp",
+    server: { host: "sftp.corrected.example", username: "county" },
+    linkageTerms: getDefaultLinkageTerms("Dana Okafor"),
+  },
+  carriedThrough: [],
+  warnings: [],
 };
 
 interface CapturedRequest {
@@ -259,6 +278,11 @@ function stubJobApi(options: StubOptions = {}): {
   setJobStatus: (status: string) => void;
   setWebrtc: (server: unknown) => void;
   setConfigShow: (body: unknown, status?: number) => void;
+  /** What `GET /api/jobs/config`, the read that opens alcove.yaml, answers
+   * from then on; before, the folder holds none. */
+  setConfiguration: (body: unknown, status?: number) => void;
+  /** Refuse every later `POST /api/jobs`, naming `reason`. */
+  refuseCreates: (reason: string) => void;
   holdConfigShow: () => () => void;
   emitEvent: (event: object) => void;
   closeEvents: () => void;
@@ -269,6 +293,7 @@ function stubJobApi(options: StubOptions = {}): {
   releaseRendezvous: () => void;
 } {
   const captured: Array<CapturedRequest> = [];
+  let createRefusal: string | undefined;
   const encoder = new TextEncoder();
   let sse: ReadableStreamDefaultController<Uint8Array> | undefined;
   const realFetch = window.fetch.bind(window);
@@ -298,6 +323,7 @@ function stubJobApi(options: StubOptions = {}): {
   let configShow: unknown = options.configShow ?? { present: false };
   let configShowStatus = options.configShowStatus ?? 200;
   let configShowHold: Promise<void> | undefined;
+  let configuration = () => jsonResponse({ configured: true, present: false });
   // The run status the job's GET status endpoint reports (the discard poll reads
   // it); a test flips it to a terminal value to let a discard complete promptly.
   let jobStatus = "running";
@@ -413,6 +439,7 @@ function stubJobApi(options: StubOptions = {}): {
             boundIdentity: "Dana Okafor",
           }),
         );
+      if (url === "/api/jobs/config") return Promise.resolve(configuration());
       if (url === "/api/jobs/config/values") {
         const answer = () =>
           configShowStatus === 200 || configShowStatus === 400
@@ -440,6 +467,8 @@ function stubJobApi(options: StubOptions = {}): {
           { sftp: options.sftp, rendezvous: options.rendezvous },
         );
       }
+      if (url === "/api/jobs" && createRefusal !== undefined)
+        return Promise.resolve(jsonResponse({ reason: createRefusal }, 400));
       if (url === "/api/jobs")
         return Promise.resolve(
           conflictHeld(options.conflict, captured)
@@ -550,6 +579,12 @@ function stubJobApi(options: StubOptions = {}): {
     setConfigShow: (body, status = 200) => {
       configShow = body;
       configShowStatus = status;
+    },
+    setConfiguration: (body, status = 200) => {
+      configuration = () => jsonResponse(body, status);
+    },
+    refuseCreates: (reason) => {
+      createRefusal = reason;
     },
     holdConfigShow: () => {
       let release: () => void = () => undefined;
@@ -2723,7 +2758,7 @@ describe("console inviter run teardown and abandonment", () => {
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectChangedPartnerPin("held", ["Go to start page"]);
+    await expectChangedPartnerPin("created", ["Go back to editing"]);
   });
 
   test("a trust over a file changed since a run of an invitation created here ends in opening the file, with no Try again", async () => {
@@ -2736,7 +2771,7 @@ describe("console inviter run teardown and abandonment", () => {
     api.setJobStatus("failed");
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectTrustOverChangedFile(["Go to start page"]);
+    await expectTrustOverChangedFile("inviter", ["Go back to editing"]);
   });
 
   test("start over from a failed run discards it, freeing the slot", async () => {
@@ -2786,15 +2821,33 @@ describe("console inviter run teardown and abandonment", () => {
   });
 
   test.each([
-    { kind: "sftp-sign-in-refused", username: "county" },
-    { kind: "sftp-folder-missing", path: "/exchange" },
+    { cause: { kind: "sftp-sign-in-refused", username: "county" } },
+    { cause: { kind: "sftp-sign-in-unfinished", username: "county" } },
+    { cause: { kind: "sftp-folder-missing", path: "/exchange" } },
     {
-      kind: "sftp-host-key-changed",
-      presented: `SHA256:${"A".repeat(43)}`,
+      cause: {
+        kind: "sftp-host-key-changed",
+        presented: `SHA256:${"A".repeat(43)}`,
+      },
+    },
+    { cause: { kind: "sftp-host-key-not-pinned" } },
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "dr.example.gov",
+        port: 2222,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      retried: true,
+    },
+    {
+      cause: { kind: "turn-key-refused", provider: "cloudflare", status: 404 },
+      retried: true,
     },
   ])(
-    "$kind on a run set up here offers the start page, which keeps the run, and no start-over",
-    async (cause) => {
+    "$cause.kind on a run set up here goes back to editing once alcove.yaml opens, and keeps the run until then",
+    async ({ cause, retried = false }) => {
       expectConsole("error", "RelayedTerminalError: the server refused");
       const api = stubJobApi({
         sftp: { configured: true, host: "dr.example.gov", port: 2222 },
@@ -2812,13 +2865,151 @@ describe("console inviter run teardown and abandonment", () => {
       api.closeEvents();
 
       await expect.element(failureBox()).toBeInTheDocument();
-      expect(failureBox().element().textContent).toContain(
-        "discard this run on the start page",
-      );
-      expect(failureControlNames()).toEqual(["Go to start page"]);
-      expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+      expect(failureBox().element().textContent).not.toContain("start page");
+      expect(failureControlNames()).toEqual([
+        REOPEN_CONFIGURATION_LABEL,
+        ...(retried ? ["Try again"] : []),
+      ]);
+      const discarded = () =>
+        api.captured.filter((r) => r.method === "DELETE").map((r) => r.url);
+      const back = page.getByRole("button", {
+        name: REOPEN_CONFIGURATION_LABEL,
+      });
+      await expect
+        .element(page.getByText(REOPEN_CONFIGURATION_HINT))
+        .toBeVisible();
+
+      api.setConfiguration({ error: "Set metadata[0].type to ssn." }, 400);
+      await back.click();
+      await expect
+        .element(page.getByText(/Set metadata\[0\]\.type to ssn\./))
+        .toBeVisible();
+      await expect.element(back).toBeEnabled();
+      expect(discarded()).toEqual([]);
+
+      api.setConfiguration(OPENED_CONFIGURATION);
+      await back.click();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent("Review & create");
+      await expect
+        .element(page.getByText("sftp.corrected.example", { exact: false }))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }),
+        )
+        .toBeEnabled();
+      expect(discarded()).toEqual(["/api/jobs/job-7"]);
+      await page.getByRole("button", { name: /Your file/ }).click();
+      await expect.element(page.getByText("Selected")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("clients.csv", { exact: true }).first())
+        .toBeInTheDocument();
     },
   );
+
+  test.each([
+    {
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "dr.example.gov",
+        port: 2222,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+      kept: "dr.example.gov port 2222",
+    },
+    {
+      cause: { kind: "sftp-folder-missing", path: "/exchange" },
+      kept: "Ask your partner or the server's administrator which folder to use.",
+    },
+  ])(
+    "$cause.kind on a run set up here whose invitation expired offers both ways on",
+    async ({ cause, kept }) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const api = stubJobApi({
+        sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+      await reachRunningRun(api);
+      lapseInvitation();
+      api.setJobStatus("failed");
+      api.emitEvent({
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the server refused",
+        cause,
+      });
+      api.closeEvents();
+
+      await expect.element(failureBox()).toMatchTextContent(kept);
+      await expect
+        .element(await failureArea())
+        .toMatchTextContent(
+          "Your invitation has expired. If your partner has not joined this " +
+            "exchange yet, choose Start over with a fresh invitation and " +
+            "send your partner the new invitation. Before you create the " +
+            "new one, move ",
+        );
+      expect(failureControlNames()).toEqual([
+        REOPEN_CONFIGURATION_LABEL,
+        "Start over with a fresh invitation",
+      ]);
+      await page
+        .getByRole("button", { name: "Start over with a fresh invitation" })
+        .click();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent("Review & create");
+    },
+  );
+
+  test("alcove.yaml changed after a stop, then tried again, goes back to editing", async () => {
+    expectConsole(
+      "error",
+      "RelayedTerminalError: temporary connection problem",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachRunningRun(api);
+    api.setJobStatus("failed");
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "temporary connection problem",
+    });
+    api.closeEvents();
+    await awaitStraightThroughRecovery("Try again");
+
+    api.refuseCreates("working-folder-configuration-present");
+    api.setConfiguration(OPENED_CONFIGURATION);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect
+      .element(
+        page.getByText(
+          "The alcove.yaml or .alcove.key in your working folder is not as " +
+            "this exchange left it, or the console restarted.",
+        ),
+      )
+      .toBeVisible();
+    expect(failureControlNames()).toEqual([REOPEN_CONFIGURATION_LABEL]);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeEnabled();
+    await expect
+      .element(page.getByText("sftp.corrected.example", { exact: false }))
+      .toBeInTheDocument();
+  });
 
   test.each(RETRY_CASES)(
     "$failure offers Try again: $offersRetry",

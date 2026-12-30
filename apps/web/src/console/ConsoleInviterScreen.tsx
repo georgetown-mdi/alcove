@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import { Group, Text } from "@mantine/core";
 
@@ -155,6 +155,7 @@ import type {
   KeptConfigurationMint,
   OpenedExchangeRun,
 } from "@psi/invitation";
+import type { BackToEditing } from "./useOpenedConfiguration";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
@@ -271,8 +272,9 @@ export function ConsoleInviterScreen() {
     readAfterRunWrite,
     reopening,
     notReopenedReason,
+    readHeldReason,
+    reopenLeavingRun,
     rereadAfterOwnRun,
-    rereadConfiguration,
     retryHeldReason,
     retryRun,
     runRewrites,
@@ -480,24 +482,36 @@ export function ConsoleInviterScreen() {
     rereadAfterOwnRun();
   }
 
-  // After the partner's changed terms were applied to the mounted
-  // configuration, or a run was refused over a file that names another SFTP
-  // server: start over, then open the configuration again, so the draft takes
-  // what the file now holds and the next run is composed from it rather than
-  // from the file this run was refused under.
-  function reopenConfiguration() {
-    leaveRun();
-    rereadConfiguration();
-  }
+  // From a stopped run whose way on is the file: the draft takes what the file
+  // holds, and the next run is composed from it. The run is left only once the
+  // file opened, from the screen as it then is, and stays where the operator
+  // left this screen meanwhile.
+  const leaveRunNow = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    leaveRunNow.current = leaveRun;
+    return () => {
+      leaveRunNow.current = undefined;
+    };
+  });
+  const backToEditing: BackToEditing = (label) =>
+    reopenLeavingRun({
+      label,
+      leave: () => leaveRunNow.current?.(),
+      dropsCredentials: false,
+    });
 
-  // The same from the review step, which opens the file as its other buttons
+  // The same from the review step, which drops credentials as its other buttons
   // do. Only this screen's own stopped run is discarded: one the page lost may
   // still be going, and one a busy create re-attached to is another exchange's.
-  function leaveRunAndOpenConfiguration() {
-    if (!ownRunStopped) releaseRun();
-    leaveRun();
-    openConfiguration();
-  }
+  const backToEditingFromReview: BackToEditing = (label) =>
+    reopenLeavingRun({
+      label,
+      leave: () => {
+        if (!ownRunStopped) releaseRun();
+        leaveRunNow.current?.();
+      },
+      dropsCredentials: true,
+    });
 
   function leaveRun() {
     // A server-job run the operator is leaving is abandoned: cancel-if-running
@@ -983,7 +997,8 @@ export function ConsoleInviterScreen() {
                     failure === undefined ||
                     (ownRunStopped && failure.category === "output"),
                   discardedJob: ownRunStopped ? jobId : undefined,
-                  leaveAndReopen: leaveRunAndOpenConfiguration,
+                  readHeldReason,
+                  backToEditing: backToEditingFromReview,
                 }
               : undefined
           }
@@ -1081,6 +1096,7 @@ export function ConsoleInviterScreen() {
                       update={termsUpdate}
                       configuration={mountedConfiguration}
                       writeHeldReason={writeHeldReason}
+                      readHeldReason={readHeldReason}
                       startHeldReason={startHeldReason}
                       applyHeldReason={termsApplyHeldReason}
                       changeConfiguration={changeConfiguration}
@@ -1187,8 +1203,8 @@ export function ConsoleInviterScreen() {
             tryAgainHeldReason={retryHeldReason}
             onStartOver={startOver}
             onReplaceInvitation={startOver}
-            onReopenConfiguration={reopenConfiguration}
-            reopenHeldReason={startHeldReason}
+            backToEditing={backToEditing}
+            reopenHeldReason={startHeldReason ?? readHeldReason}
             rewrites={runRewrites}
             onTermsApplied={readAfterLeftRunWrite}
             onTermsApplyUnconfirmed={() =>
