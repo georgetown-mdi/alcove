@@ -2768,23 +2768,26 @@ describe("the open configuration over the files it is derived across", () => {
     await page.getByLabelText("about", { exact: true }).fill(note);
   }
 
-  test("while a stopped run's file is being read, its actions are held and no second read starts", async () => {
-    await updateTermsBehindStoppedRun(undefined, {
-      otherSettings: [
-        {
-          name: "about",
-          channels: ["webrtc"],
-          forms: [{ kind: "text" }],
-          help: "A note.",
-        },
-      ],
-      configShow: {
-        present: true,
-        settings: [
-          { key: "connection.channel", source: "file", value: "webrtc" },
-        ],
+  /** A webrtc file listing one other setting, a note (`enterNote`). */
+  const NOTE_SETTING = {
+    otherSettings: [
+      {
+        name: "about",
+        channels: ["webrtc" as const],
+        forms: [{ kind: "text" as const }],
+        help: "A note.",
       },
-    });
+    ],
+    configShow: {
+      present: true,
+      settings: [
+        { key: "connection.channel", source: "file", value: "webrtc" },
+      ],
+    },
+  };
+
+  test("while a stopped run's file is being read, its actions are held and no second read starts", async () => {
+    await updateTermsBehindStoppedRun(undefined, NOTE_SETTING);
     const apply = page.getByRole("button", {
       name: APPLY_TERMS_LABEL,
       exact: true,
@@ -2869,6 +2872,69 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(notMade).not.toBeInTheDocument();
     await make.click();
     await vi.waitFor(() => expect(termsUpdateAnswer.requests).toBe(1));
+  });
+
+  test.each([
+    ["answers", false],
+    ["gets no answer", true],
+  ])(
+    "after an apply behind a stopped run whose read of the file %s, neither a save nor a terms update is sent until the steps are filled",
+    async (_, readLost) => {
+      await updateTermsBehindStoppedRun(undefined, NOTE_SETTING);
+      const reads = configReads.length;
+      failingRead.on = readLost;
+      await page
+        .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+        .click();
+      await expect
+        .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+        .toBeInTheDocument();
+      await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+      await flushPendingUpdates();
+      failingRead.on = false;
+      await enterNote("a note");
+      const saves = savedBodies.length;
+      const save = page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+      await save.click();
+      await flushPendingUpdates();
+      expect(savedBodies).toHaveLength(saves);
+      const notSaved = page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS);
+      await expect.element(notSaved).toBeVisible();
+      await page
+        .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+        .click();
+      await flushPendingUpdates();
+      expect(termsUpdateAnswer.requests).toBe(0);
+      await expect
+        .element(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS))
+        .toBeVisible();
+
+      await reopenButton().first().click();
+      await expect.element(notSaved).not.toBeInTheDocument();
+      expect(discardedJobs).toEqual(["job-8"]);
+      await enterNote("another note");
+      await save.click();
+      await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+    },
+  );
+
+  test("after an apply with no stopped run behind it, a save is sent", async () => {
+    await reviewInPlaceRun(NOTE_SETTING);
+    await page.getByLabelText(TERMS_APPLY_INPUT_LABEL).fill("update");
+    const reads = configReads.length;
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    await flushPendingUpdates();
+    await enterNote("a note");
+    const saves = savedBodies.length;
+    await page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL }).click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+    expect(page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS).query()).toBeNull();
   });
 
   test("a read for a stopped run whose answer is lost holds a terms update and a save until the file is opened", async () => {

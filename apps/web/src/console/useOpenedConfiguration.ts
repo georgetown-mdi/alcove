@@ -279,6 +279,18 @@ export function useOpenedConfiguration({
     dispatch({ type: "mounted-configuration-reading" });
     return opening.current;
   }
+  // Every read's answer is taken here. The console opens the file it answers
+  // a read with, so it may hold another than the steps show where they did not
+  // take that file, or no answer came.
+  const mayHoldOtherFile = useRef(false);
+  function noteReadAnswer(
+    answer: MountedConfigurationAnswer,
+    stepsTakeIt: boolean,
+  ): void {
+    mayHoldOtherFile.current =
+      answer.kind === "unavailable" ||
+      (answer.kind === "opened" && !stepsTakeIt);
+  }
   // Only the last read asked for fills the steps, and it reads again where
   // the console wrote the file meanwhile.
   async function readConfiguration(): Promise<MountedConfigurationAnswer> {
@@ -289,12 +301,7 @@ export function useOpenedConfiguration({
       if (started !== opening.current) return answer;
       if (asked !== generation.current) continue;
       dispatch({ type: "mounted-configuration-read", answer });
-      if (
-        answer.kind === "opened"
-          ? !stepsSealed.current
-          : answer.kind !== "unavailable"
-      )
-        mayHoldOtherFile.current = false;
+      noteReadAnswer(answer, !stepsSealed.current);
       return answer;
     }
   }
@@ -310,10 +317,6 @@ export function useOpenedConfiguration({
   function rereadConfiguration(): void {
     void changeConfiguration(reread);
   }
-  // The console opens the file it answers a read with, so after a stopped
-  // run's read that had no answer it may hold another file than the steps show,
-  // until a read fills them or answers that no file was opened.
-  const mayHoldOtherFile = useRef(false);
   // The reducer drops a read where a minted invitation has sealed the steps.
   const sealed = editor?.sealed === true;
   const stepsSealed = useRef(sealed);
@@ -349,7 +352,7 @@ export function useOpenedConfiguration({
             await dropSuppliedCredentials();
           if (asked !== generation.current) continue;
           if (answer.kind !== "opened") {
-            mayHoldOtherFile.current = answer.kind === "unavailable";
+            noteReadAnswer(answer, false);
             notOpened = fileNotOpenedLine(answer, label);
             break;
           }
@@ -366,7 +369,7 @@ export function useOpenedConfiguration({
               ? { ...answer, suppliedCredentials: undefined }
               : answer,
           });
-          mayHoldOtherFile.current = false;
+          noteReadAnswer(answer, true);
           break;
         }
       } finally {
