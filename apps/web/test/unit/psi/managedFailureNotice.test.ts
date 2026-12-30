@@ -300,9 +300,12 @@ describe("a failure's notice", () => {
     const tier = "sftp-sign-in-key-unusable";
     const [record, local] = MANAGED_FAILURE_TIER_EVIDENCE[tier];
     expect(managedRunTierFailure(tier, record, local, NOW).message).toContain(
-      "This loses the choice of working folder, the run history before the " +
-        "last run, and any results kept in this browser, so download those " +
-        "results first.",
+      "Make a new key: first download any results and signed receipts kept " +
+        "in this browser. Then choose Download a backup on this page, remove " +
+        "this exchange from your recurring exchanges, and import the backup. " +
+        "This loses those results and receipts, the choice of working folder, " +
+        "and the run history before the last run. Send the new line under " +
+        "SFTP sign-in key to the server's administrator.",
     );
   });
 });

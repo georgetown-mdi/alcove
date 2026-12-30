@@ -201,12 +201,12 @@ not saved.
   (see [the
   limits](spec/MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed)).
 - **A sign-in key this browser cannot use.** The run stops without trying to sign
-  in. To make a new key, choose **Download a backup** on the exchange's page,
-  [remove the exchange](#removing-a-managed-exchange), then import the backup,
-  and send the new line to the server's administrator. The backup does not hold
-  the choice of working folder, the run history before the last run, or any
-  [results a scheduled run kept](#where-a-scheduled-runs-results-go), and
-  removing the exchange deletes them: download those results first, and choose
+  in. To make a new key, first download any [results and signed receipts kept in
+  this browser](#where-a-scheduled-runs-results-go). Then choose **Download a
+  backup** on the exchange's page, [remove the
+  exchange](#removing-a-managed-exchange), import the backup, and send the new
+  line to the server's administrator. This loses those results and receipts, the
+  choice of working folder, and the run history before the last run, so choose
   the folder again after the import. The imported exchange lists the failure in
   its run history only.
 - **The server's key.** The exchange keeps the server key the completed run
