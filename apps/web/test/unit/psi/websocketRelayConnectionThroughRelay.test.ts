@@ -246,7 +246,7 @@ describe("the transport through the real relay", () => {
     await responder.connection.send("final");
     await expect(initiator.connection.receive()).resolves.toBe("final");
     await initiator.connection.close();
-    await responder.connection.terminated();
+    await responder.connection.terminated?.();
     await responder.connection.close();
     expect(outcomes.filter((of) => of.startsWith("acceptor"))).toEqual([]);
   });
