@@ -4,16 +4,16 @@ title: "Alcove Web App"
 
 # Using the Alcove web app
 
-The web app runs an exchange between two browsers. Your file is read and matched inside your browser and never uploaded to our servers. What is sent to your partner is encrypted first. A coordination server helps the two sides find each other. It never sees your data. Open it at [https://psi.alcoveproject.org](https://psi.alcoveproject.org). There is nothing to install. While you set up or run an exchange, **Help** in the top bar opens the step-by-step instructions on the project site in a new tab.
+The web app runs an exchange from your browser with a partner who uses the web app, the console, or the command line app, either live (WebRTC) or over an SFTP server. It does not run a shared-folder exchange. Your file is read and matched inside your browser and never uploaded to our servers. What is sent to your partner is encrypted first. In a live exchange, a coordination server helps the two sides find each other. It never sees your data. Open it at [https://psi.alcoveproject.org](https://psi.alcoveproject.org). There is nothing to install. While you set up or run an exchange, **Help** in the top bar opens the step-by-step instructions on the project site in a new tab.
 
-This page is the reference for one exchange in the web app: what it needs, what each step decides, what its messages mean, its connection settings, and the files it gives you, with how to check the exchange record. The steps are in the guides [Invite with the web app](../site/guides/web-invite.md) and [Accept with the web app](../site/guides/web-accept.md). Intended readers are analysts and program staff at either party. To run the same exchange again on a schedule, see [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md); to run exchanges from the command line or over an SFTP server, see [CLI.md](CLI.md).
+This page is the reference for one exchange in the web app: what it needs, what each step decides, what its messages mean, its connection settings, and the files it gives you, with how to check the exchange record. The steps are in the guides [Invite with the web app](../site/guides/web-invite.md) and [Accept with the web app](../site/guides/web-accept.md). Intended readers are analysts and program staff at either party. To run the same exchange again on a schedule, see [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md); to run exchanges from the command line, see [CLI.md](CLI.md).
 
 ## Before you start
 
 - **A CSV file** with a header row and identifier columns, such as names, date of birth, or SSN. Files up to 200 MiB are accepted. Larger exchanges, and how long they take: [How large an exchange can be](DEPLOYMENT.md#how-large-an-exchange-can-be).
-- **A partner** with their own CSV and a browser, or the command line app for an exchange [over SFTP](#creating-an-invitation). Agree with them beforehand on what you will match on and which columns, if any, each of you will send.
+- **A partner** with their own CSV and one of those apps. Agree with them beforehand on what you will match on and which columns, if any, each of you will send.
 - **A trusted way to send the invitation**, such as secure email. The invitation holds a one-time secret: anyone who has it can take your partner's place.
-- **Time with the page open.** Both browsers must be open while the exchange runs.
+- **Time with the page open.** Your page must stay open, and your partner's app running, while the exchange runs.
 
 ## Practicing with sample data
 
@@ -98,10 +98,10 @@ A partner whose IT staff run the command line app accepts a web invitation with 
 When the exchange finishes, the screen shows **Exchange complete**, the number of matched records, and a **Downloads** section. Under **Technical detail** in the completion panel, closed until you open it, a line names the key exchange the run used, for an audit: for example `Key exchange: P-256 ECDH with ML-KEM-1024 (post-quantum)`, or `Key exchange: P-256 ECDH (not post-quantum)` where either party's browser or command line app cannot offer ML-KEM-1024. The finished screen of a run in the console, or of a saved exchange, has the same section. The downloads are:
 
 - **Download result** - `results.csv`, the matched records the terms let you receive. Its columns are described in [Output](spec/PROTOCOL.md#output). If the terms give you no result, there is nothing to download, and the screen says so.
-- **Download record (safe to share)** - `alcove-record-<date>.json`, the exchange record.
-- **Download verification keys (keep private)** - `alcove-record-<date>.keys.json`, the keys that go with the record.
-- **Download agreed terms (holds your partner's linkage terms)** - `alcove-record-<date>.terms.json`, both parties' linkage terms. It lets the Verify page check the record's agreed-terms hash, and so does the command line's `alcove record verify` when it is saved beside the record.
-- **Download signed receipt (holds your partner's linkage terms)** - `alcove-receipt-<date>.json`, offered when the exchange signed a receipt, with **Your fingerprint** and **Your partner's fingerprint** listed under it. The file is specified in [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#signed-receipt).
+- **Download record (safe to share)** - `alcove-record-<time>.json`, the exchange record.
+- **Download verification keys (keep private)** - `alcove-record-<time>.keys.json`, the keys that go with the record.
+- **Download agreed terms (holds your partner's linkage terms)** - `alcove-record-<time>.terms.json`, both parties' linkage terms. It lets the Verify page check the record's agreed-terms hash, and so does the command line's `alcove record verify` when it is saved beside the record.
+- **Download signed receipt (holds your partner's linkage terms)** - `alcove-receipt-<time>.json`, offered when the exchange signed a receipt, with **Your fingerprint** and **Your partner's fingerprint** listed under it. The file is specified in [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md#signed-receipt).
 
 Under the downloads, a note says to check the record with the keys and the agreed terms on the Verify page. Its **Verify page** link opens the Verify page in a new tab, leaving this page and its downloads in place.
 
@@ -120,7 +120,7 @@ Keep the record, the keys, your input, and your result together, for as long as 
 The Verify page, at [https://psi.alcoveproject.org/verify](https://psi.alcoveproject.org/verify) and titled **Verify an exchange record**, checks a record in your browser without uploading anything. The completion screen links to it under the record downloads.
 
 1. Choose the record and its verification keys, and choose **Verify**. This checks the files' structure.
-2. To check the record's agreed-terms hash, also choose the agreed terms (`alcove-record-<date>.terms.json`) under **Agreed terms**, your copy or your partner's. The page also compares the agreed terms with the copy of one party's terms in a signed receipt you load, yours or your partner's, and a copy that differs fails verification. With neither party's agreed terms, if the exchange signed a receipt, the command line can check the hash from your own copy of the signed receipt and your configuration ([Verifying a receipt](CLI.md#verifying-a-receipt)). The command line reads the agreed terms only beside a record; this page also compares them with a signed receipt you load without a record, and a difference then fails the receipt's verification.
+2. To check the record's agreed-terms hash, also choose the agreed terms (`alcove-record-<time>.terms.json`) under **Agreed terms**, your copy or your partner's. The page also compares the agreed terms with the copy of one party's terms in a signed receipt you load, yours or your partner's, and a copy that differs fails verification. With neither party's agreed terms, if the exchange signed a receipt, the command line can check the hash from your own copy of the signed receipt and your configuration ([Verifying a receipt](CLI.md#verifying-a-receipt)). The command line reads the agreed terms only beside a record; this page also compares them with a signed receipt you load without a record, and a difference then fails the receipt's verification.
 3. To check the record against the data, also supply your input CSV and your result CSV under **Re-supply your files to open the commitments**, and choose **Verify with these files**.
 
 The page reports **Verified**, **Incomplete** (some checks could not run, for example without your files), or **Verification failed**. A failure means the record was changed or one of the files is not from this exchange; the page cannot tell which, so check that you chose the right files first.
