@@ -433,6 +433,9 @@ dial through it opens. A reused server is not probed for signaling, since it
 forwards to whichever broker started with it.
 A dev server the setup starts that exits before answering, a taken port
 included, fails the run at once with its last lines of output.
+The setup starts both processes through `apps/web/test/utils/runnerBoundProcess.ts`,
+which ends them with the test runner however it ends, a SIGKILL included; a
+reused server is left running.
 
 The browser project's second setup (`apps/web/test/devServer/websocketRelay.ts`)
 runs the WebSocket relay (`packages/websocket-relay`) in the test runner's
