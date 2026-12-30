@@ -15,6 +15,7 @@ import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@exchange/exchangeFilesModel";
+import { SAVED_WITHOUT_SFTP_SIGN_IN } from "@web/ManageExchangeOffer";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import styles from "@styles/app.module.css";
@@ -31,13 +32,17 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { connectionRows } from "@recurring/managedDetailModel";
+import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
 import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
+import { storedSignIn } from "../utils/sftpSignInFixtures";
+
 import { captureDownloads } from "./captureDownloads";
 import { createAppMount } from "./renderApp";
+import { keptInBrowser } from "./keptInBrowser";
 import { openDisclosure } from "./collapsePanels";
 import { signInWithKeyFile } from "./signInWithKeyFile";
 
@@ -250,23 +255,26 @@ async function expectCompletedWith(cliId: number): Promise<void> {
   });
 }
 
-/** Save the exchange the screen completed, and authorize the sign-in key line
- * the page shows on the target's account. */
-async function saveAndAuthorize(
-  targetId: number,
-): Promise<ManagedExchangeRecord> {
+/** Save the exchange the screen completed. */
+async function saveInScreen(): Promise<ManagedExchangeRecord> {
   await page
     .getByRole("button", { name: "Save as a recurring exchange" })
     .click();
   await expect
     .element(page.getByText("Saved as a recurring exchange."))
     .toBeInTheDocument();
-  const line =
-    document.querySelector(`.${styles.handoffCode}`)?.textContent ?? "";
-  expect(line).toMatch(/^ecdsa-sha2-nistp256 /);
-  await commands.authorizeSshKey(targetId, line);
+  await expect
+    .element(page.getByText(SAVED_WITHOUT_SFTP_SIGN_IN))
+    .toBeInTheDocument();
   const [saved] = await listManagedExchanges();
   app.unmount();
+  return saved;
+}
+
+/** {@link saveInScreen}, with the password remembered for later runs. */
+async function saveWithPassword(): Promise<ManagedExchangeRecord> {
+  const saved = await saveInScreen();
+  await rememberManagedSftpCredential(saved, { password: TEST_PASSWORD });
   return saved;
 }
 
@@ -581,7 +589,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
 
       await expectCompletedWith(cli.id);
 
-      const saved = await saveAndAuthorize(target.id);
+      const saved = await saveWithPassword();
       expect(saved.side).toBe("inviter");
       expect(saved.sftpRelayUrl).toBe(target.relayUrl);
       await expectRerunCompletes(saved.id, cli.id);
@@ -648,7 +656,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
           expect(cli.acceptedConnection).toContain(line);
 
         await expectCompletedWith(cli.id);
-        const saved = await saveAndAuthorize(target.id);
+        const saved = await saveWithPassword();
         expect(saved.exchangeFile.connection).toMatchObject({
           channel: "sftp",
           server: ownFolders(target.remoteRoot),
@@ -1034,33 +1042,6 @@ describe("an invitation over SFTP offered back after a reload", () => {
     );
 });
 
-/** Everything this origin keeps in the browser, with the page's URL. */
-async function keptInBrowser(): Promise<string> {
-  const kept: Array<unknown> = [
-    location.href,
-    document.cookie,
-    { ...localStorage },
-    { ...sessionStorage },
-  ];
-  const settled = <T>(request: IDBRequest<T>) =>
-    new Promise<T>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error("no result"));
-    });
-  for (const { name } of await indexedDB.databases()) {
-    if (name === undefined) continue;
-    const database = await settled(indexedDB.open(name));
-    for (const store of database.objectStoreNames)
-      kept.push(
-        await settled(database.transaction(store).objectStore(store).getAll()),
-      );
-    database.close();
-  }
-  return JSON.stringify(kept, (_, value: unknown) =>
-    value instanceof Uint8Array ? new TextDecoder().decode(value) : value,
-  );
-}
-
 describe("the hosted inviter screen with a private key file", () => {
   /** A server that takes keys only, and an encrypted key file its account
    * accepts. */
@@ -1104,19 +1085,19 @@ describe("the hosted inviter screen with a private key file", () => {
   }
 
   keyFileTest(
-    "signs in with an encrypted file, completes the exchange, keeps nothing of it, and saved, signs in with a key of its own",
+    "signs in with an encrypted file, completes the exchange, and keeps nothing of it, saved or not",
     async () => {
       const { target, signIn, expectNothingKept } = await encryptedKeySignIn();
       const encoded = await createInScreen(target, undefined, signIn);
-      const cliId = await completeWithCli(target, encoded);
+      await completeWithCli(target, encoded);
       await expectNothingKept();
 
-      const saved = await saveAndAuthorize(target.id);
+      const saved = await saveInScreen();
       expect(await keptInBrowser()).toContain(saved.id);
       await expectNothingKept();
-      await expectRerunCompletes(saved.id, cliId);
+      expect(await storedSignIn(saved.id)).toBeUndefined();
     },
-    3 * EXCHANGE_TEST_TIMEOUT_MS,
+    2 * EXCHANGE_TEST_TIMEOUT_MS,
   );
 
   keyFileTest(
@@ -1290,9 +1271,8 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
       await expectCompletedWith(cli.id);
 
       // Saved, the exchange keeps the connection the run signed in over, the
-      // key it checked, and the relay it dialed, and no password; its sign-in
-      // key is the line the page shows.
-      const saved = await saveAndAuthorize(target.id);
+      // key it checked, and the relay it dialed, and no password.
+      const saved = await saveWithPassword();
       expect(saved.side).toBe("acceptor");
       expect(saved.sftpRelayUrl).toBe(target.relayUrl);
       expect(saved.exchangeFile.connection).toMatchObject({
@@ -1361,7 +1341,7 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
           target.hostKeyFingerprints.ed25519 ?? "",
         );
         await expectCompletedWith(cli.id);
-        const saved = await saveAndAuthorize(target.id);
+        const saved = await saveWithPassword();
         expect(saved.exchangeFile.connection).toMatchObject({
           channel: "sftp",
           server: ownFolders(target.remoteRoot),

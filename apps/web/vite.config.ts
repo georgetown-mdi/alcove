@@ -190,13 +190,16 @@ export const srcAliasEntries = Object.entries(srcAliases).map(
 export const browserSshDedupe = ["buffer"];
 
 // The SSH library modules src/psi/transport/browserSsh/sshLibrary.ts imports,
-// pre-bundled on the browser project, whose startup scan does not reach them.
+// and `io/sshProtocol`, whose sends test/browser/managedSftpSignIn.test.ts
+// records, pre-bundled on the browser project, whose startup scan does not
+// reach them.
 const browserSshLibraryEntries = [
   "buffer",
   "@microsoft/dev-tunnels-ssh/algorithms/sshAlgorithms",
   "@microsoft/dev-tunnels-ssh/events/sshAuthenticatingEventArgs",
   "@microsoft/dev-tunnels-ssh/io/bigInt",
   "@microsoft/dev-tunnels-ssh/io/sshData",
+  "@microsoft/dev-tunnels-ssh/io/sshProtocol",
   "@microsoft/dev-tunnels-ssh/messages/connectionMessages",
   "@microsoft/dev-tunnels-ssh/sshClientSession",
   "@microsoft/dev-tunnels-ssh/sshSessionConfiguration",

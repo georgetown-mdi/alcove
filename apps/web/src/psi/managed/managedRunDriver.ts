@@ -26,6 +26,7 @@
 import {
   InternalConsistencyError,
   PeerAbortError,
+  UsageError,
   causeChainSome,
 } from "@alcove/errors/errors";
 import {
@@ -99,8 +100,6 @@ import { loadManagedSigner } from "./managedSigningIdentity";
 import { managedInputHeaderOf } from "./managedTermsColumns";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
 import { managedSentColumnsEditable } from "./managedRecordTerms";
-import { managedSftpRunTarget } from "./managedExchangeRecord";
-import { openManagedSftpRunConnection } from "./managedSftpRun";
 import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 
 import {
@@ -112,10 +111,15 @@ import {
 } from "./managedRendezvous";
 
 import {
+  MANAGED_SFTP_RECORD_REFUSALS,
+  openManagedSftpRunConnection,
+} from "./managedSftpRun";
+import {
   managedRelayRegistrarForRun,
   registerRotatedManagedRelayKey,
   retryPendingManagedRelayRegistration,
 } from "./managedRelayRegistration";
+import { managedSftpRunTarget } from "./managedExchangeRecord";
 
 import { acquireValidatedManagedInput } from "./managedInputHandle";
 
@@ -151,6 +155,7 @@ import type {
 import type { RunAbortMarker, RunConnection } from "../transport/runConnection";
 import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
 import type { DefaultRelayRefusal } from "../transport/defaultRelayRefusal";
+import type { GivenSftpSignIn } from "./managedSftpRun";
 import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedRerunOptions } from "./managedRun";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
@@ -312,6 +317,11 @@ export interface ManagedRunDriverConfig {
    * it for the next visit to apply or decline
    * ({@link ./managedTermsProposal.ts}). */
   decideTermsChange?: ManagedTermsChangeAsk;
+  /** What the operator gave to sign in to the SFTP server with, and the
+   * server it is for. Omitted, the run signs in with what this browser
+   * remembers
+   * ({@link openManagedSftpRunConnection}). */
+  sftpSignIn?: GivenSftpSignIn;
   /** Asks the operator whether to trust an SFTP server key the exchange has
    * no pin for, on an exchange that runs over SFTP. An attended run supplies
    * it. Omitted -- a scheduled run -- a record with no pin is refused before
@@ -369,6 +379,7 @@ export function runManagedExchangeInBrowser(
     onDefaultRelayEnrollment,
     peerWaitTimeoutMs,
     decideTermsChange,
+    sftpSignIn,
     confirmPresentedKey,
     onServerRefusalWait,
   } = config;
@@ -475,6 +486,8 @@ export function runManagedExchangeInBrowser(
       // partner, and yield the rotated secret plus the held exchange resources.
       handshake: async (input, beginKeyExchange, current) => {
         const sftpRun = managedSftpRunTarget(current) !== undefined;
+        if (sftpSignIn !== undefined && !sftpRun)
+          throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS["not-sftp"]);
         if (!sftpRun) assertManagedRendezvousPossible(current);
         // The identity is read before any contact, so a key this browser no
         // longer holds is named here rather than at the partner's refusal.
@@ -493,6 +506,7 @@ export function runManagedExchangeInBrowser(
               signal,
               onRunNotice: emitRunNotice,
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
+              ...(sftpSignIn !== undefined && { given: sftpSignIn }),
               ...(confirmPresentedKey !== undefined && {
                 confirmPresentedKey,
               }),

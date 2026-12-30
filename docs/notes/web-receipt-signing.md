@@ -40,7 +40,7 @@ What has to change is the signing side, which reads the private key as a JWK.
 The last measurement bears on part 1: a member outside the versioned body is invisible to the fingerprint and discarded on read, so a certificate can state nothing more about its key without a new certificate version.
 
 Browser behavior was not driven here.
-The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, Browser SFTP client key), and the browser suite runs `@alcove/signing`'s signing path in Chromium.
+The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, A saved exchange's SFTP sign-in), and the browser suite runs `@alcove/signing`'s signing path in Chromium.
 Stage 2's own unit test makes the first two signing measurements a check.
 
 ## 1. Whether a certificate records how its key is held
@@ -104,7 +104,7 @@ The docs state this limit where they describe what a receipt proves.
 
 ### The facts
 
-- The browser key is created non-extractable, so no page or script can export or copy it (measured above; `CREDENTIAL_STORAGE.md:623-628` for the SFTP key's same rule).
+- The browser key is created non-extractable, so no page or script can export it (measured above; `CREDENTIAL_STORAGE.md:623-628` for the SFTP key's same rule).
 - Browser storage is lost without warning: Safari deletes a site's IndexedDB after about seven days of Safari use without an interaction on the site, `navigator.storage.persist()` is best-effort, storage pressure evicts, and clearing site data removes it (`docs/MANAGED_EXCHANGE.md:1365-1392`).
   The app already asks for persistent storage (`apps/web/src/psi/managed/managedExchangeStore.ts:226-240`).
 - The managed-exchange backup restores records and never a key (`CREDENTIAL_STORAGE.md:610-617`).

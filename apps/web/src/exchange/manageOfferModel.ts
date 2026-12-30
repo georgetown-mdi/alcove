@@ -26,7 +26,7 @@ import {
   savedExchangeColumnRefusalAlert,
 } from "@psi/columnNames";
 import { NOTE_CONTROL_CHAR_PATTERN } from "@alcove/console-job-api/intentSchemas";
-import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
+import { createManagedExchange } from "@psi/managed/managedExchangeStore";
 import { maxAgeDaysError } from "@psi/tokenMaxAge";
 import { whenDiagnostic } from "@utils/diagnostics";
 
@@ -65,10 +65,9 @@ export type TurnTokenSave = "stored" | "not-held";
 /**
  * The offer's whole host-held state. A refusal is representable only beside
  * `error`, so a reset cannot clear the progress and leave a refusal disabling
- * the deposit with nothing on screen to explain it. An SFTP deposit's
- * `authorized_keys` line, which the server must hold before the first run, is
- * held beside `deposited`. `turnToken` is what the save under way or landed
- * does with the token, which the page may drop after the save took it.
+ * the deposit with nothing on screen to explain it. `turnToken` is what the
+ * save under way or landed does with the token, which the page may drop after
+ * the save took it.
  */
 export type ManageOfferState =
   | { status: "idle"; refusal?: undefined; turnToken?: undefined }
@@ -77,7 +76,6 @@ export type ManageOfferState =
       status: "deposited";
       refusal?: undefined;
       turnToken?: TurnTokenSave;
-      authorizedKeysLine?: string;
     }
   | { status: "error"; refusal?: AlertContent; turnToken?: undefined };
 
@@ -348,7 +346,6 @@ export type ManageOfferAction =
   | {
       type: "manage-offer-deposited";
       turnToken?: TurnTokenSave;
-      authorizedKeysLine?: string;
     }
   | { type: "manage-offer-failed"; refusal?: AlertContent };
 
@@ -394,7 +391,7 @@ export async function depositOffer(
     const retiredInvitationSecret = await invitationHistoryEntry(
       offered.invitation,
     );
-    const { authorizedKeysLine } = await depositManagedExchange(
+    await createManagedExchange(
       buildManagedDeposit(
         {
           ...composed,
@@ -417,7 +414,6 @@ export async function depositOffer(
     report({
       type: "manage-offer-deposited",
       ...(turnToken !== undefined && { turnToken }),
-      ...(authorizedKeysLine !== undefined && { authorizedKeysLine }),
     });
   } catch (error) {
     console.error(

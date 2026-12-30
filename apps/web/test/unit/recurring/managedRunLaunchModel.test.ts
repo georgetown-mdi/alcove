@@ -16,6 +16,7 @@ import {
   SpreadsheetFileError,
 } from "@alcove/csv/spreadsheetFile";
 import { describe, expect, test, vi } from "vitest";
+import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
 
@@ -42,10 +43,11 @@ import { managedStandingConditionView } from "@recurring/managedStandingConditio
 import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshConnectionsRefusedError,
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshPasswordRefusedError,
   BrowserSshRelayClosedError,
   BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
-  SIGN_IN_KEY_STEP,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   ManagedInputError,
@@ -1335,9 +1337,33 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
       kind: "sftp-sign-in-key-unusable",
       recovery: "none",
     });
-    expect(failure.message).toContain("Make a new key");
+    expect(failure.message).toContain("choose Replace");
     expect(failure.message).not.toMatch(/refused|try again/i);
     expect(failure.reportedCause).toBeUndefined();
+    expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(failure);
+  });
+
+  test("says what to give where nothing was saved, live and at a later visit", () => {
+    const error = new ManagedSftpSignInMissingError();
+    const lastRun = rerunFailureLastRun(error, NOW, false, false);
+    const after = record({ ...SFTP_RECORD_FIELDS, lastRun });
+    const failure = classifyAgainstOneRecord(
+      error,
+      after,
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure).toEqual({
+      kind: "sftp-sign-in-missing",
+      title: "Could not sign in to the SFTP server",
+      message:
+        "The run had no private key or password it could use for the " +
+        "exchange's SFTP server, so it did not connect. Under SFTP sign-in " +
+        "on this page, give your private key file or password. A " +
+        "scheduled run needs it saved in this browser.",
+      recovery: "none",
+    });
     expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(failure);
   });
 
@@ -1354,14 +1380,18 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
       title: "Could not sign in to the SFTP server",
       message:
         "The SFTP server refused the sign-in, or the connection ended before " +
-        "the sign-in finished. Before the next run, check the username and " +
-        "the SFTP sign-in key on this page, or ask the SFTP server's " +
-        "administrator to check that the key's authorized_keys line is on " +
-        "the account: repeated failed sign-ins can lock the account.",
+        "the sign-in finished. Before the next run, replace the key or " +
+        "password under SFTP sign-in on this page, or ask the SFTP server's " +
+        "administrator whether the account still accepts it: repeated failed " +
+        "sign-ins can lock the account.",
       recovery: "none",
     });
     expect(recordedRunFailure(after, undefined, NOW, true)).toBeUndefined();
   });
+
+  const RUN_AGAIN_FIRST_STEP =
+    "Run the exchange again. If this keeps happening, check the key or " +
+    "password under SFTP sign-in (choose Replace if one is saved).";
 
   describe.each([
     ["transport", "whose outcome was not saved"],
@@ -1391,10 +1421,45 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
           cause: new BrowserSshRelayClosedError(1001, "", true),
         }),
         "The connection to the SFTP server ended during the sign-in for user ana.",
+        RUN_AGAIN_FIRST_STEP,
+      ],
+      [
+        "a sign-in that ran out of time",
+        new BrowserSshSignInUnfinishedError("ana", "password", {
+          timedOutMs: 30_000,
+        }),
+        "The connection to the SFTP server ended during the sign-in for user ana: " +
+          "the sign-in did not finish within 30 seconds.",
+        RUN_AGAIN_FIRST_STEP,
+      ],
+      [
+        "a refused key file",
+        new BrowserSshAuthenticationRefusedError("ana", "key-file"),
+        "The SFTP server refused the key for user ana.",
+      ],
+      [
+        "a refused password",
+        new BrowserSshPasswordRefusedError("ana"),
+        "The SFTP server refused the password for user ana.",
+      ],
+      [
+        "a server that takes no password",
+        new BrowserSshPasswordNotOfferedError("ana"),
+        "The SFTP server does not accept a password for user ana.",
+        "Before the next run, give a private key file under SFTP sign-in " +
+          "(choose Replace if a password is saved). If you have none, ask " +
+          "the server's administrator.",
       ],
     ])(
-      "states %s with its own step, and no other",
-      (_name, error, statement) => {
+      "states %s with this page's step, and no other",
+      (
+        _name,
+        error,
+        statement,
+        step = "Before the next run, give the right key or password under " +
+          "SFTP sign-in (choose Replace if one is saved), or ask the " +
+          "server's administrator whether the account accepts it.",
+      ) => {
         const failure = classifyAgainstOneRecord(
           error,
           stored,
@@ -1407,7 +1472,9 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
           title: "Could not sign in to the SFTP server",
           recovery: "none",
         });
-        expect(failure.message).toContain(`${statement} ${SIGN_IN_KEY_STEP}`);
+        expect(failure.message.split("\n")[0]).toBe(
+          `${statement} ${step} Repeated failed sign-ins can lock the account.`,
+        );
         expect(failure.message).not.toMatch(/try again|temporary|re-invite/i);
         expect(failure.reportedCause).toBeUndefined();
         expect(managedRunReinvites(failure)).toBe(false);
@@ -2853,6 +2920,7 @@ describe("the launch error a classified state shows", () => {
     "role-taken": "withheld",
     "sftp-sign-in": "withheld",
     "sftp-sign-in-key-unusable": "withheld",
+    "sftp-sign-in-missing": "withheld",
     "message-write-unconfirmed": "attributed",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",

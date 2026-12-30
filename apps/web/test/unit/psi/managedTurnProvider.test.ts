@@ -53,7 +53,6 @@ import {
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { buildIceServers } from "@psi/transport/rendezvous";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
-import { depositManagedExchange } from "@psi/managed/managedSftpClientKey";
 import { getManagedTurnProviderToken } from "@psi/managed/managedTurnProviderToken";
 import { managedReinviteOwnRelay } from "@psi/managed/managedReinviteDriver";
 import { readManagedCommandLinePairImport } from "@psi/managed/managedCommandLineImport";
@@ -236,7 +235,7 @@ describe("the token store", () => {
 
   test("a new exchange is stored with its token in one transaction, the token beside the record alone", async () => {
     const before = fake.transactions.length;
-    await depositManagedExchange(
+    await createManagedExchange(
       webrtcExchange({ turn: [], stun: [], provider: PROVIDER }),
       TOKEN,
     );
@@ -258,7 +257,7 @@ describe("the token store", () => {
   });
 
   test("a new exchange naming no provider key stores no token", async () => {
-    await depositManagedExchange(webrtcExchange(), TOKEN);
+    await createManagedExchange(webrtcExchange(), TOKEN);
     const [saved] = await listManagedExchanges();
     expect(storedToken(saved.id)).toBeUndefined();
   });

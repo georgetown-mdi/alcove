@@ -21,6 +21,7 @@ import { BusyButton } from "@components/BusyButton";
 import {
   MAX_RECENT_RUNS,
   managedOwnRelayRead,
+  managedSftpRunTarget,
   runnableManagedExchange,
 } from "@psi/managed/managedExchangeRecord";
 import {
@@ -114,6 +115,7 @@ import {
 } from "./managedRunHolder";
 import {
   REPEATED_MISS_TITLE,
+  SCHEDULE_NEEDS_SIGN_IN_NOTE,
   UNCHANGED_INPUT_TITLE,
 } from "./scheduleSurfacingModel";
 import { ManagedRunHolderNote } from "./ManagedRunHolderNote";
@@ -177,6 +179,7 @@ import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
 export function ManagedExchangeDetail({
   record,
   host,
+  sftpSignInSaved,
   accountingRead,
   backupLeftOutAccounting = false,
   unfiledDisclosureRead,
@@ -211,6 +214,9 @@ export function ManagedExchangeDetail({
     | "reinviting"
     | "invitationTaken"
   >;
+  /** Whether this browser holds what an SFTP exchange signs in with; absent
+   * while that is not known and for any other exchange. */
+  sftpSignInSaved?: boolean | undefined;
   /** How reading this exchange's accounting of disclosures turned out;
    * `undefined` while the read is in flight. One classified outcome rather than an
    * accounting beside flags, so a failed read can never render as "nothing was
@@ -296,7 +302,9 @@ export function ManagedExchangeDetail({
   return (
     <>
       <RunSchedule record={record} resultSizeWarning={resultSizeWarning} />
-      {scheduled && !isConsoleBuild() && <KeepRunningSection record={record} />}
+      {scheduled && !isConsoleBuild() && (
+        <KeepRunningSection record={record} sftpSignInSaved={sftpSignInSaved} />
+      )}
       <RunHistory record={record} />
       <ParkedResultsView
         read={parkedResultsRead}
@@ -693,6 +701,9 @@ function LocalFieldsEditor({
           errors={scheduleErrors}
           onEdit={editSchedule}
         />
+      )}
+      {schedule.enabled && managedSftpRunTarget(record) !== undefined && (
+        <p className={styles.small}>{SCHEDULE_NEEDS_SIGN_IN_NOTE}</p>
       )}
       <WorkingFolderGrantField
         grant={grant}

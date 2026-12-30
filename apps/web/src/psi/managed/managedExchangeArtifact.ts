@@ -230,9 +230,9 @@ export function keyFileFieldsFromRecord(
  * from this artifact re-grants the folder -- and leaves behind a marker in
  * `local` recording that the source held it, so an import can name the grant to
  * take again. The record's `id` is not included either, since an import
- * mints a fresh local record rather than copying this one, nor is an SFTP
- * exchange's client key, which cannot leave this browser: a restored exchange
- * gets a new one on first use.
+ * mints a fresh local record rather than copying this one, nor is what an SFTP
+ * exchange signs in with: a restored exchange holds no sign-in, and its page
+ * asks for one.
  *
  * `accounting` is the stored accounting value, unparsed: one this build cannot
  * read travels as stored, for a build that can.

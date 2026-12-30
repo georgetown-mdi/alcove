@@ -11,6 +11,7 @@ import {
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -19,6 +20,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshConnectionsRefusedError,
+  BrowserSshPasswordNotOfferedError,
   BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
@@ -513,6 +515,16 @@ describe("rerunFailureLastRun: an SFTP sign-in that did not succeed", () => {
       "a key this browser cannot sign with",
       new BrowserSshSignInKeyUnusableError({ cause: new Error("cannot sign") }),
       "sftp-sign-in-key-unusable",
+    ],
+    [
+      "a server that takes no password",
+      new BrowserSshPasswordNotOfferedError("ana"),
+      "sftp-sign-in",
+    ],
+    [
+      "nothing to sign in with",
+      new ManagedSftpSignInMissingError(),
+      "sftp-sign-in-missing",
     ],
   ])(
     "stores %s as its own kind, and as transport once data was exchanged",

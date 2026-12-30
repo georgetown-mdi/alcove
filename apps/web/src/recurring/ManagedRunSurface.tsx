@@ -26,14 +26,10 @@ import {
 import { BusyButton } from "@components/BusyButton";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
-import {
-  managedSftpRunTarget,
-  managedSigningFingerprint,
-  sftpDocumentNamesCredential,
-} from "@psi/managed/managedExchangeRecord";
 import { backupRefusal } from "@psi/managed/managedCommandLineDocument";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { managedRunHold } from "@psi/managed/managedRunHold";
+import { managedSigningFingerprint } from "@psi/managed/managedExchangeRecord";
 import { requestRunInputPermission } from "@psi/managed/managedInputHandle";
 import { runHoldTitle } from "@psi/managed/managedRunHoldLine";
 
@@ -94,6 +90,11 @@ import {
   StandingConditionSection,
 } from "./ManagedRunRecovery";
 import {
+  ManagedSftpSignIn,
+  SIGN_IN_NOT_CHANGED_TITLE,
+  useManagedSftpSignIn,
+} from "./ManagedSftpSignIn";
+import {
   forgetImported,
   importedSentence,
   justImported,
@@ -102,7 +103,6 @@ import { DeleteExchangeButton } from "./SavedExchanges";
 import { ManagedConfigurationSurface } from "./ManagedConfigurationSurface";
 import { ManagedCronExportPanel } from "./ManagedCronExportPanel";
 import { ManagedExchangeDetail } from "./ManagedExchangeDetail";
-import { ManagedSftpSignInKey } from "./ManagedSftpSignInKey";
 import { managedStandingConditionView } from "./managedStandingConditionModel";
 import { useManagedRunSurface } from "./useManagedRunSurface";
 
@@ -229,9 +229,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // What the press's own prompt did is carried to the run it starts, so the
   // run's read does not ask a second time after a refusal.
   const pressAsked = useRef(false);
+  const sftpSignIn = useManagedSftpSignIn(record, rereadRecord);
   const { start: startRun, checking: preparingRun } =
     useActionAfterNetworkCheck(
-      () => run(pressAsked.current),
+      () => run(pressAsked.current, sftpSignIn.take()),
       async () => {
         pressAsked.current = false;
         pressAsked.current = await requestRunInputPermission(runInputSource);
@@ -377,6 +378,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
     AFTER_OTHER_LINES_MS,
   );
 
+  // Shown by the views that leave out the sign-in section, which states it itself.
+  const signInNotChanged = sftpSignIn.writeFailure !== undefined && (
+    <Alert color="warn" title={SIGN_IN_NOT_CHANGED_TITLE} mb="sm">
+      {sftpSignIn.writeFailure}
+    </Alert>
+  );
+
   return (
     <AppPage>
       <main className={styles.lobby} ref={surfaceRef}>
@@ -391,6 +399,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               This exchange&apos;s browser copy was not found. It may have been
               deleted or cleared.
             </p>
+            {signInNotChanged}
             <SavedExchangesFoot />
           </>
         ) : load.kind === "unloadable" ? (
@@ -437,6 +446,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <div>Reason: {runOutcomeUnsavedReason}.</div>
               </Alert>
             )}
+            {signInNotChanged}
             <RunWarningsAlert
               warnings={shownWarnings}
               notices={runNotices}
@@ -680,14 +690,24 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 {runHoldMessage(runHold, load.record)}
               </Alert>
             )}
+            {sftpSignIn.section !== undefined && (
+              <ManagedSftpSignIn
+                {...sftpSignIn.section}
+                imported={load.localState?.imported !== undefined}
+                running={running || preparingRun}
+              />
+            )}
             <p>
               <BusyButton
-                onClick={startRun}
+                onClick={() => {
+                  if (sftpSignIn.ready()) startRun();
+                }}
                 busy={running || preparingRun}
                 disabled={
                   runInputSource === undefined ||
                   !online ||
-                  runHold !== undefined
+                  runHold !== undefined ||
+                  sftpSignIn.reading
                 }
               >
                 Run exchange
@@ -731,14 +751,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
               missingDisclosure={missingDisclosure}
               onBackUp={backUp}
             />
-            {managedSftpRunTarget(load.record) !== undefined && (
-              <ManagedSftpSignInKey
-                id={load.record.id}
-                commandLineCredential={sftpDocumentNamesCredential(
-                  load.record.exchangeFile,
-                )}
-              />
-            )}
             <ManagedCronExportPanel
               record={load.record}
               runInFlight={runInFlight}
@@ -746,6 +758,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
             <ManagedExchangeDetail
               record={load.record}
               host={host}
+              sftpSignInSaved={sftpSignIn.saved}
               accountingRead={accountingRead}
               backupLeftOutAccounting={
                 load.backupMarker?.accountingLeftOut === true

@@ -139,7 +139,7 @@ A server that offers none of these key exchanges, or none of these ciphers, ends
 The account must accept the sign-in each run uses:
 
 - **A one-off run** signs in with the account's password, typed for that run, or with the person's own private key file, chosen for that run. A server that accepts only keys refuses the password.
-- **A saved exchange** signs in with an ECDSA P-256 key the browser makes for it. The server's administrator adds the `authorized_keys` line the web app shows ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
+- **A saved exchange** signs in with the same, given for one run or saved in the browser for later ones. A scheduled run needs it saved. An exchange an earlier version of the web app saved may still sign in with an ECDSA P-256 key made in the browser, whose `authorized_keys` line is on the account ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
 
 ### Limits of the browser path
 

@@ -263,6 +263,29 @@ export function managedSftpRunTarget(
   return { connection, relayUrl: record.sftpRelayUrl };
 }
 
+const DEFAULT_SFTP_PORT = 22;
+
+/** Whether both records run over SFTP here and sign in to the same host and port
+ * under the same user name through the same relay, which decides the server a
+ * run reaches. */
+export function sameSftpAccountAndRelay(
+  one: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+  other: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+): boolean {
+  const target = managedSftpRunTarget(one);
+  const otherTarget = managedSftpRunTarget(other);
+  if (target === undefined || otherTarget === undefined) return false;
+  const { server } = target.connection;
+  const { server: otherServer } = otherTarget.connection;
+  return (
+    server.host === otherServer.host &&
+    (server.port ?? DEFAULT_SFTP_PORT) ===
+      (otherServer.port ?? DEFAULT_SFTP_PORT) &&
+    server.username === otherServer.username &&
+    new URL(target.relayUrl).href === new URL(otherTarget.relayUrl).href
+  );
+}
+
 /** Whether `exchangeFile` runs over SFTP and names a credential, a reference
  * the command line reads and this browser does not. */
 export function sftpDocumentNamesCredential(
@@ -482,6 +505,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "sftp-connections-refused",
   "sftp-sign-in",
   "sftp-sign-in-key-unusable",
+  "sftp-sign-in-missing",
   "other-run-files",
   "no-direct-connection",
   "terms-change",
@@ -1228,8 +1252,8 @@ function sftpDocumentStatesNoLiteralCredential(
  * stating such a part is a configuration only, and the narrowing that
  * withholds its run is the same one. `sftpRelayUrl` is held exactly beside a
  * secret on sftp, and such a record states a credential only as an `@path`,
- * which its runs do not read, since they sign in with this browser's key,
- * and none of the webrtc relay fields. `side` is
+ * which its runs do not read, since they sign in with what this browser
+ * remembers or is given, and none of the webrtc relay fields. `side` is
  * held exactly when the connection is webrtc or the record runs over sftp.
  *
  * The last binds a browser signing identity to a `certificate` signing block,

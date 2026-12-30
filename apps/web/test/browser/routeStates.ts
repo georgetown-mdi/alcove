@@ -43,7 +43,6 @@ import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { WebDirectExchangeScreen } from "@web/WebDirectExchangeScreen";
 import { WebLobby } from "@web/WebLobby";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
-import { createManagedSftpExchange } from "@psi/managed/managedSftpClientKey";
 
 import { restoreConnectivity, setConnectivity } from "./connectivity";
 import { flushPendingUpdates } from "./renderApp";
@@ -152,13 +151,13 @@ async function scheduledExchangeId(): Promise<string> {
 }
 
 /** A saved exchange that runs over SFTP and signs its receipts: the state that
- * shows the sign-in key and the receipt setting naming its key. */
+ * shows the SFTP sign-in and the receipt setting naming its key. */
 async function signingSftpExchangeId(): Promise<string> {
   const name = "County Health Dept";
   const { identity, file } = await createSigningIdentity(name);
   file.discard();
   onTestFinished(() => deleteSigningIdentity(identity.fingerprint));
-  const { record } = await createManagedSftpExchange({
+  const record = await createManagedExchange({
     label: "Riverbend quarterly",
     exchangeFile: composeManagedExchangeFile({
       connection: {

@@ -328,7 +328,7 @@ Within those, an attempt is re-made only for a partner who never arrived, which
 includes one that did not answer at a WebSocket relay ([WEBSOCKET_RELAY.md](WEBSOCKET_RELAY.md#a-partner-that-does-not-answer)), for
 a file with this side's own name in the exchange folder, for networks that let no direct connection open, for a failure with no
 determinate local cause, and for a refusal of the single-writer lock (above). A lapsed `expires`, a stored copy the
-run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a blank column the keys match on, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a sign-in the SFTP server refused, an SFTP sign-in key this browser cannot sign with, a failed rotation
+run cannot use, a signing identity this browser does not hold, an input file that is in the folder and cannot be used, a shortfall against the standing terms, a blank column the keys match on, a refused disclosure, a signing certificate either party refused, a data channel the partner opened that this run refused, a sign-in the SFTP server refused, an SFTP sign-in key this browser cannot sign with, no SFTP sign-in saved in this browser, a failed rotation
 persist on either side, and a handshake that failed closed each reproduce identically on the
 next attempt, so each ends the window's occupancy where it happened.
 A missing input file and an SFTP sign-in that failed each have a rule of their
@@ -354,6 +354,7 @@ follows one depends on what is known of its end
 | The server closed the connection during it: an SSH disconnect, or the relay's close 1000 or 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes)) | One: a server can refuse a credential by closing the connection |
 | It ended and the server is not known to have ended it: another relay close, a lost network, or the connect deadline | One more, paced as every other retry is |
 | This browser could not sign with its key, so it offered none | One: the key does not sign at the next attempt either |
+| This browser holds nothing to sign in with, so the run did not dial | One: the next attempt finds nothing either |
 
 - **The decision reads the error's type and its `serverEnded` field**, never its
   message, which can hold text the server wrote.
@@ -377,7 +378,7 @@ follows one depends on what is known of its end
 - **A window that ends this way** folds its attempts as any other does
   (below): `"missed"` where an earlier attempt found the partner absent and
   none proved contact, `"failed"` otherwise. The sign-in that ends it records
-  `"sftp-sign-in"` or `"sftp-sign-in-key-unusable"`
+  `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"` or `"sftp-sign-in-missing"`
   ([The failure kinds](MANAGED_EXCHANGE_RUNS.md#the-failure-kinds)).
 
 The limits of this rule:

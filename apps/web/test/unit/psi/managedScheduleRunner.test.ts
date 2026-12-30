@@ -10,6 +10,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
@@ -24,6 +25,7 @@ import {
 } from "@psi/managed/managedScheduleRunner";
 import {
   BrowserSshAuthenticationRefusedError,
+  BrowserSshPasswordNotOfferedError,
   BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
@@ -1422,6 +1424,8 @@ describe("a window whose SFTP sign-in failed", () => {
   const ended = () => new BrowserSshSignInUnfinishedError("ana", "key");
   const timedOut = () =>
     new BrowserSshSignInUnfinishedError("ana", "key", { timedOutMs: 30_000 });
+  const noPassword = () => new BrowserSshPasswordNotOfferedError("ana");
+  const missing = () => new ManagedSftpSignInMissingError();
   const keyUnusable = () =>
     new BrowserSshSignInKeyUnusableError({ cause: new Error("cannot sign") });
   const fail = (error: Error): AttemptScript => [{ kind: "fail", error }];
@@ -1470,7 +1474,9 @@ describe("a window whose SFTP sign-in failed", () => {
   test.each([
     ["the server refused", refused, "sftp-sign-in"],
     ["the server ended", serverEnded, "sftp-sign-in"],
+    ["the server took no password for", noPassword, "sftp-sign-in"],
     ["this browser could not sign", keyUnusable, "sftp-sign-in-key-unusable"],
+    ["had no key or password for", missing, "sftp-sign-in-missing"],
   ] as const)(
     "a sign-in %s gets one attempt",
     async (_, error, failureKind) => {

@@ -551,7 +551,7 @@ Every part below is built in `apps/web` or the library, and the spec that holds 
   A dropped session ends the run, a stated limit ([SFTP_SESSION_RECOVERY.md](../spec/SFTP_SESSION_RECOVERY.md#the-browser-sftp-transport)).
 - **Host-key pin and first use** in the browser, with reconciliation as on the CLI: `browserSsh/browserHostKeyTrust.ts` ([SFTP_CONNECTION.md](../spec/SFTP_CONNECTION.md#sftp-host-key-verification)).
 - **The relay url on the SFTP invitation endpoint**, with the browser-local override and the delimiter refusals: `relayUrl` in the token and `apps/web/src/psi/transport/sftpRelaySetting.ts` ([INVITATION_TOKEN.md](../spec/INVITATION_TOKEN.md#the-sftp-relay-url)).
-- **In-browser key pair for scheduled SFTP runs**: a non-extractable key the browser makes for the exchange ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#browser-sftp-client-key)).
+- **The sign-in of scheduled SFTP runs**: first a non-extractable key the browser made for the exchange, since replaced by the person's own private key or password, saved in the browser by choice ([CREDENTIAL_STORAGE.md](../spec/CREDENTIAL_STORAGE.md#a-saved-exchanges-sftp-sign-in)).
 - **Exchange driver for browser SFTP**, on the hosted profile only: `selectExchangeDriver` in `apps/web/src/psi/exchangeDriverSelection.ts` routes `sftp` to the browser there.
 - **Documentation and tests**, with the `CLAUDE.md` Applications scope of the public application updated for both paths.
 

@@ -5,13 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
 import {
+  MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
   clearManagedExchanges,
   createManagedExchange,
@@ -19,22 +20,31 @@ import {
   putManagedExchange,
   recordManagedExchangeLastRun,
 } from "@psi/managed/managedExchangeStore";
+import {
+  REMEMBER_SIGN_IN_LABEL,
+  SIGN_IN_NOT_CHANGED_TITLE,
+} from "@recurring/ManagedSftpSignIn";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { RUN_OUTCOME_UNSAVED_NOTE } from "@recurring/managedRunLaunchModel";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { succeededRun } from "@psi/managed/managedRunRotate";
 
+import { SFTP_RECORD_FIELDS } from "../utils/sftpNoShow";
 import { rotatingDataExchange } from "../utils/rotatingDataExchange";
+import { storedSignIn } from "../utils/sftpSignInFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type { ManagedExchangeRunResult } from "@psi/managed/managedExchangeRun";
+import type { ManagedRunDriverConfig } from "@psi/managed/managedRunDriver";
 import type { RunOutputs } from "@psi/runOutputs";
 
 // A run keeps going through the store errors it does not need to stop for: a
 // success stamp the store aborts leaves the results on screen with a note that
-// the outcome was not saved, and a record read again while a run is in flight
-// leaves the run to finish.
+// the outcome was not saved, a sign-in the store refuses is said beside the
+// results, and a record read again while a run is in flight leaves the run to
+// finish.
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -64,11 +74,11 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
     await import("@psi/managed/managedExchangeRun");
   return {
     ...actual,
-    runManagedExchangeInBrowser: async (config: {
-      record: { id: string };
-      signal: AbortSignal;
-    }): Promise<ManagedExchangeRunResult<RunOutputs>> => {
+    runManagedExchangeInBrowser: async (
+      config: ManagedRunDriverConfig,
+    ): Promise<ManagedExchangeRunResult<RunOutputs>> => {
       stub.signal = config.signal;
+      config.sftpSignIn?.onAccepted?.();
       if (stub.realRun)
         return await runManagedExchange({
           record: { id: config.record.id },
@@ -119,6 +129,8 @@ vi.mock("@recurring/ManagedTermsUpdate", async (importOriginal) => ({
  */
 const storeFault = vi.hoisted(() => ({
   armedFor: undefined as string | undefined,
+  /** Whether the store refuses each sign-in it is given. */
+  signIns: false,
   atError: undefined as DOMException | null | undefined,
   requestError: undefined as DOMException | null | undefined,
   aborted: undefined as unknown as Promise<DOMException | null>,
@@ -147,6 +159,14 @@ function installStoreFault(): void {
     value: unknown,
     key?: IDBValidKey,
   ): IDBRequest<IDBValidKey> {
+    if (
+      storeFault.signIns &&
+      this.name === MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME
+    ) {
+      // The second `add` of the key fails, which aborts the transaction.
+      this.add(value, key);
+      return this.add(value, key);
+    }
     if (
       storeFault.armedFor === undefined ||
       this.name !== MANAGED_EXCHANGE_STORE_NAME ||
@@ -193,6 +213,7 @@ beforeEach(async () => {
   await clearManagedExchanges();
   installStoreFault();
   storeFault.armedFor = undefined;
+  storeFault.signIns = false;
   storeFault.atError = undefined;
   storeFault.requestError = undefined;
   storeFault.aborted = new Promise((resolve) => {
@@ -281,6 +302,39 @@ test("a run whose success stamp the store takes shows no such note", async () =>
   expect((await getManagedExchange(created.id))?.lastRun?.outcome).toBe(
     "succeeded",
   );
+});
+
+test("a sign-in the store refuses as the server accepts it is said beside the results", async () => {
+  const created = await createManagedExchange({
+    label: "Riverbend quarterly",
+    ...SFTP_RECORD_FIELDS,
+    side: "inviter",
+    sharedSecret: generateSharedSecret(),
+    workingDirectoryHandle: await workingFolder(),
+  });
+  storeFault.signIns = true;
+  app.render(createElement(ManagedRunSurface, { id: created.id }));
+  await userEvent.fill(
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+    "example-test-password",
+  );
+  await page.getByRole("checkbox", { name: REMEMBER_SIGN_IN_LABEL }).click();
+  await page.getByRole("button", { name: "Run exchange" }).click();
+
+  await expect
+    .element(page.getByRole("heading", { name: "Exchange complete" }))
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByText(SIGN_IN_NOT_CHANGED_TITLE))
+    .toBeInTheDocument();
+  await expect
+    .element(
+      page.getByText(
+        "The run signed in, but this browser could not save the sign-in.",
+      ),
+    )
+    .toBeInTheDocument();
+  expect(await storedSignIn(created.id)).toBeUndefined();
 });
 
 test("a record read again during a run leaves the run to finish", async () => {

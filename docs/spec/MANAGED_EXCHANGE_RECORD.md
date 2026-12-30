@@ -400,7 +400,8 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   without a relay and a side. The record then holds the relay as
   `sftpRelayUrl` and the document without its `sftp_relay` line, which the
   export writes back from the record, and [runs over
-  SFTP](#a-record-that-runs-over-sftp) with a key of its own.
+  SFTP](#a-record-that-runs-over-sftp). It is stored with nothing to sign in
+  with, and its page asks for the person's own private key file or password.
 - Every configuration the configuration-only import refuses, and the app's
   backup artifact chosen as the configuration.
 - A pair whose exchange a stored record already is, where the rule below
@@ -601,7 +602,7 @@ relay, attended or on a schedule. Three routes write one:
   document as read, without its `sftp_relay` line. A credential the file
   names is an `@path` on the command line's machine, which this browser does
   not read: it is kept in the document, so the command-line export writes it
-  back, and runs here sign in with this browser's own key.
+  back, and runs here sign in with what the operator gives.
 - **A backup restore**, which writes the backup's relay and side.
 
 The record schema refuses a record holding `sftpRelayUrl` whose document
@@ -609,29 +610,24 @@ states `server.password`, `server.private_key` or
 `server.private_key_passphrase` as anything but an `@path` reference, or which
 holds `ownRelay`, `defaultRelayOn` or `relayRegistrar`.
 
-**A sign-in key.** Each run signs in with a client key of the exchange's own,
-generated in this browser and stored beside the record
-([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#browser-sftp-client-key)). A
-saved exchange gets its key when it is saved; an imported or restored one gets
-it the first time its sign-in key panel opens or it runs. The save goes
-through `createManagedSftpExchange`
-(`apps/web/src/psi/managed/managedSftpClientKey.ts`), which generates the key
-before the record's transaction and adds it inside it. A key cannot leave its browser, so every import
--- a restore, a pair import, a replace, or a completion -- writes the record
-alone, and `readOrMakeManagedSftpClientKey` generates its key at the first of
-those uses, in a transaction that adds a key only while the record still runs
-over SFTP and holds none. A replace onto a stored copy that runs over SFTP
-keeps that copy's key. The save's page shows the key's
-`authorized_keys` line once saved, and the exchange's own page shows it, for
-the server's administrator to add to the account; until then a run's sign-in
-is refused. Where the document names a command-line credential, the page adds
-that the line goes beside it, so the account then signs in from either.
+**The sign-in.** A run signs in with the private key or password the operator
+gives on the exchange's page, or with the one this browser holds for the
+exchange, stored beside the record and never in it
+([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#a-saved-exchanges-sftp-sign-in)).
+Holding one is the operator's choice, off at first, so none of the three routes
+stores one, and a restored or imported exchange asks for it. A replace onto a
+stored copy keeps the copy's sign-in only where the server's host, port and
+username and the SFTP relay stay the same. An exchange an earlier build saved
+may hold a key that build made for it, which its runs sign in with until the
+operator replaces or forgets it.
 
 **A run.** `openManagedSftpRunConnection`
-(`apps/web/src/psi/managed/managedSftpRun.ts`) reads the client key, decides
-the server's pin through `establishBrowserHostKeyTrust`
-([SFTP_CONNECTION.md](SFTP_CONNECTION.md)), signs in with the key through the
-record's relay, and meets the partner in the exchange's folders. The document's
+(`apps/web/src/psi/managed/managedSftpRun.ts`) takes the sign-in given or
+stored, decides the server's pin through `establishBrowserHostKeyTrust`
+([SFTP_CONNECTION.md](SFTP_CONNECTION.md)), signs in through the
+record's relay, and meets the partner in the exchange's folders. With neither
+given nor stored it is refused before it dials
+(`ManagedSftpSignInMissingError`). The document's
 credential, where it names one, is not read. A record with a pin connects
 against it. With none, a run started on the exchange's page asks with the
 first-use dialog and stores the key the operator trusts with the record
@@ -651,12 +647,12 @@ fails or is cancelled after the key exchange, other than by the partner's own
 abort, writes the abort marker a one-off run writes, to the folder it writes to,
 so the partner stops waiting.
 
-**Its files.** A backup holds `sftpRelayUrl` in its `local` block and no
-client key, so a restored exchange gets a fresh one on first use. The command-line export writes
+**Its files.** A backup holds `sftpRelayUrl` in its `local` block and nothing of
+the sign-in. The command-line export writes
 the record's relay as `connection.sftp_relay`, which the command line reads and
 does not dial, and the document's credential reference as stored. A record
-whose document names no credential -- one saved from a run here -- signs in
-with a key that cannot leave this browser, so the export writes
+whose document names no credential, as one saved from a run here does, exports
+none of what it signs in with here, so the export writes
 `connection.server.private_key: REPLACE_WITH_SSH_PRIVATE_KEY`
 (`SFTP_PRIVATE_KEY_PLACEHOLDER`, `apps/web/src/psi/managed/managedCronExport.ts`),
 which `alcove exchange` refuses before it connects, naming the field, until the
@@ -900,8 +896,9 @@ invalidate it:
   `lastRun.failureKind` and `allowedBlankColumns` in the document, each of
   which a v11 reader refuses. v13 takes a literal of its own because it admits
   `lastFourOnly` in an entry of `lastRun.blankColumns`, which a v12 reader
-  refuses. v13 also takes the `sftp-sign-in` and `sftp-sign-in-key-unusable`
-  values of `lastRun.failureKind`, with no literal of their own. A served reader names a
+  refuses. v13 also takes the `sftp-sign-in`, `sftp-sign-in-key-unusable` and
+  `sftp-sign-in-missing` values of `lastRun.failureKind`, with no literal of
+  their own. A served reader names a
   record at a later version as a newer version's rather than an unreadable one.
   Every literal before v4 is a development one with
   no step. Staging builds wrote `alcove-managed-exchange/v5` and

@@ -290,12 +290,10 @@ export const PARTNER_REFUSED_SET_REMEDY =
 export const SFTP_SIGN_IN_REFUSED_TITLE =
   "Could not sign in to the SFTP server";
 
-/** The step for an SFTP sign-in key this browser cannot use, in the words the
- * run's alert and the key's panel, both on the exchange's page, state it in. */
+/** The step for an SFTP sign-in key this browser cannot use. */
 export const REPLACE_SFTP_SIGN_IN_KEY_STEP =
-  "Make a new key: choose Download a backup on this page, remove this " +
-  "exchange from your recurring exchanges, then import the backup. Send the " +
-  "new line under SFTP sign-in key to the server's administrator.";
+  "Under SFTP sign-in on this page, choose Replace and give your private key " +
+  "file or password.";
 
 /** The web app's remedy for an SFTP server refusing connections: the server
  * sees the SFTP relay's address, not this browser's. */

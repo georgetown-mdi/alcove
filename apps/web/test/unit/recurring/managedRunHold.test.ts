@@ -140,13 +140,12 @@ describe("what the notice says the command-line files leave out", () => {
     );
   });
 
-  test("names the new sign-in key of an exchange over SFTP", () => {
+  test("says an exchange over SFTP asks for its sign-in again", () => {
     const stored = record(heldRecordFields("the SFTP host"));
     const hold = managedRunHold(stored);
 
     expect(hold !== undefined && runHoldMessage(hold, stored)).toContain(
-      "Runs here then sign in with a new SFTP key, which the server's " +
-        "administrator adds before the next run.",
+      "Then give your SFTP private key file or password again on its page.",
     );
   });
 

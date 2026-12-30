@@ -20,9 +20,9 @@
  *   rendezvous peer id from `role` (`apps/cli/src/run/prepare.ts`). The sftp and
  *   filedrop connections have no `role`. Nothing here writes back.
  * - It INJECTS an SFTP record's relay as `connection.sftp_relay`, and, where
- *   the record signs in with this browser's key alone, a
- *   `connection.server.private_key` placeholder the command line refuses
- *   until the operator names their own key file.
+ *   the document names no credential, a `connection.server.private_key`
+ *   placeholder the command line refuses until the operator names their own
+ *   key file.
  * - It INCLUDES the max-age policy in the document as
  *   `authentication.token_max_age_days`: the CLI stamps a rotated token's
  *   `expires` only from that config key. The EXPORTED document may hold an
@@ -369,7 +369,7 @@ function ownRelayConnectionFields(
 }
 
 /** The value the export writes as `connection.server.private_key` for an
- * SFTP exchange that signs in with this browser's key alone. `alcove
+ * SFTP exchange whose document names no credential. `alcove
  * exchange` refuses a `REPLACE_WITH_` value, naming the field, before it
  * connects, until the operator writes an `@path` to their own key there. */
 export const SFTP_PRIVATE_KEY_PLACEHOLDER = "REPLACE_WITH_SSH_PRIVATE_KEY";
@@ -378,8 +378,8 @@ export const SFTP_PRIVATE_KEY_PLACEHOLDER = "REPLACE_WITH_SSH_PRIVATE_KEY";
  * An sftp connection as the export writes it: the record's SFTP relay, where
  * it runs over SFTP here, as `sftp_relay`, and a credential the command line
  * can sign in with. A connection imported from the command line keeps its
- * `@path` references; one saved from a run here, which signs in with a key
- * that cannot leave this browser, names {@link SFTP_PRIVATE_KEY_PLACEHOLDER}.
+ * `@path` references; one saved from a run here, whose credential no export
+ * holds, names {@link SFTP_PRIVATE_KEY_PLACEHOLDER}.
  */
 function exportedSftpConnection(
   connection: SFTPConnectionConfig,

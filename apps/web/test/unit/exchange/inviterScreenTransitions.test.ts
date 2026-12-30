@@ -300,13 +300,11 @@ describe("the web app's screen after one action", () => {
       {
         type: "manage-offer-deposited",
         turnToken: "not-held",
-        authorizedKeysLine: "ssh-ed25519 placeholder",
       },
       {
         manageOffer: {
           status: "deposited",
           turnToken: "not-held",
-          authorizedKeysLine: "ssh-ed25519 placeholder",
         },
       },
     ],

@@ -27,6 +27,7 @@ import {
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
+import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
 
 import { SFTP_RECORD_FIELDS } from "../utils/sftpNoShow";
 
@@ -86,6 +87,8 @@ async function visitAfter(
     sharedSecret: generateSharedSecret(),
     workingDirectoryHandle: await workingFolder(),
   });
+  // Without a sign-in, a press asks for one and starts no run.
+  await rememberManagedSftpCredential(created, { password: "remembered" });
   await recordManagedExchangeLastRun(
     created.id,
     { at: "2026-07-14T09:00:00.000Z", outcome: "failed", failureKind },
@@ -140,12 +143,17 @@ describe("the page of an exchange whose scheduled run failed over its SFTP folde
     [
       "sftp-sign-in",
       "Could not sign in to the SFTP server",
-      "check the username and the SFTP sign-in key on this page",
+      "replace the key or password under SFTP sign-in on this page",
     ],
     [
       "sftp-sign-in-key-unusable",
       "You need to do something before the next run",
-      "Make a new key: choose Download a backup on this page",
+      "Under SFTP sign-in on this page, choose Replace",
+    ],
+    [
+      "sftp-sign-in-missing",
+      "Could not sign in to the SFTP server",
+      "A scheduled run needs it saved in this browser.",
     ],
     [
       "other-run-files",

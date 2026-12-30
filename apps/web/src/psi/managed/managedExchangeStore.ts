@@ -73,11 +73,11 @@ import {
 } from "./managedPairRecognition";
 import {
   diagnoseManagedExchangeRecord,
-  managedSftpRunTarget,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
   runnableManagedExchangeOrRefuse,
   safeParseManagedExchangeRecord,
+  sameSftpAccountAndRelay,
   storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
 import {
@@ -163,11 +163,10 @@ export const MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME = "disclosures";
 export const MANAGED_EXCHANGE_RESULTS_STORE_NAME = "results";
 
 /**
- * The object store holding the client key pair an SFTP exchange authenticates
- * to its server with, as the two `CryptoKey` objects, keyed by the record's
- * `id`. A separate store because the key is not a document field and cannot be
- * written into the export artifact: its private key is not extractable. Its
- * shape is governed by {@link ./managedSftpClientKey.ts}.
+ * The object store holding what an SFTP exchange signs in to its server with,
+ * where this browser remembers it, keyed by the record's `id`. A separate store
+ * so the credential is never a record field, and so never in a backup or an
+ * export. Its shape is governed by {@link ./managedSftpCredential.ts}.
  */
 export const MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME = "sftpClientKeys";
 
@@ -2164,10 +2163,9 @@ export type ManagedReplaceOutcome =
  * of `at`, and from a backup the backup marker too, since the file just
  * imported is a backup of the secret it installs. A pending terms proposal is
  * kept; every other marker is dropped with the replaced secret, and an entry
- * this build cannot parse is dropped whole. Where the stored record ran over
- * SFTP here and the imported one does not, the exchange's client key is
- * deleted in the same transaction; a replace that keeps it running over SFTP
- * keeps the key.
+ * this build cannot parse is dropped whole. What an SFTP exchange signs in with
+ * is deleted in the same transaction, unless the imported record names the same
+ * host, port, user name and relay ({@link sameSftpAccountAndRelay}).
  *
  * The step takes the record's run+rotate lock ({@link ./managedExchangeLock.ts})
  * with `ifAvailable` before its transaction opens, as the re-invite does, so a
@@ -2262,10 +2260,7 @@ async function replaceStoredCopy(
           }),
           id,
         );
-        if (
-          managedSftpRunTarget(stored) !== undefined &&
-          managedSftpRunTarget(replaced) === undefined
-        )
+        if (!sameSftpAccountAndRelay(stored, replaced))
           store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
         keepTurnProviderTokenBeside(
           store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),
@@ -2325,7 +2320,7 @@ const EVERY_MANAGED_STORE = [
  * for it -- the record, the secret, the working-folder grant, the schedule, the run bookkeeping, the local sibling state (the backup
  * and import markers and any terms proposal), its accounting of disclosures and the note of any
  * run that could not be filed into it, the results a scheduled run parked
- * for the operator, an SFTP exchange's client key, AND the API token of its relay provider's TURN key -- so nothing is left behind. All of it is removed in one
+ * for the operator, what an SFTP exchange signs in with, AND the API token of its relay provider's TURN key -- so nothing is left behind. All of it is removed in one
  * transaction spanning the six stores, so a delete cannot leave a stranded
  * sibling entry. Idempotent: a delete of a missing id resolves without error.
  *
@@ -2360,7 +2355,7 @@ export async function deleteManagedExchange(id: string): Promise<void> {
 /**
  * Delete every managed exchange record, all local sibling state, every accounting
  * of disclosures with the unfiled-run notes beside them, every scheduled
- * run's parked results, every SFTP client key, and every TURN token. Used to reset the store; all six stores are cleared in
+ * run's parked results, every remembered SFTP sign-in, and every TURN token. Used to reset the store; all six stores are cleared in
  * one transaction, so no sibling entry outlives the records it belonged to. The
  * notes' localStorage fallback flags go too, on the same terms the single delete
  * clears one: after the transaction, so nothing is dropped for a clear that did

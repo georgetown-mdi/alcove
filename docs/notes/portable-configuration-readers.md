@@ -140,7 +140,7 @@ configuration only, and the limit is met where a run would start
 Because nothing runs an sftp configuration imported without its key, that record
 holds every setting of the sftp connection unchanged, a credential among them as
 an `@path` reference it never resolves. A pair import with the key keeps the
-document as read too, and the browser's run signs in with its own client key and
+document as read too, and the browser's run signs in with what the operator gives and
 never resolves the reference
 ([MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
 The refusal is kept for a literal credential, which the browser would

@@ -1,12 +1,12 @@
 /**
- * What a one-off browser SFTP run signs in with: a password, or a private key
- * read from the person's own file. A page holds it in memory only.
+ * What a person gives a browser SFTP run to sign in with: a password, or a
+ * private key read from their own file. A page holds it in memory only.
  */
 
 import { BrowserSftpKeyFileMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 
-import type { BrowserSshCredential } from "@psi/transport/browserSsh/browserSshClient";
 import type { KeyFileKeyPair } from "@psi/transport/browserSsh/keyFileKeyPair";
+import type { PersonSshCredential } from "@psi/transport/browserSsh/browserSshClient";
 
 /** The person's choice, with what they gave for it. Choosing the other one
  * drops what was given for the first. */
@@ -48,7 +48,7 @@ export function sftpSignInError(signIn: SftpSignIn): string | undefined {
  * @throws {BrowserSftpKeyFileMissingError} where no key file is open. The
  *   transport refuses an empty password itself.
  */
-export function sftpCredential(signIn: SftpSignIn): BrowserSshCredential {
+export function sftpCredential(signIn: SftpSignIn): PersonSshCredential {
   if (signIn.method === "password") return { password: signIn.password };
   if (signIn.keyFile === undefined) throw new BrowserSftpKeyFileMissingError();
   return { key: signIn.keyFile.key };

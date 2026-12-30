@@ -511,7 +511,8 @@ installing an exchange that signs with no identity named. v4 also takes
 `sftpRelayUrl` without a tag of its own. A build that does not know it
 refuses the file on the strict `local` schema with the same newer-version
 refusal it gives a later tag, so a tag of its own would not change what that
-build shows. The artifact holds no client key, and a restore makes a new one.
+build shows. The artifact holds nothing the exchange signs in to its SFTP server with, and a
+restored exchange asks for it.
 The [standing
 condition](MANAGED_EXCHANGE_RUNS.md#the-standing-condition) travels,
 because an export that dropped it would be a fourth way to clear
@@ -1118,7 +1119,12 @@ the order for each saved copy the histories order, and otherwise states when
 each answer fits. The order is read from a second read of each saved copy
 after the reconciliation, outside its transaction, and adds to the question
 only; the replace the operator chooses re-checks the record it writes, as
-below. The code: `orderManagedStoredCopies` (`managedCopyOrder.ts`).
+below. The code: `orderManagedStoredCopies` (`managedCopyOrder.ts`). In the
+same way it states, for each saved copy, that a replace removes the [SFTP
+sign-in](CREDENTIAL_STORAGE.md#a-saved-exchanges-sftp-sign-in) saved for it,
+where one is saved and the import names another host, port, username or relay;
+a key an earlier version made in the browser is named as one that cannot be
+recovered (`withSignInsRemoved`, `managedSftpCredential.ts`).
 Replacing a copy with an older import leaves it holding a secret the partner
 has rotated past: its next run fails to connect, as any stale copy does, and
 the remedy is the newer import or a re-invite.

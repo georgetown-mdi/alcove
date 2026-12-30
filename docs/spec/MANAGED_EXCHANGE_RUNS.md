@@ -61,8 +61,9 @@ words:
 | `"signing-identity-missing"` | An exchange that signs stopped before connecting because this browser holds no usable identity under the fingerprint `signingIdentity` names (`ManagedSigningIdentityMissingError`) | Nothing | Load the identity from its file. Without the file, choose another in the exchange's receipt setting; then an inviter re-invites, and an acceptor runs the exchange and asks the partner to trust the new fingerprint | No: a run cannot sign until its identity is loaded in this browser |
 | `"turn-provider-credential"` | The run stopped before connecting because it could not mint from the provider TURN key `ownRelay` names: this browser holds no API token for the key, or the provider answered HTTP 401, 403, or 404, refusing the token or the key id (`ProviderTurnMintError`, [RELAY_CREDENTIALS.md](RELAY_CREDENTIALS.md#provider-minted-credentials)). A mint that failed for any other cause records `"transport"` | Nothing | Check the key id and API token under Connection settings | No: a run cannot mint until the token is saved, or the key id or token the provider refused is changed |
 | `"sftp-connections-refused"` | Over SFTP, the server sent OpenSSH's refusal line before the data exchange began (the catalog's `sftp-connections-refused` failure cause, [SFTP_CONNECTION.md](SFTP_CONNECTION.md)) | Nothing | The server was refusing connections for a short time: wait a few minutes and run again | Yes |
-| `"sftp-sign-in"` | Over SFTP, the server refused the sign-in, or the connection ended before the sign-in succeeded, before the data exchange began (the catalog's `sftp-sign-in-refused` and `sftp-sign-in-unfinished` failure causes, [SFTP_CONNECTION.md](SFTP_CONNECTION.md)). The entry does not say which | Nothing | Check the username and the SFTP sign-in key on the exchange's page, or ask the server's administrator to check that the key's `authorized_keys` line is on the account | No: repeated failed sign-ins can lock the account. A scheduled window [tries once more](MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed) where the server is not known to have ended the sign-in |
-| `"sftp-sign-in-key-unusable"` | Over SFTP, this browser could not sign with the exchange's sign-in key, or the stored key is not one a run uses, so it offered the server no sign-in (`BrowserSshSignInKeyUnusableError`). Recorded only before the data exchange begins | Nothing | Make a new key: download a backup, remove the exchange, and import the backup, which makes one; then send its `authorized_keys` line to the server's administrator | No: the key does not sign at the next run either |
+| `"sftp-sign-in"` | Over SFTP, the server refused the sign-in, or the connection ended before the sign-in succeeded, before the data exchange began (the catalog's `sftp-sign-in-refused` and `sftp-sign-in-unfinished` failure causes, [SFTP_CONNECTION.md](SFTP_CONNECTION.md)). A server that takes no password where one was given is recorded as this kind too (`BrowserSshPasswordNotOfferedError`, which has no failure cause). The entry does not say which | Nothing | Replace the key or password under SFTP sign-in on the exchange's page, or ask the server's administrator whether the account still accepts it | No: repeated failed sign-ins can lock the account. A scheduled window [tries once more](MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed) where the server is not known to have ended the sign-in |
+| `"sftp-sign-in-key-unusable"` | Over SFTP, this browser could not sign with the exchange's sign-in key, or what is stored for it is not one a run uses, so it offered the server no sign-in (`BrowserSshSignInKeyUnusableError`). Recorded only before the data exchange begins | Nothing | Replace it under SFTP sign-in on the exchange's page with a private key file or password | No: the key does not sign at the next run either |
+| `"sftp-sign-in-missing"` | Over SFTP, the run was given nothing to sign in with and this browser holds nothing for the exchange, so it did not dial (`ManagedSftpSignInMissingError`); or what it was given was for another host, port, username or relay than the stored record names after an import, so it did not dial either (`ManagedSftpAccountChangedError`). The entry does not say which. Recorded only before the data exchange begins | Nothing | Give a private key file or password under SFTP sign-in on the exchange's page, saved in this browser for a scheduled run | No: a scheduled run finds nothing until one is saved |
 | `"other-run-files"` | Over SFTP, the run was refused before it met the partner because the exchange folder held files of another run (`OtherRunFilesAtEntryError`, [FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#bounded-error-enumeration)). Recorded only before the data exchange begins | Nothing | Run the exchange from its page, whose live alert names the files | Yes |
 | `"shared-name"` | Over SFTP, the run found a file with this side's own name in the exchange folder, as it started or while it waited for the partner (the catalog's `shared-name-at-entry` failure cause, or the shared-name fact on its `partner-never-arrived`, [CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)). Recorded only before the data exchange begins | Nothing | Ask the partner to change their name. Where the file is this side's own leftover, remove it | No: a run finds the file until the two names differ or the file is removed |
 | `"partner-channel-not-reliable"` | This browser refused the data channel its partner opened, which can lose or reorder a message (the catalog's `partner-channel-not-reliable` failure cause, [WEBRTC_STACK.md](WEBRTC_STACK.md#the-behavioural-assumptions)). It reads this once the channel is open, before it reads or sends a frame | Nothing | Ask the partner to connect with the Alcove web app or command-line application, then run again | No: this browser refuses the channel until the partner connects another way |
@@ -94,8 +95,8 @@ surfaces name the cause and the remedy in the row above:
 
 - **The run history** states the outcome, the kind, and what was sent. It states
   no remedy, except for a `"turn-provider-credential"` entry holding
-  `turnKeyFailure`, a `"no-direct-connection"`, `"sftp-sign-in"`, or
-  `"sftp-sign-in-key-unusable"` entry, and a `"transport"` entry holding
+  `turnKeyFailure`, a `"no-direct-connection"`, `"sftp-sign-in"`,
+  `"sftp-sign-in-key-unusable"`, or `"sftp-sign-in-missing"` entry, and a `"transport"` entry holding
   `defaultRelayOff`.
 - **The saved-exchanges list** names the latest run's kind and the shortest form
   of its remedy. It states no remedy for `"transport"` without
@@ -107,8 +108,8 @@ surfaces name the cause and the remedy in the row above:
 - **An alert on the exchange's page at a later visit** is shown for
   `"other-run-files"`, `"shared-name"`,
   `"message-write-unconfirmed"`, `"sftp-connections-refused"`,
-  `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`, and
-  `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
+  `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"`,
+  `"sftp-sign-in-missing"`, and `"no-direct-connection"`, for a `"transport"` entry holding `defaultRelayOff`,
   and for a `"refused-partner-certificate"` entry where the document's pin is either
   fingerprint of its `partnerCertificate`. The three kinds that raise a
   [standing condition](#the-standing-condition) are shown by that condition. The
@@ -136,15 +137,14 @@ surfaces name the cause and the remedy in the row above:
   the fingerprint of a missing signing identity, and the names of another run's
   files.
 
-An import sets `"sftp-sign-in"` and `"sftp-sign-in-key-unusable"` aside: an
-entry of either kind stamped before the
+An import sets `"sftp-sign-in"`, `"sftp-sign-in-key-unusable"` and
+`"sftp-sign-in-missing"` aside: an entry of any of the three stamped before the
 [import marker](MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)
 is shown in the run history only, and the list says that there was no run since
-the import. A fresh install signs in with a key made for it, whose line the
-exchange's page gives for the server's administrator, so the entry says nothing
-about that key. A [replace of a saved
-copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy) keeps the stored key
-and sets the entry aside too, until the next run records its own.
+the import. A fresh install holds no sign-in and asks for one, so the entry says
+nothing about it. A [replace of a saved
+copy](MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy) may keep what the copy
+signs in with, and sets the entry aside too, until the next run records its own.
 
 ### More on single kinds
 

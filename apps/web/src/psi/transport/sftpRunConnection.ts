@@ -68,6 +68,8 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   connection: SFTPConnectionConfig;
   /** Stops the open at any step; the open then rejects with its reason. */
   signal: AbortSignal;
+  /** Called once the server has accepted the sign-in and started SFTP. */
+  onSignedIn?: () => void;
   /** Where the exchange files are kept, meet the youngest unanswered file of
    * the partner's in the folder however old it is. */
   meetYoungestPartnerHello?: boolean;
@@ -190,6 +192,7 @@ export async function openSftpRunConnection(
   const {
     connection,
     signal,
+    onSignedIn,
     meetYoungestPartnerHello,
     onPartnerFileTooOld,
     runRecord,
@@ -228,6 +231,7 @@ export async function openSftpRunConnection(
   signal.addEventListener("abort", onAbort, { once: true });
   try {
     await fileSync.open(connection);
+    onSignedIn?.();
     const interrupted = runRecord?.interrupted();
     if (interrupted !== undefined) {
       const outcome = await fileSync.clearInterruptedRun({

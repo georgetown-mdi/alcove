@@ -1154,6 +1154,11 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
         outcome: "failed",
         failureKind: "sftp-sign-in-key-unusable",
       },
+      {
+        at: "2026-06-30T09:00:00.000Z",
+        outcome: "failed",
+        failureKind: "sftp-sign-in-missing",
+      },
     ];
     const entries = runHistoryEntries(
       parseManagedExchangeRecord({
@@ -1163,10 +1168,12 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
       }),
     );
     expect(entries.map((entry) => entry.failure)).toEqual([
-      "the sign-in to the SFTP server did not succeed; check the username " +
-        "and the SFTP sign-in key, or ask the server's administrator",
+      "the sign-in to the SFTP server did not succeed; replace the key or " +
+        "password under SFTP sign-in, or ask the server's administrator",
       "this browser could not sign with the exchange's SFTP sign-in key; " +
-        "make a new one",
+        "replace it under SFTP sign-in",
+      "the run had no key or password it could use for the SFTP server; " +
+        "give one under SFTP sign-in",
     ]);
     for (const entry of entries)
       expect(entry.disclosure).toMatch(/^Nothing was disclosed/);

@@ -76,6 +76,7 @@ describe("openSftpRunConnection", () => {
       "key-unusable",
       new BrowserSshSignInKeyUnusableError({ cause: new Error("cannot sign") }),
     ],
+    ["refused", new BrowserSshPasswordNotOfferedError("ana")],
     [undefined, new BrowserSshConnectionsRefusedError()],
   ] as const)(
     "leaves a sign-in that failed as %s to be read from the rejection, whatever its text",

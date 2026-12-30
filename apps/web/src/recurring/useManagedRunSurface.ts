@@ -116,6 +116,7 @@ import type {
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { GivenSftpSignIn } from "@psi/managed/managedSftpRun";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
@@ -177,8 +178,9 @@ export interface ManagedRunSurfaceHost {
   /** The completion surface's backup affordance for a finished run. */
   completion: ReturnType<typeof managedRerunCompletion>;
   /** Start a run. `pressAsked` is whether the Run press already asked for the
-   * working folder's permission, so the run only checks it. */
-  run: (pressAsked?: boolean) => void;
+   * working folder's permission, so the run only checks it, and
+   * `sftpSignIn` is what the operator gave an SFTP run to sign in with. */
+  run: (pressAsked?: boolean, sftpSignIn?: GivenSftpSignIn) => void;
   /** Download a backup. */
   backUp: () => void;
   /** Download the backup a finished run made current. */
@@ -408,7 +410,7 @@ export function useManagedRunSurface(
     chosenFile: reselected,
   });
 
-  function run(pressAsked = false) {
+  function run(pressAsked = false, sftpSignIn?: GivenSftpSignIn) {
     const chosen = runInputSource;
     if (record === undefined || chosen === undefined || running) return;
     const source: ManagedInputSource =
@@ -530,6 +532,7 @@ export function useManagedRunSurface(
           onPartnerReached: () => dispatchSurface({ type: "partner-reached" }),
           onResolvedMatching: (resolved) =>
             dispatchSurface({ type: "matching-resolved", matching: resolved }),
+          ...(sftpSignIn !== undefined && { sftpSignIn }),
           ...(confirmPresentedKey !== undefined && { confirmPresentedKey }),
           ...(onServerRefusalWait !== undefined && { onServerRefusalWait }),
           // Asked in a dialog while the partner's run waits at the terms

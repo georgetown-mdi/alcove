@@ -90,10 +90,12 @@ import { ManagedSigningIdentityMissingError } from "./managedSigningIdentity";
 import { ManagedTermsChangeTakenOnError } from "./managedTermsProposal";
 import { managedSftpRunTarget } from "./managedExchangeRecord";
 
+import type { BrowserSftpSignInFailure } from "../transport/browserSsh/browserSftpSignInRefusal";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RoundSetLimitError } from "@alcove/errors/errors";
 
 import type {
+  ManagedExchangeFailureKind,
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
@@ -597,8 +599,8 @@ export class ManagedPartnerDataUnusableError extends Error {
  *   {@link isRefusedPartnerCertificate}, which holds for it too.
  * - `terms-shortfall`, `auth`, `missed`, `shared-name`, `other-run-files`,
  *   `sftp-connections-refused`, `sftp-sign-in`, `sftp-sign-in-key-unusable`,
- *   and `no-direct-connection` require `!dataExchangeStarted`: each tells the
- *   operator nothing left this device.
+ *   `sftp-sign-in-missing`, and `no-direct-connection` require
+ *   `!dataExchangeStarted`: each tells the operator nothing left this device.
  *   Past it, each records `transport`.
  *
  * Every outcome here is `failed` apart from `missed`.
@@ -714,13 +716,7 @@ export function rerunFailureLastRun(
     return failedRun(at, "failed", "sftp-connections-refused");
   const signInFailure = browserSftpSignInFailure(error);
   if (signInFailure !== undefined && !dataExchangeStarted)
-    return failedRun(
-      at,
-      "failed",
-      signInFailure === "key-unusable"
-        ? "sftp-sign-in-key-unusable"
-        : "sftp-sign-in",
-    );
+    return failedRun(at, "failed", SIGN_IN_FAILURE_KINDS[signInFailure]);
   const cause = failureCauseOf(error);
   return {
     ...(cause?.kind === "no-direct-connection" && !dataExchangeStarted
@@ -732,6 +728,17 @@ export function rerunFailureLastRun(
     ...(failedWithDefaultRelayOff(error) && { defaultRelayOff: true as const }),
   };
 }
+
+/** The failure kind each way a sign-in fails is recorded as. */
+const SIGN_IN_FAILURE_KINDS: Readonly<
+  Record<BrowserSftpSignInFailure, ManagedExchangeFailureKind>
+> = {
+  refused: "sftp-sign-in",
+  "server-ended": "sftp-sign-in",
+  ended: "sftp-sign-in",
+  "key-unusable": "sftp-sign-in-key-unusable",
+  missing: "sftp-sign-in-missing",
+};
 
 /** The benign outcomes a surface classifies without attack framing. When each
  * one that is a recorded kind is met: docs/spec/MANAGED_EXCHANGE_RUNS.md,

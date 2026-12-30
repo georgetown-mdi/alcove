@@ -45,10 +45,14 @@ import type { ReadinessReport } from "./keepRunningModel";
  */
 export function KeepRunningSection({
   record,
+  sftpSignInSaved,
   isInstalledRuntime = installedRuntime,
   readinessCheck = browserReadinessCheck,
 }: {
   record: ManagedExchangeRecord;
+  /** Whether this browser holds what an SFTP exchange signs in with; absent
+   * for any other exchange. */
+  sftpSignInSaved?: boolean | undefined;
   /** Whether this page is the installed app. Defaults to
    * {@link installedRuntime}. */
   isInstalledRuntime?: () => boolean;
@@ -73,6 +77,7 @@ export function KeepRunningSection({
     hasWorkingFolder: storedWorkingDirectoryUsable(
       record.workingDirectoryHandle,
     ),
+    ...(sftpSignInSaved !== undefined && { sftpSignInSaved }),
   });
 
   async function promptInstall() {
