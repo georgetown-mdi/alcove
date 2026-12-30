@@ -62,8 +62,9 @@ const QUICK_EXCHANGE_STEP =
   `${LINKAGE_STRATEGY_LABEL.toLowerCase()}. A quick exchange takes its other ` +
   "terms from each party's input file: a phone, email, street number, ZIP, " +
   "state, or county column in only one of the two files makes them differ, " +
-  "and the party whose file has it removes that column. Or choose Create an " +
-  "invitation on the start page, and agree on the terms through it.";
+  "and the party whose file has it removes that column. If you run different " +
+  "versions of Alcove, update both. Or choose Create an invitation on the " +
+  "start page, and agree on the terms through it.";
 
 function foundRunStep(seat: ExchangeSeat): string {
   return seat === "acceptor"

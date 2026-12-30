@@ -72,8 +72,9 @@ const QUICK =
   "--linkage-strategy, so you both pass the same --linkage-strategy. A " +
   "phone, email, street number, ZIP, state, or county column in only one of " +
   "the two files makes the terms differ: the party whose file has it removes " +
-  "that column. Or agree on the terms through an invitation (alcove invite, " +
-  "then alcove accept).";
+  "that column. If you run different versions of Alcove, update both. Or " +
+  "agree on the terms through an invitation (alcove invite, then alcove " +
+  "accept).";
 
 describe("the next step beneath a terms refusal", () => {
   test.each([
