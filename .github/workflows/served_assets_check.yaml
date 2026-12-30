@@ -25,7 +25,8 @@ on:
 
 # One check at a time for production, which main and a release tag both deploy,
 # and one for staging. A newer deploy replaces the files an older check asks
-# for, so its check cancels one still running.
+# for, so its check cancels one still running. When the newer deploy's demo
+# upload failed, the cancelled check of the demo site is not repeated.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name == 'staging' && 'staging' || 'production' }}
   cancel-in-progress: true
