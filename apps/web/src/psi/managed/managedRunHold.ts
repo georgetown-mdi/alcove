@@ -2,9 +2,9 @@
  * What holds a saved exchange's runs, scheduled and attended alike: a setting
  * no run can use. A relay url is read by {@link managedRelayUrlHold}, and every
  * other setting by the rule the command line refuses an `alcove.yaml` by
- * (@alcove/@alcove/exchange-file's `unusableSettings`), over the parts of the document a run in
- * this browser reads. The hold is read from the stored values at each read and
- * never stored, so the write that corrects the value lifts it.
+ * (`@alcove/exchange-file`'s `unusableSettings`), over the parts of the
+ * document a run in this browser reads. The hold is read from the stored values
+ * at each read and never stored, so the write that corrects the value lifts it.
  *
  * The linkage terms are not read: both parties agreed on them, and an exchange
  * running on a step they hold keeps running.

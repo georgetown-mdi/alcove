@@ -11,7 +11,7 @@
  * change to them is a re-invite, not an in-place edit (see
  * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `exchangeFile` row). Only the local
  * fields -- the label, the schedule, and the max-token-age policy -- edit in place,
- * through {@link ../psi/managedExchangeStore.ts}'s local-fields path. This model
+ * through {@link ../psi/managed/managedExchangeStore.ts}'s local-fields path. This model
  * renders the terms; it never offers an edit control over them.
  */
 

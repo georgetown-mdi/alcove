@@ -5,9 +5,10 @@
  * The console seats never read a file in the browser, so a browser test of their
  * unnamed-column refusal has to stub the profile body the server would return --
  * and a stub the server could not produce tests nothing. The seat tests stub
- * these fields, and `test/unit/psi/columnNameSanitation.test.ts` drives the real
- * `profileJobInput` over each CSV and asserts it returns exactly them, so an
- * invented body fails there.
+ * these fields, and
+ * `apps/console/test/serverAndPage/columnNameSanitation.test.ts` drives the
+ * real `profileJobInput` over each CSV and asserts it returns exactly them, so
+ * an invented body fails there.
  */
 
 /** The parts of a profile these fixtures fix; the rest (name, size, mtime) is

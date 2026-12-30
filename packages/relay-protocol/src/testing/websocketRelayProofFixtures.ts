@@ -1,7 +1,7 @@
 // The labelled WebSocket relay proofs every reader of a presented proof is held
 // to, and the refusal each must draw.
 //
-// The library's parse and check (./websocketRelayProof.ts) decide a proof; the
+// The library's parse and check (../websocketRelayProof.ts) decide a proof; the
 // relay (packages/websocket-relay) reads one off a party's hello and answers
 // each refusal with a close code of its own. Both suites drive this one set, so
 // a case the relay admits that the library refuses, or answers under the wrong

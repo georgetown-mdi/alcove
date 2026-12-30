@@ -1924,7 +1924,7 @@ function EmptyAccountingNotice({
  * recovery -- not the reset, which destroys records this read has no evidence
  * are damaged. The documented cause is transient and self-healing (another tab
  * holding an older version of the store open; see
- * {@link ../psi/managedExchangeStore.ts}), so the affordance is to read again.
+ * {@link ../psi/managed/managedExchangeStore.ts}), so the affordance is to read again.
  *
  * Reading again rather than reloading the page: a reload ends a run in
  * progress, and this section sits below the run controls.

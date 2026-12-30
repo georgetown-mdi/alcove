@@ -1288,8 +1288,9 @@ test("exchangeTerms responder: rejects (does not hang) when abort send fails on 
 // redacted where it is composed, which bounds that rule to the fragment.
 
 // The first-party text opening the reason at a 1-based position: the position
-// the elimination leads every label with (src/utils/partnerOriginText.ts),
-// then the label protocolSetup passes it.
+// the elimination leads every label with
+// (packages/untrusted-text/src/partnerOriginText.ts), then the label
+// protocolSetup passes it.
 const reasonLabel = (position: number): string =>
   `${position}. reason your partner gave: `;
 // The rendered opening of the first abort reason on a link: the renderer's

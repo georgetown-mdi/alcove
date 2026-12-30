@@ -7,9 +7,9 @@ import { expect, test } from "vitest";
 
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
+import { stressMemory } from "@alcove/testkit/stressMemory";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
-import { stressMemory } from "./stressMemory";
 
 // One frame over 2 GiB written to a synced folder by one file-sync party and
 // read whole by the other, through the filedrop client, with the receiver's

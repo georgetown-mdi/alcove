@@ -13,8 +13,9 @@ import {
 
 // Coverage of the parse bans in apps/web/eslint.config.js. Two share one
 // no-restricted-properties block: JSON this app did not produce is parsed
-// through @alcove/exchange's parseBoundedJson, and a fetched body is read through
-// the bounded read in src/psi/jobClient/jobApiBody.ts rather than Response.json(). The
+// through @alcove/untrusted-text's parseBoundedJson, and a fetched body is read
+// through the bounded read in src/psi/jobClient/jobApiBody.ts rather than
+// Response.json(). The
 // property-access form of each (the same form packages/exchange/src uses) closes the
 // alias, computed-access, and destructure routes around a direct call as well.
 // The third, `fetchedBodyReadBan`, is a no-restricted-syntax selector covering

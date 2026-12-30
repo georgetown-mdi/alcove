@@ -203,7 +203,7 @@ export function composeManagedDocument(
 }
 
 /** The operator's choices on the manage offer. The schedule is set later, on
- * the exchange's own page (see {@link ./scheduleEntryModel.ts}). */
+ * the exchange's own page (see {@link ../recurring/scheduleEntryModel.ts}). */
 export interface ManageOfferChoices {
   /** The operator-supplied display label for the partnership. */
   label: string;

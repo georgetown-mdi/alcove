@@ -26,9 +26,9 @@ import {
 // ONE of the reasons it chose, and when it repeats one reason for every place
 // the chain has. The whole class is asserted at once, over every plant in every
 // position, rather than one site at a time: the guarantee is a property of the
-// branded type and its one elimination (src/utils/partnerOriginText.ts), so a
-// new abort site inherits it and a regression shows up here whichever site
-// introduces it.
+// branded type and its one elimination
+// (packages/untrusted-text/src/partnerOriginText.ts), so a new abort site
+// inherits it and a regression shows up here whichever site introduces it.
 //
 // The property, in one sentence: the first-party sentence and every reason the
 // partner did NOT plant in arrive whole, no reason renders past the per-value
@@ -110,8 +110,8 @@ const CAUSE_SEPARATOR = sanitizeErrorForDisplay(
 
 // The separator between two reasons packed on one link, read back the same
 // way: the line break the elimination places and keeps. A reason cannot spell
-// it (src/utils/partnerOriginText.ts), so it opens the next reason's label
-// exactly where the composition placed it.
+// it (packages/untrusted-text/src/partnerOriginText.ts), so it opens the next
+// reason's label exactly where the composition placed it.
 const VALUE_SEPARATOR = sanitizeErrorForDisplay(
   keepFirstPartyLineBreaks(new Error("a\nb"), ["a", "b"]),
 ).slice(1, -1);
@@ -123,8 +123,9 @@ const FIRST_PARTY_SENTENCE =
 const REASON_LABEL = "reason your partner gave: ";
 
 // The first-party text opening the reason at a 1-based position: the position
-// the elimination leads every label with (src/utils/partnerOriginText.ts),
-// then the label protocolSetup passes it.
+// the elimination leads every label with
+// (packages/untrusted-text/src/partnerOriginText.ts), then the label
+// protocolSetup passes it.
 const labelAt = (position: number): string => `${position}. ${REASON_LABEL}`;
 
 // One link's labelled reasons, partitioned where the next reason's label opens

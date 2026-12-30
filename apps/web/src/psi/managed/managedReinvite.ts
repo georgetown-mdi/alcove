@@ -228,7 +228,7 @@ function buildReinviteRotation(
  * first mint states it; without metadata the terms
  * are sent as stored. The token holds no credential -- the endpoint is
  * credential-free by construction and `encodeInvitation` re-validates it
- * through the strict endpoint schema (see {@link ./invitation.ts}).
+ * through the strict endpoint schema (see `@alcove/exchange-file/invitation`).
  */
 function buildReinviteToken(
   record: RunnableManagedExchangeRecord,

@@ -7,6 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { expect, test } from "vitest";
 
+import { stressMemory } from "@alcove/testkit/stressMemory";
+
 import {
   MAIN_THREAD_HEAP_BYTES_PER_RECORD,
   mainThreadHeapNeedBytes,
@@ -14,7 +16,6 @@ import {
 import { IMAGE_HEAP_LIMIT_MIB } from "../../src/psiMemoryBudget";
 
 import type { MainThreadHeapProbeResult } from "./mainThreadHeap.probe";
-import { stressMemory } from "./stressMemory";
 
 // The main thread's heap check up to the first round: at Node's default
 // heap, an input of the most records the check does not warn of is read,

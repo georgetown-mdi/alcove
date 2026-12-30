@@ -12,9 +12,10 @@ import {
 } from "./eslint-strip-type-aware-layer.mjs";
 
 // Coverage of the two bans that hold every diagnostic line to a NAMED logger
-// built through @alcove/exchange's getLogger: the emit selector shared by both
-// config files (noBareRootLoglevelEmit in eslint.boundaries.mjs, applied to
-// packages/exchange/src, apps/cli/src and apps/web's src/ and server/), and the
+// built through @alcove/untrusted-text's getLogger: the emit selector shared by
+// both config files (noBareRootLoglevelEmit in eslint.boundaries.mjs,
+// applied to packages/exchange/src, apps/cli/src and apps/web's src/ and
+// server/), and the
 // import ban apps/web adds beside it, which refuses loglevel's default export --
 // the root logger itself -- so no alias of it can emit under any name. Under
 // apps/console/src/server it refuses the module outright, named exports
