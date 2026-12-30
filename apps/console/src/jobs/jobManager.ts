@@ -1170,7 +1170,10 @@ export class JobManager {
         pairToRunOver === undefined &&
         this.heldInvitations.get(intent.invitationReference) === undefined
       )
-        throw new InvitationNotHeldError();
+        // The invitation was taken into the pair, whose files changed or went.
+        throw workingFolderExchangeFilesPresent(this.dataRoot)
+          ? new WorkingFolderFilesRefusedError("present")
+          : new InvitationNotHeldError();
       return { signalingServer, pairToRunOver };
     } else if (intent.mode !== "zeroSetup") {
       // The minted pair's alcove.yaml names the connection the invitation

@@ -795,9 +795,10 @@ describe("the files a console acceptance wrote, through the real alcove", () => 
 
     keptFileWaits(PEER_TIMEOUT_MS);
     await discard(manager, stopped);
-    await expect(manager.createJob(intent)).rejects.toBeInstanceOf(
-      InvitationNotHeldError,
-    );
+    await expect(manager.createJob(intent)).rejects.toMatchObject({
+      name: "WorkingFolderFilesRefusedError",
+      fault: "present",
+    });
     const id = await openedRun(manager);
     expect(pairsFromResultText(await linkedResult(manager, id))).toEqual(
       CONSOLE_PAIRS,

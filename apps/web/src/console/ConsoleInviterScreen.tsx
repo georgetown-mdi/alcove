@@ -27,7 +27,7 @@ import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import styles from "@styles/app.module.css";
 
-import { editorFromCsv, editorReprofiled } from "@psi/inviterEditor";
+import { editorReprofiled } from "@psi/inviterEditor";
 import { receiptsIntentFields } from "@psi/receiptsModel";
 import { runDiagnosticsIntentFields } from "@psi/runDiagnosticsModel";
 
@@ -46,7 +46,6 @@ import {
 import {
   draftCanBeMatched,
   readFileAnnouncement,
-  unmatchableFileAlert,
 } from "@exchange/inviterScreenModel";
 import {
   invitationTransport,
@@ -84,11 +83,6 @@ import {
 } from "./inviterServerJob";
 
 import {
-  CONSOLE_INVITER_SCREEN_INITIAL,
-  consoleInviterScreenReducer,
-  keysFromOpenedConfiguration,
-} from "./consoleInviterScreenModel";
-import {
   SIGNALING_SERVER_CHANGED_ALERT,
   sameSignalingServer,
 } from "./signalingServerModel";
@@ -97,13 +91,19 @@ import {
   withConnectionTuning,
 } from "./connectionTuningModel";
 import {
+  consoleFileSeeded,
+  consoleInviterScreenReducer,
+  consoleInviterScreenStart,
+  keysFromOpenedConfiguration,
+} from "./consoleInviterScreenModel";
+import {
   mintedAcceptKitExchange,
   mintedOverKeptConfiguration,
 } from "./keptConfigurationAcceptKit";
 import { ConsoleInviterExchangeSection } from "./ConsoleInviterExchangeSection";
 import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
-import { consoleAcquiredCsv } from "./consoleAcquiredCsv";
 import { keptFilesMintNotice } from "./consoleInvitationModel";
+import { profiledCsv } from "./consoleAcquiredCsv";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
 
 import {
@@ -128,6 +128,7 @@ import {
   ReopenConfigurationButton,
   RunBehindReviewContext,
 } from "./ReopenConfigurationButton";
+import { dropHandedOverRun, handedOverRun } from "./editedRunHandover";
 import { ConfigurationCheckNotice } from "./ConfigurationCheckNotice";
 import { ConsoleReviewCreateSection } from "./ConsoleReviewCreateSection";
 import { KeptConfigurationTermsStep } from "./KeptConfigurationSettings";
@@ -179,9 +180,11 @@ import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
  * reports each outcome to it as an action.
  */
 export function ConsoleInviterScreen() {
+  const [editedRun] = useState(handedOverRun);
   const [screenState, dispatch] = useReducer(
     consoleInviterScreenReducer,
-    CONSOLE_INVITER_SCREEN_INITIAL,
+    editedRun,
+    consoleInviterScreenStart,
   );
   const {
     acceptKitExchange,
@@ -455,6 +458,15 @@ export function ConsoleInviterScreen() {
     offersBlankColumns: true,
     termsAgreed,
   });
+  // A stopped accept's edited file opens on the review step, with the file step
+  // behind it as when the operator walks there.
+  const editedRunShown = useRef(editedRun === undefined);
+  useEffect(() => {
+    if (editedRunShown.current) return;
+    editedRunShown.current = true;
+    dropHandedOverRun();
+    goTo("review");
+  });
   const runBlankColumns = useRunBlankColumns(failure, acquired);
 
   // The operator authored an SFTP connection in-console (its credential-free
@@ -545,30 +557,19 @@ export function ConsoleInviterScreen() {
       });
       return;
     }
-    const csv = consoleAcquiredCsv({
-      fileName: profile.name,
-      sizeBytes: profile.sizeBytes,
-      columns: profile.columns,
-      rowCount: profile.rowCount,
-      dateInputFormats: profile.dateInputFormats,
-    });
     const reseed = (reseedAnnouncement?: string) => {
-      const seeded = editorFromCsv(name, csv);
-      dispatch({
-        type: "console-file-seeded",
-        source: profile,
+      const seeded = consoleFileSeeded({
+        name,
+        profile,
         delimiter: csvDelimiter,
-        acquired: csv,
-        editor: seeded,
-        notice,
-        alert: draftCanBeMatched(seeded.draft)
-          ? undefined
-          : unmatchableFileAlert(),
+      });
+      dispatch({
+        ...seeded,
         // A kept or opened alcove.yaml states the terms, and no Problem is
         // shown.
         announcement:
           keptTerms === undefined && loadedConfiguration === undefined
-            ? readFileAnnouncement(seeded.draft, reseedAnnouncement)
+            ? readFileAnnouncement(seeded.editor.draft, reseedAnnouncement)
             : reseedAnnouncement,
       });
     };
@@ -584,6 +585,7 @@ export function ConsoleInviterScreen() {
           (column, index) => column === profile.columns[index],
         );
       if (columnsUnchanged) {
+        const csv = profiledCsv(profile);
         dispatch({
           type: "console-file-reprofiled",
           source: profile,

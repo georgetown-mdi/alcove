@@ -61,9 +61,10 @@ export interface AcceptorExchangeSectionProps {
  * no settings change resolves takes the fresh-invitation link instead, named
  * for the start page where the console no longer holds the invitation. A
  * failure fixed in this party's SFTP connection or TURN key offers no fresh
- * invitation, one fixed by opening the run's files offers the start page alone,
- * and one whose step is outside this app offers no action, or the start page
- * alone. Each app passes in what only it shows.
+ * invitation, one fixed by opening the run's files offers one only where the
+ * invitation expired before a retry, and one whose step is outside this app
+ * offers no action, or the start page alone. Each app passes in what only it
+ * shows.
  */
 export function AcceptorExchangeSection({
   invitation,
@@ -76,6 +77,7 @@ export function AcceptorExchangeSection({
   onFixColumns,
   onAbandon,
   freshInvitationNote,
+  recoveryHeldReason,
   heldRun,
   runNotice,
   stoppedHeading = "Exchange stopped",
@@ -93,11 +95,17 @@ export function AcceptorExchangeSection({
   RunSectionParts & {
     /** Shown above the link to a fresh invitation. */
     freshInvitationNote?: ReactNode;
+    /** Why no way on from a failure can be chosen yet. */
+    recoveryHeldReason?: string | undefined;
   }) {
   const phase = outputs !== undefined ? "done" : "running";
   const recovering =
     heldRun !== undefined && (heldRun.reattaching || heldRun.reattachedRun);
-  const recovery = { recordConfirm, folder: discardFolder };
+  const recovery = {
+    heldReason: recoveryHeldReason,
+    recordConfirm,
+    folder: discardFolder,
+  };
 
   // A failure the hook will not retry routes to the fresh-invitation link.
   const invitationRuns = acceptorRetryAllowed(
@@ -119,7 +127,7 @@ export function AcceptorExchangeSection({
     !retryable &&
     failure.connectionLost !== true &&
     failure.changeSftpConnection !== true &&
-    failure.opensFilesAgain !== true &&
+    (failure.opensFilesAgain !== true || failure.retry === "offered") &&
     (failure.changeTurnKeyStep === undefined || !invitationRuns) &&
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||

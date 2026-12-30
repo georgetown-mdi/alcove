@@ -317,9 +317,8 @@ export interface RunFailure {
   /** Set on a console run of an invitation created or accepted here whose way
    * on is to open its files again: the files refuse the new invitation the
    * inviter's start-over leads to, and the console runs a changed file only
-   * once it is opened. The inviter's seat opens them itself, in place of its
-   * start-over, and the acceptor's offers the start page in place of its other
-   * ways on. */
+   * once it is opened. Each seat opens them itself, in place of its start-over
+   * and of the acceptor's other ways on. */
   opensFilesAgain?: true;
   /** Set where the console no longer has the run, one started here
    * ({@link goneRunFailure}) or one a busy create re-attached to
@@ -748,21 +747,17 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     message: `The console did not start this exchange. ${SPLIT_RENDEZVOUS_RETAIN_ALERT.message}`,
   }),
   // A run refused over exchange files in the working folder that are not as
-  // its invitation, or its last run, left them. The inviter's seat opens them.
-  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: ({ seat }) =>
-    seat === "acceptor"
-      ? workingFolderHoldsExchangeFailure()
-      : {
-          category: "config",
-          title: "The files in your working folder may have changed",
-          message:
-            `The console did not start this exchange. The ${JOB_FILE_NAMES.config} ` +
-            `or ${JOB_FILE_NAMES.key} in your working folder is not as this ` +
-            "exchange left it, or the console restarted. To run what is there " +
-            "now, " +
-            `${GO_BACK_TO_EDITING}.`,
-          opensFilesAgain: true,
-        },
+  // its invitation, or its last run, left them.
+  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: () => ({
+    category: "config",
+    title: "The files in your working folder may have changed",
+    message:
+      `The console did not start this exchange. The ${JOB_FILE_NAMES.config} ` +
+      `or ${JOB_FILE_NAMES.key} in your working folder is not as this ` +
+      "exchange left it, or the console restarted. To run what is there now, " +
+      `${GO_BACK_TO_EDITING}.`,
+    opensFilesAgain: true,
+  }),
   [WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL]: () =>
     workingFolderHoldsExchangeFailure(
       "They belong to another invitation this console created or accepted.",
@@ -900,7 +895,7 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
  * ({@link keptWorkingFolderFilesSteps}); `whose` says what they belong to,
  * where that is known. The refusal names neither file, so both are named. */
 function workingFolderHoldsExchangeFailure(
-  whose?: string,
+  whose: string,
 ): JobCreateRefusalFailure {
   return {
     category: "config",

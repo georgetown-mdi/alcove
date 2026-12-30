@@ -1,4 +1,6 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
+
+import { useNavigate } from "@tanstack/react-router";
 
 import {
   MAKING_SIGNING_KEY,
@@ -41,6 +43,7 @@ import { AcceptorScreen } from "@exchange/AcceptorScreen";
 import { acceptOffersAllowedRelays } from "@exchange/acceptorScreenModel";
 import { deleteSftpConnection } from "@psi/jobClient/sftpAuthoringClient";
 import { fetchJobRendezvous } from "@psi/jobClient/workInputClient";
+import { fetchMountedConfiguration } from "@psi/jobClient/mountedConfigClient";
 import { fetchSignalingServer } from "@psi/jobClient/signalingServerClient";
 import { heldInvitationFragment } from "@exchange/invitationFile";
 import { offersSignedReceipts } from "@exchange/partnerSignsOfferModel";
@@ -52,6 +55,10 @@ import { RecoveredExchangePanel } from "./RecoveredExchangePanel";
 import { consoleAcceptPageReview } from "./consoleAcceptReview";
 import { useWorkingFolderSettings } from "./useWorkingFolderSettings";
 
+import {
+  CONFIGURATION_BUSY_HOLD,
+  fileNotOpenedLine,
+} from "./mountedConfiguration";
 import {
   CONSOLE_ACCEPTOR_SCREEN_INITIAL,
   consoleAcceptorScreenReducer,
@@ -69,10 +76,12 @@ import { ConsoleAcceptorReviewStep } from "./ConsoleAcceptorReviewStep";
 import { acceptedSignalingServer } from "./signalingServerModel";
 import { acceptorSftpLocator } from "./sftpConnectionForm";
 import { allowedRelaysCoveredKinds } from "./acceptRelayModel";
-import { consoleAcquiredCsv } from "./consoleAcquiredCsv";
+import { handOverEditedRun } from "./editedRunHandover";
+import { profiledCsv } from "./consoleAcquiredCsv";
 import { useConsoleAcceptorExchange } from "./useConsoleAcceptorExchange";
 import { usesSeparateFolders } from "./sftpConnectionChoice";
 
+import type { BackToEditing } from "./useOpenedConfiguration";
 import type { HeldSigningKeys } from "@exchange/heldSigningKeys";
 import type { KeptFileReviewState } from "@exchange/keptConfigurationReviewModel";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
@@ -363,13 +372,7 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
       type: "console-accept-committed",
       name,
       csvDelimiter: draft.csvDelimiter,
-      acquired: consoleAcquiredCsv({
-        fileName: consoleSource.name,
-        sizeBytes: consoleSource.sizeBytes,
-        columns: consoleSource.columns,
-        rowCount: consoleSource.rowCount,
-        dateInputFormats: consoleSource.dateInputFormats,
-      }),
+      acquired: profiledCsv(consoleSource),
     });
     draft.goToStep("columns");
   }
@@ -421,6 +424,36 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
     };
   });
   const exchange = useConsoleAcceptorExchange(launch);
+
+  // From a stopped run whose way on is the file. Only the create screen edits
+  // and runs a file as it is, so once the file opened the run is left for that
+  // screen, with what was read and the input file. The run stays where the
+  // file did not open, or where this screen shows another run or step by then.
+  const navigate = useNavigate();
+  const stoppedRun = step === "launched" ? exchange.failure : undefined;
+  const stoppedRunNow = useRef(stoppedRun);
+  useEffect(() => {
+    stoppedRunNow.current = stoppedRun;
+    return () => {
+      stoppedRunNow.current = undefined;
+    };
+  });
+  const [readingFile, setReadingFile] = useState(false);
+  const backToEditing: BackToEditing = async (label) => {
+    if (stoppedRun === undefined || consoleSource === undefined) return;
+    setReadingFile(true);
+    const answer = await fetchMountedConfiguration();
+    setReadingFile(false);
+    if (stoppedRunNow.current !== stoppedRun) return;
+    if (answer.kind !== "opened") return fileNotOpenedLine(answer, label);
+    handOverEditedRun({
+      answer,
+      file: consoleSource,
+      delimiter: draft.delimiterChoice,
+    });
+    exchange.abandonRun();
+    void navigate({ to: "/exchange" });
+  };
 
   // The operator authored an in-console SFTP connection to the partner's server
   // (its credential-free projection): hold it so launch unblocks. The connection
@@ -564,6 +597,8 @@ function ConsoleInvitationScreen({ encoded }: { encoded: string | undefined }) {
           reattached={exchange.reattached}
           reattaching={exchange.reattaching}
           peerTimeoutMs={launch?.options?.peerTimeoutMs}
+          backToEditing={backToEditing}
+          readHeldReason={readingFile ? CONFIGURATION_BUSY_HOLD : undefined}
           onPartnerCertificateAnswered={exchange.partnerCertificateAnswered}
         />
       )}

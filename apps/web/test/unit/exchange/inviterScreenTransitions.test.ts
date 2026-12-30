@@ -7,6 +7,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import {
   CONSOLE_INVITER_SCREEN_INITIAL,
   consoleInviterScreenReducer,
+  consoleInviterScreenStart,
   openedTermsStanding,
 } from "@console/consoleInviterScreenModel";
 import {
@@ -123,8 +124,8 @@ function fieldsNotSet<TState extends object>(held: TState, initial: TState) {
 }
 
 /** An SFTP `alcove.yaml` opened by the console. */
-const answerWith = (tokenMaxAgeDays?: number): ConsoleInviterScreenAction => ({
-  type: "mounted-configuration-read",
+const answerWith = (tokenMaxAgeDays?: number) => ({
+  type: "mounted-configuration-read" as const,
   answer: {
     kind: "opened",
     document: {
@@ -135,7 +136,10 @@ const answerWith = (tokenMaxAgeDays?: number): ConsoleInviterScreenAction => ({
     },
     carriedThrough: [],
     warnings: [],
-  } satisfies MountedConfigurationAnswer,
+  } satisfies MountedConfigurationAnswer as Extract<
+    MountedConfigurationAnswer,
+    { kind: "opened" }
+  >,
 });
 
 describe("the web app's screen after one action", () => {
@@ -655,6 +659,45 @@ describe("the console's screen over an opened configuration", () => {
     const again = reduce(opened(), answerWith());
     expect(again).toMatchObject(NOTHING_PLACED);
     expect(again.receipts.maxAgeEnabled).toBe(false);
+  });
+
+  test("a stopped accept's file starts the screen as reading it here does", () => {
+    const delimiter = { option: "|", other: "" } as const;
+    const { answer } = answerWith(45);
+    const file = profileOf(HELD_CSV);
+    const start = consoleInviterScreenStart({ answer, file, delimiter });
+    expect(start).toEqual(
+      reduce(
+        CONSOLE_INVITER_SCREEN_INITIAL,
+        { type: "delimiter-chosen", choice: delimiter },
+        {
+          type: "console-file-seeded",
+          source: file,
+          delimiter: "|",
+          acquired: start.acquired!,
+          editor: editorFromCsv("", start.acquired!),
+        },
+        answerWith(45),
+      ),
+    );
+    expect(start.acquired?.columns).toEqual(HELD_CSV.columns);
+    expect(start.mountedConfiguration.status).toBe("opened");
+  });
+
+  test("a stopped accept's file holds only the credentials the console says it does", () => {
+    const { answer } = answerWith();
+    const file = profileOf(HELD_CSV);
+    const delimiter = CONSOLE_INVITER_SCREEN_INITIAL.delimiterChoice;
+    const start = (suppliedCredentials?: Array<string>) =>
+      consoleInviterScreenStart({
+        answer: { ...answer, suppliedCredentials },
+        file,
+        delimiter,
+      }).mountedConfiguration;
+    expect(start(["password"])).toMatchObject({
+      suppliedCredentials: ["password"],
+    });
+    expect(start()).not.toHaveProperty("suppliedCredentials");
   });
 
   test("closing it keeps nothing of it", () => {

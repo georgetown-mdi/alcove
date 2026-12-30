@@ -4,14 +4,12 @@ import { page } from "vitest/browser";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
 import {
+  TRUSTED_FILE_CHANGED_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
-  trustedFileChangedStep,
 } from "@console/partnerCertificateRefusal";
 
 import { expectAnswerFocused, failureControlNames } from "./failureArea";
 import { expectConsole } from "./expectedConsole";
-
-import type { ExchangeSeat } from "@exchange/exchangeRun";
 
 /** The terminal of a run whose partner presented a certificate other than the
  * pin. */
@@ -32,14 +30,11 @@ const CHECK_THE_PIN =
   "fingerprint was not written. Check that signing.partner_fingerprint in " +
   "the alcove.yaml there is the fingerprint your partner gives you, then ";
 
-/** The end of the text for a run of the opened file, of an invitation created
- * here, and of one accepted here. */
+/** The end of the text for a run of the opened file, and of an invitation
+ * created or accepted here. */
 const ENDING = {
   opened: "choose Try again.",
-  created: 'choose "Go back to editing".',
-  accepted:
-    "discard this run on the start page, choose Create an invitation there, " +
-    'and choose "Open configuration in my folder".',
+  setUpHere: 'choose "Go back to editing".',
 };
 
 /** Expect the refusal on the devtools console, and answer its trust, over the
@@ -80,10 +75,9 @@ export async function expectChangedPartnerPin(
 /** {@link expectChangedPartnerPin} for a run of an invitation created or
  * accepted here whose trust was answered `trusted-file-changed`. */
 export async function expectTrustOverChangedFile(
-  seat: ExchangeSeat,
   actions: ReadonlyArray<string>,
 ): Promise<void> {
-  await expectTrustAnswered(trustedFileChangedStep(seat), actions);
+  await expectTrustAnswered(TRUSTED_FILE_CHANGED_STEP, actions);
 }
 
 async function expectTrustAnswered(

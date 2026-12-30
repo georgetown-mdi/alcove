@@ -166,7 +166,6 @@ export function ConsoleInviterExchangeSection({
               failure.partnerCertificate !== undefined && (
                 <PartnerCertificateTrust
                   jobId={jobId}
-                  seat="inviter"
                   refused={failure.partnerCertificate}
                   answer={failure.partnerCertificateAnswer}
                   openedRun={failure.openedConfigurationRun === true}

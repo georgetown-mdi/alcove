@@ -179,6 +179,17 @@ async function refusalOf(
     .catch((error: unknown) => error);
 }
 
+/** The refusal of a run over an accepted pair whose files changed since. */
+const CHANGED_PAIR = {
+  name: "WorkingFolderFilesRefusedError",
+  fault: "present",
+  heldByConsoleExchange: false,
+};
+
+function expectChangedPair(refusal: unknown): void {
+  expect(refusal).toMatchObject(CHANGED_PAIR);
+}
+
 describe("when the run starts", () => {
   test("the pair is written owner-only into the working folder and the CLI runs on it", async () => {
     const argvFile = path.join(scratchDir("webrtc-argv"), "argv.json");
@@ -640,7 +651,41 @@ describe("before the handshake", () => {
       kind: "trusted-file-changed",
     });
     await discard(manager, id);
-    expect(await refusalOf(manager)).toBeInstanceOf(InvitationNotHeldError);
+    expectChangedPair(await refusalOf(manager));
+  });
+
+  // The page of an accepted run holds no opened configuration, so nothing of
+  // its own holds this write after a read it got no answer to.
+  test.each(["before", "after"] as const)(
+    "a trust writes the pin alone into an alcove.yaml edited %s a read the page got no answer to",
+    async (edited) => {
+      const { manager, dataRoot, id } = await certificateRefusedRun();
+      const readUnanswered = () =>
+        expect(manager.openMountedConfiguration().present).toBe(true);
+      if (edited === "after") readUnanswered();
+      const written = fs.readFileSync(configPathIn(dataRoot), "utf8");
+      const edit =
+        "# the operator's note\n" +
+        written.replace("Accepting Org", "Renamed Org # by hand");
+      expect(edit).toContain("Renamed Org # by hand");
+      fs.writeFileSync(configPathIn(dataRoot), edit);
+      if (edited === "before") readUnanswered();
+      expect(await manager.trustPresentedPartnerCertificate(id)).toEqual({
+        kind: "trusted-file-changed",
+      });
+      expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(
+        edit.replace(ADOPTED_FINGERPRINT, PRESENTED_FINGERPRINT),
+      );
+    },
+  );
+
+  test("a trust leaves an alcove.yaml that cannot be read as it is", async () => {
+    const { manager, dataRoot, id } = await certificateRefusedRun();
+    const broken = `${fs.readFileSync(configPathIn(dataRoot), "utf8")}broken: [\n`;
+    fs.writeFileSync(configPathIn(dataRoot), broken);
+    const answer = await manager.trustPresentedPartnerCertificate(id);
+    expect(answer.kind).toBe("pin-changed");
+    expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(broken);
   });
 
   test("a pin changed since the run is not written over, and the accepted pair's retry is refused", async () => {
@@ -655,7 +700,7 @@ describe("before the handshake", () => {
       kind: "pin-changed",
     });
     await discard(manager, id);
-    expect(await refusalOf(manager)).toBeInstanceOf(InvitationNotHeldError);
+    expectChangedPair(await refusalOf(manager));
   });
 
   test("a retry runs over the pair the run changed without rotating the key", async () => {
@@ -833,7 +878,7 @@ describe("the run's allowed relays", () => {
       manager.createJob(
         validWebrtcAcceptanceIntent({ allowedRelays: ["other.example.org"] }),
       ),
-    ).rejects.toBeInstanceOf(InvitationNotHeldError);
+    ).rejects.toMatchObject(CHANGED_PAIR);
     expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(noted);
   });
 });
@@ -1145,12 +1190,19 @@ describe("after the handshake", () => {
       // The run's start took the invitation, so it is not held to accept
       // again.
       const refusal = await refusalOf(manager);
-      expect(refusal).toBeInstanceOf(InvitationNotHeldError);
+      expectChangedPair(refusal);
       expect(manager.occupiedSlotId()).toBeNull();
       expect(fs.readFileSync(configPathIn(dataRoot), "utf8")).toBe(config);
       expect(fs.readFileSync(keyPathIn(dataRoot), "utf8")).toBe(key);
     },
   );
+
+  test("a retry once the accepted pair is gone from the folder is refused as an invitation not held", async () => {
+    const { manager, dataRoot } = await afterRotatedRun();
+    fs.rmSync(configPathIn(dataRoot));
+    fs.rmSync(keyPathIn(dataRoot));
+    expect(await refusalOf(manager)).toBeInstanceOf(InvitationNotHeldError);
+  });
 
   test("a retry after the console restarts runs alcove accept over the pair, whose refusal leaves it as it is", async () => {
     const { dataRoot } = await afterRotatedRun();
