@@ -2749,7 +2749,8 @@ describe("the open configuration over the files it is derived across", () => {
 
   const NOT_SAVED_OVER_UNCERTAIN_STEPS =
     "These steps may not show what alcove.yaml holds, so nothing was saved. " +
-    'Choose "Go back to editing" to read it again.';
+    'Choose "Go back to editing" to read it again. Changes on the steps that ' +
+    "are not saved are lost.";
   const NOT_MADE_OVER_UNCERTAIN_STEPS =
     "These steps may not show what alcove.yaml holds, so no update was made. " +
     'Choose "Go back to editing" to read it again.';

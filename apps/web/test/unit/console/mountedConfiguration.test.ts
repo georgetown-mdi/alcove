@@ -15,6 +15,8 @@ import {
   OPENED_SIGNALING_SERVER_NOTE,
   RELAY_ENROLLMENT_NOTICE,
   RELAY_OWNER_ENROLLMENT_NOTICE,
+  REOPEN_CONFIGURATION_HINT,
+  SAVE_OVER_OTHER_FILE_MESSAGE,
   SETTINGS_SAVED_REOPEN_REFUSED,
   USE_FILE_IDENTITY_LABEL,
   carriedThroughNotice,
@@ -1350,4 +1352,11 @@ describe("an opened configuration whose key file would refuse its run", () => {
     expect(runsOpenedConfiguration(state)).toBe(true);
     expect(runsOpenedConfiguration(MOUNTED_CONFIGURATION_UNREAD)).toBe(false);
   });
+});
+
+test.each([
+  ["the line beside Go back to editing", REOPEN_CONFIGURATION_HINT],
+  ["a save the page refuses", SAVE_OVER_OTHER_FILE_MESSAGE],
+])("%s says that unsaved changes on the steps are lost", (_where, text) => {
+  expect(text).toContain("Changes on the steps that are not saved are lost.");
 });

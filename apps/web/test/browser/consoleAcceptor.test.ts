@@ -92,6 +92,7 @@ import {
   expectReattachedRunLeftForStartPage,
   failedEvents,
   forgetOwnRun,
+  lapseInvitation,
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
@@ -912,6 +913,39 @@ describe("console acceptor once the invitation is accepted", () => {
       invitationReference: refused.invitationReference,
       options: { retainFiles: true },
     });
+  });
+
+  test("a run whose accepted invitation expired offers a fresh one, and says nothing of trying again", async () => {
+    expectConsole("error", "RelayedTerminalError: the server refused");
+    const api = stubServerJobAccept({ jobStatus: "failed" });
+    window.location.hash = await encodeToken(WEBRTC_ENDPOINT);
+    app.render(createElement(ConsoleAcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    lapseInvitation();
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the server refused",
+      cause: { kind: "turn-key-refused", provider: "cloudflare", status: 404 },
+    });
+    api.closeEvents();
+
+    await expect
+      .element(failureBox())
+      .toMatchTextContent(
+        "This invitation has expired, so this exchange cannot be tried " +
+          "again. Ask your partner for a new invitation, then choose Start " +
+          "over with a fresh invitation to accept it.",
+      );
+    expect(failureBox().element().textContent).not.toMatch(/try again/i);
+    await expect
+      .element(page.getByText(CONSOLE_FRESH_INVITATION_BODY))
+      .toBeInTheDocument();
+    expect(failureControlNames()).toEqual([
+      "Start over with a fresh invitation",
+    ]);
   });
 
   test("starting over after a run says the accepted invitation's files stay", async () => {

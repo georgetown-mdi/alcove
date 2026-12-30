@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   InviterExchangeSection,
   REPLACE_INVITATION_BODY,
+  inviterRetryOffered,
 } from "@exchange/InviterExchangeSection";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SharedFolderPartnerNote } from "@exchange/SharedFolderPartnerNote";
@@ -24,12 +25,12 @@ import type { ConsoleRunStanding } from "./useConsoleRunParts";
 import type { InviterExchangeSectionProps } from "@exchange/InviterExchangeSection";
 import type { PartnerCertificateTrustEnding } from "@psi/jobClient/partnerCertificateTrustClient";
 
+const MOVE_FILES_FIRST = `Before you create the new one, ${moveOutOfWorkingFolderStep()}.`;
+
 /** {@link REPLACE_INVITATION_BODY} on the console, whose invitation's files
  * stay in the working folder, where `alcove invite` refuses to create the
  * next invitation over them. */
-export const CONSOLE_REPLACE_INVITATION_BODY =
-  `${REPLACE_INVITATION_BODY} Before you create the new one, ` +
-  `${moveOutOfWorkingFolderStep()}.`;
+export const CONSOLE_REPLACE_INVITATION_BODY = `${REPLACE_INVITATION_BODY} ${MOVE_FILES_FIRST}`;
 
 /**
  * The inviter's run section on the console: {@link InviterExchangeSection} with
@@ -127,6 +128,9 @@ export function ConsoleInviterExchangeSection({
 
   const opensFiles =
     failure?.reopensConfiguration === true || failure?.opensFilesAgain === true;
+  const lapsed =
+    failure?.retry === "offered" &&
+    !inviterRetryOffered(section.invitation, failure);
 
   return (
     <InviterExchangeSection
@@ -142,6 +146,7 @@ export function ConsoleInviterExchangeSection({
         failure !== undefined && (
           <>
             {lostRunSteps}
+            {lapsed && failure.runGone !== true && <p>{MOVE_FILES_FIRST}</p>}
             {failure.termsChange !== undefined && (
               <TermsChangeRecovery
                 termsChange={failure.termsChange}
@@ -183,7 +188,7 @@ export function ConsoleInviterExchangeSection({
       }
       afterRetry={relayCheckOffered && <RelayCheckPanel />}
       startOverLabel={continuesOpenedExchange ? "Start over" : undefined}
-      startOverWithheld={termsApplied || opensFiles}
+      startOverWithheld={termsApplied || (opensFiles && !lapsed)}
       beforeInvitation={
         <>
           {waiting &&

@@ -93,6 +93,7 @@ import {
   expectReattachedRunLeftForStartPage,
   failedEvents,
   forgetOwnRun,
+  lapseInvitation,
   loseOwnRunEvents,
 } from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
@@ -2907,6 +2908,53 @@ describe("console inviter run teardown and abandonment", () => {
         .toBeInTheDocument();
     },
   );
+
+  test("a run set up here whose invitation expired offers starting over, and says nothing of trying again", async () => {
+    expectConsole("error", "RelayedTerminalError: the server refused");
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachRunningRun(api);
+    lapseInvitation();
+    api.setJobStatus("failed");
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the server refused",
+      cause: {
+        kind: "sftp-server-unreachable",
+        host: "dr.example.gov",
+        port: 2222,
+        failure: "no-connection",
+        code: "ECONNREFUSED",
+      },
+    });
+    api.closeEvents();
+
+    await expect
+      .element(failureBox())
+      .toMatchTextContent(
+        "Your invitation has expired, so this exchange cannot be tried " +
+          "again. Choose Start over with a fresh invitation and send your " +
+          "partner the new invitation.",
+      );
+    expect(failureBox().element().textContent).not.toMatch(/try again/i);
+    await expect
+      .element(page.getByText(/^Before you create the new one, move /))
+      .toBeVisible();
+    expect(failureControlNames()).toEqual([
+      REOPEN_CONFIGURATION_LABEL,
+      "Start over with a fresh invitation",
+    ]);
+    await page
+      .getByRole("button", { name: "Start over with a fresh invitation" })
+      .click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Review & create");
+  });
 
   test("alcove.yaml changed after a stop, then tried again, goes back to editing", async () => {
     expectConsole(

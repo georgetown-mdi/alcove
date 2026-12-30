@@ -168,12 +168,13 @@ export const REOPEN_CONFIGURATION_LABEL = "Go back to editing";
  * file than the steps show. */
 export const SAVE_OVER_OTHER_FILE_MESSAGE =
   "These steps may not show what alcove.yaml holds, so nothing was saved. " +
-  `Choose "${REOPEN_CONFIGURATION_LABEL}" to read it again.`;
+  `Choose "${REOPEN_CONFIGURATION_LABEL}" to read it again. Changes on the ` +
+  "steps that are not saved are lost.";
 
 /** What {@link REOPEN_CONFIGURATION_LABEL} does on a stopped run. */
 export const REOPEN_CONFIGURATION_HINT =
-  "Reads alcove.yaml again, with any changes you made in it. Your input file " +
-  "stays chosen.";
+  "Reads alcove.yaml again, with any changes you made in it. Changes on the " +
+  "steps that are not saved are lost. Your input file stays chosen.";
 
 /** How a stopped run takes an edited `alcove.yaml` on the screen that offers
  * {@link REOPEN_CONFIGURATION_LABEL}, as the start of a clause. */
