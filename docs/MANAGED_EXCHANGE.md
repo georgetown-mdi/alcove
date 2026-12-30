@@ -625,8 +625,8 @@ still writes its files. Where the browser asks again for folder
 access, the re-run asks for edit access before it reads its input, and declining
 stops the run before it connects. Where the folder does not take a file, the
 completion screen says so, and nothing is kept in the browser: if you had left
-the page, results the folder did not take are lost, and the exchange's page does
-not say so at your next visit.
+the page without downloading them, results the folder did not take are lost, and
+the exchange's page does not say so at your next visit.
 
 ### The between-visit notification
 

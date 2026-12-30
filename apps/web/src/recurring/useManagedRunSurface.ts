@@ -577,8 +577,8 @@ export function useManagedRunSurface(
           if (results?.kind === "ungranted" || results?.kind === "write-failed")
             log.error(
               `managed exchange ${launched.id}: the run's page was left and ` +
-                `the working folder did not take the run's results, so they ` +
-                `are kept nowhere; the run itself completed:`,
+                `the working folder did not take the run's results, and this ` +
+                `browser kept no copy of them; the run itself completed:`,
               results.kind === "ungranted" ? results.state : results.error,
             );
           await noteRecordAfterTeardown(writes.record);

@@ -47,7 +47,7 @@ const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
 const RUN_AT = "2026-03-01T14:00:00.000Z";
 const LABEL = "Riverbend quarterly";
 const RESULTS_LOST_LOG =
-  "the working folder did not take the run's results, so they are kept nowhere";
+  "the working folder did not take the run's results, and this browser kept no copy of them";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -673,7 +673,7 @@ describe("the heading of a finished count-only run", () => {
 
 describe("an attended run whose surface is torn down during the folder write", () => {
   // A write already under way when the operator leaves still lands, and the
-  // surface it belonged to is not updated or reported on afterwards.
+  // surface it belonged to is not updated afterwards.
   async function tearDownDuringWrite(
     folder: FileSystemDirectoryHandle,
   ): Promise<void> {

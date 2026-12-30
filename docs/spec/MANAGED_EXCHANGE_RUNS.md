@@ -628,7 +628,7 @@ did not land. It leaves no entry here, neither the results nor a written note:
 the operator is present, holds the download, and has read the outcome. Leaving
 the page stops a run that is still exchanging; one that had already finished
 exchanging still writes its results to the folder. Where that write does not
-land, the results are kept nowhere, and only the diagnostic log says so: no shape
+land, the browser keeps no copy of the results, and only the diagnostic log says so: no shape
 of entry below states that a folder refused results this browser was not asked to
 keep. An
 attended run of an exchange holding no grant writes nothing and offers the
