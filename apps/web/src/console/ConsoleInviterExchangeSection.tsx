@@ -3,12 +3,12 @@ import { useEffect, useState } from "react";
 import {
   InviterExchangeSection,
   REPLACE_INVITATION_BODY,
-  inviterRetryOffered,
 } from "@exchange/InviterExchangeSection";
-import { FRESH_INVITATION_REMEDY } from "@exchange/runFailure";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SharedFolderPartnerNote } from "@exchange/SharedFolderPartnerNote";
 import { awaitingPartner } from "@exchange/exchangeRun";
+import { invitationUsable } from "@psi/formatting";
+import { mintedInvitation } from "@psi/invitation";
 import styles from "@styles/app.module.css";
 
 import { BackToEditingButton } from "./ReopenConfigurationButton";
@@ -127,15 +127,11 @@ export function ConsoleInviterExchangeSection({
     setTermsApplied(false);
   }, [failure]);
 
-  const lapsed =
-    failure?.retry === "offered" &&
-    !inviterRetryOffered(section.invitation, failure);
-  // Starting over keeps the settings, so what stopped a lapsed run is
-  // corrected there.
   const opensFiles =
-    !lapsed &&
-    (failure?.reopensConfiguration === true ||
-      failure?.opensFilesAgain === true);
+    failure?.reopensConfiguration === true || failure?.opensFilesAgain === true;
+  const minted = mintedInvitation(section.invitation);
+  const expired =
+    minted !== undefined && !invitationUsable(minted.expires, new Date());
 
   return (
     <InviterExchangeSection
@@ -187,11 +183,11 @@ export function ConsoleInviterExchangeSection({
                 folder={parts.discardFolder}
               />
             )}
-            {lapsed && failure.runGone !== true && (
+            {opensFiles && expired && failure.runGone !== true && (
               <p>
-                Your invitation has expired, so trying again or going back to
-                editing will not help. {FRESH_INVITATION_REMEDY.inviter}{" "}
-                {MOVE_FILES_FIRST}
+                Your invitation has expired. If your partner has not joined this
+                exchange yet, choose Start over with a fresh invitation and send
+                your partner the new invitation. {MOVE_FILES_FIRST}
               </p>
             )}
           </>
@@ -199,7 +195,7 @@ export function ConsoleInviterExchangeSection({
       }
       afterRetry={relayCheckOffered && <RelayCheckPanel />}
       startOverLabel={continuesOpenedExchange ? "Start over" : undefined}
-      startOverWithheld={termsApplied || opensFiles}
+      startOverWithheld={termsApplied || (opensFiles && !expired)}
       beforeInvitation={
         <>
           {waiting &&

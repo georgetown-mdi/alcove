@@ -2909,20 +2909,8 @@ describe("console inviter run teardown and abandonment", () => {
     },
   );
 
-  test("a run set up here whose invitation expired keeps its message and offers starting over alone", async () => {
-    expectConsole("error", "RelayedTerminalError: the server refused");
-    const api = stubJobApi({
-      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
-    });
-    app.render(createElement(ConsoleInviterScreen));
-    await reachRunningRun(api);
-    lapseInvitation();
-    api.setJobStatus("failed");
-    api.emitEvent({
-      v: 1,
-      type: "error",
-      category: "exchange",
-      message: "the server refused",
+  test.each([
+    {
       cause: {
         kind: "sftp-server-unreachable",
         host: "dr.example.gov",
@@ -2930,30 +2918,53 @@ describe("console inviter run teardown and abandonment", () => {
         failure: "no-connection",
         code: "ECONNREFUSED",
       },
-    });
-    api.closeEvents();
+      kept: "dr.example.gov port 2222",
+    },
+    {
+      cause: { kind: "sftp-folder-missing", path: "/exchange" },
+      kept: "Ask your partner or the server's administrator which folder to use.",
+    },
+  ])(
+    "$cause.kind on a run set up here whose invitation expired offers both ways on",
+    async ({ cause, kept }) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const api = stubJobApi({
+        sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+      });
+      app.render(createElement(ConsoleInviterScreen));
+      await reachRunningRun(api);
+      lapseInvitation();
+      api.setJobStatus("failed");
+      api.emitEvent({
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the server refused",
+        cause,
+      });
+      api.closeEvents();
 
-    await expect
-      .element(failureBox())
-      .toMatchTextContent("dr.example.gov port 2222");
-    await expect
-      .element(await failureArea())
-      .toMatchTextContent(
-        "Your invitation has expired, so trying again or going back " +
-          "to editing will not help. Choose Start over with a fresh " +
-          "invitation and send your partner the new invitation. Before " +
-          "you create the new one, move ",
-      );
-    expect(failureControlNames()).toEqual([
-      "Start over with a fresh invitation",
-    ]);
-    await page
-      .getByRole("button", { name: "Start over with a fresh invitation" })
-      .click();
-    await expect
-      .element(page.getByRole("heading", { level: 1 }))
-      .toMatchTextContent("Review & create");
-  });
+      await expect.element(failureBox()).toMatchTextContent(kept);
+      await expect
+        .element(await failureArea())
+        .toMatchTextContent(
+          "Your invitation has expired. If your partner has not joined this " +
+            "exchange yet, choose Start over with a fresh invitation and " +
+            "send your partner the new invitation. Before you create the " +
+            "new one, move ",
+        );
+      expect(failureControlNames()).toEqual([
+        REOPEN_CONFIGURATION_LABEL,
+        "Start over with a fresh invitation",
+      ]);
+      await page
+        .getByRole("button", { name: "Start over with a fresh invitation" })
+        .click();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent("Review & create");
+    },
+  );
 
   test("alcove.yaml changed after a stop, then tried again, goes back to editing", async () => {
     expectConsole(

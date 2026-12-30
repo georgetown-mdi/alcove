@@ -283,7 +283,6 @@ export function forgetOwnRun({
   invitationLapses = false,
 } = {}): void {
   expectConsole("error", /^JobApiRequestError: .*404/);
-  if (invitationLapses) onTestFinished(() => void vi.useRealTimers());
   const answer = window.fetch.bind(window);
   let starts = 0;
   vi.stubGlobal(
@@ -297,10 +296,8 @@ export function forgetOwnRun({
         !url.startsWith("/api/jobs/job-7")
       )
         return answer(input, init);
-      if (invitationLapses && url === "/api/jobs/job-7/events") {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(Date.now() + 365 * 24 * 60 * 60 * 1000);
-      }
+      if (invitationLapses && url === "/api/jobs/job-7/events")
+        lapseInvitation();
       return Promise.resolve(
         folderLeft && url === "/api/jobs/job-7/folder"
           ? new Response(

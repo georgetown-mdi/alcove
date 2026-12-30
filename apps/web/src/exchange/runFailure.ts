@@ -673,7 +673,7 @@ const TERMS_DIFFERENCE_STEP: Record<ExchangeSeat, string> = {
  * inviter and asked for by the acceptor. Each names the control its seat's
  * alert offers.
  */
-export const FRESH_INVITATION_REMEDY: Record<ExchangeSeat, string> = {
+const FRESH_INVITATION_REMEDY: Record<ExchangeSeat, string> = {
   inviter:
     "Choose Start over with a fresh invitation and send your partner the new " +
     "invitation.",
