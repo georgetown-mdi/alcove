@@ -195,9 +195,10 @@ sign-in** on the exchange's page.
   read it, so a private key file is safer.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
-  does an import that changes the server, its port or the username. If another
-  tab changes one of those after you type a password or open a key file, the
-  run stops before it signs in and asks you to check them and give it again.
+  does an import that changes the server, its port or the username, or both the
+  SFTP relay and the server's key. If another tab makes such a change after you
+  type a password or open a key file, the run stops before it signs in and asks
+  you to check them and give it again.
 - **It stays in this browser.** Saving an exchange after a run does not save
   what that run signed in with, and a backup and an export never hold it. An
   imported exchange asks for it. An imported `alcove.yaml` that names its own

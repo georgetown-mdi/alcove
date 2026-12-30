@@ -12,6 +12,13 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import {
+  IMPORTED_SIGN_IN_TEXT,
+  NO_SAVED_SIGN_IN_TEXT,
+  REMEMBER_SIGN_IN_LABEL,
+  SAVED_SIGN_IN_TEXT,
+  SFTP_SIGN_IN_HEADING,
+} from "@recurring/ManagedSftpSignIn";
+import {
   MANAGED_EXCHANGE_DB_NAME,
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
   MANAGED_EXCHANGE_LOCAL_STORE_NAME,
@@ -23,12 +30,6 @@ import {
   replaceManagedExchangeFromImport,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
-import {
-  NO_SAVED_SIGN_IN_TEXT,
-  REMEMBER_SIGN_IN_LABEL,
-  SAVED_SIGN_IN_TEXT,
-  SFTP_SIGN_IN_HEADING,
-} from "@recurring/ManagedSftpSignIn";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
@@ -705,6 +706,26 @@ describe("a saved exchange's SFTP sign-in", () => {
     2 * RUN_TEST_TIMEOUT_MS,
   );
 
+  test("asks again once an import changes both the relay and the server's key", async () => {
+    const record = await createManagedExchange(
+      offlineExchange(undefined, { hostKeyFingerprint: PINS[0] }),
+    );
+    await rememberManagedSftpCredential(record, { password: PASSWORD });
+    await replaceFromImport(
+      record,
+      buildManagedExchangeRecord({
+        ...offlineExchange(undefined, { hostKeyFingerprint: PINS[1] }),
+        sftpRelayUrl: "wss://other-relay.invalid/sftp",
+      }),
+    );
+    await openPage(record.id);
+    await expect
+      .element(page.getByText(IMPORTED_SIGN_IN_TEXT))
+      .toBeInTheDocument();
+    await expect.element(passwordField()).toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toBeUndefined();
+  });
+
   test("holds a run while a replacement is begun and not given", async () => {
     const record = await createManagedExchange({
       ...offlineExchange(),
@@ -843,9 +864,13 @@ describe("a saved exchange's SFTP sign-in", () => {
   });
 });
 
+/** Two server keys, by fingerprint. */
+const PINS = [`SHA256:${"k".repeat(43)}`, `SHA256:${"w".repeat(43)}`];
+
 /** A saved SFTP exchange whose relay no test reaches. */
 function offlineExchange(
   host = "sftp.example.org",
+  pinned: { hostKeyFingerprint?: string } = {},
 ): Parameters<typeof createManagedExchange>[0] {
   return {
     label: "",
@@ -856,6 +881,7 @@ function offlineExchange(
           host,
           path: "/exchange",
           username: "riverbend",
+          ...pinned,
         },
       },
       linkageTerms: getDefaultLinkageTerms(

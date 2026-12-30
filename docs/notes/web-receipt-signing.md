@@ -104,7 +104,7 @@ The docs state this limit where they describe what a receipt proves.
 
 ### The facts
 
-- The browser key is created non-extractable, so no page or script can export or copy it (measured above; `CREDENTIAL_STORAGE.md:623-628` for the SFTP key's same rule).
+- The browser key is created non-extractable, so no page or script can export it (measured above; `CREDENTIAL_STORAGE.md:623-628` for the SFTP key's same rule).
 - Browser storage is lost without warning: Safari deletes a site's IndexedDB after about seven days of Safari use without an interaction on the site, `navigator.storage.persist()` is best-effort, storage pressure evicts, and clearing site data removes it (`docs/MANAGED_EXCHANGE.md:1365-1392`).
   The app already asks for persistent storage (`apps/web/src/psi/managed/managedExchangeStore.ts:226-240`).
 - The managed-exchange backup restores records and never a key (`CREDENTIAL_STORAGE.md:610-617`).

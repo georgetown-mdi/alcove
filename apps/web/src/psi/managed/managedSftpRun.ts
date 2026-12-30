@@ -21,7 +21,7 @@ import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHos
 import { serverRefusalRetry } from "../transport/serverRefusalRetry";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
-import { managedSftpRunTarget, sameSftpAccount } from "./managedExchangeRecord";
+import { managedSftpRunTarget, sameSftpServer } from "./managedExchangeRecord";
 import {
   managedSshCredential,
   readManagedSftpCredential,
@@ -100,7 +100,7 @@ async function runCredential(
   record: RunnableManagedExchangeRecord,
   given: GivenSftpSignIn | undefined,
 ): Promise<BrowserSshCredential> {
-  if (given !== undefined && !sameSftpAccount(given.givenFor, record))
+  if (given !== undefined && !sameSftpServer(given.givenFor, record))
     throw new ManagedSftpAccountChangedError();
   const read = await readManagedSftpCredential(record);
   switch (read.kind) {

@@ -857,15 +857,16 @@ choose to save it. The code is
   run that fails after that point leaves it saved. A server that accepts the
   sign-in and then starts no SFTP session does not count as having accepted it.
   `rememberManagedSftpCredential` writes only while the stored record still runs
-  over SFTP and signs in to the same host, port and username as the record the
-  page showed when it was given (`sameSftpAccount`). Saving an exchange after a one-off run writes none, and
-  neither does an import.
+  over SFTP and is for the same server as the record the page showed when it was
+  given (`sameSftpServer`, under Removal). Saving an exchange after a one-off
+  run writes none, and neither does an import.
 - **When it is read.** `openManagedSftpRunConnection`
   (`apps/web/src/psi/managed/managedSftpRun.ts`) signs in with what the person
   gave for the run, or else with what is stored, read in one transaction with the
   record. A given one travels with the record the page showed when it was given
   (`GivenSftpSignIn`), and the run is refused before it dials where the stored
-  record names another account than that one (`ManagedSftpAccountChangedError`).
+  record is for another server than that one by the same comparison
+  (`ManagedSftpAccountChangedError`).
   A stored one is refused where the stored record names another account than the
   record the run started from. So neither goes to a server it was not given for.
 - **Not in the record.** Neither the record, the export artifact nor the
@@ -877,8 +878,14 @@ choose to save it. The code is
   `deleteManagedExchange` deletes it in the same transaction as the record, and
   `clearManagedExchanges` clears every one. An import that replaces a stored
   record deletes it in the replace's transaction unless both records run over
-  SFTP here and sign in to the same host, port and username. An import that keeps
-  those and changes the pinned host key keeps it.
+  SFTP here, sign in to the same host, port and username, and do not differ in
+  both the relay they dial and the pinned host key (`sameSftpServer`): the relay
+  decides which server is reached and the pin whether it is accepted. An import
+  that changes one of the two keeps it. Pins differ where both records hold one
+  and the lists are not the same keys. Where the imported record holds none, a
+  person's run asks about the server's key and a scheduled one does not dial. A
+  limit: where only the imported record holds one, the sign-in is kept, and a
+  run sends it to the server with that key.
 - **What it exposes.** Script running in the application's origin, or anyone
   who opens the browser profile in the browser, can sign with a stored key, and
   can read a stored password. They cannot read a private key out through the

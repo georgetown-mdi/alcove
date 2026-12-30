@@ -41,7 +41,7 @@ export const REMEMBER_SIGN_IN_NOTE: Readonly<
   Record<SftpSignIn["method"], string>
 > = {
   "key-file":
-    "The browser does not let the saved key be exported, and the file and its passphrase are not saved.",
+    "Anyone who can open this browser profile can sign in with a saved key; the browser does not let it be exported, and the file and its passphrase are not saved.",
   password:
     "Anyone who can open this browser profile can read a saved password; a private key file is safer.",
 };

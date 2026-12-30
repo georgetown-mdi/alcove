@@ -283,6 +283,39 @@ export function sameSftpAccount(
   );
 }
 
+/** Whether a sign-in for `one`'s runs may go where `other`'s runs go: the same
+ * account ({@link sameSftpAccount}), and not both another relay and another
+ * pinned host key. The relay decides which server a run reaches and the pin
+ * whether it is accepted, so the two together can name another server under the
+ * same host. Pins are compared only where both records hold one. */
+export function sameSftpServer(
+  one: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+  other: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+): boolean {
+  const target = managedSftpRunTarget(one);
+  const otherTarget = managedSftpRunTarget(other);
+  if (
+    target === undefined ||
+    otherTarget === undefined ||
+    !sameSftpAccount(one, other)
+  )
+    return false;
+  if (new URL(target.relayUrl).href === new URL(otherTarget.relayUrl).href)
+    return true;
+  const pins = pinnedHostKeys(target);
+  const otherPins = pinnedHostKeys(otherTarget);
+  return (
+    pins.size === 0 ||
+    otherPins.size === 0 ||
+    (pins.size === otherPins.size &&
+      [...pins].every((pin) => otherPins.has(pin)))
+  );
+}
+
+function pinnedHostKeys({ connection }: ManagedSftpRunTarget): Set<string> {
+  return new Set([connection.server.hostKeyFingerprint ?? []].flat());
+}
+
 /** Whether `exchangeFile` runs over SFTP and names a credential, a reference
  * the command line reads and this browser does not. */
 export function sftpDocumentNamesCredential(
