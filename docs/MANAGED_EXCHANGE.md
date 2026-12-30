@@ -576,7 +576,7 @@ file.
 
 **The run's record goes in the folder too**, for a scheduled run and for one you
 start: the exchange record, its verification keys, and both parties' agreed
-terms, as `alcove-record-<time>.json`, `alcove-record-<time>.keys.json` and
+terms, as `alcove-record-<time>.json`, `alcove-record-<time>.keys.json`, and
 `alcove-record-<time>.terms.json`, the names the command line app uses. The
 results file and the receipt have the same time in their names. With that run's
 input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
@@ -594,8 +594,18 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
 - **Where the folder does not take all three files**, the run's results and its
   entry in the [accounting of disclosures](#the-accounting-of-disclosures) are
   kept as usual, and the exchange's page says so at your next visit. A run you
-  start says so when it ends. A scheduled run's keys are then lost, so its
-  record cannot be checked against its files.
+  start says so when it ends, or at your next visit where you had left its page.
+  A folder that already holds a file under one of the three names takes none of
+  them.
+- **When the keys are lost.** The keys are written first, so they are in the
+  folder where only the record or the terms failed. Where the keys did not reach
+  the folder, they are lost for a scheduled run, for a run you started that
+  stopped after sending, and for one whose page you left before downloading
+  them: this browser keeps no copy, so the run's record cannot be checked
+  against its files. A completed run whose page is still open offers them to
+  download.
+- **An app or browser closed while the files are being written** can leave only
+  some of them in the folder, and nothing on the exchange's page says so.
 
 **A signed receipt goes with the results.** A scheduled run of an exchange that
 signs receipts writes its signed receipt to the folder, named like its results,

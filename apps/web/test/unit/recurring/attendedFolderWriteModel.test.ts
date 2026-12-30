@@ -41,7 +41,7 @@ describe("the note beside a completed attended run's downloads", () => {
       message:
         "The results were also written to " +
         "alcove-results-riverbend-2026-03-01.csv in the folder you chose " +
-        "(Riverbend exchange). The run's record, its keys and the agreed " +
+        "(Riverbend exchange). The run's record, its keys, and the agreed " +
         "terms were written to that folder.",
     });
   });
@@ -54,7 +54,7 @@ describe("the note beside a completed attended run's downloads", () => {
     expect(note).toEqual({
       failed: false,
       message:
-        "The run's record, its keys and the agreed terms were written to the " +
+        "The run's record, its keys, and the agreed terms were written to the " +
         "folder you chose (Riverbend exchange).",
     });
   });
@@ -112,10 +112,10 @@ describe("the note beside a completed attended run's downloads", () => {
 
 describe("the note for a stopped attended run's record", () => {
   test("says where the record files went", () => {
-    expect(stoppedRunRecordNote(directoryName, RECORD)).toEqual({
+    expect(stoppedRunRecordNote(directoryName, RECORD, true)).toEqual({
       failed: false,
       message:
-        "The run's record, its keys and the agreed terms were written to the " +
+        "The run's record, its keys, and the agreed terms were written to the " +
         "folder you chose (Riverbend exchange).",
     });
   });
@@ -123,12 +123,22 @@ describe("the note for a stopped attended run's record", () => {
   test.each(FAILURES)(
     "points at the accounting rather than a download: $cause",
     ({ delivery, cause, remedy }) => {
-      const note = stoppedRunRecordNote(directoryName, delivery);
+      const note = stoppedRunRecordNote(directoryName, delivery, true);
       expect(note.failed).toBe(true);
       expect(note.message).toContain(cause);
       expect(note.message).toContain("accounting of disclosures");
       expect(note.message).not.toContain("Download");
       expect(note.message.toLowerCase()).toContain(remedy);
+
+      const unfiled = stoppedRunRecordNote(directoryName, delivery, false);
+      expect(unfiled.failed).toBe(true);
+      expect(unfiled.message).toBe(
+        note.message.replace(
+          " The accounting of disclosures shows what the run disclosed.",
+          "",
+        ),
+      );
+      expect(unfiled.message).not.toContain("accounting");
     },
   );
 });

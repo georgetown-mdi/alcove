@@ -15,11 +15,14 @@ import {
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
+  clearParkedResults,
+  recordRunRecordNotWritten,
+} from "@psi/parkedResultsStore";
+import {
   dropMayHaveSentRun,
   fileUnfiledDisclosures,
   readUnfiledDisclosures,
 } from "@psi/unfiledDisclosureStore";
-import { clearParkedResults } from "@psi/parkedResultsStore";
 import { exportManagedBackup } from "@psi/managed/managedExchangeExport";
 import { resetDisclosureAccounting } from "@psi/disclosureAccountingStore";
 import { routeConfirmationReply } from "@psi/managed/managedFailureConfirmation";
@@ -410,7 +413,7 @@ export function useManagedRunSurface(
       // run's own bookkeeping stamp cannot be in it. A rejected read, or one that
       // finds no record, leaves the surface's held record standing in for this run.
       let launched: RunnableManagedExchangeRecord = record;
-      const disclosed: { audit?: BuiltExchangeRecord } = {};
+      const disclosed: { audit?: BuiltExchangeRecord; filed?: boolean } = {};
       // Every run that disclosed leaves its record in the folder, one whose
       // surface was torn down included.
       const writeRecord = async (): Promise<
@@ -424,6 +427,30 @@ export function useManagedRunSurface(
         if (write.kind === "write-failed")
           whenDiagnostic(() => console.error(write.error));
         return write.kind === "no-folder" ? undefined : write;
+      };
+      // With the surface torn down, a record the folder did not take is stated
+      // at the next visit.
+      const noteRecordAfterTeardown = async (
+        write: AttendedFolderDeliveries["record"],
+      ): Promise<void> => {
+        const audit = disclosed.audit;
+        if (audit === undefined || write === undefined) return;
+        if (write.kind === "written") return;
+        await recordRunRecordNotWritten(launched.id, {
+          kind: "record-not-written",
+          runAt: audit.record.createdAt,
+          recordNotWritten: write.kind,
+          ...(disclosed.filed === false ? { disclosureNotFiled: true } : {}),
+          ...(audit.record.outcome === "completed" ? {} : { stopped: true }),
+          attended: true,
+        }).catch((error: unknown) => {
+          log.error(
+            `managed exchange ${launched.id}: this browser would not store ` +
+              `the note that the run's exchange record is not in the working ` +
+              `folder:`,
+            error,
+          );
+        });
       };
       try {
         const reread = await getManagedExchange(record.id).catch(
@@ -477,8 +504,9 @@ export function useManagedRunSurface(
             const [escapedNotice] = appendSanitizedRunWarning([], message);
             dispatchSurface({ type: "notice-raised", escapedNotice });
           },
-          onDisclosureRecord: (audit) => {
+          onDisclosureRecord: (audit, filed) => {
             disclosed.audit = audit;
+            disclosed.filed = filed;
           },
           onPartnerReached: () => dispatchSurface({ type: "partner-reached" }),
           onResolvedMatching: (resolved) =>
@@ -518,7 +546,7 @@ export function useManagedRunSurface(
         // models the getter as a literal, hence the disable).
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (controller.signal.aborted) {
-          await writeRecord();
+          await noteRecordAfterTeardown(await writeRecord());
           return;
         }
         dispatchSurface({
@@ -560,7 +588,10 @@ export function useManagedRunSurface(
                 csv,
               );
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          await noteRecordAfterTeardown(recordWrite);
+          return;
+        }
         if (resultsWrite?.kind === "write-failed")
           whenDiagnostic(() => console.error(resultsWrite.error));
         const deliveries: AttendedFolderDeliveries = {
@@ -579,11 +610,15 @@ export function useManagedRunSurface(
         });
       } catch (error) {
         const recordWrite = await writeRecord();
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          await noteRecordAfterTeardown(recordWrite);
+          return;
+        }
         if (recordWrite !== undefined) {
           const note = stoppedRunRecordNote(
             launched.workingDirectoryHandle?.name ?? "",
             recordWrite,
+            disclosed.filed === true,
           );
           const [escaped] = appendSanitizedRunWarning([], note.message);
           dispatchSurface(

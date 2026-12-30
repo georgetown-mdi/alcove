@@ -160,7 +160,9 @@ describe("what a stored set of parked results admits", () => {
         kind: "record-not-written",
         runAt: "2026-03-03T09:00:00.000Z",
         recordNotWritten: "write-failed",
+        disclosureNotFiled: true,
         stopped: true,
+        attended: true,
       },
     ];
     expect(parseParkedResults(results(...entries))).toEqual(

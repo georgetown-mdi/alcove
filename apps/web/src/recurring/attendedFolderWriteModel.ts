@@ -69,7 +69,7 @@ function resultsSentence(results: ResultsDelivery, folder: string): string {
 }
 
 function recordSentence(record: RunRecordDelivery, folder: string): string {
-  const files = "The run's record, its keys and the agreed terms were";
+  const files = "The run's record, its keys, and the agreed terms were";
   return record.kind === "written"
     ? `${files} written to ${folder}.`
     : `${files} not all written to ${folder}: ${failureCause(record)}.`;
@@ -111,20 +111,29 @@ export function attendedFolderWriteNote(
   };
 }
 
+/** Where a run's disclosure is shown whatever became of its record files. True
+ * only of a run whose record the accounting took. */
+export const ACCOUNTING_SHOWS_DISCLOSURE =
+  "The accounting of disclosures shows what the run disclosed.";
+
 /** What the surface says about the record files of an attended run that stopped
  * after it sent: a notice where they are in the folder, and a warning where they
- * are not, since a stopped run offers no download of them. */
+ * are not, since a stopped run offers no download of them. `filed` is whether the
+ * accounting took the record; where it did not, the run's own warning says so. */
 export function stoppedRunRecordNote(
   directoryName: string,
   record: RunRecordDelivery,
+  filed: boolean,
 ): AttendedFolderWriteNote {
   const sentence = recordSentence(record, folderPhrase(directoryName));
   if (record.kind === "written") return { message: sentence, failed: false };
   const remedy = folderRemedy(record);
   return {
-    message:
-      `${sentence} The accounting of disclosures shows what the run ` +
-      `disclosed. ${remedy.charAt(0).toUpperCase()}${remedy.slice(1)}.`,
+    message: [
+      sentence,
+      ...(filed ? [ACCOUNTING_SHOWS_DISCLOSURE] : []),
+      `${remedy.charAt(0).toUpperCase()}${remedy.slice(1)}.`,
+    ].join(" "),
     failed: true,
   };
 }

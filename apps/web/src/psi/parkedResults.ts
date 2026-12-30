@@ -74,6 +74,9 @@ interface ParkedRunEntry {
    * verification keys and its agreed terms, where the run built them and the
    * folder did not take them. */
   recordNotWritten?: ParkedResultsFallback;
+  /** Set where the accounting of disclosures refused the run's record, so no
+   * surface says that it holds the disclosure. */
+  disclosureNotFiled?: true;
 }
 
 /** Where a scheduled run's signed receipt went: into the granted folder, or
@@ -158,13 +161,16 @@ export interface TooLargeRunResults extends ParkedRunEntry {
   receipt?: RunReceiptDelivery;
 }
 
-/** A scheduled run that left neither results nor a receipt and whose exchange
- * record the working folder did not take whole. */
+/** A run that left neither results nor a receipt here and whose exchange record
+ * the working folder did not take whole: a scheduled run, or one the operator
+ * started and left the page of, which has no surface to say so on. */
 export interface RunRecordNotWritten extends ParkedRunEntry {
   kind: "record-not-written";
   recordNotWritten: ParkedResultsFallback;
   /** Set where the run stopped after it sent, rather than completing. */
   stopped?: true;
+  /** Set where the operator started the run and left its page. */
+  attended?: true;
 }
 
 /** One entry of a managed exchange's parked results. */
@@ -223,6 +229,7 @@ const runEntryFields = {
   runAt: z.iso.datetime(),
   pairTableFactors: pairTableFactorsSchema.optional(),
   recordNotWritten: fallbackSchema.optional(),
+  disclosureNotFiled: z.literal(true).optional(),
 };
 
 const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
@@ -278,6 +285,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       kind: z.literal("record-not-written"),
       recordNotWritten: fallbackSchema,
       stopped: z.literal(true).optional(),
+      attended: z.literal(true).optional(),
     })
     .strict(),
 ]);

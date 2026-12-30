@@ -45,6 +45,7 @@ import type {
   HandlePermissionState,
 } from "./managedInputHandle";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { ExchangeRecordFile } from "../exchangeRecordFiles";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 
 /** The directory picker the File System Access API offers, which the DOM lib does
@@ -219,6 +220,28 @@ interface EntryWriteOptions<TReplaceHeld extends boolean> {
   permission: HandlePermissionQuery | undefined;
 }
 
+/** Why the grant does not allow a write with nobody prompted, or `undefined`
+ * where it does. */
+async function writeRefusal(
+  directory: FileSystemDirectoryHandle,
+  permission: HandlePermissionQuery | undefined,
+): Promise<Extract<ResultsDelivery, { kind: "ungranted" }> | undefined> {
+  try {
+    await ensureHandlePermission(
+      directory,
+      "unattended",
+      "readwrite",
+      permission,
+    );
+    return undefined;
+  } catch (error) {
+    return {
+      kind: "ungranted",
+      state: error instanceof HandlePermissionError ? error.state : "denied",
+    };
+  }
+}
+
 /**
  * The one platform write into a granted folder, under the permission rule and
  * cleanup {@link writeResultsToWorkingDirectory} states. With `replaceHeld`
@@ -242,19 +265,8 @@ async function writeEntry(
   content: Blob,
   options: EntryWriteOptions<boolean>,
 ): Promise<EntryWrite> {
-  try {
-    await ensureHandlePermission(
-      directory,
-      "unattended",
-      "readwrite",
-      options.permission,
-    );
-  } catch (error) {
-    return {
-      kind: "ungranted",
-      state: error instanceof HandlePermissionError ? error.state : "denied",
-    };
-  }
+  const ungranted = await writeRefusal(directory, options.permission);
+  if (ungranted !== undefined) return ungranted;
   let writable: FileSystemWritableFileStream | undefined;
   let heldAlready = true;
   try {
@@ -367,13 +379,53 @@ export type RunRecordFolderWrite =
   | { kind: "written"; directoryName: string }
   | Exclude<ResultsDelivery, { kind: "written" }>;
 
+/** The name, before the record's own, of the lock its three files are written
+ * under. */
+const RECORD_FILES_LOCK_PREFIX = "alcove:run-record-files:";
+
+/** Write `files` in order into a folder that holds none of their names. */
+async function writeRecordFiles(
+  directory: FileSystemDirectoryHandle,
+  files: ReadonlyArray<ExchangeRecordFile>,
+  permission: HandlePermissionQuery | undefined,
+): Promise<RunRecordFolderWrite> {
+  const ungranted = await writeRefusal(directory, permission);
+  if (ungranted !== undefined) return ungranted;
+  for (const { fileName } of files)
+    if (await entryHeldAlready(directory, fileName))
+      return recordNameHeld(fileName);
+  for (const { fileName, content } of files) {
+    const write = await writeEntry(
+      directory,
+      fileName,
+      new Blob([content], { type: "application/json" }),
+      { replaceHeld: false, permission },
+    );
+    if (write.kind === "name-held") return recordNameHeld(fileName);
+    if (write.kind !== "written") return write;
+  }
+  return { kind: "written", directoryName: directory.name };
+}
+
+function recordNameHeld(fileName: string): RunRecordFolderWrite {
+  return {
+    kind: "write-failed",
+    error: new Error(`the folder already holds ${fileName}`),
+  };
+}
+
 /**
- * Write a run's exchange record, its verification keys and its agreed terms into
+ * Write a run's exchange record, its verification keys, and its agreed terms into
  * the working folder its record holds, under the names the command line gives
  * them ({@link exchangeRecordFiles}). The keys go first, so a write cut short
  * never leaves a record whose keys are lost. A write that fails leaves the files
- * already written, and a name the folder already holds is a failure: a record is
- * never replaced.
+ * already written.
+ *
+ * One run's keys never end up beside another run's record. A folder that already
+ * holds any of the three names takes none of them, and a record is never
+ * replaced. Two tabs whose runs built records in the same millisecond write in
+ * turn, under a lock on the shared name; another browser writing to the folder
+ * takes no part in that lock.
  *
  * Never rejects, and never prompts ({@link writeEntry}).
  */
@@ -386,22 +438,11 @@ export async function writeRunRecordToWorkingFolder(
   if (directory === undefined || !storedWorkingDirectoryUsable(directory))
     return { kind: "no-folder" };
   try {
-    const files = exchangeRecordFiles(audit);
-    for (const file of [files.keys, files.record, files.terms]) {
-      const write = await writeEntry(
-        directory,
-        file.fileName,
-        new Blob([file.content], { type: "application/json" }),
-        { replaceHeld: false, permission },
-      );
-      if (write.kind === "name-held")
-        return {
-          kind: "write-failed",
-          error: new Error(`the folder already holds ${write.fileName}`),
-        };
-      if (write.kind !== "written") return write;
-    }
-    return { kind: "written", directoryName: directory.name };
+    const { keys, record: recordFile, terms } = exchangeRecordFiles(audit);
+    return await globalThis.navigator.locks.request(
+      `${RECORD_FILES_LOCK_PREFIX}${recordFile.fileName}`,
+      () => writeRecordFiles(directory, [keys, recordFile, terms], permission),
+    );
   } catch (error) {
     return { kind: "write-failed", error };
   }

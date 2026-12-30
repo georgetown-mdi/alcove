@@ -112,7 +112,7 @@ describe("the rows a returning operator reads", () => {
 
   test("say a run's record files are not all in the folder, and what to do", () => {
     const missing =
-      "Its record, the record's keys and the agreed terms were not all " +
+      "Its record, the record's keys, and the agreed terms were not all " +
       "written to the folder you chose, so you may be unable to check this " +
       "run later. The accounting of disclosures shows what the run disclosed.";
     const [stopped, noResults, bothFailed, resultsWritten] = parkedResultsRows({
@@ -158,8 +158,75 @@ describe("the rows a returning operator reads", () => {
       `This run left no results file for you. ${missing} Choose the folder ` +
         "again so later runs can write there.",
     );
+    // A stopped run's record could not be checked whatever the folder took.
+    expect(stopped.summary).toBe(
+      "This run sent your columns and then stopped. Its record, the record's " +
+        "keys, and the agreed terms were not all written to the folder you " +
+        "chose. The accounting of disclosures shows what the run disclosed. " +
+        "Check that the folder still exists and has room, or choose a " +
+        "different one.",
+    );
+  });
+
+  test("claim nothing of the accounting for a run whose record it refused", () => {
+    const rows = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "record-not-written",
+          runAt: "2026-03-01T09:00:00.000Z",
+          recordNotWritten: "ungranted",
+          stopped: true,
+          disclosureNotFiled: true,
+        },
+        {
+          kind: "storage-refused",
+          runAt: "2026-03-08T09:00:00.000Z",
+          recordNotWritten: "write-failed",
+          disclosureNotFiled: true,
+        },
+        {
+          kind: "too-large",
+          runAt: "2026-03-15T09:00:00.000Z",
+          resultBytes: 900_000_000,
+          disclosureNotFiled: true,
+        },
+      ],
+    });
+    for (const { summary } of rows) {
+      expect(summary).not.toContain("accounting");
+      expect(summary).not.toContain("filed its disclosure");
+    }
+    expect(rows[1].summary).toContain("The run itself completed. ");
+    expect(rows[0].summary).toContain("The run completed. ");
+  });
+
+  test("say a run whose page was left is one the operator started", () => {
+    const [completed, stopped] = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "record-not-written",
+          runAt: EARLIER,
+          recordNotWritten: "ungranted",
+          stopped: true,
+          attended: true,
+        },
+        {
+          kind: "record-not-written",
+          runAt: LATER,
+          recordNotWritten: "ungranted",
+          attended: true,
+        },
+      ],
+    });
     expect(stopped.summary).toContain(
-      `This run sent your columns and then stopped. ${missing}`,
+      "You started this run and left its page. It sent your columns and then " +
+        "stopped. Its record",
+    );
+    expect(completed.summary).toContain(
+      "You started this run and left its page before its files were written. " +
+        "Its record",
     );
   });
 

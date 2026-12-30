@@ -627,8 +627,10 @@ describe("the exchange record of a scheduled run", () => {
     `alcove-record-${STAMP}.terms.json`,
   ];
   let audit: BuiltExchangeRecord;
+  let filed: boolean;
 
   beforeEach(async () => {
+    filed = true;
     for (const store of [
       mockedPark,
       mockedRefusal,
@@ -647,7 +649,7 @@ describe("the exchange record of a scheduled run", () => {
     ) => Promise<ManagedExchangeRunResult<RunOutputs>>,
   ) {
     mockedRun.mockImplementation((config) => {
-      config.onDisclosureRecord?.(audit);
+      config.onDisclosureRecord?.(audit, filed);
       return settle(config);
     });
   }
@@ -753,6 +755,21 @@ describe("the exchange record of a scheduled run", () => {
       recordNotWritten: "write-failed",
     });
 
+    // The exchange completed, so a failure after it is not a stopped run.
+    disclosing(() => Promise.reject(new Error("the outputs failed")));
+    await expect(runAttempt(folder.record)).rejects.toThrow(
+      "the outputs failed",
+    );
+    expect(mockedRecordNote).toHaveBeenLastCalledWith(RECORD.id, {
+      kind: "record-not-written",
+      runAt: audit.record.createdAt,
+      recordNotWritten: "write-failed",
+    });
+
+    audit = await builtDisclosure({
+      createdAt: "2026-03-01T08:59:58.000Z",
+      outcome: "receipt-swap-terminated",
+    });
     disclosing(() => Promise.reject(new Error("the channel dropped")));
     await expect(runAttempt(folder.record)).rejects.toThrow(
       "the channel dropped",
@@ -764,6 +781,69 @@ describe("the exchange record of a scheduled run", () => {
       stopped: true,
     });
     warn.mockRestore();
+  });
+
+  test("says on every entry that the accounting refused the record", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    filed = false;
+    const refusing = grantedFolder({ write: recordFilesRefused });
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+    await expect(runAttempt(refusing.record)).rejects.toThrow(
+      "the channel dropped",
+    );
+    expect(mockedRecordNote.mock.calls[0][1]).toMatchObject({
+      recordNotWritten: "write-failed",
+      disclosureNotFiled: true,
+    });
+
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    await runAttempt(grantedFolder().record);
+    expect(mockedWrittenNote.mock.calls[0][1]).toMatchObject({
+      disclosureNotFiled: true,
+    });
+    expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(
+      "recordNotWritten",
+    );
+    warn.mockRestore();
+  });
+
+  test("puts the verification keys in their own file and nowhere else", async () => {
+    const logged = (["info", "warn", "error"] as const).map((level) =>
+      vi.spyOn(log, level).mockImplementation(() => undefined),
+    );
+    const secrets = Object.values(audit.keys.salts);
+    expect(secrets.length).toBeGreaterThan(0);
+    const folder = grantedFolder({
+      write: (fileName) =>
+        fileName === RECORD_FILES[2]
+          ? Promise.reject(new Error("the disk is full"))
+          : Promise.resolve(),
+    });
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    await runAttempt(folder.record);
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+    await expect(
+      runAttempt(grantedFolder({ write: recordFilesRefused }).record),
+    ).rejects.toThrow("the channel dropped");
+
+    const elsewhere = [
+      ...folder.written.filter((file) => file.fileName !== RECORD_FILES[0]),
+      ...[
+        mockedPark,
+        mockedRefusal,
+        mockedWrittenNote,
+        mockedReceipt,
+        mockedRecordNote,
+        ...logged,
+      ].flatMap((sink) => sink.mock.calls as Array<Array<unknown>>),
+    ];
+    const seen = elsewhere
+      .flat()
+      .map((value) => (value instanceof Error ? String(value) : value));
+    expect(mockedRecordNote).toHaveBeenCalled();
+    for (const secret of secrets)
+      expect(JSON.stringify(seen)).not.toContain(secret);
+    for (const spy of logged) spy.mockRestore();
   });
 
   test("reports the run's own failure where the note is refused too", async () => {

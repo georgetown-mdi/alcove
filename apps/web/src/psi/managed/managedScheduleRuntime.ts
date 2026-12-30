@@ -31,8 +31,7 @@
  * what the operator returns to. The run's exchange record, its verification keys
  * and its agreed terms are written into the folder beside the results, for a run
  * that stopped after it sent as for one that completed; they are never parked,
- * and a folder that did not take them is stated at the next visit, while the
- * accounting still holds the record. Last, the rotated
+ * and a folder that did not take them is stated at the next visit. Last, the rotated
  * exchange is backed up into that folder where its grant holds with nobody
  * present ({@link backUpUnattendedRun}), and otherwise left asking for a backup.
  *
@@ -458,7 +457,7 @@ async function runUnattendedAttempt(
   // visit can say how large a result a further run on these terms would produce
   // before that run happens.
   let pairTableFactors: PairTableFactors | undefined;
-  const disclosed: { audit?: BuiltExchangeRecord } = {};
+  const disclosed: { run?: DisclosedRun } = {};
   const urls: ObjectUrls = {
     create: (blob) => {
       const url = window.URL.createObjectURL(blob);
@@ -489,8 +488,8 @@ async function runUnattendedAttempt(
       onPairTableFactors: (factors) => {
         pairTableFactors = factors;
       },
-      onDisclosureRecord: (audit) => {
-        disclosed.audit = audit;
+      onDisclosureRecord: (audit, filed) => {
+        disclosed.run = { audit, filed };
       },
       onDefaultRelayEnrollment: attempt.onDefaultRelayEnrollment,
       onWarning: (message) => {
@@ -510,8 +509,8 @@ async function runUnattendedAttempt(
           log.info(UNATTENDED_RUN_NOTICE_PREFIX, notice);
       },
     }).catch(async (error: unknown) => {
-      if (disclosed.audit !== undefined)
-        await deliverStoppedRunRecord(attempt.record, disclosed.audit);
+      if (disclosed.run !== undefined)
+        await deliverFailedRunRecord(attempt.record, disclosed.run);
       throw error;
     });
     if (!result.lastRunSaved)
@@ -524,7 +523,7 @@ async function runUnattendedAttempt(
       result,
       created,
       pairTableFactors,
-      disclosed.audit,
+      disclosed.run,
     );
     await backUpUnattendedRun(
       attempt.record.id,
@@ -564,16 +563,13 @@ async function deliverUnattendedResults(
   result: ManagedExchangeRunResult<RunOutputs>,
   created: ReadonlyMap<string, Blob>,
   pairTableFactors: PairTableFactors | undefined,
-  audit: BuiltExchangeRecord | undefined,
+  disclosed: DisclosedRun | undefined,
 ): Promise<void> {
   const outputs = result.exchange;
   const id = record.id;
   const runAt = result.lastRun.at;
-  const stampedAt = runFilesStamp(audit, runAt);
-  const recordNotWritten =
-    audit === undefined
-      ? undefined
-      : await writeUnattendedRecordToFolder(record, audit);
+  const stampedAt = runFilesStamp(disclosed?.audit, runAt);
+  const recordState = await deliverUnattendedRecord(record, disclosed);
   const receipt = await deliverUnattendedReceipt(
     record,
     outputs.receipt,
@@ -587,13 +583,14 @@ async function deliverUnattendedResults(
         runAt,
         receipt,
         ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
-        ...(recordNotWritten !== undefined ? { recordNotWritten } : {}),
+        ...recordState,
       });
-    else if (recordNotWritten !== undefined)
+    else if (recordState.recordNotWritten !== undefined)
       await noteRecordNotWritten(id, {
+        ...recordState,
         kind: "record-not-written",
         runAt,
-        recordNotWritten,
+        recordNotWritten: recordState.recordNotWritten,
         ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
       });
     return;
@@ -615,7 +612,7 @@ async function deliverUnattendedResults(
       : {}),
     ...(pairTableFactors !== undefined ? { pairTableFactors } : {}),
     ...(receipt !== undefined ? { receipt } : {}),
-    ...(recordNotWritten !== undefined ? { recordNotWritten } : {}),
+    ...recordState,
   };
   const fallback = await writeUnattendedResultsToFolder(
     record,
@@ -650,28 +647,61 @@ async function deliverUnattendedResults(
       error,
     );
   }
-  await recordUnattendedRefusal(id, runAt, receipt, recordNotWritten);
+  await recordUnattendedRefusal(id, runAt, receipt, recordState);
 }
 
 /**
- * Write the exchange record of a run that stopped after it sent into the working
- * folder, and leave the state where the folder did not take it. The entry is
- * kept under the record's own instant, since a stopped run has no success stamp.
+ * Write the exchange record of a run that disclosed and then failed into the
+ * working folder, and leave the state where the folder did not take it. The entry
+ * is kept under the record's own instant, since a failed run has no success stamp,
+ * and says that the run stopped only where its record does: a run can also fail
+ * after its exchange completed.
  *
  * Never rejects: the run is failing, and its own failure is what it reports.
  */
-async function deliverStoppedRunRecord(
+async function deliverFailedRunRecord(
   record: ManagedExchangeRecord,
-  audit: BuiltExchangeRecord,
+  disclosed: DisclosedRun,
 ): Promise<void> {
-  const recordNotWritten = await writeUnattendedRecordToFolder(record, audit);
-  if (recordNotWritten !== undefined)
-    await noteRecordNotWritten(record.id, {
-      kind: "record-not-written",
-      runAt: audit.record.createdAt,
-      recordNotWritten,
-      stopped: true,
-    });
+  const recordState = await deliverUnattendedRecord(record, disclosed);
+  if (recordState.recordNotWritten === undefined) return;
+  const { createdAt, outcome } = disclosed.audit.record;
+  await noteRecordNotWritten(record.id, {
+    ...recordState,
+    kind: "record-not-written",
+    runAt: createdAt,
+    recordNotWritten: recordState.recordNotWritten,
+    ...(outcome === "completed" ? {} : { stopped: true }),
+  });
+}
+
+/** The record a run built, and whether the accounting of disclosures took it. */
+interface DisclosedRun {
+  audit: BuiltExchangeRecord;
+  filed: boolean;
+}
+
+/** What a run's entry says of its exchange record. */
+type RunRecordState = Pick<
+  ParkedRunResults,
+  "recordNotWritten" | "disclosureNotFiled"
+>;
+
+/** Write the run's exchange record into the working folder, and report what its
+ * entry says of that record. Never rejects. */
+async function deliverUnattendedRecord(
+  record: ManagedExchangeRecord,
+  disclosed: DisclosedRun | undefined,
+): Promise<RunRecordState> {
+  if (disclosed === undefined) return {};
+  const recordNotWritten = await writeUnattendedRecordToFolder(
+    record,
+    disclosed.audit,
+  );
+  return {
+    ...(recordNotWritten !== undefined ? { recordNotWritten } : {}),
+    ...(disclosed.filed ? {} : { disclosureNotFiled: true }),
+  };
 }
 
 /**
@@ -722,10 +752,8 @@ async function recordUnattendedRefusal(
   id: string,
   runAt: string,
   receipt: RunReceiptDelivery | undefined,
-  recordNotWritten: ParkedResultsFallback | undefined,
+  recordState: RunRecordState,
 ): Promise<void> {
-  const recordState =
-    recordNotWritten === undefined ? {} : { recordNotWritten };
   if (receipt !== undefined) {
     try {
       await recordParkedResultsRefusal(id, {
@@ -877,7 +905,7 @@ export async function backUpUnattendedRun(
  * bounds its pair table. */
 type RunEntryDetails = Pick<
   ParkedRunResults,
-  "matchedRecordCount" | "pairTableFactors" | "receipt" | "recordNotWritten"
+  "matchedRecordCount" | "pairTableFactors" | "receipt" | keyof RunRecordState
 >;
 
 /**

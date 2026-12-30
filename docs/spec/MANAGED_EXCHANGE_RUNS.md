@@ -644,23 +644,33 @@ without, and one that stopped after it sent, whose record states that in its
 - **When it is written.** After the run has settled and the accounting has taken
   the record or refused it, under the same queried-never-requested permission as
   the results. A scheduled run writes it before the results.
-- **It is never replaced and never removed.** A name the folder already holds is a
-  failed write. No rule of this app deletes from the folder except the removal of
+- **It is never replaced and never removed.** Where the folder already holds any
+  of the three names, the write fails and writes none of them, so one run's keys
+  are never beside another run's record. Tabs of one browser take turns, under a
+  Web Lock on the record's file name, where two runs built records in the same
+  millisecond. No rule of this app deletes from the folder except the removal of
   the previous automatic backup, by the name its marker recorded.
 - **A write that fails** changes neither the run's outcome, its results, nor its
   entry in the accounting. Files that landed before the failure stay. The entry
-  below states it as `recordNotWritten`, and an attended run's surface states it.
+  below states it as `recordNotWritten`. An attended run's surface states it, and
+  where that page is gone, an entry does. Neither says that the accounting shows
+  the disclosure where the accounting refused the record.
+- **Stated limits.** Another browser, or a command-line run, writing to the same
+  folder takes no part in the lock. A context closed between two of the three
+  writes leaves what had landed, with no entry to say so.
 - **The keys sit beside the results on purpose.** The keys and the record together
   open the commitments to the matched data, which a holder of the folder already
-  has in the results and the input. They are never parked here: a run whose folder
-  refused them has lost them.
+  has in the results and the input. They are never parked here, so a run whose
+  folder refused them has lost them, unless it is an attended run that completed
+  and whose page still offers them to download.
 
 **What an entry holds.** One entry per run, in run order, as one of six shapes.
 Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp), an
 optional `pairTableFactors`, the two declared record counts described under
 "What a run projects and what it keeps" below, and an optional
 `recordNotWritten` (`"ungranted"` \| `"write-failed"`), present where the folder
-did not take all of the run's record files:
+did not take all of the run's record files, and an optional `disclosureNotFiled`
+(`true`), present where the accounting of disclosures refused the run's record:
 
 | Shape | Further fields | What it means |
 | --- | --- | --- |
@@ -669,7 +679,7 @@ did not take all of the run's record files:
 | Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`) | This browser would not store that run's results; the rows are gone and the run itself completed. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
 | Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
 | Receipt | `kind: "receipt"`, `receipt` | The run signed a receipt and produced no results file |
-| Record not written | `kind: "record-not-written"`, `recordNotWritten` (always present), optional `stopped` (`true`) | The run left neither results nor a receipt here, and the folder did not take its record. `stopped` is present where the run stopped after it sent, and `runAt` is then the record's `createdAt`, since such a run has no success stamp |
+| Record not written | `kind: "record-not-written"`, `recordNotWritten` (always present), optional `stopped` (`true`), optional `attended` (`true`) | The run left neither results nor a receipt here, and the folder did not take its record. `stopped` is present where the record's `outcome` says the run stopped after it sent, and absent where the exchange completed and a later step failed. `attended` is present on a run the operator started and whose page was gone by then, the one entry an attended run leaves. `runAt` is the record's `createdAt` on a run that failed or was attended |
 
 **A signed receipt is filed by the rule its results follow.** A scheduled run of
 an exchange that signs files its signed receipt as it files its results, under
@@ -695,7 +705,7 @@ linkage terms ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#signed-receipt-file),
 "Contents and custody").
 
 The results CSV and the run's signed receipt are the whole of what is parked. The
-run's exchange record, its verification keys and its agreed terms are not: they go
+run's exchange record, its verification keys, and its agreed terms are not: they go
 to the folder alone, and the record is already
 filed to [the accounting of disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures), and
 parking a second copy of it beside the rows would put the same artifact in two
@@ -803,7 +813,7 @@ value.
 **What the format literal does and does not decide.** An optional field added to
 a shape -- `fallback` on the results and too-large shapes, `receipt` on those and
 the written and storage-refused shapes, `receiptNotKept` on the storage-refused
-shape, `recordNotWritten` on every shape -- or a shape added beside them, as the
+shape, `recordNotWritten` and `disclosureNotFiled` on every shape -- or a shape added beside them, as the
 receipt and record-not-written shapes are, leaves
 `alcove-parked-results/v2` where it is. Moving it would refuse every entry an
 operator has not collected yet, which is the loss the reader-rejects-unknown rule

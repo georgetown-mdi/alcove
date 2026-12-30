@@ -502,18 +502,63 @@ describe("a run's record in its working folder", () => {
     expect(new Set(permission.modes)).toEqual(new Set(["readwrite"]));
   });
 
-  test("replaces no record the folder already holds", async () => {
-    const folder = fakeFolder(undefined, [`${STEM}.json`]);
+  test.each([".json", ".keys.json", ".terms.json"])(
+    "writes nothing beside a %s the folder already holds, so no run's keys sit beside another's record",
+    async (held) => {
+      const folder = fakeFolder(undefined, [`${STEM}${held}`]);
+      const write = await writeRunRecordToWorkingFolder(
+        holding(folder),
+        await builtDisclosure(),
+        fakePermission("granted"),
+      );
+      expect(write.kind).toBe("write-failed");
+      expect(folder.written).toEqual([]);
+      expect([...folder.names]).toEqual([`${STEM}${held}`]);
+    },
+  );
+
+  test("keeps one run's three files together where two runs share a stamp", async () => {
+    const [first, second] = [await builtDisclosure(), await builtDisclosure()];
+    expect(first.record.bindingNonce).not.toBe(second.record.bindingNonce);
+    const folder = fakeFolder();
+    const record = holding(folder);
+
+    const writes = await Promise.all(
+      [first, second].map((audit) =>
+        writeRunRecordToWorkingFolder(record, audit, fakePermission("granted")),
+      ),
+    );
+
+    expect(writes.map(({ kind }) => kind)).toEqual(["written", "write-failed"]);
+    const [keys, written] = folder.written.map(
+      (file) => JSON.parse(file.text) as unknown,
+    );
+    expect(folder.written).toHaveLength(3);
+    expect(parseVerificationKeys(keys)).toEqual(first.keys);
+    expect(parseExchangeRecord(written)).toEqual(first.record);
+  });
+
+  test("says the files are not all there where only the keys landed", async () => {
+    const folder = fakeFolder();
+    const real = folder.handle;
+    const refusing = {
+      name: real.name,
+      getFileHandle: (name: string, options?: { create?: boolean }) =>
+        options?.create === true && name === `${STEM}.json`
+          ? Promise.reject(new Error("the disk is full"))
+          : real.getFileHandle(name, options),
+      removeEntry: (name: string) => real.removeEntry(name),
+    } as unknown as FileSystemDirectoryHandle;
+    vi.stubGlobal("FileSystemDirectoryHandle", class {});
+
     const write = await writeRunRecordToWorkingFolder(
-      holding(folder),
+      { workingDirectoryHandle: refusing },
       await builtDisclosure(),
       fakePermission("granted"),
     );
+
     expect(write.kind).toBe("write-failed");
-    expect(folder.written.map((file) => file.fileName)).toEqual([
-      `${STEM}.keys.json`,
-    ]);
-    expect(folder.names.has(`${STEM}.json`)).toBe(true);
+    expect([...folder.names]).toEqual([`${STEM}.keys.json`]);
   });
 
   test("classifies each way it can fail rather than rejecting", async () => {
