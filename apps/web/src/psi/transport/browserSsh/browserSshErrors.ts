@@ -309,6 +309,7 @@ export class BrowserSshVerifyOnlyError extends Error {
 /** Why a private key file was not read. */
 export type BrowserSshKeyFileRefusal =
   | "too-large"
+  | "unreadable"
   | "not-a-key-file"
   | "public-key-file"
   | "putty-file"
@@ -368,6 +369,9 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
   "too-large": () =>
     "This file is too large to be an SSH private key file. Choose the private " +
     "key file you sign in to the server with.",
+  unreadable: () =>
+    "This browser could not read the key file. It may have been moved, " +
+    "deleted or changed since you chose it. Choose it again.",
   "not-a-key-file": () =>
     "This is not an SSH private key file. Choose the private key file you sign " +
     "in to the server with.",

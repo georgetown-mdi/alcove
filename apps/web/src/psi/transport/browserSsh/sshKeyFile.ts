@@ -611,7 +611,10 @@ export async function readSshKeyFile(
   const secrets = new SecretBuffers();
   const read = async (): Promise<KeyFileKeyPair> => {
     try {
-      const bytes = secrets.hold(new Uint8Array(await keyFile.arrayBuffer()));
+      const content = await keyFile.arrayBuffer().catch(() => {
+        throw new BrowserSshKeyFileError("unreadable");
+      });
+      const bytes = secrets.hold(new Uint8Array(content));
       signal?.throwIfAborted();
       const passphrase = secrets.hold(
         new TextEncoder().encode(options.passphrase),

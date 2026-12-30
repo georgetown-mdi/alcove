@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { commands, page, userEvent } from "vitest/browser";
 
@@ -171,6 +171,38 @@ describe("a private key file with a passphrase", () => {
       expect(passphrase().query()).toBeNull();
       await expect.element(chooseButton()).toHaveFocus();
       expect(held()).toMatchObject({ keyFile: { name: "id_example" } });
+    },
+  );
+
+  keyFileTest(
+    "that the browser can no longer read says so and asks for the file, not the passphrase",
+    async () => {
+      const held = renderFields();
+      await radio("Private key file").click();
+      const { text } = await encryptedFile();
+      await choose(text);
+      await userEvent.fill(passphrase(), KEY_FILE_PASSPHRASE);
+      const unread = vi
+        .spyOn(Blob.prototype, "arrayBuffer")
+        .mockRejectedValueOnce(
+          new DOMException("The file could not be read.", "NotReadableError"),
+        );
+      await userEvent.keyboard("{Enter}");
+      await expect
+        .element(page.getByRole("alert"))
+        .toHaveTextContent(
+          "This browser could not read the key file. It may have been moved, " +
+            "deleted or changed since you chose it. Choose it again.",
+        );
+      unread.mockRestore();
+      expect(passphrase().query()).toBeNull();
+      await expect.element(status()).toHaveTextContent("");
+      await expect.element(chooseButton()).toHaveFocus();
+      expect(held()).toEqual({ method: "key-file" });
+
+      await choose(text);
+      await expect.element(passphrase()).toBeVisible();
+      expect(page.getByRole("alert").query()).toBeNull();
     },
   );
 

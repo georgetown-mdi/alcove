@@ -1225,7 +1225,8 @@ retry (`SftpSignInFields`, `apps/web/src/web/`).
 
 - **In the page.** The file is read as it is chosen. While a passphrase is asked
   for, the unopened file and the typed passphrase are held in that control alone,
-  and both are dropped once the file is open. The opened key is held where a typed
+  and both are dropped once the file is open, or once the browser cannot read it.
+  The opened key is held where a typed
   password is (`SftpSignIn`, `apps/web/src/exchange/sftpSignIn.ts`), and is
   dropped where a password is: when the run completes or fails, when the person
   starts over, and when an invitation is created that this tab does not run over
@@ -1251,8 +1252,9 @@ retry (`SftpSignInFields`, `apps/web/src/web/`).
   on a development machine, the bcrypt time scaled from 100 rounds). All three
   are arbitrary working values.
 - **Refusals.** Each is a `BrowserSshKeyFileError` whose `refusal` names the
-  cause and whose message states the next step: a file too large, not a key
-  file, a public key file, a PuTTY file, a kind of key or a cipher the browser
+  cause and whose message states the next step: a file too large, a file the
+  browser could not read (as one moved, deleted or changed since it was chosen),
+  not a key file, a public key file, a PuTTY file, a kind of key or a cipher the browser
   cannot use (3DES, ChaCha20-Poly1305 and scrypt among them), too many rounds, a
   passphrase missing or wrong, or a damaged file. Any other error of WebCrypto's
   or of a parser is reported as a damaged file. A worker that does not run says

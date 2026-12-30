@@ -512,6 +512,19 @@ describe("refusals", () => {
       readSshKeyFile(new Blob([""]), { signal: AbortSignal.abort(reason) }),
     ).rejects.toBe(reason);
   });
+
+  test("a file the browser cannot read is refused as unreadable", async () => {
+    const blob = new Blob(["chosen"]);
+    vi.spyOn(blob, "arrayBuffer").mockRejectedValue(
+      new DOMException("The file could not be read.", "NotReadableError"),
+    );
+    const error = await refusalOf(readSshKeyFile(blob));
+    expect(error.refusal).toBe("unreadable");
+    expect(error.message).toBe(
+      "This browser could not read the key file. It may have been moved, " +
+        "deleted or changed since you chose it. Choose it again.",
+    );
+  });
 });
 
 describe("a read the person ends", () => {

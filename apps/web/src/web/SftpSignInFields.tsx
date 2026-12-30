@@ -102,6 +102,18 @@ function KeyFileField({
       passphraseField.current?.focus();
   }, [locked]);
 
+  /** Take the passphrase controls off the page. The focus moves only from one
+   * of them or from nothing. */
+  function dropPassphraseStep() {
+    if (
+      passphraseForm.current?.contains(document.activeElement) ||
+      focusNotMovedFrom(null)
+    )
+      chooseButton.current?.focus();
+    setLocked(undefined);
+    setPassphrase("");
+  }
+
   async function open(file: File, typed?: string) {
     reading.current?.abort();
     const controller = new AbortController();
@@ -112,16 +124,7 @@ function KeyFileField({
     try {
       const key = await openKeyFile(file, typed, signal);
       if (signal.aborted) return;
-      // The passphrase controls leave the page. The focus moves only from one
-      // of them or from nothing.
-      if (
-        typed !== undefined &&
-        (passphraseForm.current?.contains(document.activeElement) ||
-          focusNotMovedFrom(null))
-      )
-        chooseButton.current?.focus();
-      setLocked(undefined);
-      setPassphrase("");
+      if (typed !== undefined) dropPassphraseStep();
       onChange({ method: "key-file", keyFile: { name: file.name, key } });
     } catch (caught) {
       if (signal.aborted) return;
@@ -130,7 +133,12 @@ function KeyFileField({
         caught instanceof BrowserSshKeyFileError ? caught.refusal : undefined;
       if (typed === undefined && refused === "passphrase-needed")
         setLocked({ file, asks: message });
-      else setRefusal(message);
+      else {
+        // No passphrase opens a file that cannot be read.
+        if (typed !== undefined && refused === "unreadable")
+          dropPassphraseStep();
+        setRefusal(message);
+      }
     }
     setOpening(undefined);
   }
