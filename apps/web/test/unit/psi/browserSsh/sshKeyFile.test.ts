@@ -648,23 +648,24 @@ describe("clearing", () => {
       if (value instanceof ArrayBuffer) seen.push(new Uint8Array(value));
       else if (value instanceof Uint8Array) seen.push(value);
     };
-    const watch = <T extends object>(target: T, method: keyof T & string) => {
-      const original = target[method] as (...args: Array<unknown>) => unknown;
-      vi.spyOn(target as Record<string, never>, method).mockImplementation(
-        function (this: unknown, ...args: Array<unknown>) {
-          args.forEach(note);
-          if (args[0] === "pkcs8")
-            numbers.push(...privateNumbers(args[1] as Uint8Array));
-          const result = original.apply(this, args);
-          note(result);
-          if (result instanceof Promise)
-            return result.then((value: unknown) => {
-              note(value);
-              return value;
-            });
-          return result;
-        } as never,
-      );
+    const watch = (target: object, method: string) => {
+      const methods = target as Record<
+        string,
+        (...args: Array<unknown>) => unknown
+      >;
+      const original = methods[method];
+      vi.spyOn(methods, method).mockImplementation(function (
+        this: unknown,
+        ...args: Array<unknown>
+      ) {
+        args.forEach(note);
+        if (args[0] === "pkcs8")
+          numbers.push(...privateNumbers(args[1] as Uint8Array));
+        const result = original.apply(this, args);
+        note(result);
+        if (result instanceof Promise) void result.then(note, () => undefined);
+        return result;
+      });
     };
     watch(crypto.subtle, "decrypt");
     watch(crypto.subtle, "deriveBits");
