@@ -1028,7 +1028,7 @@ async function recordResultsTooLargeToPark(
     log.error(
       `scheduled managed exchange ${id}: the run's results were above the ` +
         `size this browser keeps, and it would not record that either; the ` +
-        `run itself stands and its disclosure is filed:`,
+        `run itself completed:`,
       error,
     );
   }

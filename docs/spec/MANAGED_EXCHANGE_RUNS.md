@@ -625,9 +625,12 @@ writer, under the same name, with the same queried-never-requested permission:
 the write follows the run, past the gesture a prompt would need. It still offers
 the download, and its completion surface states where the files went or why one
 did not land. It leaves no entry here, neither the results nor a written note:
-the operator is present, holds the download, and has read the outcome. A run
-that completes after its page is gone still writes its results to the folder. Where
-that write does not land, the results are kept nowhere, and no entry says so. An
+the operator is present, holds the download, and has read the outcome. Leaving
+the page stops a run that is still exchanging; one that had already finished
+exchanging still writes its results to the folder. Where that write does not
+land, the results are kept nowhere, and only the diagnostic log says so: no shape
+of entry below states that a folder refused results this browser was not asked to
+keep. An
 attended run of an exchange holding no grant writes nothing and offers the
 download alone.
 

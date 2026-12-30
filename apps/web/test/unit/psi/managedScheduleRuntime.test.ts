@@ -1021,7 +1021,10 @@ describe("a result larger than this browser keeps", () => {
       lastRun: { at: RUN_AT, outcome: "succeeded" },
     });
 
-    expect(error).toHaveBeenCalled();
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/the run itself completed:$/),
+      expect.any(Error),
+    );
     error.mockRestore();
     warn.mockRestore();
   });

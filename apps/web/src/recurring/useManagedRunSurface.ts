@@ -570,12 +570,25 @@ export function useManagedRunSurface(
                   csv,
                 ),
         });
+        const reportAfterTeardown = async (
+          writes: Awaited<ReturnType<typeof writeFiles>>,
+        ): Promise<void> => {
+          const { results } = writes;
+          if (results?.kind === "ungranted" || results?.kind === "write-failed")
+            log.error(
+              `managed exchange ${launched.id}: the run's page was left and ` +
+                `the working folder did not take the run's results, so they ` +
+                `are kept nowhere; the run itself completed:`,
+              results.kind === "ungranted" ? results.state : results.error,
+            );
+          await noteRecordAfterTeardown(writes.record);
+        };
         // The run can resolve after the surface unmounts; the getter can flip true
         // across the await even though the launch check above narrowed it (ESLint
         // models the getter as a literal, hence the disable).
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (controller.signal.aborted) {
-          await noteRecordAfterTeardown((await writeFiles()).record);
+          await reportAfterTeardown(await writeFiles());
           return;
         }
         dispatchSurface({
@@ -594,13 +607,13 @@ export function useManagedRunSurface(
         });
         // Once started, the writes complete even if the surface is torn down:
         // every run's files reach the folder. Only what follows them is gated.
-        const { record: recordWrite, results: resultsWrite } =
-          await writeFiles();
+        const writes = await writeFiles();
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (controller.signal.aborted) {
-          await noteRecordAfterTeardown(recordWrite);
+          await reportAfterTeardown(writes);
           return;
         }
+        const { record: recordWrite, results: resultsWrite } = writes;
         if (resultsWrite?.kind === "write-failed")
           whenDiagnostic(() => console.error(resultsWrite.error));
         const deliveries: AttendedFolderDeliveries = {

@@ -619,12 +619,14 @@ download, and the clear control removes it with the results. A kept receipt
 holds no row of your data.
 
 An attended re-run also writes its results and its record into the working
-folder, beside the downloads its completion screen offers. A run that finishes
-after you leave its page writes them too. Where the browser asks again for folder
+folder, beside the downloads its completion screen offers. Leaving the page
+stops a run that is still exchanging. A run that had already finished exchanging
+still writes its files. Where the browser asks again for folder
 access, the re-run asks for edit access before it reads its input, and declining
 stops the run before it connects. Where the folder does not take a file, the
 completion screen says so, and nothing is kept in the browser: if you had left
-the page, results the folder did not take are lost.
+the page, results the folder did not take are lost, and the exchange's page does
+not say so at your next visit.
 
 ### The between-visit notification
 

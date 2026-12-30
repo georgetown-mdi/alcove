@@ -46,6 +46,8 @@ import type { RunResultsFolderWrite } from "@psi/managed/managedWorkingDirectory
 const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
 const RUN_AT = "2026-03-01T14:00:00.000Z";
 const LABEL = "Riverbend quarterly";
+const RESULTS_LOST_LOG =
+  "the working folder did not take the run's results, so they are kept nowhere";
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -553,9 +555,11 @@ describe("an attended run that completes after its page was left", () => {
     const stem = `alcove-record-${recordFileStamp(createdAt)}`;
     stub.audit = await builtDisclosure({ createdAt });
     const folder = await opfsFolder("attended-completes-after-leaving");
+    const error = vi.spyOn(log, "error");
 
     const id = await completeAfterLeaving(folder);
 
+    expect(error).not.toHaveBeenCalled();
     const resultsFile = runResultsFileName(LABEL, createdAt);
     expect(await entryNames(folder)).toEqual([
       `${stem}.json`,
@@ -566,6 +570,25 @@ describe("an attended run that completes after its page was left", () => {
     const written = await (await folder.getFileHandle(resultsFile)).getFile();
     expect(await written.text()).toBe(RESULTS_CSV);
     await flushPendingUpdates();
+    expect(await readParkedResults(id)).toEqual({ kind: "none" });
+  });
+
+  test("logs results the folder did not take, and leaves no entry that says otherwise", async () => {
+    const createdAt = new Date().toISOString();
+    stub.audit = await builtDisclosure({ createdAt });
+    const folder = await opfsFolder("attended-results-refused-after-leaving");
+    await folder.getDirectoryHandle(runResultsFileName(LABEL, createdAt), {
+      create: true,
+    });
+    const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
+
+    const id = await completeAfterLeaving(folder);
+    await flushPendingUpdates();
+
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(RESULTS_LOST_LOG),
+      expect.objectContaining({ name: "TypeMismatchError" }),
+    );
     expect(await readParkedResults(id)).toEqual({ kind: "none" });
   });
 
@@ -679,28 +702,31 @@ describe("an attended run whose surface is torn down during the folder write", (
 
   test("completes the write", async () => {
     const folder = await opfsFolder("attended-write-torn-down");
+    const error = vi.spyOn(log, "error");
 
     await tearDownDuringWrite(folder);
 
+    expect(error).not.toHaveBeenCalled();
     const written = await (
       await folder.getFileHandle(runResultsFileName(LABEL, RUN_AT))
     ).getFile();
     expect(await written.text()).toBe(RESULTS_CSV);
   });
 
-  test("reports nothing once the surface is gone, even for a write that failed", async () => {
+  test("logs results the folder did not take once the surface is gone", async () => {
     const folder = await opfsFolder("attended-write-torn-down-fails");
     await folder.getDirectoryHandle(runResultsFileName(LABEL, RUN_AT), {
       create: true,
     });
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
 
     await tearDownDuringWrite(folder);
 
     expect(await stub.written).toMatchObject({ kind: "write-failed" });
-    expect(consoleError).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(RESULTS_LOST_LOG),
+      expect.objectContaining({ name: "TypeMismatchError" }),
+    );
   });
 });
 
