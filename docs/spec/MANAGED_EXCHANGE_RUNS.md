@@ -638,7 +638,10 @@ The entry is written only where the page was already left when the run resolved
 or its folder writes settled. A page left after that, without downloading, leaves
 none. Where the record files alone were refused, it leaves the record-not-written
 entry. A run with no grant that built neither results nor a receipt leaves no
-entry: its record is in the accounting.
+entry: its record is in the accounting, or, where the accounting refused it, the
+note of the unfiled disclosure stands for the run. A store that refuses the entry,
+because it is full or holds a value this build cannot read, leaves none either,
+and the next visit does not say that the files were lost.
 
 **The run's record goes into the folder with the results.** Every run that holds
 a folder grant and built an [exchange record](EXCHANGE_RECORD.md) writes three

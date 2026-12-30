@@ -106,9 +106,10 @@ export const UNREADABLE_PARKED_RESULTS_NOTE =
   "Something is stored here for this exchange that this browser cannot read, " +
   "so it cannot tell you whether any results are in it. The retention that " +
   "would otherwise remove it does not apply, and while it is here a scheduled " +
-  "run cannot leave its results or record that it could not - the runs " +
-  "themselves still complete and file their disclosures. Clearing what is kept " +
-  "here removes it without reading it, as does removing the exchange.";
+  "run cannot leave its results, and no run can note here that its files were " +
+  "lost - the runs themselves still complete and file their disclosures. " +
+  "Clearing what is kept here removes it without reading it, as does removing " +
+  "the exchange.";
 
 /** The state a store that did not answer presents as, held apart from the empty
  * one: nothing is known about what is stored, so it may not read as "nothing is

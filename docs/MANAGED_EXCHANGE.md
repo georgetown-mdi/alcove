@@ -631,7 +631,9 @@ completion screen says so and still offers the download.
 the folder does not take the results or the signed receipt, they are lost: this
 browser keeps no copy. The exchange's page says so at your next visit, with the
 cause and what to do. It says the same where the exchange has no folder and you
-left before the completion screen appeared. If you have no copy of the results,
+left before the completion screen appeared. It cannot say so where this browser
+had no room to store that note, or where the page says that something stored for
+the exchange cannot be read. If you have no copy of the results,
 run the exchange again with your partner. The clear control removes the note.
 Once the completion screen has said that the folder did not take a file, or has
 offered the downloads of an exchange with no folder, leaving the page leaves no

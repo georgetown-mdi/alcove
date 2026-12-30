@@ -612,7 +612,7 @@ describe("what the operator is told about keeping results here", () => {
 
   test("the unreadable statement says later runs can leave nothing while it is here", () => {
     expect(UNREADABLE_PARKED_RESULTS_NOTE).toContain(
-      "cannot leave its results or record that it could not",
+      "cannot leave its results, and no run can note here that its files were lost",
     );
     expect(UNREADABLE_PARKED_RESULTS_NOTE).toContain(
       "complete and file their disclosures",
