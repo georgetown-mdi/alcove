@@ -48,13 +48,13 @@ const tagFiltersIn = (source) =>
 
 const RELEASE_WORKFLOW = ".github/workflows/release.yaml";
 const releaseWorkflowSource = readRoot(RELEASE_WORKFLOW);
-const releasesDocSource = readRoot(VERIFICATION_DOC);
+const pageSource = readRoot(VERIFICATION_DOC);
 
 // The committed identity and attestation signer, read rather than transcribed:
 // a fixture that held its own copy would keep passing after the published
 // one moved.
-const [IDENTITY] = certificateFlags(releasesDocSource).identities;
-const [SIGNER_WORKFLOW] = signerWorkflows(releasesDocSource);
+const [IDENTITY] = certificateFlags(pageSource).identities;
+const [SIGNER_WORKFLOW] = signerWorkflows(pageSource);
 const TAG_FILTER = "v[0-9]+.[0-9]+.[0-9]+";
 const TAG_FILTERS = [
   TAG_FILTER,
@@ -194,8 +194,8 @@ const coupling = (overrides = {}) =>
 // The manifest of a main deploy: its committed identity and attestation
 // signer, read rather than transcribed, as above.
 const mainDeploySource = readRoot(MAIN_DEPLOY_WORKFLOW);
-const [MAIN_DEPLOY_IDENTITY] = exactCertificateIdentities(releasesDocSource);
-const MAIN_DEPLOY_SIGNER = signerWorkflows(releasesDocSource).find(
+const [MAIN_DEPLOY_IDENTITY] = exactCertificateIdentities(pageSource);
+const MAIN_DEPLOY_SIGNER = signerWorkflows(pageSource).find(
   (signer) => parseSignerWorkflow(signer).workflowPath === MAIN_DEPLOY_WORKFLOW,
 );
 const MAIN_GATE = `github.ref == '${MAIN_DEPLOY_REF}'`;
@@ -278,7 +278,7 @@ describe("the certificate arguments a source publishes", () => {
     // The document publishes the command three times -- the image, the FIPS
     // variant, and a setup script's digest -- and every copy is one of the values
     // the agreement rule holds together.
-    const { identities, issuers } = certificateFlags(releasesDocSource);
+    const { identities, issuers } = certificateFlags(pageSource);
     expect(identities.length).toBeGreaterThan(1);
     expect(new Set(identities).size).toBe(1);
     expect(new Set(issuers)).toEqual(new Set([ACTIONS_OIDC_ISSUER]));
@@ -641,7 +641,7 @@ describe("the attestation command the document publishes", () => {
     // Two commands for the Alcove images, one for each registry, one for the
     // SFTP relay image, one for a release's hosted app manifest, one for a
     // main deploy's, and one for the Windows installer.
-    expect(signerWorkflows(releasesDocSource)).toEqual([
+    expect(signerWorkflows(pageSource)).toEqual([
       SIGNER_WORKFLOW,
       SIGNER_WORKFLOW,
       SIGNER_WORKFLOW,
@@ -723,7 +723,7 @@ describe("the publish sequence", () => {
       publishSequenceViolations(
         releaseWorkflowSource,
         RELEASE_WORKFLOW,
-        publishedCertificatePair(releasesDocSource),
+        publishedCertificatePair(pageSource),
       ),
     ).toEqual([]);
   });
@@ -1018,7 +1018,7 @@ describe("the publish sequence", () => {
       return publishSequenceViolations(
         source,
         RELEASE_WORKFLOW,
-        publishedCertificatePair(releasesDocSource),
+        publishedCertificatePair(pageSource),
       );
     };
 
@@ -1179,7 +1179,7 @@ describe("the arguments each verify step runs", () => {
     publishSequenceViolations(workflow({ steps }), "fixture.yaml", published);
 
   it("reads the published pair, and no value from a document publishing two", () => {
-    expect(publishedCertificatePair(releasesDocSource)).toEqual({
+    expect(publishedCertificatePair(pageSource)).toEqual({
       identity: IDENTITY,
       issuer: ACTIONS_OIDC_ISSUER,
     });
@@ -1427,13 +1427,13 @@ describe("the manifest of a main deploy", () => {
     expect(
       mainDeployViolations({
         workflowSource: mainDeploySource,
-        docSource: releasesDocSource,
+        docSource: pageSource,
       }),
     ).toEqual([]);
   });
 
   it("reads the committed identity as the main-deploy workflow at main", () => {
-    expect(exactCertificateIdentities(releasesDocSource)).toEqual([
+    expect(exactCertificateIdentities(pageSource)).toEqual([
       MAIN_DEPLOY_IDENTITY,
     ]);
     expect(parseExactIdentity(MAIN_DEPLOY_IDENTITY)).toEqual({
@@ -1695,7 +1695,7 @@ describe("the check over a repository tree", () => {
       certificateFlags(releaseWorkflowSource).identities.length - 1,
     );
     const report = releaseSigningReport(
-      tree({ workflowSource: stripped, docSource: releasesDocSource }),
+      tree({ workflowSource: stripped, docSource: pageSource }),
     );
     expect(report.violations).toHaveLength(2);
     expect(report.violations.join("\n")).toContain(
@@ -1737,7 +1737,7 @@ describe("the check over a repository tree", () => {
     const ungated = releaseSigningReport(
       tree({
         workflowSource: releaseWorkflowSource,
-        docSource: releasesDocSource,
+        docSource: pageSource,
         mainDeployWorkflowSource: mainDeploySource.replace(
           `if: ${MAIN_GATE}\n    # Held on Ubuntu 24.04 with release.yaml's signing job`,
           `if: github.ref != ''\n    # Held on Ubuntu 24.04 with release.yaml's signing job`,
