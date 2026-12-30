@@ -7,9 +7,9 @@ title: "Keyless Cosign Signing for Release Images"
 _Status: decided, and built. This note records the choice to sign release
 container images keylessly through Sigstore rather than with a project-held
 Cosign key, what was weighed against it, the evidence the decision rests on, and
-what it does not settle. The verification commands a partner runs, and the
-release procedure around them, are in
-[RELEASES.md](../RELEASES.md#verifying-a-release); the framing for an agency
+what it does not settle. The verification commands a partner runs are in
+[VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md), and the release procedure
+around them in [RELEASES.md](../RELEASES.md); the framing for an agency
 assessment is in [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#release-integrity). See
 [docs/notes/README.md](README.md)._
 
@@ -69,7 +69,7 @@ the project has to keep correct.
 command is longer: two required `--certificate-` arguments in place of one
 `--key`. In exchange it needs no fetched file, so it can be copied out of the
 release notes and run as-is, and both arguments are constants across every
-release rather than per-release values. RELEASES.md states what each argument
+release rather than per-release values. VERIFYING_A_RELEASE.md states what each argument
 pins and why omitting one is not an option, because the failure mode is a
 command that still exits zero while checking less than the reader thinks. That
 was judged acceptably simple.
@@ -347,7 +347,7 @@ ghcr.io's two hosts allowed:
   image, and an altered manifest was refused.
 
 The steps are in
-[RELEASES.md](../RELEASES.md#verifying-without-internet-access).
+[VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#verifying-without-internet-access).
 
 ### A damaged layer
 
@@ -370,7 +370,7 @@ It then copied the folder and damaged one file in each copy: the largest
 - The checksum list was made in the undamaged folder with
   `find . -type f -exec shasum -a 256 {} +`, then checked in each copy with
   `shasum -a 256 -c`.
-- The stand-in folder column is the release page's Linux list commands, run on
+- The stand-in folder column is the verification page's Linux list commands, run on
   2026-12-26 with coreutils 9.1 in a Linux container. The folder had the layout
   `cosign save` writes and random files, the damaged one 100 MB. `cosign` was
   not run on it.
@@ -378,7 +378,7 @@ It then copied the folder and damaged one file in each copy: the largest
 - A byte order mark at the start of a list made both skip the first file with a
   warning and exit 0. With CRLF line ends, `sha256sum` passed the undamaged
   folder and `shasum` failed every file.
-- The Windows column is the release page's two PowerShell commands, each saved
+- The Windows column is the verification page's two PowerShell commands, each saved
   to a script file and run on 2026-12-26 in Windows PowerShell 5.1.26100.10248
   on Windows 11, with random files in the same layout, the damaged one 100 MB.
   PowerShell 7 was not installed, and `cosign` was not run.
@@ -386,7 +386,7 @@ It then copied the folder and damaged one file in each copy: the largest
   Git for Windows' `sha256sum` read it, and the PowerShell check passed the
   list the Linux `sha256sum` had made.
 - Making the list with no folder, and checking with no list, each exited 1.
-- [RELEASES.md](../RELEASES.md#verifying-without-internet-access) gives the
+- [VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#verifying-without-internet-access) gives the
   checksum list, and the comparison with file names for a folder that came
   without a list or with the list beside it. The comparison needs no list and
   does not find a missing file.

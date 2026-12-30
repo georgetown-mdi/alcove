@@ -722,14 +722,14 @@ describe("the main deploy's manifest", () => {
     });
   });
 
-  it("is published where docs/RELEASES.md says", () => {
-    const releases = readFileSync(
-      resolve(repoRoot, "docs/RELEASES.md"),
+  it("is published where docs/VERIFYING_A_RELEASE.md says", () => {
+    const page = readFileSync(
+      resolve(repoRoot, "docs/VERIFYING_A_RELEASE.md"),
       "utf8",
     );
-    expect(releases).toContain(
+    expect(page).toContain(
       `gh release download ${TAG} --repo georgetown-mdi/alcove --pattern 'alcove-hosted-web-*'`,
     );
-    expect(releases).toContain("`alcove-hosted-web-<commit>.manifest.json`");
+    expect(page).toContain("`alcove-hosted-web-<commit>.manifest.json`");
   });
 });

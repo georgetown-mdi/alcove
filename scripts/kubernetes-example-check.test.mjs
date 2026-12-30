@@ -418,8 +418,9 @@ describe("the Kubernetes example in docs/DEPLOYMENT.md", () => {
   });
 });
 
-// The admission policies' pin, held to the `cosign verify` pair RELEASES.md
-// publishes, which check:release-signing holds to release.yaml.
+// The admission policies' pin, held to the `cosign verify` pair
+// VERIFYING_A_RELEASE.md publishes, which check:release-signing holds to
+// release.yaml.
 describe("the admission policies in docs/DEPLOYMENT.md", () => {
   const policies = parseAllDocuments(
     exampleManifests(
@@ -443,7 +444,9 @@ describe("the admission policies in docs/DEPLOYMENT.md", () => {
   });
 
   it("pins the release workflow's signing identity in each policy", () => {
-    const published = publishedCertificatePair(read("docs/RELEASES.md"));
+    const published = publishedCertificatePair(
+      read("docs/VERIFYING_A_RELEASE.md"),
+    );
     expect(published.identity).toBeDefined();
     for (const policy of [signature, attestation]) {
       const identities = policy.spec.attestors.flatMap(

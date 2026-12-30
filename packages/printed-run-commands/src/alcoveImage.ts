@@ -88,8 +88,8 @@ export function imageReference(
 }
 
 /** The signer and issuer every release image's signature names, as the
- * `cosign verify` command `docs/RELEASES.md` publishes pins them; a unit test
- * holds the two to that command. */
+ * `cosign verify` command `docs/VERIFYING_A_RELEASE.md` publishes pins them; a
+ * unit test holds the two to that command. */
 const RELEASE_SIGNER_IDENTITY_REGEXP =
   "^https://github\\.com/georgetown-mdi/alcove/\\.github/workflows/release\\.yaml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+(-(beta|rc)\\.[0-9]+)?$";
 const RELEASE_SIGNER_OIDC_ISSUER =

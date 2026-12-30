@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import {
-  RELEASES_DOC,
+  VERIFICATION_DOC,
   certificateFlags,
   publishedCertificatePair,
 } from "./check-release-signing.mjs";
@@ -43,7 +43,7 @@ const setupHelm = parse(
   ),
 );
 const published = publishedCertificatePair(
-  readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
+  readFileSync(resolve(repoRoot, VERIFICATION_DOC), "utf8"),
 );
 
 const DIGEST = `sha256:${"d".repeat(64)}`;

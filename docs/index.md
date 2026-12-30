@@ -39,7 +39,8 @@ How many records each one handles, and roughly how long an exchange takes: [How 
 
 - [Changelog](../CHANGELOG.md): what Alcove does, and what changes in each release.
 - [Releases on GitHub](https://github.com/georgetown-mdi/alcove/releases): the published versions.
-- [Releases](RELEASES.md): the versioning policy, the container images each release publishes, and how to verify them.
+- [Releases](RELEASES.md): the versioning policy and the container images each release publishes.
+- [Verifying a release](VERIFYING_A_RELEASE.md): how to check a release before you run it, and what the SBOM covers.
 - [Roadmap](ROADMAP.md): what is planned next.
 
 ## Security

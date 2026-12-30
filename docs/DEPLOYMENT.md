@@ -232,7 +232,7 @@ Three settings make a deployment:
 - **The allowlist.** `--allowed-origin` names the origin of a web application whose pages may use the relay, once for each, such as `https://alcove.example.org`; for a browser party on the project's hosted web app, the origin that party opens it at: `https://psi.alcoveproject.org` for the public deployment. An upgrade from any other origin, or with none, is refused before the relay opens a connection to the server. The relay refuses to start on an entry not written as a browser sends it, and names the form it expects.
 - **TLS in front.** The relay terminates no TLS. Put it behind a reverse proxy that does, on 443, so a browser dials `wss://`.
 
-Each release publishes the image at `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest, signed and attested like the Alcove images. The command below names the Docker Hub copy; if your network cannot reach Docker Hub, use the ghcr.io name instead. Verify the version you pull with the commands in [RELEASES.md](RELEASES.md#sftp-relay-image), then run it with the two settings:
+Each release publishes the image at `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest, signed and attested like the Alcove images. The command below names the Docker Hub copy; if your network cannot reach Docker Hub, use the ghcr.io name instead. Verify the version you pull with the commands in [VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md#sftp-relay-image), then run it with the two settings:
 
 ```sh
 docker run -d --name alcove-sftp-relay --restart unless-stopped \
@@ -668,7 +668,7 @@ podman build --build-arg BASE_IMAGE=<your base image> -t alcove:fips support/fip
 Where SELinux enforces, the command needs no extra option, as measured on AlmaLinux 9.9.
 
 - **Name your base by digest** (`<name>@sha256:...`), so a rebuild uses the base your agency approved.
-- **The Alcove release** is `docker.io/gumdi/alcove:latest-fips` unless you add `--build-arg ALCOVE_IMAGE=docker.io/gumdi/alcove:X.Y.Z-fips`. It must be later than 0.9.0-beta.2: an earlier one cannot name your base's module, and the build stops and says so. Verify its signature first ([Verifying a Release](RELEASES.md#verifying-a-release)).
+- **The Alcove release** is `docker.io/gumdi/alcove:latest-fips` unless you add `--build-arg ALCOVE_IMAGE=docker.io/gumdi/alcove:X.Y.Z-fips`. It must be later than 0.9.0-beta.2: an earlier one cannot name your base's module, and the build stops and says so. Verify its signature first ([Verifying a Release](VERIFYING_A_RELEASE.md)).
 - **The build uses the network**: it installs the `libatomic` package, and `openssl` in a stage it discards, from your base's package repositories where the base lacks them.
 
 Run `alcove:fips` wherever this document names `docker.io/gumdi/alcove`. The project does not sign or scan the image you built; that is yours to do.
@@ -1310,7 +1310,7 @@ CHART=oci://ghcr.io/georgetown-mdi/alcove-chart
 helm show values "$CHART" --version X.Y.Z
 ```
 
-Verify the chart's signature before you install it ([Verifying a Release](RELEASES.md#helm-chart)). The chart is also `charts/alcove` in a checkout of the release tag; to install from there, use the checkout's path in place of `"$CHART" --version X.Y.Z`.
+Verify the chart's signature before you install it ([Verifying a Release](VERIFYING_A_RELEASE.md#helm-chart)). The chart is also `charts/alcove` in a checkout of the release tag; to install from there, use the checkout's path in place of `"$CHART" --version X.Y.Z`.
 
 #### A values file
 
@@ -1439,12 +1439,12 @@ The release signs with Cosign 3, which stores the signature as a Sigstore bundle
 - **The Sigstore policy-controller** does not yet verify that format: version 0.13.1 refuses the image.
 - **OpenShift's own `ClusterImagePolicy`**, naming the release workflow's identity, refused v0.9.0-beta.2's image from Docker Hub on OpenShift Local (OpenShift 5.0.3). The pod did not start: `SignatureValidationFailed`, `A signature was required, but no signature exists`. The same image was pulled once the policy was removed ([the evidence](notes/cosign-keyless-signing.md#admission)). The run did not establish why the policy found no signature, and it tried no image that the policy admits, so a fault in the policy as written is not ruled out.
 
-Do not apply either check to Alcove's image. Check the signature with `cosign verify` ([Verifying a Release](RELEASES.md#container-image)) and name the image by the digest you checked, or check at admission with the Kyverno policies below, which have not been run on OpenShift.
+Do not apply either check to Alcove's image. Check the signature with `cosign verify` ([Verifying a Release](VERIFYING_A_RELEASE.md#container-image)) and name the image by the digest you checked, or check at admission with the Kyverno policies below, which have not been run on OpenShift.
 
 What the release workflow publishes for each image:
 
-- **A signature, in the registry beside the image**, made by the release workflow at a release tag ([Verifying a Release](RELEASES.md#container-image)). The signature policy admits a release tag and nothing else, as the published `cosign verify` command does.
-- **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, in the registry beside the signature ([Build provenance](RELEASES.md#build-provenance)). The attestation policy checks it under the same identity.
+- **A signature, in the registry beside the image**, made by the release workflow at a release tag ([Verifying a Release](VERIFYING_A_RELEASE.md#container-image)). The signature policy admits a release tag and nothing else, as the published `cosign verify` command does.
+- **A build provenance attestation**, of predicate type `https://slsa.dev/provenance/v1` and from the same identity, in the registry beside the signature ([Build provenance](VERIFYING_A_RELEASE.md#build-provenance)). The attestation policy checks it under the same identity.
 
 Releases up to and including v0.9.0-beta.1 have the attestation only in GitHub's attestation store, where Kyverno does not read. The attestation policy refuses those images. To run one of them, leave that policy out, check the attestation with `gh attestation verify`, and name the image by the digest you checked, `docker.io/gumdi/alcove:X.Y.Z@sha256:...`, so the pods run that manifest.
 

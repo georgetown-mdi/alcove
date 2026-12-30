@@ -131,7 +131,7 @@ Each direction stops reading from its source while its destination's send buffer
 An unknown, repeated, valueless or missing flag, or a value of the wrong form, is refused before the relay starts, and the process exits 64.
 A bind the operating system refuses exits 69.
 The image (`packages/sftp-relay/Dockerfile`) runs the runner with `--host 0.0.0.0 --port 8080`, as the unprivileged `node` account, from one bundled file.
-A release publishes it as `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest ([RELEASES.md](../RELEASES.md#sftp-relay-image)).
+A release publishes it as `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`, the same image under the same digest ([VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#sftp-relay-image)).
 The weekly scan of published images reads its `latest` tag beside the Alcove image's, from the first release that publishes it ([RELEASES.md](../RELEASES.md#image-vulnerability-scan)).
 
 ## Compatibility
@@ -145,4 +145,4 @@ The project does not run an SFTP relay: the operator of an SFTP server does ([Wh
 - **The queue's ceiling.** `packages/sftp-relay/test/browserQueue.test.ts` pauses an in-memory browser while the target sends 4 MiB, in writes of 1,000 bytes, of 64 KiB, and of 1 MiB, and checks after each read the relay queues that the counted queue passes the high mark and never passes the ceiling.
 - **The runner.** `packages/sftp-relay/test/standaloneOptions.test.ts` and `standalone.test.ts` hold the flag parsing and the runner as a process.
 - **The browser client.** `apps/web/test/browser/browserSftpClient.test.ts` and `browserSftpTransport.test.ts` run the web application's SFTP client in Chromium through the relay to an OpenSSH server, so a message the client sends in more than one frame fails them with 1008.
-- **The image.** `.github/workflows/image_smoke.yaml` builds the image and forwards a message through it. `.github/workflows/release.yaml` publishes it, and `scripts/release-dry-run.test.mjs` holds that it is scanned, signed, verified and attested ([RELEASES.md](../RELEASES.md#sftp-relay-image)).
+- **The image.** `.github/workflows/image_smoke.yaml` builds the image and forwards a message through it. `.github/workflows/release.yaml` publishes it, and `scripts/release-dry-run.test.mjs` holds that it is scanned, signed, verified and attested ([VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#sftp-relay-image)).

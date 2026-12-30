@@ -61,7 +61,7 @@ Capital and small letters count as the same:
 Get-FileHash alcove-windows-x64.msi
 ```
 
-What each check shows: [RELEASES.md](RELEASES.md#windows-installer).
+What each check shows: [VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md#windows-installer).
 
 `alcove.exe` and the matching engine's file, `node.napi.node`, hold code of Microsoft's, whose terms limit how they are passed on.
 If you package Alcove for others or give them the installer, first read the Microsoft entry in `app\NOTICE`, in the folder where Alcove is installed.

@@ -10,7 +10,7 @@ name: Deploy to Cloudflare Pages
 # artifacts it uploads, signed keylessly and attested under this workflow's
 # identity at refs/heads/main. After the deploy, the manifest and its bundle
 # replace the assets of the one hosted-web-main-deploy prerelease
-# (docs/RELEASES.md, Hosted web application). Jobs are split as in
+# (docs/VERIFYING_A_RELEASE.md, Hosted web application). Jobs are split as in
 # broker_core_build.yaml: only the signing job holds id-token: write, and only
 # the publishing job holds contents: write.
 # The secrets and variables it reads:
@@ -174,8 +174,8 @@ jobs:
 
   # Runs no repository code: it signs, verifies and attests the file the job
   # above wrote, once it matches the digest that job reported. The certificate
-  # names this workflow at refs/heads/main, the identity docs/RELEASES.md
-  # publishes for this manifest.
+  # names this workflow at refs/heads/main, the identity
+  # docs/VERIFYING_A_RELEASE.md publishes for this manifest.
   hosted-manifest-sign:
     name: Sign and attest the hosted app's manifest
     needs: hosted-manifest
@@ -224,8 +224,8 @@ jobs:
           cosign sign-blob --yes \
             --bundle "${ALCOVE_MANIFEST}.sigstore.json" "${ALCOVE_MANIFEST}"
 
-      # The command docs/RELEASES.md publishes for this manifest. The workflow
-      # SHA binds the signature to this commit.
+      # The command docs/VERIFYING_A_RELEASE.md publishes for this manifest.
+      # The workflow SHA binds the signature to this commit.
       - name: Verify the signature just produced
         run: |
           set -euo pipefail
@@ -417,7 +417,7 @@ jobs:
         run: |
           set -euo pipefail
           bundle="${ALCOVE_MANIFEST}.sigstore.json"
-          notes="The manifest of the hosted app built from commit ${GITHUB_SHA} on main and deployed to production. Not a release of Alcove: see docs/RELEASES.md, Hosted web application."
+          notes="The manifest of the hosted app built from commit ${GITHUB_SHA} on main and deployed to production. Not a release of Alcove: see docs/VERIFYING_A_RELEASE.md, Hosted web application."
           if ! gh release view "${ALCOVE_RELEASE_TAG}" >/dev/null 2>&1; then
             gh release create "${ALCOVE_RELEASE_TAG}" --prerelease --latest=false \
               --target "${GITHUB_SHA}" --title "Hosted app manifest of the main deploy (not a release)" \

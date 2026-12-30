@@ -16,7 +16,7 @@ are versioned and upgraded, and the per-stack upgrade checklists, are in
 
 A release also publishes the SFTP relay's image (`packages/sftp-relay/Dockerfile`)
 as `docker.io/gumdi/alcove-sftp-relay` and `ghcr.io/georgetown-mdi/alcove-sftp-relay`
-([RELEASES.md](../RELEASES.md#sftp-relay-image)), which this document covers
+([VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md#sftp-relay-image)), which this document covers
 only in [The OS-layer attribution lists](#the-os-layer-attribution-lists); that
 Dockerfile pins its own base by digest.
 
@@ -1022,7 +1022,7 @@ about the `-fips` tag.
 
 ## Release signatures and attestations
 
-From the release after v0.9.0-beta.1, each published image carries in its registry, beside its Cosign signature, its SLSA build provenance attestation, both under the release workflow's identity. The commands that check them are in [RELEASES.md](../RELEASES.md#verifying-a-release).
+From the release after v0.9.0-beta.1, each published image carries in its registry, beside its Cosign signature, its SLSA build provenance attestation, both under the release workflow's identity. The commands that check them are in [VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md).
 
 The Kyverno example's signature rule requires the Cosign signature itself: it refuses an image that has the provenance attestation and no Cosign signature, as `cosign verify` does ([the evidence](../notes/cosign-keyless-signing.md#admission)).
 

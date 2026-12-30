@@ -5,7 +5,7 @@
 // and attaches it to the release; pages_deploy.yaml does the same for each
 // production deploy from main, publishing it to a prerelease. The same script
 // compares a manifest against a tree on disk or against what a deployment
-// serves (docs/RELEASES.md, Hosted web application).
+// serves (docs/VERIFYING_A_RELEASE.md, Hosted web application).
 //
 //   node scripts/hosted-site-manifest.mjs write --version <X.Y.Z> --commit <sha> --out <file> <site>=<dir>...
 //   node scripts/hosted-site-manifest.mjs check-tree <manifest> <site>=<dir>

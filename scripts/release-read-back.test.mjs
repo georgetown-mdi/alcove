@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  RELEASES_DOC,
+  VERIFICATION_DOC,
   publishedCertificatePair,
 } from "./check-release-signing.mjs";
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
@@ -123,10 +123,10 @@ const failures = (results) =>
 
 describe("the signer each check pins", () => {
   const published = publishedCertificatePair(
-    readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
+    readFileSync(resolve(repoRoot, VERIFICATION_DOC), "utf8"),
   );
 
-  it("is one the identity pattern docs/RELEASES.md publishes admits, under the published issuer", () => {
+  it("is one the identity pattern docs/VERIFYING_A_RELEASE.md publishes admits, under the published issuer", () => {
     for (const version of ["1.2.3", "1.2.3-beta.4", "1.2.3-rc.5"]) {
       expect(certificateIdentity(version)).toMatch(
         new RegExp(published.identity),
@@ -1410,7 +1410,7 @@ describe("verify-release.yaml", () => {
       "scripts/release-read-back.mjs",
       "scripts/release-read-back-live.mjs",
       ".github/workflows/verify-release.yaml",
-      RELEASES_DOC,
+      VERIFICATION_DOC,
     ]);
     expect(Object.keys(workflow.jobs).sort()).toEqual([
       "report",

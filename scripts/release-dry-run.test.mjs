@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import {
-  RELEASES_DOC,
+  VERIFICATION_DOC,
   certificateFlags,
   publishedCertificatePair,
 } from "./check-release-signing.mjs";
@@ -754,7 +754,7 @@ describe("the images built per architecture", () => {
 
 // The Docker Hub copy is signed in place: the dockerhub job copies each image,
 // signs the copy by its docker.io digest reference under the release identity,
-// and verifies it there with the command docs/RELEASES.md publishes. The sign
+// and verifies it there with the command docs/VERIFYING_A_RELEASE.md publishes. The sign
 // and verify steps are run under a cosign stub, so what is held is the
 // references they pass. What this cannot see is whether the signature cosign
 // writes on Docker Hub is one `cosign verify` finds there; the verify step is
@@ -786,7 +786,7 @@ describe("the Docker Hub copy's signature", () => {
     `docker.io/gumdi/alcove-sftp-relay@${DIGESTS.SFTP_RELAY_DIGEST}`,
   ];
   const published = publishedCertificatePair(
-    readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
+    readFileSync(resolve(repoRoot, VERIFICATION_DOC), "utf8"),
   );
 
   const indexOf = (predicate) => steps.findIndex(predicate);
@@ -1017,7 +1017,7 @@ exit 10
 describe("the SFTP relay image's release", () => {
   const steps = document.jobs.publish?.steps ?? [];
   const published = publishedCertificatePair(
-    readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8"),
+    readFileSync(resolve(repoRoot, VERIFICATION_DOC), "utf8"),
   );
   const indexOf = (predicate) => steps.findIndex(predicate);
   const RELAY_DIGEST = "${{ steps.index.outputs.sftp_relay_digest }}";
@@ -1084,7 +1084,7 @@ describe("the SFTP relay image's release", () => {
     expect(steps[relayAttest].with?.["subject-digest"]).toBe(RELAY_DIGEST);
   });
 
-  it("verifies the signature with the command docs/RELEASES.md publishes", () => {
+  it("verifies the signature with the command docs/VERIFYING_A_RELEASE.md publishes", () => {
     const flags = certificateFlags(steps[relayVerify]?.run ?? "");
     expect(published.identity).toBeDefined();
     expect(published.issuer).toBeDefined();
@@ -1117,8 +1117,8 @@ describe("the SFTP relay image's release", () => {
     );
   });
 
-  it("names the relay's package on both registries in docs/RELEASES.md's verification commands", () => {
-    const doc = readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8");
+  it("names the relay's package on both registries in docs/VERIFYING_A_RELEASE.md's verification commands", () => {
+    const doc = readFileSync(resolve(repoRoot, VERIFICATION_DOC), "utf8");
     for (const repository of [
       "docker\\.io\\/gumdi\\/alcove-sftp-relay",
       "ghcr\\.io\\/georgetown-mdi\\/alcove-sftp-relay",
@@ -1230,8 +1230,8 @@ describe("the provenance attestations in the registries", () => {
     });
   });
 
-  it("publishes the attestation check for each image on both registries in docs/RELEASES.md", () => {
-    const doc = readFileSync(resolve(repoRoot, RELEASES_DOC), "utf8");
+  it("publishes the attestation check for each image on both registries in docs/VERIFYING_A_RELEASE.md", () => {
+    const doc = readFileSync(resolve(repoRoot, VERIFICATION_DOC), "utf8");
     for (const repository of [
       "docker\\.io\\/gumdi\\/alcove",
       "ghcr\\.io\\/georgetown-mdi\\/alcove",
