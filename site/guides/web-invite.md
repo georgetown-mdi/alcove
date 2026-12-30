@@ -1,6 +1,6 @@
 ---
 reader: An analyst who invites a partner to an exchange
-needs: A CSV file with a header row, up to 200 MB; a partner who uses the web app; a trusted channel such as secure email
+needs: A CSV file with a header row, up to 200 MB; a partner who uses the web app, the console, or the command line app; a trusted channel such as secure email
 before: "[Agree on terms](./agree-on-terms.md)"
 partner: "[Accept with the web app](./web-accept.md)"
 next: "[Run it on a schedule](./web-schedule.md)"
@@ -8,7 +8,7 @@ next: "[Run it on a schedule](./web-schedule.md)"
 
 # Invite with the web app
 
-Create an invitation at [psi.alcoveproject.org](https://psi.alcoveproject.org/), send it to your partner, and run the exchange with both of your pages open.
+Create an invitation at [psi.alcoveproject.org](https://psi.alcoveproject.org/), send it to your partner, and keep your page open while the two of you run the exchange.
 
 ## Practice with sample data
 

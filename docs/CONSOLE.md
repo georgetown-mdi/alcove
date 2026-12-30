@@ -12,7 +12,7 @@ This document does not cover the CLI's own commands and configuration files (see
 
 ## The image and the console build
 
-The published image, `docker.io/gumdi/alcove` on Docker Hub and `ghcr.io/georgetown-mdi/alcove` on the GitHub Container Registry, is the console: it is built with `VITE_DEPLOYMENT_PROFILE=console`, so its web assets and its server-side job driver are the console halves, and the `-fips` variant is built the same way. You do not build web assets, set the profile, or build an image yourself. The hosted web deployment (`apps/web`, not this image) never runs an exchange server-side: a shared-folder or SFTP exchange there only saves an exchange file for the command-line tool.
+The published image, `docker.io/gumdi/alcove` on Docker Hub and `ghcr.io/georgetown-mdi/alcove` on the GitHub Container Registry, is the console: it is built with `VITE_DEPLOYMENT_PROFILE=console`, so its web assets and its server-side job driver are the console halves, and the `-fips` variant is built the same way. You do not build web assets, set the profile, or build an image yourself. The hosted web deployment (`apps/web`, not this image) never runs an exchange server-side: it runs WebRTC and SFTP exchanges in the browser, SFTP through a relay, and for a shared-folder exchange only saves an exchange file for the command-line tool.
 
 ## Running the container
 
