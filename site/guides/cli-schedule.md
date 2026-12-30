@@ -145,7 +145,7 @@ Act on the exit code alone. A `69` that comes quickly (the server or folder was 
 | Code | Windows | Meaning | What to do |
 | --- | --- | --- | --- |
 | `0` | `0x0` | The exchange completed and its files were written. | Nothing. |
-| `1` | `0x1` | An unexpected error. With the native install for Windows, also a run that stalled while encrypting or matching. | Alert. If the message says the run made no progress, treat it as `69`. |
+| `1` | `0x1` | An unexpected error. With the native install for Windows, also a run that stalled while encrypting or matching. On Windows, `0x1` can also mean Docker or the folder was not found: see the `125` row below. | Alert. If the message says the run made no progress, treat it as `69`. |
 | `64` | `0x40` | Bad input or configuration, or a refusal a retry repeats, such as an unpinned host key or your partner's changed terms. | Fix what the message names; do not retry unchanged. |
 | `65` | `0x41` | The key file is an older copy than your partner's, such as one restored from a backup. Nothing was sent. | Do not retry. Run from your newest copy of the key file, or re-invite. |
 | `66` | `0x42` | The input file is not there yet, or the shared folder is not there. | Retry once the file or folder is there, then alert if it stays missing. |
@@ -156,7 +156,7 @@ Act on the exit code alone. A `69` that comes quickly (the server or folder was 
 | `77` | `0x4D` | Authentication failed: the shared secret, or the SFTP host key did not match the pinned one. | Do not retry. Re-invite for the shared secret. For the host key, which can also change during a run, confirm the new key with the server's administrator before you pin it; no new invitation is needed. Treat an unexpected one as a possible security event. |
 | `125`, `126`, `127` | `0x7D`, `0x7E`, `0x7F`, or `0x1` when Docker or the folder is not found | Not from Alcove: Docker or Podman did not start the container, or was not found. No exchange ran. | Check that Docker or Podman is running and that the line has the right path to it, then run again. |
 | `134`, `137` | `0x86`, `0x89` | Not from Alcove: the run was aborted or killed, as by `docker kill` or for lack of memory. Your data may already have been sent. | Alert, and look for the note the run leaves ([The run was killed](../../docs/CLI.md#exits-134-and-137-the-run-was-killed)). |
-| `143` | `0x8F` | The run was stopped, as by `docker stop` or a machine shutting down. | Find out what stopped it. To run again, agree on a time with your partner. |
+| `143` | `0x8F` | The run was stopped, as by `docker stop` or a machine shutting down. Your data may already have been sent. | Find out what stopped it, and look for this run's `alcove-record-<time>.json` or the note it leaves ([The run was killed](../../docs/CLI.md#exits-134-and-137-the-run-was-killed)). To run again, agree on a time with your partner. |
 
 > [!WARNING]
 > Never retry `65`, `70`, `73`, `76` or `77`. A re-run of `73` runs a second exchange and sends your records again.

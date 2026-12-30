@@ -1,6 +1,6 @@
 ---
 reader: An analyst who invites a partner to an exchange
-needs: A CSV file with a header row, up to 200 MiB; a partner who uses the web app, the console, or the command line app; a trusted channel such as secure email
+needs: A CSV file with a header row, up to 200 MB; a partner who uses the web app, the console, or the command line app; a trusted channel such as secure email
 before: "[Agree on terms](./agree-on-terms.md)"
 partner: "[Accept with the web app](./web-accept.md)"
 next: "[Run it on a schedule](./web-schedule.md)"

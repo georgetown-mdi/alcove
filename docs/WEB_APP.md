@@ -11,7 +11,7 @@ This page is the reference for one exchange in the web app: what it needs, what 
 ## Before you start
 
 - **A CSV file** with a header row and identifier columns, such as names, date of birth, or SSN. Files up to 200 MiB are accepted. Larger exchanges, and how long they take: [How large an exchange can be](DEPLOYMENT.md#how-large-an-exchange-can-be).
-- **A partner** with their own CSV and one of those apps. Agree with them beforehand on what you will match on and which columns, if any, each of you will send.
+- **A partner** with their own CSV and the web app, the console, or the command line app. Agree with them beforehand on what you will match on and which columns, if any, each of you will send.
 - **A trusted way to send the invitation**, such as secure email. The invitation holds a one-time secret: anyone who has it can take your partner's place.
 - **Time with the page open.** Your page must stay open, and your partner's app running, while the exchange runs.
 

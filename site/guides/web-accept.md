@@ -1,6 +1,6 @@
 ---
 reader: An analyst who was sent an invitation to an exchange in the web app
-needs: The invitation link from your partner; a CSV file with a header row, up to 200 MiB; a time to run it that you and your partner agree on
+needs: The invitation link from your partner; a CSV file with a header row, up to 200 MB; a time to run it that you and your partner agree on
 before: "[Agree on terms](./agree-on-terms.md)"
 partner: "[Invite with the web app](./web-invite.md)"
 next: "[Run it on a schedule](./web-schedule.md)"
