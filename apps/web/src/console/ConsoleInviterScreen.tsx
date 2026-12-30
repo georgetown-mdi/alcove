@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 
 import { Group, Text } from "@mantine/core";
 
@@ -258,7 +258,6 @@ export function ConsoleInviterScreen() {
     configurationGeneration,
     configurationSave,
     holdUnconfirmedWrite,
-    openAsRead,
     openConfiguration,
     openedRelay,
     openedRelayBlocked,
@@ -273,7 +272,7 @@ export function ConsoleInviterScreen() {
     readAfterRunWrite,
     reopening,
     notReopenedReason,
-    readBeforeLeavingRun,
+    reopenLeavingRun,
     rereadAfterOwnRun,
     retryHeldReason,
     retryRun,
@@ -484,26 +483,34 @@ export function ConsoleInviterScreen() {
 
   // From a stopped run whose way on is the file: the draft takes what the file
   // holds, and the next run is composed from it. The run is left only once the
-  // file opened.
-  const backToEditing: BackToEditing = {
-    read: readBeforeLeavingRun,
-    leave: () => {
-      leaveRun();
-      openAsRead({ dropsCredentials: false });
-    },
-  };
+  // file opened, from the screen as it then is, and stays where the operator
+  // left this screen meanwhile.
+  const leaveRunNow = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    leaveRunNow.current = leaveRun;
+    return () => {
+      leaveRunNow.current = undefined;
+    };
+  });
+  const backToEditing: BackToEditing = (label) =>
+    reopenLeavingRun({
+      label,
+      leave: () => leaveRunNow.current?.(),
+      dropsCredentials: false,
+    });
 
   // The same from the review step, which drops credentials as its other buttons
   // do. Only this screen's own stopped run is discarded: one the page lost may
   // still be going, and one a busy create re-attached to is another exchange's.
-  const backToEditingFromReview: BackToEditing = {
-    read: readBeforeLeavingRun,
-    leave: () => {
-      if (!ownRunStopped) releaseRun();
-      leaveRun();
-      openAsRead({ dropsCredentials: true });
-    },
-  };
+  const backToEditingFromReview: BackToEditing = (label) =>
+    reopenLeavingRun({
+      label,
+      leave: () => {
+        if (!ownRunStopped) releaseRun();
+        leaveRunNow.current?.();
+      },
+      dropsCredentials: true,
+    });
 
   function leaveRun() {
     // A server-job run the operator is leaving is abandoned: cancel-if-running

@@ -32,7 +32,6 @@ import { SpokenSpace } from "@components/SpokenSpace";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
-import { usePreparedAction } from "@components/usePreparedAction";
 
 import {
   DISCARD_KEEPS_EXCHANGE_FILES,
@@ -1213,19 +1212,20 @@ const RECOVERY_SPACING = { mt: "sm", mr: "xs" } as const;
 export function FailureRecoveryButton({
   label,
   onAct,
-  before,
+  busy,
   heldReason,
   to,
   recordConfirm,
+  confirmNote,
   folder,
 }: {
   label: string;
   /** Fires once the operator has committed to the recovery -- immediately when
    * nothing is at risk, or from the confirm when something is. */
   onAct: () => void;
-  /** What a recovery that acts in place does before the confirm and `onAct`,
-   * which follow only where it answers true. */
-  before?: () => Promise<boolean>;
+  /** Whether the recovery is under way, for one that acts in place and can
+   * leave this seat as it is. */
+  busy?: boolean;
   /** Why a recovery that acts in place cannot be chosen yet, shown beside
    * it. */
   heldReason?: string | undefined;
@@ -1235,6 +1235,8 @@ export function FailureRecoveryButton({
   /** The confirm this run's record offer calls for, or undefined where the
    * recovery destroys no record the seat can name or suspect. */
   recordConfirm: UntakenRecordConfirm | undefined;
+  /** What the confirm adds where the recovery may yet leave the run. */
+  confirmNote?: string;
   /** The run's folder and the files in it the recovery deletes, named in the
    * confirm when it shows; undefined where the console did not say. */
   folder?: DiscardFolder;
@@ -1248,20 +1250,20 @@ export function FailureRecoveryButton({
   const heldLine = heldReason !== undefined && (
     <p id={heldReasonId}>{heldReason}</p>
   );
-  // The run's record offer can answer while `before` runs.
-  const { preparing, prepareThenAct } = usePreparedAction(() =>
-    recordConfirm === undefined ? onAct() : setConfirming(true),
-  );
-  const preparedButton = before !== undefined && (
+  // A closing dialog cannot give the focus back to a button that is disabled
+  // while it works, so the button takes it first.
+  const opener = useRef<HTMLButtonElement>(null);
+  const busyButton = busy !== undefined && (
     <BusyButton
+      ref={opener}
       {...hold}
       color="error"
       variant="light"
       className={styles.wrapLabel}
       {...RECOVERY_SPACING}
-      busy={preparing}
+      busy={busy}
       data-asks-first={recordConfirm === undefined ? undefined : true}
-      onClick={() => void prepareThenAct(before)}
+      onClick={recordConfirm === undefined ? onAct : () => setConfirming(true)}
     >
       {label}
     </BusyButton>
@@ -1274,7 +1276,11 @@ export function FailureRecoveryButton({
         variant="light"
         className={styles.wrapLabel}
         {...spacing}
-        onClick={() => onAct()}
+        onClick={() => {
+          setConfirming(false);
+          opener.current?.focus();
+          onAct();
+        }}
       >
         {label}
       </Button>
@@ -1294,7 +1300,7 @@ export function FailureRecoveryButton({
   if (recordConfirm === undefined && !confirming)
     return (
       <>
-        {preparedButton || commit(RECOVERY_SPACING)}
+        {busyButton || commit(RECOVERY_SPACING)}
         {heldLine}
       </>
     );
@@ -1307,7 +1313,7 @@ export function FailureRecoveryButton({
   };
   return (
     <>
-      {preparedButton || (
+      {busyButton || (
         <Button
           {...hold}
           color="error"
@@ -1328,6 +1334,7 @@ export function FailureRecoveryButton({
         says={
           <>
             <p>{confirm.body}</p>
+            {confirmNote !== undefined && <p>{confirmNote}</p>}
             {folder !== undefined && <DiscardFolderList folder={folder} />}
             <p>{DISCARD_KEEPS_EXCHANGE_FILES}</p>
           </>

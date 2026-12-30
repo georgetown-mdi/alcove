@@ -84,14 +84,10 @@ export interface ConfigurationSaveAction {
   onReopen: () => void;
 }
 
-/** How a stopped run's screen goes back to the steps: `read` reads
- * `alcove.yaml` and leaves the run as it is, answering `notOpened`, why, where
- * the file did not open, and `leave` then leaves the run for the steps, filled
- * with what was read. */
-export interface BackToEditing {
-  read: () => Promise<{ opened: boolean; notOpened?: string }>;
-  leave: () => void;
-}
+/** Takes a stopped run back to the steps: reads `alcove.yaml`, and where it
+ * opens leaves the run for the steps, filled with what was read. Where it does
+ * not, the run stays, and the answer is why, naming the control `label`. */
+export type BackToEditing = (label: string) => Promise<string | undefined>;
 
 /**
  * The `alcove.yaml` open in the create screen whose state is `state`: opening,
@@ -266,7 +262,7 @@ export function useOpenedConfiguration({
     },
     openingNow: () => opening.current,
     onRewrittenSinceOpened: readAfterRunWrite,
-    stepsBehindFile: () => untakenRead.current !== undefined,
+    stepsBehindFile: () => readUnanswered.current,
   };
 
   // Read the configuration again after the console wrote it, keeping any
@@ -278,7 +274,7 @@ export function useOpenedConfiguration({
   }
   function startOpening(): number {
     opening.current += 1;
-    untakenRead.current = undefined;
+    readUnanswered.current = false;
     otherSettings.reset();
     openedRelay.reset();
     dispatch({ type: "mounted-configuration-reading" });
@@ -308,55 +304,47 @@ export function useOpenedConfiguration({
   function rereadConfiguration(): void {
     void changeConfiguration(reread);
   }
-  // What was read for a stopped run not left since. The console holds that file
-  // as the open one, so it no longer refuses a save of the steps from the file
-  // before it.
-  const untakenRead = useRef<{
-    answer: Extract<MountedConfigurationAnswer, { kind: "opened" }>;
-    generation: number;
-  }>(undefined);
-  async function readBeforeLeavingRun(): ReturnType<BackToEditing["read"]> {
-    let read: Awaited<ReturnType<BackToEditing["read"]>> = { opened: false };
+  // A read for a stopped run that had no answer may still have reached the
+  // console, which then holds a file these steps do not show as the open one.
+  const readUnanswered = useRef(false);
+  // `leave` runs in the same step as the steps are filled, so neither a start
+  // nor a write comes between. `dropsCredentials` as `openConfiguration` drops
+  // them, once the file opened.
+  async function reopenLeavingRun({
+    label,
+    leave,
+    dropsCredentials,
+  }: {
+    label: string;
+    leave: () => void;
+    dropsCredentials: boolean;
+  }): ReturnType<BackToEditing> {
+    let notOpened: string | undefined;
     await changeConfiguration(async () => {
       for (;;) {
         const asked = generation.current;
         const answer = await fetchMountedConfiguration();
+        if (answer.kind === "opened" && dropsCredentials)
+          await dropSuppliedCredentials();
         if (asked !== generation.current) continue;
-        if (answer.kind === "opened") {
-          untakenRead.current = { answer, generation: asked };
-          read = { opened: true };
-        } else read = { opened: false, notOpened: fileNotOpenedLine(answer) };
+        if (answer.kind !== "opened") {
+          readUnanswered.current = answer.kind === "unavailable";
+          notOpened = fileNotOpenedLine(answer, label);
+          return;
+        }
+        leave();
+        nextGeneration();
+        startOpening();
+        dispatch({
+          type: "mounted-configuration-read",
+          answer: dropsCredentials
+            ? { ...answer, suppliedCredentials: undefined }
+            : answer,
+        });
         return;
       }
     });
-    return read;
-  }
-  // Fill the steps of the run just left with what was read for it, or read the
-  // file again where the console wrote it since. `dropsCredentials` as
-  // `openConfiguration` drops them.
-  function openAsRead({
-    dropsCredentials,
-  }: {
-    dropsCredentials: boolean;
-  }): void {
-    const read = untakenRead.current;
-    if (read === undefined || read.generation !== generation.current) {
-      if (dropsCredentials) openConfiguration();
-      else rereadConfiguration();
-      return;
-    }
-    void changeConfiguration(async () => {
-      nextGeneration();
-      const started = startOpening();
-      if (dropsCredentials) await dropSuppliedCredentials();
-      if (started !== opening.current) return;
-      dispatch({
-        type: "mounted-configuration-read",
-        answer: dropsCredentials
-          ? { ...read.answer, suppliedCredentials: undefined }
-          : read.answer,
-      });
-    });
+    return notOpened;
   }
   // A run of the opened configuration in place may have changed its file,
   // recording a partner's pin, so the steps are read from the file again
@@ -685,7 +673,6 @@ export function useOpenedConfiguration({
     configurationGeneration: shownGeneration,
     configurationSave,
     holdUnconfirmedWrite,
-    openAsRead,
     openConfiguration,
     openedRelay,
     openedRelayBlocked,
@@ -703,7 +690,7 @@ export function useOpenedConfiguration({
       unconfirmedWrite === undefined
         ? undefined
         : configurationNotReopenedReason(unconfirmedWrite.read),
-    readBeforeLeavingRun,
+    reopenLeavingRun,
     rereadAfterOwnRun,
     retryHeldReason:
       writeHeldReason ?? startHeldReason ?? busyHeldReason ?? unsavedHeldReason,

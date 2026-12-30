@@ -41,6 +41,7 @@ import {
   OPEN_CONFIGURATION_LABEL,
   RELAY_ENROLLMENT_NOTICE,
   REOPEN_CONFIGURATION_LABEL,
+  REOPEN_READS_FIRST,
   RUN_GOING_OR_FINISHED_HOLD,
   SAVE_CONFIGURATION_LABEL,
   SETTINGS_ALREADY_SAVED,
@@ -49,7 +50,6 @@ import {
   SHARED_FOLDER_KEY_STOP,
   SHARED_FOLDER_UNCHECKED_STOP,
   START_OPENED_EXCHANGE_LABEL,
-  STEPS_BEHIND_FILE,
   UNCONFIRMED_WRITE_ALERTS,
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
@@ -96,6 +96,7 @@ import {
   TERMS_PREVIEW_RETRY_LABEL,
   TERMS_UPDATE_FILE_LABEL,
   TERMS_UPDATE_FILE_LISTING_TEXT,
+  TERMS_UPDATE_NOT_MADE_TEXT,
   termsApplyWithheldReason,
   termsUpdateFileUseLabel,
 } from "@console/termsUpdateModel";
@@ -104,6 +105,7 @@ import {
   TRUST_PRESENTED_FINGERPRINT_LABEL,
 } from "@console/partnerCertificateRefusal";
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
+import { CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE } from "@alcove/console-job-api/intentSchemas";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { LEFT_OUT_BY_ALLOWED_RELAYS } from "@exchange/keptConfigurationReviewModel";
@@ -258,8 +260,14 @@ function holdTermsUpdate(): () => Promise<void> {
 }
 
 /** The body `POST /api/jobs/config/terms-update` answers, a made update
- * unless a test sets another, and how many updates were asked for. */
-const termsUpdateAnswer: { body?: unknown; requests: number } = {
+ * unless a test sets another, and how many updates were asked for. Where the
+ * file changed after `changedAfterReads` reads of it, an update asked for
+ * before the next read answers that it did, as the console answers. */
+const termsUpdateAnswer: {
+  body?: unknown;
+  requests: number;
+  changedAfterReads?: number;
+} = {
   requests: 0,
 };
 
@@ -644,6 +652,8 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config/terms-update" && init?.method === "POST") {
         termsUpdateAnswer.requests += 1;
+        if (configReads.length === termsUpdateAnswer.changedAfterReads)
+          return json({ status: "configuration-changed" });
         return (termsUpdateHold.gate ?? Promise.resolve()).then(() =>
           json(
             termsUpdateAnswer.body ?? {
@@ -704,13 +714,16 @@ function stubConfigRoute(
       }
       if (url === "/api/jobs/config") {
         configReads.push(url);
-        if (readHold.gate !== undefined)
-          return readHold.gate.then(() => json(folder?.opened ?? answer.body));
-        if (failingRead.on)
-          return json(
+        const failing = () =>
+          json(
             failingRead.answer?.body ?? {},
             failingRead.answer?.status ?? 500,
           );
+        if (readHold.gate !== undefined)
+          return readHold.gate.then(() =>
+            failingRead.on ? failing() : json(folder?.opened ?? answer.body),
+          );
+        if (failingRead.on) return failing();
         if (applied && mount.afterApply !== undefined)
           return json(mount.afterApply);
         if (trusted && mount.afterTrust !== undefined)
@@ -903,6 +916,7 @@ afterEach(() => {
   termsUpdateHold.release = undefined;
   termsUpdateAnswer.body = undefined;
   termsUpdateAnswer.requests = 0;
+  termsUpdateAnswer.changedAfterReads = undefined;
   failingRead.on = false;
   failingRead.answer = undefined;
   laterSaveRefusal.body = undefined;
@@ -2691,8 +2705,11 @@ describe("the open configuration over the files it is derived across", () => {
     await expect
       .element(dialog.getByText(RECORD_NOT_OFFERED_CONFIRM.body))
       .toBeInTheDocument();
+    await expect
+      .element(dialog.getByText(REOPEN_READS_FIRST))
+      .toBeInTheDocument();
     expect(discardedJobs).toEqual([]);
-    expect(configReads).toHaveLength(reads + 1);
+    expect(configReads).toHaveLength(reads);
     await dialog
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
       .click();
@@ -2701,9 +2718,11 @@ describe("the open configuration over the files it is derived across", () => {
     expect(configReads).toHaveLength(reads + 1);
   });
 
-  test("a run kept at the confirm leaves the steps behind the file it read, and a save of them is refused until it is opened", async () => {
+  test("a run kept at the confirm leaves the changed file unread, so no terms update is made from it", async () => {
     await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
     applyTermsRoute.answers.push({ status: "configuration-changed" });
+    const reads = configReads.length;
+    termsUpdateAnswer.changedAfterReads = reads;
     await page
       .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
       .click();
@@ -2713,25 +2732,90 @@ describe("the open configuration over the files it is derived across", () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(discardedJobs).toEqual([]);
 
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
+    await expect
+      .element(
+        page.getByText(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]),
+      )
+      .toBeInTheDocument();
+    expect(configReads).toHaveLength(reads);
+  });
+
+  test("a read for a stopped run whose answer is lost holds a terms update and a save until the file is opened", async () => {
+    await updateTermsBehindStoppedRun();
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    failingRead.on = true;
+    await reopenButton().click();
+    await expect
+      .element(page.getByText(/it could not read your working folder/))
+      .toBeVisible();
+    failingRead.on = false;
+
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
+    await expect
+      .element(
+        page.getByText(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]),
+      )
+      .toBeInTheDocument();
+    expect(termsUpdateAnswer.requests).toBe(0);
     const saves = savedBodies.length;
     await startOpened().click();
-    await expect.element(page.getByText(STEPS_BEHIND_FILE)).toBeVisible();
+    const notSaved = page.getByText(CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE);
+    await expect.element(notSaved).toBeVisible();
     expect(savedBodies).toHaveLength(saves);
     expect(createdBodies).toHaveLength(1);
     expect(discardedJobs).toEqual([]);
 
     await reopenButton().first().click();
+    await expect.element(notSaved).not.toBeInTheDocument();
+    expect(discardedJobs).toEqual(["job-8"]);
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
+    await vi.waitFor(() => expect(termsUpdateAnswer.requests).toBe(1));
+  });
+
+  test("a file that does not open after the confirm deletes nothing, and the button keeps the focus", async () => {
+    await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
+    await loseTermsApply();
+    failingRead.on = true;
+    failingRead.answer = { status: 200, body: { present: false } };
+    const release = holdAnswers(readHold);
+    await reopenButton().click();
+    const dialog = page.getByRole("dialog");
     await dialog
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
       .click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await flushPendingUpdates();
+    release();
     await expect
-      .element(page.getByText(STEPS_BEHIND_FILE))
-      .not.toBeInTheDocument();
-    expect(discardedJobs).toEqual(["job-8"]);
-    expectConsole("error", "RelayedTerminalError: the connection dropped");
-    await startOpened().click();
-    await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
-    await expect.element(tryAgainButton()).toBeEnabled();
+      .element(
+        page.getByText('Put it back, then choose "Go back to editing" again.'),
+      )
+      .toBeVisible();
+    await expect.element(reopenButton()).toHaveFocus();
+    expect(discardedJobs).toEqual([]);
+  });
+
+  test("a page left while a stopped run's file is read keeps the run", async () => {
+    await updateTermsBehindStoppedRun();
+    await loseTermsApply();
+    const reads = configReads.length;
+    const release = holdAnswers(readHold);
+    await reopenButton().click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    app.unmount();
+    release();
+    await flushPendingUpdates();
+    expect(discardedJobs).toEqual([]);
   });
 
   const BUSY_CREATE =
@@ -5074,10 +5158,11 @@ describe("the open configuration over the files it is derived across", () => {
       answer: { status: 200, body: { present: false } },
       message:
         "The console could not open alcove.yaml again. There is no " +
-        "alcove.yaml in your working folder. Put it back, then open it again.",
+        "alcove.yaml in your working folder. Put it back, then choose " +
+        '"Go back to editing" again.',
       reason:
         "There is no alcove.yaml in your working folder. Put it back, then " +
-        "open it again.",
+        'choose "Go back to editing" again.',
     },
   ])(
     "a start whose read after its save $name says the save was made, starts nothing, says why a reopening fails, and runs once the file is opened again",

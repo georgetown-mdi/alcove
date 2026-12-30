@@ -237,10 +237,7 @@ describe("share screen for a console WebRTC invitation", () => {
         reattaching: false,
         onTryAgain: () => {},
         onStartOver: () => {},
-        backToEditing: {
-          read: () => Promise.resolve({ opened: true }),
-          leave: () => {},
-        },
+        backToEditing: () => Promise.resolve(undefined),
         onPartnerCertificateAnswered: () => {},
         onAbandon: () => {},
         ...parts,

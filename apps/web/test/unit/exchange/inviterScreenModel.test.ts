@@ -996,7 +996,7 @@ describe("a write of the opened configuration whose answer is lost", () => {
       answer: { kind: "absent" },
       reason:
         "There is no alcove.yaml in your working folder. Put it back, then " +
-        "open it again.",
+        'choose "Go back to editing" again.',
     },
     {
       answer: { kind: "unavailable" },
@@ -1164,7 +1164,7 @@ describe("a write of the opened configuration whose answer is lost", () => {
     ).toBe("a\\u202eb");
     for (const status of ["absent", "unavailable"] as const)
       expect(configurationNotReopenedReason({ status })).toMatch(
-        /open it again|"Go back to editing" to try again/,
+        /choose "Go back to editing" (?:again|to try again)/i,
       );
     for (const status of ["unread", "reading"] as const)
       expect(configurationNotReopenedReason({ status })).toBeUndefined();

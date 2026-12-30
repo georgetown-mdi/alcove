@@ -643,6 +643,7 @@ describe("a console run that failed on a catalog cause", () => {
         cause.kind === "coordination-key-refused" ||
         cause.kind === "partner-channel-not-reliable" ||
         cause.kind === "sftp-host-key-changed" ||
+        cause.kind === "sftp-host-key-not-pinned" ||
         cause.kind === "sftp-sign-in-refused" ||
         cause.kind === "sftp-sign-in-unfinished" ||
         cause.kind === "sftp-folder-missing" ||
@@ -1262,6 +1263,21 @@ describe("a console run that failed on a catalog cause", () => {
           "Confirm the fingerprint with the server's " +
           "administrator before you use it, then start the exchange.",
       );
+  });
+
+  test("a run set up here over an SFTP server's unsaved key is not tried again, since that refuses the edited file", () => {
+    const [cause] = SAMPLES["sftp-host-key-not-pinned"];
+    const retryOf = (context: FailureContext) =>
+      failureFor(
+        "exchange",
+        relayed("the CLI's text", { failureCause: cause, exitCode: 69 }),
+        { channel: "sftp", ...context },
+      ).retry;
+    expect(retryOf({ seat: "inviter" })).toBe("withheld");
+    expect(retryOf({ seat: "inviter", keptConfiguration: true })).toBe(
+      "withheld",
+    );
+    expect(retryOf(OPENED)).toBe("offered");
   });
 
   test("a WebRTC no-show names an older key file only for an opened alcove.yaml that uses one", () => {

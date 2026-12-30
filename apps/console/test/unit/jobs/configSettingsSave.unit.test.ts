@@ -11,6 +11,9 @@ import { waitFor } from "@alcove/testkit/waitFor";
 
 import {
   CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+  JOB_FILE_NAMES,
+} from "@alcove/console-job-api/intentSchemas";
+import {
   CONFIGURATION_INVITATION_MINT_MESSAGE,
   CONFIGURATION_TERMS_APPLY_MESSAGE,
   EXCHANGE_RUNNING_SAVE_MESSAGE,
@@ -22,7 +25,6 @@ import {
   TermsApplyBusyError,
 } from "@jobs/jobErrors";
 import { ConfigurationLoadRefusedError } from "@jobs/configLoad";
-import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { signingIdentityPath } from "@jobs/signingIdentity";
 
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";

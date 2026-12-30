@@ -21,16 +21,16 @@ import {
 } from "@jobs/jobErrors";
 import {
   CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+  JOB_FILE_NAMES,
+  SIGNING_IDENTITY_FILE_NAME,
+  jobCreateIntentSchema,
+} from "@alcove/console-job-api/intentSchemas";
+import {
   CONFIGURATION_TERMS_APPLY_MESSAGE,
   EXCHANGE_RUNNING_SAVE_MESSAGE,
   HAND_BACK_CHANNEL_MESSAGE,
   JobManager,
 } from "@jobs/jobManager";
-import {
-  JOB_FILE_NAMES,
-  SIGNING_IDENTITY_FILE_NAME,
-  jobCreateIntentSchema,
-} from "@alcove/console-job-api/intentSchemas";
 import { HANDOFF_SIGNING_IDENTITY_PLACEHOLDER } from "@alcove/printed-run-commands/handoffBindPaths";
 import { partnerCertificatePinnedNotice } from "@jobs/partnerPinNotice";
 import { signingIdentityPath } from "@jobs/signingIdentity";

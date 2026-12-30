@@ -9,7 +9,6 @@ import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { applyJobTermsProposal } from "@psi/jobClient/termsProposalClient";
 import { readJobRendezvous } from "@psi/jobClient/workInputClient";
 import styles from "@styles/app.module.css";
-import { usePreparedAction } from "@components/usePreparedAction";
 import { withTimeout } from "@alcove/connection-settings/promise";
 
 import {
@@ -26,7 +25,7 @@ import { CliWarningAlert } from "./CliWarningAlert";
 import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
 import { OneOffCommandLines } from "./OneOffCommandLines";
 import { termsApplyWarningNotice } from "./termsUpdateModel";
-import { useReadForEditing } from "./ReopenConfigurationButton";
+import { useBackToEditing } from "./ReopenConfigurationButton";
 
 import type { BackToEditing } from "./useOpenedConfiguration";
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
@@ -101,9 +100,9 @@ export function TermsChangeRecovery({
   reviewHeldReason?: string | undefined;
 }) {
   const reviewHeldReasonId = useId();
-  const { read, notOpened } = useReadForEditing(reviewApplied);
-  const { preparing, prepareThenAct } = usePreparedAction(() =>
-    reviewApplied?.leave(),
+  const { goBack, busy, notOpened } = useBackToEditing(
+    reviewApplied,
+    REVIEW_APPLIED_TERMS_LABEL,
   );
   const [state, setState] = useState<ApplyState>({ status: "idle" });
   const offersApply =
@@ -182,14 +181,14 @@ export function TermsChangeRecovery({
               <Group mt="sm">
                 <BusyButton
                   className={styles.wrapLabel}
-                  busy={preparing}
+                  busy={busy}
                   disabled={reviewHeldReason !== undefined}
                   aria-describedby={
                     reviewHeldReason === undefined
                       ? undefined
                       : reviewHeldReasonId
                   }
-                  onClick={() => void prepareThenAct(read)}
+                  onClick={goBack}
                 >
                   {REVIEW_APPLIED_TERMS_LABEL}
                 </BusyButton>

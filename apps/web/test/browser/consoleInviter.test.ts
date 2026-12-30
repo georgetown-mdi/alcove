@@ -280,6 +280,8 @@ function stubJobApi(options: StubOptions = {}): {
   /** What `GET /api/jobs/config`, the read that opens alcove.yaml, answers
    * from then on; before, the folder holds none. */
   setConfiguration: (body: unknown, status?: number) => void;
+  /** Refuse every later `POST /api/jobs`, naming `reason`. */
+  refuseCreates: (reason: string) => void;
   holdConfigShow: () => () => void;
   emitEvent: (event: object) => void;
   closeEvents: () => void;
@@ -290,6 +292,7 @@ function stubJobApi(options: StubOptions = {}): {
   releaseRendezvous: () => void;
 } {
   const captured: Array<CapturedRequest> = [];
+  let createRefusal: string | undefined;
   const encoder = new TextEncoder();
   let sse: ReadableStreamDefaultController<Uint8Array> | undefined;
   const realFetch = window.fetch.bind(window);
@@ -463,6 +466,8 @@ function stubJobApi(options: StubOptions = {}): {
           { sftp: options.sftp, rendezvous: options.rendezvous },
         );
       }
+      if (url === "/api/jobs" && createRefusal !== undefined)
+        return Promise.resolve(jsonResponse({ reason: createRefusal }, 400));
       if (url === "/api/jobs")
         return Promise.resolve(
           conflictHeld(options.conflict, captured)
@@ -576,6 +581,9 @@ function stubJobApi(options: StubOptions = {}): {
     },
     setConfiguration: (body, status = 200) => {
       configuration = () => jsonResponse(body, status);
+    },
+    refuseCreates: (reason) => {
+      createRefusal = reason;
     },
     holdConfigShow: () => {
       let release: () => void = () => undefined;
@@ -2821,7 +2829,7 @@ describe("console inviter run teardown and abandonment", () => {
         presented: `SHA256:${"A".repeat(43)}`,
       },
     },
-    { cause: { kind: "sftp-host-key-not-pinned" }, retried: true },
+    { cause: { kind: "sftp-host-key-not-pinned" } },
     {
       cause: {
         kind: "sftp-server-unreachable",
@@ -2899,6 +2907,51 @@ describe("console inviter run teardown and abandonment", () => {
         .toBeInTheDocument();
     },
   );
+
+  test("alcove.yaml changed after a stop, then tried again, goes back to editing", async () => {
+    expectConsole(
+      "error",
+      "RelayedTerminalError: temporary connection problem",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    const api = stubJobApi({
+      sftp: { configured: true, host: "dr.example.gov", port: 2222 },
+    });
+    app.render(createElement(ConsoleInviterScreen));
+    await reachRunningRun(api);
+    api.setJobStatus("failed");
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "temporary connection problem",
+    });
+    api.closeEvents();
+    await awaitStraightThroughRecovery("Try again");
+
+    api.refuseCreates("working-folder-configuration-present");
+    api.setConfiguration(OPENED_CONFIGURATION);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect
+      .element(
+        page.getByText(
+          "The alcove.yaml or .alcove.key in your working folder is not as " +
+            "this exchange left it.",
+        ),
+      )
+      .toBeVisible();
+    expect(failureControlNames()).toEqual([REOPEN_CONFIGURATION_LABEL]);
+
+    await page
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect
+      .element(page.getByRole("button", { name: START_OPENED_EXCHANGE_LABEL }))
+      .toBeEnabled();
+    await expect
+      .element(page.getByText("sftp.corrected.example", { exact: false }))
+      .toBeInTheDocument();
+  });
 
   test.each(RETRY_CASES)(
     "$failure offers Try again: $offersRetry",

@@ -156,6 +156,10 @@ export function useTermsUpdate({
   // does: a list of changes held from before is dropped and asked for again.
   async function make(): Promise<void> {
     if (writes.unconfirmedNow()) return;
+    if (writes.stepsBehindFile()) {
+      setMade({ status: "done", outcome: { kind: "configuration-changed" } });
+      return;
+    }
     const generation = madeGeneration.current;
     setMade({ status: "making" });
     const outcome = await makeConsoleTermsUpdate();

@@ -7,9 +7,17 @@ import {
   saveOpenedConfiguration,
   saveOpenedConfigurationSettings,
 } from "@psi/jobClient/mountedConfigClient";
+import { CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE } from "@alcove/console-job-api/intentSchemas";
 
 import {
-  STEPS_BEHIND_FILE,
+  configurationHandBack,
+  handBackWithoutTerms,
+  ownChoiceFields,
+  ownSettings,
+  ownSettingsHeld,
+  ownSettingsSave,
+} from "./configurationHandBack";
+import {
   configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
@@ -20,14 +28,6 @@ import {
   unsuppliedCredentialWithheldReason,
   withSavedConnection,
 } from "./mountedConfiguration";
-import {
-  configurationHandBack,
-  handBackWithoutTerms,
-  ownChoiceFields,
-  ownSettings,
-  ownSettingsHeld,
-  ownSettingsSave,
-} from "./configurationHandBack";
 import { openedStepsSettings, unsavedSteps } from "./unsavedSteps";
 import { openedServerChange } from "./sftpConnectionForm";
 import { openedTermsSaved } from "./consoleInviterScreenModel";
@@ -70,8 +70,8 @@ export interface ConfigurationWrites {
   /** The console wrote the file for an earlier opening, so a file open now is
    * read again. */
   onRewrittenSinceOpened: () => void;
-  /** Whether the console read the file since it filled the steps, which hold
-   * what the file held before. */
+  /** Whether the console may hold another file as the open one than the steps
+   * show, so that its own check of a write would not find the change. */
   stepsBehindFile: () => boolean;
 }
 
@@ -342,7 +342,11 @@ export function useConfigurationSave({
     if (writes.unconfirmedNow()) return undefined;
     if (writes.stepsBehindFile())
       return {
-        save: { status: "failed", message: STEPS_BEHIND_FILE, reopens: true },
+        save: {
+          status: "failed",
+          message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+          reopens: true,
+        },
         termsTaken: undefined,
       };
     const request =

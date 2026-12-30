@@ -720,19 +720,21 @@ describe("failureFor", () => {
   test.each([
     [
       WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
+      "inviter",
       "another invitation this console created or accepted",
     ],
     [
       WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+      "acceptor",
       "already has alcove.yaml and .alcove.key, and the console left them",
     ],
   ] as const)(
-    "a WebRTC run refused over the working folder's files (%s) says what is there and what to move",
-    (reason, whose) => {
+    "a WebRTC run refused over the working folder's files (%s, %s) says what is there and what to move",
+    (reason, seat, whose) => {
       const failure = failureFor(
         "exchange",
         new JobApiRequestError(400, "refused", undefined, reason),
-        { inputSource: WORK_FILE, channel: "webrtc" },
+        { inputSource: WORK_FILE, channel: "webrtc", seat },
       );
       expect(failure.category).toBe("config");
       expect(failure.retry).toBe("withheld");
@@ -750,7 +752,31 @@ describe("failureFor", () => {
     },
   );
 
-  test("a run refused at its start over the working folder's files is worded as a refused mint", () => {
+  test("an inviter's run refused over files changed since it left them opens them again", () => {
+    expect(
+      failureFor(
+        "exchange",
+        new JobApiRequestError(
+          400,
+          "refused",
+          undefined,
+          WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+        ),
+        { inputSource: WORK_FILE, channel: "sftp", seat: "inviter" },
+      ),
+    ).toMatchObject({
+      category: "config",
+      title: "The files in your working folder changed",
+      message:
+        "The console did not start this exchange. The alcove.yaml or " +
+        ".alcove.key in your working folder is not as this exchange left it. " +
+        'To run what is there now, choose "Go back to editing".',
+      retry: "withheld",
+      opensFilesAgain: true,
+    });
+  });
+
+  test("an accepting run refused at its start over the working folder's files is worded as a refused mint", () => {
     const failure = failureFor(
       "exchange",
       new JobApiRequestError(
@@ -759,7 +785,7 @@ describe("failureFor", () => {
         undefined,
         WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
       ),
-      { inputSource: WORK_FILE, channel: "webrtc" },
+      { inputSource: WORK_FILE, channel: "webrtc", seat: "acceptor" },
     );
     expect(failure.message).toBe(
       "The console did not start this exchange. " +

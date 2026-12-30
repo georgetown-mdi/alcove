@@ -1322,12 +1322,11 @@ export const RUN_GOING_OR_FINISHED_HOLD =
   "Go back to editing after it stops, or open alcove.yaml in a new exchange. " +
   "The start page shows where it stands.";
 
-/** Why a save of the steps behind a stopped run was not sent, where the
- * console read alcove.yaml since they were filled. */
-export const STEPS_BEHIND_FILE =
-  "The console read alcove.yaml again after these steps were filled, so your " +
-  `changes were not saved. Choose "${REOPEN_CONFIGURATION_LABEL}", then make ` +
-  "them again.";
+/** What the confirm of {@link REOPEN_CONFIGURATION_LABEL} adds: the run is
+ * deleted only once the file opened. */
+export const REOPEN_READS_FIRST =
+  "The console opens alcove.yaml first. If it does not open, nothing is " +
+  "deleted.";
 
 /** Why the start is held while the console opens, closes, saves, or updates
  * the configuration. */
@@ -1335,10 +1334,10 @@ export const CONFIGURATION_BUSY_HOLD =
   "Wait until the console has finished with alcove.yaml.";
 
 /** What the operator does where the working folder holds no `alcove.yaml` to
- * open again, without its full stop. */
-const PUT_CONFIGURATION_BACK =
-  "There is no alcove.yaml in your working folder. Put it back, then open it " +
-  "again";
+ * open again, with the control `label`. Without its full stop. */
+const putConfigurationBack = (label: string): string =>
+  "There is no alcove.yaml in your working folder. Put it back, then choose " +
+  `"${label}" again`;
 
 /** What the review step says where opening the configuration again reached
  * `state`; undefined where the file opened, or no read has answered. The
@@ -1352,7 +1351,7 @@ export function configurationNotReopenedReason(
         maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
       });
     case "absent":
-      return `${PUT_CONFIGURATION_BACK}, or close the configuration on the file step.`;
+      return `${putConfigurationBack(REOPEN_CONFIGURATION_LABEL)}, or close the configuration on the file step.`;
     case "unavailable":
       return (
         "The console could not read your working folder. " +
@@ -1371,7 +1370,7 @@ export function configurationNotReopenedAlert(
 ): { title: string; message: string; reopensConfiguration: true } | undefined {
   const reason =
     state.status === "absent"
-      ? `${PUT_CONFIGURATION_BACK}.`
+      ? `${putConfigurationBack(REOPEN_CONFIGURATION_LABEL)}.`
       : configurationNotReopenedReason(state);
   return reason === undefined
     ? undefined
@@ -1384,18 +1383,19 @@ export function configurationNotReopenedAlert(
 
 /** What a start says under {@link OPENED_SAVED_NOT_STARTED_TITLE} where the
  * read after its save did not open the file, and a stopped run's screen where
- * the read for {@link REOPEN_CONFIGURATION_LABEL} did not. */
+ * the read for its control `label` did not. */
 export function fileNotOpenedLine(
   answer: Exclude<MountedConfigurationAnswer, { kind: "opened" }>,
+  label: string = REOPEN_CONFIGURATION_LABEL,
 ): string {
   const notOpened = "The console could not open alcove.yaml again";
   switch (answer.kind) {
     case "refused":
       return `${notOpened}. ${sanitizeForDisplay(answer.error, { maxLength: COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH })}`;
     case "absent":
-      return `${notOpened}. ${PUT_CONFIGURATION_BACK}.`;
+      return `${notOpened}. ${putConfigurationBack(label)}.`;
     case "unavailable":
-      return `${notOpened}, because it could not read your working folder. Choose "${REOPEN_CONFIGURATION_LABEL}" to try again.`;
+      return `${notOpened}, because it could not read your working folder. Choose "${label}" to try again.`;
   }
 }
 

@@ -68,6 +68,16 @@ import {
   consolePartnerCertificateRefusal,
 } from "@console/partnerCertificateRefusal";
 import {
+  GO_BACK_TO_EDITING,
+  NEWER_KEY_FILE_REMEDY,
+  NEWER_KEY_FILE_TITLE,
+  OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE,
+  SFTP_SERVER_CHANGED_TITLE,
+  USE_FILE_IDENTITY_LABEL,
+  newInvitationFromConfigurationStep,
+  sftpServerChangedMessage,
+} from "@console/mountedConfiguration";
+import {
   INVITATION_NOT_HELD_REMEDY,
   keptWorkingFolderFilesSteps,
   moveOutOfWorkingFolderStep,
@@ -79,15 +89,6 @@ import {
   RelayedTerminalError,
   readWatchedRunError,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import {
-  NEWER_KEY_FILE_REMEDY,
-  NEWER_KEY_FILE_TITLE,
-  OPEN_THE_CONFIGURATION_FROM_THE_START_PAGE,
-  SFTP_SERVER_CHANGED_TITLE,
-  USE_FILE_IDENTITY_LABEL,
-  newInvitationFromConfigurationStep,
-  sftpServerChangedMessage,
-} from "@console/mountedConfiguration";
 import {
   SERVER_REFUSAL_TEXT,
   serverRefusalOf,
@@ -745,10 +746,21 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
     ...SPLIT_RENDEZVOUS_RETAIN_ALERT,
     message: `The console did not start this exchange. ${SPLIT_RENDEZVOUS_RETAIN_ALERT.message}`,
   }),
-  // An inviter's run refused over exchange files in the working folder that
-  // are not its invitation's mint; the folder is what has to change.
-  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: () =>
-    workingFolderHoldsExchangeFailure(),
+  // A run refused over exchange files in the working folder that are not as
+  // its invitation, or its last run, left them. The inviter's seat opens them.
+  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: ({ seat }) =>
+    seat === "acceptor"
+      ? workingFolderHoldsExchangeFailure()
+      : {
+          category: "config",
+          title: "The files in your working folder changed",
+          message:
+            `The console did not start this exchange. The ${JOB_FILE_NAMES.config} ` +
+            `or ${JOB_FILE_NAMES.key} in your working folder is not as this ` +
+            "exchange left it. To run what is there now, " +
+            `${GO_BACK_TO_EDITING}.`,
+          opensFilesAgain: true,
+        },
   [WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL]: () =>
     workingFolderHoldsExchangeFailure(
       "They belong to another invitation this console created or accepted.",
@@ -1452,6 +1464,10 @@ function relayedTerminalContent(
               cause.kind === "sftp-sign-in-refused" ||
               cause.kind === "sftp-sign-in-unfinished" ||
               cause.kind === "sftp-folder-missing" ||
+              // Another try of a run set up here refuses the edited file.
+              (cause.kind === "sftp-host-key-not-pinned" &&
+                causeCopy.opensFilesAgain === true &&
+                openedConfiguration === undefined) ||
               // The columns are on the acceptor's columns step.
               (blankColumns !== undefined &&
                 seat === "acceptor" &&

@@ -43,11 +43,10 @@ const REFUSAL = new JobApiRequestError(
 const NOT_OPENED = "Set metadata[0].type to ssn.";
 
 function renderRefusedRun() {
-  const leave = vi.fn();
-  const read = vi
-    .fn<BackToEditing["read"]>()
-    .mockResolvedValueOnce({ opened: false, notOpened: NOT_OPENED })
-    .mockResolvedValue({ opened: true });
+  const backToEditing = vi
+    .fn<BackToEditing>()
+    .mockResolvedValueOnce(NOT_OPENED)
+    .mockResolvedValue(undefined);
   const onTryAgain = vi.fn();
   const onStartOver = vi.fn();
   app.render(
@@ -68,17 +67,17 @@ function renderRefusedRun() {
       reattaching: false,
       onTryAgain,
       onStartOver,
-      backToEditing: { read, leave },
+      backToEditing,
       onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     }),
   );
-  return { leave, onTryAgain, onStartOver };
+  return { backToEditing, onTryAgain, onStartOver };
 }
 
 describe("a run refused over a changed SFTP server", () => {
   test("says what changed and offers alcove.yaml again, and nothing else", async () => {
-    const { leave, onTryAgain, onStartOver } = renderRefusedRun();
+    const { backToEditing, onTryAgain, onStartOver } = renderRefusedRun();
 
     await expect
       .element(
@@ -93,11 +92,13 @@ describe("a run refused over a changed SFTP server", () => {
     const back = page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL });
     await userEvent.click(back);
     await expect.element(page.getByText(NOT_OPENED)).toBeVisible();
-    expect(leave).not.toHaveBeenCalled();
 
     await userEvent.click(back);
-    await vi.waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
-    expect(page.getByText(NOT_OPENED).query()).toBeNull();
+    await expect.element(page.getByText(NOT_OPENED)).not.toBeInTheDocument();
+    expect(backToEditing.mock.calls).toEqual([
+      [REOPEN_CONFIGURATION_LABEL],
+      [REOPEN_CONFIGURATION_LABEL],
+    ]);
     expect(onTryAgain).not.toHaveBeenCalled();
     expect(onStartOver).not.toHaveBeenCalled();
   });

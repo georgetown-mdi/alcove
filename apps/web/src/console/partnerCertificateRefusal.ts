@@ -180,7 +180,7 @@ export const PARTNER_CERTIFICATE_TRUST_FAILURE: Record<
     "Alcove could not write the fingerprint, so the alcove.yaml in your " +
     "working folder was not changed. To trust it, set " +
     "signing.partner_fingerprint in that file to the presented fingerprint " +
-    "shown above.",
+    `shown above. Then choose '${TRUST_PRESENTED_FINGERPRINT_LABEL}' again.`,
   busy:
     "The console is changing the files in your working folder. Choose " +
     `'${TRUST_PRESENTED_FINGERPRINT_LABEL}' again in a moment.`,

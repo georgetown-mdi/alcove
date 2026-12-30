@@ -18,26 +18,31 @@ import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import {
   REOPEN_CONFIGURATION_HINT,
   REOPEN_CONFIGURATION_LABEL,
+  REOPEN_READS_FIRST,
   RUN_GOING_OR_FINISHED_HOLD,
 } from "./mountedConfiguration";
 
 import type { ComponentProps, ReactNode } from "react";
 import type { BackToEditing } from "./useOpenedConfiguration";
 
-/** The read that comes before leaving a stopped run, answering whether the file
- * opened, and the line saying why where it did not. */
-export function useReadForEditing(back: BackToEditing | undefined): {
-  read: () => Promise<boolean>;
-  notOpened: ReactNode;
-} {
+/** The way back to the steps for a control named `label`, whether it is under
+ * way, and the line saying why the file did not open where the run stayed. */
+export function useBackToEditing(
+  back: BackToEditing | undefined,
+  label: string,
+): { goBack: () => void; busy: boolean; notOpened: ReactNode } {
+  const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
+  async function leaveForFile(): Promise<void> {
+    setReason("");
+    setBusy(true);
+    const notOpened = await back?.(label);
+    setBusy(false);
+    setReason(notOpened ?? "");
+  }
   return {
-    read: async () => {
-      setReason("");
-      const read = await back?.read();
-      setReason(read?.notOpened ?? "");
-      return read?.opened === true;
-    },
+    goBack: () => void leaveForFile(),
+    busy,
     notOpened: (
       <p
         role="status"
@@ -51,9 +56,9 @@ export function useReadForEditing(back: BackToEditing | undefined): {
 
 /**
  * The control that takes a stopped run back to the steps with `alcove.yaml`
- * opened again. It reads the file first and says why where it does not open,
- * with the run still there; it then asks before it deletes a run that may hold
- * a record.
+ * opened again. It asks before it deletes a run that may hold a record; it then
+ * reads the file, and says why where it does not open, with the run still
+ * there.
  */
 export function BackToEditingButton({
   back,
@@ -62,13 +67,17 @@ export function BackToEditingButton({
   ComponentProps<typeof FailureRecoveryButton>,
   "heldReason" | "recordConfirm" | "folder"
 >) {
-  const { read, notOpened } = useReadForEditing(back);
+  const { goBack, busy, notOpened } = useBackToEditing(
+    back,
+    REOPEN_CONFIGURATION_LABEL,
+  );
   return (
     <div>
       <FailureRecoveryButton
         label={REOPEN_CONFIGURATION_LABEL}
-        before={read}
-        onAct={back.leave}
+        busy={busy}
+        onAct={goBack}
+        confirmNote={REOPEN_READS_FIRST}
         {...recovery}
       />
       <Text size="sm" mt="xs">
@@ -95,7 +104,7 @@ export const RunBehindReviewContext = createContext<
 /**
  * The review step's control that opens the configuration again. The steps
  * cannot take the file while a run holds their terms, so it then leaves that
- * run first, and asks before it deletes one that may hold a record.
+ * run too, and asks before it deletes one that may hold a record.
  */
 export function ReopenConfigurationButton({
   onReopen,

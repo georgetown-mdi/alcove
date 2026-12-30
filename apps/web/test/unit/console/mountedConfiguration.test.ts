@@ -458,6 +458,19 @@ describe("a webrtc configuration stating a relay", () => {
     );
   });
 
+  test("a file that did not open names the control on the screen that shows it", () => {
+    const label = "Review updated terms";
+    expect(fileNotOpenedLine({ kind: "absent" }, label)).toBe(
+      "The console could not open alcove.yaml again. There is no alcove.yaml " +
+        'in your working folder. Put it back, then choose "Review updated ' +
+        'terms" again.',
+    );
+    expect(fileNotOpenedLine({ kind: "unavailable" }, label)).toBe(
+      "The console could not open alcove.yaml again, because it could not " +
+        'read your working folder. Choose "Review updated terms" to try again.',
+    );
+  });
+
   test("the saved message names no copy of the file", () => {
     expect(CONFIGURATION_SAVED).not.toContain(".previous");
     expect(CONFIGURATION_SAVED).toContain("Run it with Alcove");
