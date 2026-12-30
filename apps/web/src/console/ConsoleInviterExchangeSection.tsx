@@ -1,29 +1,24 @@
 import { useEffect, useState } from "react";
 
 import {
-  FailureRecoveryButton,
-  SERVER_JOB_KEEP_OPEN_BODY,
-  StartPageLink,
-} from "@exchange/RunSurface";
-import {
   InviterExchangeSection,
   REPLACE_INVITATION_BODY,
 } from "@exchange/InviterExchangeSection";
+import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SharedFolderPartnerNote } from "@exchange/SharedFolderPartnerNote";
 import { awaitingPartner } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
 
-import {
-  OPENED_EXCHANGE_CONTINUES,
-  REOPEN_CONFIGURATION_LABEL,
-} from "./mountedConfiguration";
+import { BackToEditingButton } from "./ReopenConfigurationButton";
 import { ConfigurationSaveWarnings } from "./MountedConfigurationCard";
+import { OPENED_EXCHANGE_CONTINUES } from "./mountedConfiguration";
 import { PartnerCertificateTrust } from "./PartnerCertificateTrust";
 import { RelayCheckPanel } from "./RelayCheckPanel";
 import { TermsChangeRecovery } from "./TermsChangeRecovery";
 import { moveOutOfWorkingFolderStep } from "./consoleInvitationModel";
 import { useConsoleRunParts } from "./useConsoleRunParts";
 
+import type { BackToEditing } from "./useOpenedConfiguration";
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { ConsoleRunStanding } from "./useConsoleRunParts";
 import type { InviterExchangeSectionProps } from "@exchange/InviterExchangeSection";
@@ -52,7 +47,7 @@ export function ConsoleInviterExchangeSection({
   continuesOpenedExchange = false,
   relayCheckOffered = false,
   peerWindowBody,
-  onReopenConfiguration,
+  backToEditing,
   rewrites,
   onTermsApplied,
   onTermsApplyUnconfirmed,
@@ -83,11 +78,9 @@ export function ConsoleInviterExchangeSection({
     /** The peer-window callout shown while the run waits for the partner
      * (`serverJobPeerWindowBody` for the run's channel and peer timeout). */
     peerWindowBody?: string;
-    /** Leave a run whose partner's changed terms were applied to the mounted
-     * configuration, or which was refused over a file naming another SFTP
-     * server, for Review & create, with that configuration opened again so the
-     * next run is composed from what it now holds. */
-    onReopenConfiguration: () => void;
+    /** The way from a stopped run to Review & create with alcove.yaml opened
+     * again, for a run whose way on is a change in that file. */
+    backToEditing: BackToEditing;
     /** How the page makes the writes to the opened configuration that a
      * stopped run's step offers. */
     rewrites?: ConfigurationRewrites;
@@ -132,6 +125,9 @@ export function ConsoleInviterExchangeSection({
     setTermsApplied(false);
   }, [failure]);
 
+  const opensFiles =
+    failure?.reopensConfiguration === true || failure?.opensFilesAgain === true;
+
   return (
     <InviterExchangeSection
       {...section}
@@ -157,7 +153,7 @@ export function ConsoleInviterExchangeSection({
                   onTermsApplied?.();
                 }}
                 onUnconfirmed={onTermsApplyUnconfirmed}
-                onReviewApplied={onReopenConfiguration}
+                reviewApplied={backToEditing}
                 reviewHeldReason={reopenHeldReason}
               />
             )}
@@ -165,6 +161,7 @@ export function ConsoleInviterExchangeSection({
               failure.partnerCertificate !== undefined && (
                 <PartnerCertificateTrust
                   jobId={jobId}
+                  seat="inviter"
                   refused={failure.partnerCertificate}
                   answer={failure.partnerCertificateAnswer}
                   openedRun={failure.openedConfigurationRun === true}
@@ -173,26 +170,20 @@ export function ConsoleInviterExchangeSection({
                   onUnconfirmed={onPartnerCertificateUnconfirmed}
                 />
               )}
-            {failure.reopensConfiguration === true && (
-              <FailureRecoveryButton
-                label={REOPEN_CONFIGURATION_LABEL}
-                onAct={onReopenConfiguration}
+            {opensFiles && (
+              <BackToEditingButton
+                back={backToEditing}
                 heldReason={reopenHeldReason}
                 recordConfirm={parts.recordConfirm}
                 folder={parts.discardFolder}
               />
             )}
-            {failure.opensFilesFromStartPage === true && <StartPageLink />}
           </>
         )
       }
       afterRetry={relayCheckOffered && <RelayCheckPanel />}
       startOverLabel={continuesOpenedExchange ? "Start over" : undefined}
-      startOverWithheld={
-        termsApplied ||
-        failure?.reopensConfiguration === true ||
-        failure?.opensFilesFromStartPage === true
-      }
+      startOverWithheld={termsApplied || opensFiles}
       beforeInvitation={
         <>
           {waiting &&

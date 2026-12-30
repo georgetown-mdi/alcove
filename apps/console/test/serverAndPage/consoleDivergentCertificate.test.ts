@@ -91,7 +91,7 @@ describe("a console run that refused a certificate other than the pin", () => {
       partnerCertificate: DIVERGENCE,
       partnerCertificateAnswer: "trusted-file-changed",
       retry: "withheld",
-      opensFilesFromStartPage: true,
+      opensFilesAgain: true,
     });
   });
 
@@ -133,9 +133,7 @@ describe("a console run that refused a certificate other than the pin", () => {
         partnerCertificateAnswer: "pin-changed",
         retry,
       });
-      expect(answered?.opensFilesFromStartPage === true).toBe(
-        retry === "withheld",
-      );
+      expect(answered?.opensFilesAgain === true).toBe(retry === "withheld");
     },
   );
 

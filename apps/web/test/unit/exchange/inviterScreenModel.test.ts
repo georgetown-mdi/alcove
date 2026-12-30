@@ -1001,8 +1001,8 @@ describe("a write of the opened configuration whose answer is lost", () => {
     {
       answer: { kind: "unavailable" },
       reason:
-        "The console could not read your working folder. Try opening " +
-        "alcove.yaml again.",
+        'The console could not read your working folder. Choose "Go back ' +
+        'to editing" to try again.',
     },
   ] satisfies Array<{ answer: MountedConfigurationAnswer; reason: string }>)(
     "with no answer lost, a reopening that opens no file ($answer.kind) says why, and one that opens it ends that",
@@ -1164,7 +1164,7 @@ describe("a write of the opened configuration whose answer is lost", () => {
     ).toBe("a\\u202eb");
     for (const status of ["absent", "unavailable"] as const)
       expect(configurationNotReopenedReason({ status })).toMatch(
-        /open(ing alcove.yaml| it) again/,
+        /open it again|"Go back to editing" to try again/,
       );
     for (const status of ["unread", "reading"] as const)
       expect(configurationNotReopenedReason({ status })).toBeUndefined();

@@ -741,6 +741,7 @@ export function RecoveredExchangePanel({
         ) : (
           <PartnerCertificateTrust
             jobId={attachment.jobId}
+            seat={attachment.seat}
             refused={failure.partnerCertificate}
             answer={undefined}
             openedRun={openedConfiguration}

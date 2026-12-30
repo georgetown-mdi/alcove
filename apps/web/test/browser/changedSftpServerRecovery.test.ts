@@ -17,11 +17,12 @@ import { initialRun } from "@exchange/exchangeRun";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { failureControlNames } from "./failureArea";
 
+import type { BackToEditing } from "@console/useOpenedConfiguration";
 import type { InviterRunBasis } from "@psi/invitation";
 
 // A run of an opened SFTP alcove.yaml refused because the file names another
 // server than the one a credential was chosen for: the alert states it and
-// offers opening alcove.yaml again, and neither a retry nor a start-over,
+// offers to open alcove.yaml again, and neither a retry nor a start-over,
 // which would run the same file under the same credential.
 
 const app = createAppMount();
@@ -39,8 +40,14 @@ const REFUSAL = new JobApiRequestError(
   { host: "sftp.elsewhere.example", port: 2222, username: "county" },
 );
 
+const NOT_OPENED = "Set metadata[0].type to ssn.";
+
 function renderRefusedRun() {
-  const onReopenConfiguration = vi.fn();
+  const leave = vi.fn();
+  const read = vi
+    .fn<BackToEditing["read"]>()
+    .mockResolvedValueOnce({ opened: false, notOpened: NOT_OPENED })
+    .mockResolvedValue({ opened: true });
   const onTryAgain = vi.fn();
   const onStartOver = vi.fn();
   app.render(
@@ -61,33 +68,36 @@ function renderRefusedRun() {
       reattaching: false,
       onTryAgain,
       onStartOver,
-      onReopenConfiguration,
+      backToEditing: { read, leave },
       onPartnerCertificateAnswered: () => {},
       onAbandon: () => {},
     }),
   );
-  return { onReopenConfiguration, onTryAgain, onStartOver };
+  return { leave, onTryAgain, onStartOver };
 }
 
 describe("a run refused over a changed SFTP server", () => {
   test("says what changed and offers alcove.yaml again, and nothing else", async () => {
-    const { onReopenConfiguration, onTryAgain, onStartOver } =
-      renderRefusedRun();
+    const { leave, onTryAgain, onStartOver } = renderRefusedRun();
 
     await expect
       .element(
         page.getByText(
-          "Your credential was not used. Open alcove.yaml again and choose " +
-            "the credential for sftp.elsewhere.example:2222 as county.",
+          'Your credential was not used. Choose "Go back to editing", then ' +
+            "choose the credential for sftp.elsewhere.example:2222 as county.",
         ),
       )
       .toBeVisible();
     expect(failureControlNames()).toEqual([REOPEN_CONFIGURATION_LABEL]);
 
-    await userEvent.click(
-      page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL }),
-    );
-    expect(onReopenConfiguration).toHaveBeenCalledTimes(1);
+    const back = page.getByRole("button", { name: REOPEN_CONFIGURATION_LABEL });
+    await userEvent.click(back);
+    await expect.element(page.getByText(NOT_OPENED)).toBeVisible();
+    expect(leave).not.toHaveBeenCalled();
+
+    await userEvent.click(back);
+    await vi.waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+    expect(page.getByText(NOT_OPENED).query()).toBeNull();
     expect(onTryAgain).not.toHaveBeenCalled();
     expect(onStartOver).not.toHaveBeenCalled();
   });

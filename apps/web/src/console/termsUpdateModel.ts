@@ -4,6 +4,7 @@ import {
 } from "@alcove/failure-causes/partnerCommands";
 
 import {
+  REOPEN_CONFIGURATION_LABEL,
   configurationNotSavedLine,
   configurationSaveWarnings,
   configurationSavedLine,
@@ -165,8 +166,9 @@ const TERMS_UPDATE_REFUSED_NEXT_STEP =
 /** What the review step says when nothing ran, by why. */
 export const TERMS_UPDATE_NOT_MADE_TEXT = {
   "configuration-changed":
-    "alcove.yaml changed after you opened it, so no update was made. Open it " +
-    "again to make the update from the file as it is now.",
+    "alcove.yaml changed after you opened it, so no update was made. " +
+    `Choose "${REOPEN_CONFIGURATION_LABEL}" to make the update from the file as it ` +
+    "is now.",
   "exchange-running":
     "An exchange is using this folder's files. Make the update after it ends.",
   busy: "The console is still changing alcove.yaml. Try again in a moment.",
@@ -398,8 +400,9 @@ export const TERMS_APPLY_APPLIED_TEXT =
 /** What it says where the file was not opened again, since the console did not
  * confirm another write of it. */
 export const TERMS_APPLY_APPLIED_UNOPENED_TEXT =
-  "Your partner's terms were written to alcove.yaml. Open alcove.yaml again " +
-  "to review them before you start the exchange.";
+  "Your partner's terms were written to alcove.yaml. " +
+  `Choose "${REOPEN_CONFIGURATION_LABEL}" to review them before you start the ` +
+  "exchange.";
 
 const TERMS_APPLY_REFUSED_LEAD =
   "The command line did not apply the terms update.";
@@ -408,7 +411,7 @@ const TERMS_APPLY_REFUSED_LEAD =
 export const TERMS_APPLY_NOT_APPLIED_TEXT = {
   "configuration-changed":
     "alcove.yaml changed after you opened it, so the update was not " +
-    "applied. Open it again, then apply the update.",
+    `applied. Choose "${REOPEN_CONFIGURATION_LABEL}", then apply the update.`,
   "preview-changed":
     "alcove.yaml changed after the update's changes were listed, so the " +
     "update was checked again and not applied. Review the changes listed " +
@@ -534,8 +537,8 @@ const TERMS_PREVIEW_REFUSED_LEAD =
 /** What the review step says when no list of changes came back, by why. */
 export const TERMS_PREVIEW_NOT_LISTED_TEXT = {
   "configuration-changed":
-    "alcove.yaml changed after you opened it. Open it again to see what the " +
-    "update changes.",
+    "alcove.yaml changed after you opened it. " +
+    `Choose "${REOPEN_CONFIGURATION_LABEL}" to see what the update changes.`,
   "exchange-running":
     "An exchange is using this folder's files. Check the update again after " +
     "it ends.",

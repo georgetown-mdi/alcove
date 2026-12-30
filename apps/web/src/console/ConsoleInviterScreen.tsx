@@ -155,6 +155,7 @@ import type {
   KeptConfigurationMint,
   OpenedExchangeRun,
 } from "@psi/invitation";
+import type { BackToEditing } from "./useOpenedConfiguration";
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
 import type { JobInputSource } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ProfiledJobInput } from "@psi/jobClient/workInputClient";
@@ -257,6 +258,7 @@ export function ConsoleInviterScreen() {
     configurationGeneration,
     configurationSave,
     holdUnconfirmedWrite,
+    openAsRead,
     openConfiguration,
     openedRelay,
     openedRelayBlocked,
@@ -271,8 +273,8 @@ export function ConsoleInviterScreen() {
     readAfterRunWrite,
     reopening,
     notReopenedReason,
+    readBeforeLeavingRun,
     rereadAfterOwnRun,
-    rereadConfiguration,
     retryHeldReason,
     retryRun,
     runRewrites,
@@ -480,24 +482,28 @@ export function ConsoleInviterScreen() {
     rereadAfterOwnRun();
   }
 
-  // After the partner's changed terms were applied to the mounted
-  // configuration, or a run was refused over a file that names another SFTP
-  // server: start over, then open the configuration again, so the draft takes
-  // what the file now holds and the next run is composed from it rather than
-  // from the file this run was refused under.
-  function reopenConfiguration() {
-    leaveRun();
-    rereadConfiguration();
-  }
+  // From a stopped run whose way on is the file: the draft takes what the file
+  // holds, and the next run is composed from it. The run is left only once the
+  // file opened.
+  const backToEditing: BackToEditing = {
+    read: readBeforeLeavingRun,
+    leave: () => {
+      leaveRun();
+      openAsRead({ dropsCredentials: false });
+    },
+  };
 
-  // The same from the review step, which opens the file as its other buttons
+  // The same from the review step, which drops credentials as its other buttons
   // do. Only this screen's own stopped run is discarded: one the page lost may
   // still be going, and one a busy create re-attached to is another exchange's.
-  function leaveRunAndOpenConfiguration() {
-    if (!ownRunStopped) releaseRun();
-    leaveRun();
-    openConfiguration();
-  }
+  const backToEditingFromReview: BackToEditing = {
+    read: readBeforeLeavingRun,
+    leave: () => {
+      if (!ownRunStopped) releaseRun();
+      leaveRun();
+      openAsRead({ dropsCredentials: true });
+    },
+  };
 
   function leaveRun() {
     // A server-job run the operator is leaving is abandoned: cancel-if-running
@@ -983,7 +989,7 @@ export function ConsoleInviterScreen() {
                     failure === undefined ||
                     (ownRunStopped && failure.category === "output"),
                   discardedJob: ownRunStopped ? jobId : undefined,
-                  leaveAndReopen: leaveRunAndOpenConfiguration,
+                  backToEditing: backToEditingFromReview,
                 }
               : undefined
           }
@@ -1187,7 +1193,7 @@ export function ConsoleInviterScreen() {
             tryAgainHeldReason={retryHeldReason}
             onStartOver={startOver}
             onReplaceInvitation={startOver}
-            onReopenConfiguration={reopenConfiguration}
+            backToEditing={backToEditing}
             reopenHeldReason={startHeldReason}
             rewrites={runRewrites}
             onTermsApplied={readAfterLeftRunWrite}

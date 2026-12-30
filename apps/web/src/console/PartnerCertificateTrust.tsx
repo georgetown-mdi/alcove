@@ -21,6 +21,7 @@ import { configurationNotSavedLine } from "./mountedConfiguration";
 
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { ExchangeSeat } from "@exchange/exchangeRun";
 
 import type {
   PartnerCertificateTrustEnding,
@@ -49,6 +50,7 @@ type TrustState =
  */
 export function PartnerCertificateTrust({
   jobId,
+  seat,
   refused,
   answer,
   openedRun,
@@ -57,6 +59,8 @@ export function PartnerCertificateTrust({
   onUnconfirmed,
 }: {
   jobId: string;
+  /** The seat whose screen this is, which decides the way on it names. */
+  seat: ExchangeSeat;
   /** The two fingerprints the run's refusal stated. */
   refused: DivergentPartnerCertificate;
   /** The answer that ended the trust step, which takes the control's place. */
@@ -102,7 +106,7 @@ export function PartnerCertificateTrust({
       {answer !== undefined ? (
         <AnswerInPlace>
           <Text size="sm" mt="xs">
-            {trustAnsweredStep(answer, openedRun)}
+            {trustAnsweredStep(answer, openedRun, seat)}
           </Text>
         </AnswerInPlace>
       ) : (

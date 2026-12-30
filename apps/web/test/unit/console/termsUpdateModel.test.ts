@@ -193,7 +193,7 @@ describe("what each answer says", () => {
         TERMS_UPDATE_NOT_MADE_TEXT[kind],
       );
     expect(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]).toMatch(
-      /Open it again/,
+      /Choose "Go back to editing"/,
     );
   });
 });

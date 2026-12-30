@@ -972,8 +972,8 @@ describe("failureFor", () => {
     expect(failure.retry).toBe("withheld");
     expect(failure.reopensConfiguration).toBe(true);
     expect(failure.message).toBe(
-      "Your credential was not used. Open alcove.yaml again and choose the " +
-        "credential for sftp.elsewhere.example:2222 as county.",
+      'Your credential was not used. Choose "Go back to editing", then ' +
+        "choose the credential for sftp.elsewhere.example:2222 as county.",
     );
   });
 

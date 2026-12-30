@@ -385,7 +385,10 @@ describe("the share screen's invitation file", () => {
             jobId: undefined,
             reattached: undefined,
             reattaching: false,
-            onReopenConfiguration: () => {},
+            backToEditing: {
+              read: () => Promise.resolve({ opened: true }),
+              leave: () => {},
+            },
             onPartnerCertificateAnswered: () => {},
           })
         : createElement(WebInviterExchangeSection, {

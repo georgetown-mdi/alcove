@@ -16,14 +16,11 @@ import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { CREATE_INVITATION_LABEL } from "@psi/inviterModel";
 
 import {
-  OPEN_CONFIGURATION_LABEL,
-  REOPEN_CONFIGURATION_LABEL,
-} from "./mountedConfiguration";
-import {
   SFTP_CREDENTIAL_CONSOLE_FILE_EDIT_STEP,
   SFTP_CREDENTIAL_CONSOLE_FILE_FAULT,
   SFTP_CREDENTIAL_CONSOLE_FILE_TITLE,
 } from "./sftpConnectionForm";
+import { OPEN_CONFIGURATION_LABEL } from "./mountedConfiguration";
 import { SIGNALING_SERVER_CHANGED_ALERT } from "./signalingServerModel";
 import { SPLIT_RENDEZVOUS_RETAIN_ALERT } from "./filedropRendezvousChoice";
 
@@ -368,8 +365,8 @@ export function consoleInvitationMintAlert(refusal: ConsoleInvitationRefusal): {
             title: "The invitation was not created",
             message:
               `The ${JOB_FILE_NAMES.config} in your working folder no longer ` +
-              "names the signing key file this page read from it. Choose " +
-              `${REOPEN_CONFIGURATION_LABEL} on the first step, ${RUN_AGAIN}`,
+              "names the signing key file this page read from it. Open " +
+              `${JOB_FILE_NAMES.config} again on the first step, ${RUN_AGAIN}`,
           };
         case COORDINATION_SERVER_CHANGED_REFUSAL:
           return SIGNALING_SERVER_CHANGED_ALERT;

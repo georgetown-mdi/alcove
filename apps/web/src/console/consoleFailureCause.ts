@@ -85,6 +85,7 @@ import {
 } from "./connectionTuningModel";
 import {
   DISCARD_AND_OPEN_THE_CONFIGURATION,
+  GO_BACK_TO_EDITING,
   NEWER_KEY_FILE_REMEDY,
   NEWER_KEY_FILE_TITLE,
   START_OPENED_EXCHANGE_LABEL,
@@ -121,9 +122,9 @@ interface ConsoleFailureRemedy {
   /** Set where the remedy's settings are on the screen the run started from
    * (`FailureContent.connectionMayResolve`). */
   connectionMayResolve?: true;
-  /** Set where the remedy discards the run on the start page and opens its
-   * files there (`FailureContent.opensFilesFromStartPage`). */
-  opensFilesFromStartPage?: true;
+  /** Set where the remedy opens the run's files again
+   * (`FailureContent.opensFilesAgain`). */
+  opensFilesAgain?: true;
 }
 
 /** What a remedy needs to know about the run beyond the cause's own facts. Try
@@ -138,6 +139,8 @@ interface ConsoleRunContext extends RunConfiguration {
   /** The page that shows the failure holds the run's input columns, so its own
    * controls for them are in reach. */
   readonly columnsShown?: boolean;
+  /** The start page shows the failure, of a run it found. */
+  readonly onStartPage?: boolean;
 }
 
 const PICK_PINNED_IDENTITY = `copy its file into your secrets folder and choose it under '${SIGNING_IDENTITY_LOCATION_HEADING}'`;
@@ -318,15 +321,43 @@ const keyFileUnusable = (
 
 const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 
+// Whether the screen showing the failure opens the run's files itself. Only
+// the inviter's does.
+const opensFilesHere = ({
+  seat,
+  quickExchange,
+  onStartPage,
+}: ConsoleRunContext): boolean =>
+  seat !== "acceptor" && quickExchange !== true && onStartPage !== true;
+
+const openTheFiles = (context: ConsoleRunContext): string =>
+  opensFilesHere(context)
+    ? GO_BACK_TO_EDITING
+    : DISCARD_AND_OPEN_THE_CONFIGURATION;
+
+// For a remedy that offers a retry too, beside which the other pages offer no
+// control for the files.
+const opensFilesBesideRetry = (
+  context: ConsoleRunContext,
+): Pick<ConsoleFailureRemedy, "opensFilesAgain"> =>
+  opensFilesHere(context) ? { opensFilesAgain: true } : {};
+
 // A retry of a run the console set up is refused once alcove.yaml changes, so
 // that run takes the edited file by opening it.
 const afterFileEdit = (
-  { openedConfiguration }: ConsoleRunContext,
+  context: ConsoleRunContext,
   openedStep: "try again" | "start over" = "try again",
 ): string =>
-  openedConfiguration !== undefined
+  context.openedConfiguration !== undefined
     ? openedStep
-    : DISCARD_AND_OPEN_THE_CONFIGURATION;
+    : openTheFiles(context);
+
+const opensEditedFile = (
+  context: ConsoleRunContext,
+): Pick<ConsoleFailureRemedy, "opensFilesAgain"> =>
+  context.openedConfiguration !== undefined
+    ? {}
+    : opensFilesBesideRetry(context);
 
 // An invitation made or accepted over a file already in the working folder
 // runs on that file's connection, whatever the page's own is.
@@ -381,10 +412,10 @@ const wayBackReachesConnection = (context: ConsoleRunContext): boolean =>
     context.openedConfiguration !== undefined ||
     context.quickExchange === true);
 
-const opensFilesFromStartPage = (
+const opensFilesAgain = (
   context: ConsoleRunContext,
-): Pick<ConsoleFailureRemedy, "opensFilesFromStartPage"> =>
-  wayBackReachesConnection(context) ? {} : { opensFilesFromStartPage: true };
+): Pick<ConsoleFailureRemedy, "opensFilesAgain"> =>
+  wayBackReachesConnection(context) ? {} : { opensFilesAgain: true };
 
 const USABLE_COORDINATION_SERVER =
   "a coordination server this console can use, such as the one the public " +
@@ -392,13 +423,15 @@ const USABLE_COORDINATION_SERVER =
 
 const CHOOSE_EDIT_CONNECTION = `choose "${EDIT_CONNECTION_LABEL}" on the Review & create step`;
 
-const OPEN_THE_FILES_AND_EDIT = `${DISCARD_AND_OPEN_THE_CONFIGURATION}, then ${CHOOSE_EDIT_CONNECTION}`;
+const openTheFilesAndEdit = (context: ConsoleRunContext): string =>
+  `${openTheFiles(context)}, then ${CHOOSE_EDIT_CONNECTION}`;
 
-const TO_CHANGE_THE_CONNECTION = `To change the connection, ${OPEN_THE_FILES_AND_EDIT}.`;
+const toChangeTheConnection = (context: ConsoleRunContext): string =>
+  `To change the connection, ${openTheFilesAndEdit(context)}.`;
 
 // For a cause the same connection may get past on a later run.
-const RUN_AGAIN_OR_CHANGE =
-  `${DISCARD_AND_OPEN_THE_CONFIGURATION}. To change the connection, ` +
+const runAgainOrChange = (context: ConsoleRunContext): string =>
+  `${openTheFiles(context)}. To change the connection, ` +
   `${CHOOSE_EDIT_CONNECTION}.`;
 
 // `check`, then a retry, then the way back to the connection where it is what
@@ -406,15 +439,19 @@ const RUN_AGAIN_OR_CHANGE =
 const checkThenRetryOrChange = (
   check: string,
   context: ConsoleRunContext,
-): Pick<ConsoleFailureRemedy, "remedy" | "connectionMayResolve"> => {
+): Omit<ConsoleFailureRemedy, "title"> => {
   const retry = `${check}, then try again.`;
   if (takesTheFilesConnection(context))
     return {
-      remedy: `${retry} If you correct alcove.yaml, ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`,
+      remedy: `${retry} If you correct alcove.yaml, ${openTheFiles(context)}.`,
+      ...opensFilesBesideRetry(context),
     };
   if (wayBackReachesConnection(context))
     return { remedy: retry, connectionMayResolve: true };
-  return { remedy: `${retry} ${TO_CHANGE_THE_CONNECTION}` };
+  return {
+    remedy: `${retry} ${toChangeTheConnection(context)}`,
+    ...opensFilesBesideRetry(context),
+  };
 };
 
 // A quick exchange holds no alcove.yaml, so its own alert has the checkboxes
@@ -422,14 +459,15 @@ const checkThenRetryOrChange = (
 // folder, and opening it shows its columns.
 const consoleMatchingColumnBlank = (
   { columns }: FailureCauseOfKind<"matching-column-blank">,
-  {
+  context: ConsoleRunContext,
+): ConsoleFailureRemedy => {
+  const {
     openedConfiguration,
     keptConfiguration,
     quickExchange,
     seat,
     columnsShown = false,
-  }: ConsoleRunContext,
-): ConsoleFailureRemedy => {
+  } = context;
   const title = blankColumnsTitle(columns);
   // Each party's own file sets a quick exchange's terms; the terms of any
   // other run were in the invitation.
@@ -462,9 +500,11 @@ const consoleMatchingColumnBlank = (
     title,
     remedy:
       `Correct the input file, then try again. If ${these} may be blank, ` +
-      (reopensHere ? "start over" : DISCARD_AND_OPEN_THE_CONFIGURATION) +
+      (reopensHere ? "start over" : openTheFiles(context)) +
       `, then ${tick} beside ${each} on the Matching & sharing step.`,
-    ...(reopensHere ? { freshInvitationBesideRetry: true as const } : {}),
+    ...(reopensHere
+      ? { freshInvitationBesideRetry: true as const }
+      : opensFilesBesideRetry(context)),
   };
 };
 
@@ -623,7 +663,9 @@ const noDirectConnection = (
   const useTheEdit =
     openedConfiguration !== undefined
       ? "then try again"
-      : DISCARD_AND_OPEN_THE_CONFIGURATION;
+      : opensFilesHere(context)
+        ? `then ${GO_BACK_TO_EDITING}`
+        : DISCARD_AND_OPEN_THE_CONFIGURATION;
   if (relay === "turn" || relay === "websocket")
     return {
       title,
@@ -635,6 +677,7 @@ const noDirectConnection = (
         `${useTheEdit}. Otherwise, ask your partner to use a relay, then try ` +
         "again" +
         (seat === "acceptor" ? " or accept their new invitation." : "."),
+      ...opensEditedFile(context),
     };
   const ownRelay =
     relay === "left-out"
@@ -652,6 +695,7 @@ const noDirectConnection = (
           "then try again. If they " +
           `cannot, ${ownRelay}, ${useTheEdit}. They need no ` +
           "new invitation."),
+    ...opensEditedFile(context),
   };
 };
 
@@ -686,7 +730,7 @@ const folderMissingRemedy = (
         `${IN_WORKING_FOLDER_CONFIGURATION}, then try again.`
     : `${CREATE_THE_FOLDER}, then try again. If its path is wrong, ` +
         `correct it ${IN_WORKING_FOLDER_CONFIGURATION}, then ` +
-        `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`;
+        `${openTheFiles(context)}.`;
 };
 
 const partnerNeverArrived = (
@@ -744,6 +788,7 @@ const CONSOLE_FAILURE_REMEDIES: {
   "folder-missing": ({ code }, context) => ({
     title: "The shared folder is not available",
     remedy: folderMissingRemedy(code, context),
+    ...(usesOperatorsFile(context) ? opensEditedFile(context) : {}),
   }),
   "relay-registrar-unreachable": (cause) => ({
     title: "The relay registrar could not be reached",
@@ -754,9 +799,11 @@ const CONSOLE_FAILURE_REMEDIES: {
   "relay-key-not-registered": (cause, context) => ({
     title: RELAY_KEY_NOT_REGISTERED_TITLE,
     remedy: relayKeyNotRegisteredRemedy(cause, context),
-    ...(cause.failure === "request-refused" && editsRelaysOnThePage(context)
-      ? { freshInvitationBesideRetry: true as const }
-      : {}),
+    ...(cause.failure !== "request-refused"
+      ? {}
+      : editsRelaysOnThePage(context)
+        ? { freshInvitationBesideRetry: true as const }
+        : opensEditedFile(context)),
   }),
   "partner-stopped-responding": () => ({
     title: PARTNER_STOPPED_RESPONDING_TITLE,
@@ -872,7 +919,7 @@ const CONSOLE_FAILURE_REMEDIES: {
           `${moveOutOfWorkingFolderStep()}.`
         : `Start over, ${moveOutOfWorkingFolderStep()}, set ` +
           `${USABLE_COORDINATION_SERVER}, then create a fresh invitation.`,
-    ...(usesOperatorsFile(context) ? opensFilesFromStartPage(context) : {}),
+    ...(usesOperatorsFile(context) ? opensFilesAgain(context) : {}),
   }),
   "coordination-certificate-unverified": ({ check }) => ({
     title:
@@ -905,6 +952,7 @@ const CONSOLE_FAILURE_REMEDIES: {
         : `Check that the api_token ${IN_WORKING_FOLDER_CONFIGURATION}, or ` +
           "the file it names, holds the API token of the TURN key set as " +
           `key_id there, then ${afterFileEdit(context)}.`,
+    ...opensEditedFile(context),
   }),
   "turn-credential-not-minted": (cause) => ({
     title: turnCredentialNotMintedTitle(cause.provider),
@@ -934,10 +982,11 @@ const CONSOLE_FAILURE_REMEDIES: {
   }),
   // A connection the console authors is saved with the server's key, so only
   // an opened or kept alcove.yaml reaches this.
-  "sftp-host-key-not-pinned": () => ({
+  "sftp-host-key-not-pinned": (_cause, context) => ({
     title: "The SFTP server's key is not saved",
+    ...opensFilesBesideRetry(context),
     remedy:
-      `${upperFirst(DISCARD_AND_OPEN_THE_CONFIGURATION)}. On the Review & create step, ` +
+      `${upperFirst(openTheFiles(context))}. On the Review & create step, ` +
       `choose "${EDIT_CONNECTION_LABEL}", then "${READ_FINGERPRINT_LABEL}". ` +
       "Confirm the fingerprint with the server's administrator before you " +
       "use it, then start the exchange.",
@@ -953,13 +1002,14 @@ const CONSOLE_FAILURE_REMEDIES: {
         "you accept it. If the server's administrator confirms the key was " +
         "changed, set host_key_fingerprint " +
         `${IN_THE_FILES_CONNECTION} to the new fingerprint, then ` +
-        `${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
+        `${openTheFiles(context)}.`
       : wayBackReachesConnection(context)
         ? BROWSER_HOST_KEY_MISMATCH_GUIDANCE
         : "Confirm the new fingerprint with whoever runs the server before " +
           "you accept it. If the server's administrator confirms the key was " +
-          `changed, ${OPEN_THE_FILES_AND_EDIT} and enter the new fingerprint.`,
-    ...opensFilesFromStartPage(context),
+          `changed, ${openTheFilesAndEdit(context)} and enter the new ` +
+          "fingerprint.",
+    ...opensFilesAgain(context),
   }),
   "sftp-server-not-ssh": (cause, context) => {
     const title = "The SFTP server did not identify itself";
@@ -999,15 +1049,15 @@ const CONSOLE_FAILURE_REMEDIES: {
     title: SFTP_SIGN_IN_REFUSED_TITLE,
     remedy: takesTheFilesConnection(context)
       ? `Check ${sftpSignIn(credential, context)}. Once they are correct, ` +
-        `${DISCARD_AND_OPEN_THE_CONFIGURATION}. Running the exchange again ` +
+        `${openTheFiles(context)}. Running the exchange again ` +
         "unchanged is refused the same way."
       : wayBackReachesConnection(context)
         ? `Check ${sftpSignIn(credential, context)}, then run the exchange ` +
           "again. Running it again unchanged is refused the same way."
         : `Check ${sftpSignIn(credential, context)}. ` +
-          `${TO_CHANGE_THE_CONNECTION} Running the exchange again unchanged ` +
+          `${toChangeTheConnection(context)} Running the exchange again unchanged ` +
           "is refused the same way.",
-    ...opensFilesFromStartPage(context),
+    ...opensFilesAgain(context),
   }),
   "sftp-sign-in-unfinished": ({ credential }, context) => ({
     title: SFTP_SIGN_IN_REFUSED_TITLE,
@@ -1016,14 +1066,14 @@ const CONSOLE_FAILURE_REMEDIES: {
       "again: a server can refuse a wrong one this way, and repeats can " +
       "lock the account." +
       (takesTheFilesConnection(context)
-        ? ` Once they are correct, ${DISCARD_AND_OPEN_THE_CONFIGURATION}. If ` +
+        ? ` Once they are correct, ${openTheFiles(context)}. If ` +
           "it stops here again, ask the server's administrator why."
         : (wayBackReachesConnection(context)
             ? ""
-            : ` To run it again, ${RUN_AGAIN_OR_CHANGE}`) +
+            : ` To run it again, ${runAgainOrChange(context)}`) +
           " If they are correct and it stops here again, ask the server's " +
           "administrator why."),
-    ...opensFilesFromStartPage(context),
+    ...opensFilesAgain(context),
   }),
   "sftp-folder-missing": (_cause, context) => ({
     title: SFTP_FOLDER_UNUSABLE_TITLE,
@@ -1031,12 +1081,12 @@ const CONSOLE_FAILURE_REMEDIES: {
       "Ask your partner or the server's administrator which folder to use. " +
       (takesTheFilesConnection(context)
         ? `Correct it ${IN_THE_FILES_CONNECTION} ` +
-          `or have it created, then ${DISCARD_AND_OPEN_THE_CONFIGURATION}.`
+          `or have it created, then ${openTheFiles(context)}.`
         : wayBackReachesConnection(context)
           ? "Correct it in the SFTP connection or have it created, then run " +
             "the exchange again."
-          : `Have it created if it is missing, then ${RUN_AGAIN_OR_CHANGE}`),
-    ...opensFilesFromStartPage(context),
+          : `Have it created if it is missing, then ${runAgainOrChange(context)}`),
+    ...opensFilesAgain(context),
   }),
   "sftp-key-exchange-unsupported": () => ({
     title: "The SFTP server's key exchange is not supported here",
@@ -1103,7 +1153,7 @@ export function consoleFailureForCause(
       message: string;
       freshInvitationBesideRetry?: true;
       connectionMayResolve?: true;
-      opensFilesFromStartPage?: true;
+      opensFilesAgain?: true;
     }
   | undefined {
   const remedyFor = CONSOLE_FAILURE_REMEDIES[cause.kind] as

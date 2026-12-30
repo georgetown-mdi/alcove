@@ -9,14 +9,7 @@ import {
 } from "@psi/jobClient/mountedConfigClient";
 
 import {
-  configurationHandBack,
-  handBackWithoutTerms,
-  ownChoiceFields,
-  ownSettings,
-  ownSettingsHeld,
-  ownSettingsSave,
-} from "./configurationHandBack";
-import {
+  STEPS_BEHIND_FILE,
   configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
@@ -27,6 +20,14 @@ import {
   unsuppliedCredentialWithheldReason,
   withSavedConnection,
 } from "./mountedConfiguration";
+import {
+  configurationHandBack,
+  handBackWithoutTerms,
+  ownChoiceFields,
+  ownSettings,
+  ownSettingsHeld,
+  ownSettingsSave,
+} from "./configurationHandBack";
 import { openedStepsSettings, unsavedSteps } from "./unsavedSteps";
 import { openedServerChange } from "./sftpConnectionForm";
 import { openedTermsSaved } from "./consoleInviterScreenModel";
@@ -69,6 +70,9 @@ export interface ConfigurationWrites {
   /** The console wrote the file for an earlier opening, so a file open now is
    * read again. */
   onRewrittenSinceOpened: () => void;
+  /** Whether the console read the file since it filled the steps, which hold
+   * what the file held before. */
+  stepsBehindFile: () => boolean;
 }
 
 /** A save of the opened configuration sent: what the review step shows of
@@ -336,6 +340,11 @@ export function useConfigurationSave({
     savesTerms: boolean;
   }): Promise<WrittenSave | undefined> {
     if (writes.unconfirmedNow()) return undefined;
+    if (writes.stepsBehindFile())
+      return {
+        save: { status: "failed", message: STEPS_BEHIND_FILE, reopens: true },
+        termsTaken: undefined,
+      };
     const request =
       ownSettingsDrafts !== undefined
         ? ownSettingsRequest(savesTerms)

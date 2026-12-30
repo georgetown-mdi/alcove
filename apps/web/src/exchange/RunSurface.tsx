@@ -22,6 +22,7 @@ import { describeKexSuite } from "@alcove/session/kex";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { replaceControlCharactersForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
+import { BusyButton } from "@components/BusyButton";
 import { DisclosureSection } from "@components/DisclosureSection";
 import { FocusedAlert } from "@components/FocusedAlert";
 import { NewTabNote } from "@components/NewTabLink";
@@ -31,6 +32,7 @@ import { SpokenSpace } from "@components/SpokenSpace";
 import { dateTimeLabel } from "@psi/formatting";
 import styles from "@styles/app.module.css";
 import { useDeferredAnnouncement } from "@components/useDeferredAnnouncement";
+import { usePreparedAction } from "@components/usePreparedAction";
 
 import {
   DISCARD_KEEPS_EXCHANGE_FILES,
@@ -1211,6 +1213,7 @@ const RECOVERY_SPACING = { mt: "sm", mr: "xs" } as const;
 export function FailureRecoveryButton({
   label,
   onAct,
+  before,
   heldReason,
   to,
   recordConfirm,
@@ -1220,6 +1223,9 @@ export function FailureRecoveryButton({
   /** Fires once the operator has committed to the recovery -- immediately when
    * nothing is at risk, or from the confirm when something is. */
   onAct: () => void;
+  /** What a recovery that acts in place does before the confirm and `onAct`,
+   * which follow only where it answers true. */
+  before?: () => Promise<boolean>;
   /** Why a recovery that acts in place cannot be chosen yet, shown beside
    * it. */
   heldReason?: string | undefined;
@@ -1241,6 +1247,24 @@ export function FailureRecoveryButton({
       : { disabled: true, "aria-describedby": heldReasonId };
   const heldLine = heldReason !== undefined && (
     <p id={heldReasonId}>{heldReason}</p>
+  );
+  // The run's record offer can answer while `before` runs.
+  const { preparing, prepareThenAct } = usePreparedAction(() =>
+    recordConfirm === undefined ? onAct() : setConfirming(true),
+  );
+  const preparedButton = before !== undefined && (
+    <BusyButton
+      {...hold}
+      color="error"
+      variant="light"
+      className={styles.wrapLabel}
+      {...RECOVERY_SPACING}
+      busy={preparing}
+      data-asks-first={recordConfirm === undefined ? undefined : true}
+      onClick={() => void prepareThenAct(before)}
+    >
+      {label}
+    </BusyButton>
   );
   const commit = (spacing: typeof RECOVERY_SPACING | undefined) =>
     to === undefined ? (
@@ -1270,7 +1294,7 @@ export function FailureRecoveryButton({
   if (recordConfirm === undefined && !confirming)
     return (
       <>
-        {commit(RECOVERY_SPACING)}
+        {preparedButton || commit(RECOVERY_SPACING)}
         {heldLine}
       </>
     );
@@ -1283,17 +1307,19 @@ export function FailureRecoveryButton({
   };
   return (
     <>
-      <Button
-        {...hold}
-        color="error"
-        variant="light"
-        className={styles.wrapLabel}
-        {...RECOVERY_SPACING}
-        data-asks-first
-        onClick={() => setConfirming(true)}
-      >
-        {label}
-      </Button>
+      {preparedButton || (
+        <Button
+          {...hold}
+          color="error"
+          variant="light"
+          className={styles.wrapLabel}
+          {...RECOVERY_SPACING}
+          data-asks-first
+          onClick={() => setConfirming(true)}
+        >
+          {label}
+        </Button>
+      )}
       {heldLine}
       <QuestionDialog
         opened={confirming}

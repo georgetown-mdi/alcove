@@ -30,6 +30,7 @@ import {
   credentialWarningNotice,
   credentialsToSupply,
   editedTermsWarning,
+  fileNotOpenedLine,
   inPlaceSigningIdentityShown,
   inPlaceSigningIdentityWithheldReason,
   inlineCredentialNotice,
@@ -50,7 +51,6 @@ import {
   receiptsWithoutOpenedIdentity,
   runWithheldReason,
   runsOpenedConfiguration,
-  savedFileNotOpenedLine,
   termsNotAppliedNotice,
   unsuppliedCredentialWithheldReason,
   withConfigurationCheck,
@@ -453,7 +453,7 @@ describe("a webrtc configuration stating a relay", () => {
   });
 
   test("a start's refused read after its save shows the refusal escaped", () => {
-    expect(savedFileNotOpenedLine({ kind: "refused", error: "a\u202eb" })).toBe(
+    expect(fileNotOpenedLine({ kind: "refused", error: "a\u202eb" })).toBe(
       "The console could not open alcove.yaml again. a\\u202eb",
     );
   });

@@ -10,10 +10,10 @@ import "@mantine/core/styles.css";
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
-  TRUSTED_FILE_CHANGED_STEP,
   TRUSTED_PRESENTED_FINGERPRINT_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   pinChangedStep,
+  trustedFileChangedStep,
 } from "@console/partnerCertificateRefusal";
 import { PartnerCertificateTrust } from "@console/PartnerCertificateTrust";
 
@@ -69,6 +69,7 @@ function Seat() {
   const [answer, setAnswer] = useState<PartnerCertificateTrustEnding>();
   return createElement(PartnerCertificateTrust, {
     jobId: JOB_ID,
+    seat: "inviter",
     refused: REFUSED,
     answer,
     openedRun: true,
@@ -106,7 +107,7 @@ describe("PartnerCertificateTrust", () => {
       .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
       .click();
 
-    await expectAnswerFocused(pinChangedStep(true));
+    await expectAnswerFocused(pinChangedStep(true, "inviter"));
     expect(
       app.container.querySelector("button"),
       "the pin on file is the operator's, so nothing is left to trust",
@@ -121,7 +122,7 @@ describe("PartnerCertificateTrust", () => {
       .getByRole("button", { name: TRUST_PRESENTED_FINGERPRINT_LABEL })
       .click();
 
-    await expectAnswerFocused(TRUSTED_FILE_CHANGED_STEP);
+    await expectAnswerFocused(trustedFileChangedStep("inviter"));
     expect(app.container.textContent).not.toContain("Try again");
     expect(app.container.querySelector("button")).toBeNull();
   });

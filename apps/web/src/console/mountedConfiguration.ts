@@ -159,10 +159,25 @@ export const MOUNTED_CONFIGURATION_UNREAD: MountedConfigurationState = {
  * never shown one inside the container. */
 export const OPEN_CONFIGURATION_LABEL = "Open configuration in my folder";
 
+/** The label of the control that opens the configuration again: on a stopped
+ * run it then leaves the run for the review step, and on that step it stands
+ * where the file changed since it was opened, or could not be opened. */
+export const REOPEN_CONFIGURATION_LABEL = "Go back to editing";
+
+/** What {@link REOPEN_CONFIGURATION_LABEL} does on a stopped run. */
+export const REOPEN_CONFIGURATION_HINT =
+  "Reads alcove.yaml again, with any changes you made in it. Your input file " +
+  "stays chosen.";
+
+/** How a stopped run takes an edited `alcove.yaml` on the screen that offers
+ * {@link REOPEN_CONFIGURATION_LABEL}, as the start of a clause. */
+export const GO_BACK_TO_EDITING = `choose "${REOPEN_CONFIGURATION_LABEL}"`;
+
 /** How a stopped run of an invitation the console created or accepted takes an
- * edited `alcove.yaml`, which its retry is refused over. The run holds the
- * console's one exchange until it is discarded, so a start before that returns
- * to it. The discard leaves `alcove.yaml` and `.alcove.key` in place. */
+ * edited `alcove.yaml`, which its retry is refused over, on a page without
+ * {@link GO_BACK_TO_EDITING}. The run holds the console's one exchange until
+ * it is discarded, so a start before that returns to it. The discard leaves
+ * `alcove.yaml` and `.alcove.key` in place. */
 export const DISCARD_AND_OPEN_THE_CONFIGURATION =
   "discard this run on the start page, choose Create an invitation there, " +
   `and choose "${OPEN_CONFIGURATION_LABEL}"`;
@@ -831,8 +846,8 @@ export function sftpServerChangedMessage(
             : ` as ${sanitizeForDisplay(server.username)}`
         }`;
   return (
-    "Your credential was not used. Open alcove.yaml again and choose the " +
-    `credential for ${named}.`
+    `Your credential was not used. Choose "${REOPEN_CONFIGURATION_LABEL}", then ` +
+    `choose the credential for ${named}.`
   );
 }
 
@@ -1148,7 +1163,7 @@ export function termsNotSavedLine({
     "Your changes to the terms, column roles or cleaning steps are not in " +
     "alcove.yaml yet.";
   if (reopenRefused)
-    return `${leftOut} Make them again after you open alcove.yaml again.`;
+    return `${leftOut} Make them again after you ${GO_BACK_TO_EDITING}.`;
   const action = termsEdited
     ? SAVE_AND_MAKE_TERMS_UPDATE_LABEL
     : START_OPENED_EXCHANGE_LABEL;
@@ -1190,11 +1205,6 @@ export const CONFIGURATION_SAVE_WARNED_TITLE =
 export const CONFIGURATION_SAVE_BUSY =
   "A save is already running. Wait for it to finish, then save again.";
 
-/** The label of the control that opens the configuration again after a save
- * refused over a file that changed since it was opened, or one written that
- * the console could not open again. */
-export const REOPEN_CONFIGURATION_LABEL = "Open alcove.yaml again";
-
 /** A request that can write the opened configuration's `alcove.yaml`: a save
  * of the steps, a terms update made from the file, a partner's terms update
  * applied to it, a partner's changed terms a run stopped on applied to it, and
@@ -1216,37 +1226,37 @@ export const UNCONFIRMED_WRITE_ALERTS: Readonly<
     title: "Your changes may not be saved to alcove.yaml",
     message:
       "The console did not confirm the save, so your changes may not be in " +
-      "alcove.yaml. Open alcove.yaml again to see what it holds. Changes it " +
-      "does not hold are lost, so make them again.",
+      `alcove.yaml. Choose "${REOPEN_CONFIGURATION_LABEL}" to see what it holds. ` +
+      "Changes it does not hold are lost, so make them again.",
   },
   "terms-update": {
     title: "The terms update may not have been made",
     message:
-      "The console did not confirm the terms update. Open alcove.yaml " +
-      "again, check its terms, and make the update again if it is still " +
-      "needed.",
+      "The console did not confirm the terms update. " +
+      `Choose "${REOPEN_CONFIGURATION_LABEL}", check the terms in alcove.yaml, and ` +
+      "make the update again if it is still needed.",
   },
   "terms-apply": {
     title: "The terms update may not have been applied",
     message:
-      "The console did not confirm that the update was applied. Open " +
-      "alcove.yaml again, check its terms, and apply the update again if " +
-      "they do not show it.",
+      "The console did not confirm that the update was applied. " +
+      `Choose "${REOPEN_CONFIGURATION_LABEL}", check the terms in alcove.yaml, and ` +
+      "apply the update again if they do not show it.",
   },
   "terms-proposal": {
     title: "Your partner's terms may not have been applied",
     message:
       "The console did not confirm that your partner's terms were written to " +
-      "alcove.yaml. Open alcove.yaml again and check its terms. If they do " +
-      "not show the change, start the exchange, which stops on it again, and " +
+      `alcove.yaml. Choose "${REOPEN_CONFIGURATION_LABEL}" and check its terms. ` +
+      "If they do not show the change, start the exchange, which stops on it again, and " +
       "apply it there.",
   },
   "partner-certificate": {
     title: "Your partner's fingerprint may not have been saved",
     message:
       "The console did not confirm that the fingerprint was written to " +
-      "alcove.yaml. Open alcove.yaml again and check it under Receipts and " +
-      "record keeping. If it is still the earlier one, start the exchange, " +
+      `alcove.yaml. Choose "${REOPEN_CONFIGURATION_LABEL}" and check it under ` +
+      "Receipts and record keeping. If it is still the earlier one, start the exchange, " +
       "which stops on it again, and trust the new one there.",
   },
 };
@@ -1254,8 +1264,8 @@ export const UNCONFIRMED_WRITE_ALERTS: Readonly<
 /** Why a start, another try of a stopped run, and a write to alcove.yaml are
  * held after a write the console did not confirm. */
 export const UNCONFIRMED_WRITE_HOLD =
-  "The console did not confirm a change to alcove.yaml. Open alcove.yaml " +
-  "again on the review step before you go on.";
+  "The console did not confirm a change to alcove.yaml. On the review step, " +
+  `${GO_BACK_TO_EDITING} before you go on.`;
 
 /** Why another try of a stopped run of the opened configuration, which runs its
  * file, is held while the steps hold a change the file does not, and so is what
@@ -1309,8 +1319,15 @@ export function applyOverUnsavedChangesHold({
  * finished without its results. */
 export const RUN_GOING_OR_FINISHED_HOLD =
   "An exchange started from this console is still running or has finished. " +
-  "Open alcove.yaml again after it stops, or in a new exchange. The start " +
-  "page shows where it stands.";
+  "Go back to editing after it stops, or open alcove.yaml in a new exchange. " +
+  "The start page shows where it stands.";
+
+/** Why a save of the steps behind a stopped run was not sent, where the
+ * console read alcove.yaml since they were filled. */
+export const STEPS_BEHIND_FILE =
+  "The console read alcove.yaml again after these steps were filled, so your " +
+  `changes were not saved. Choose "${REOPEN_CONFIGURATION_LABEL}", then make ` +
+  "them again.";
 
 /** Why the start is held while the console opens, closes, saves, or updates
  * the configuration. */
@@ -1338,8 +1355,8 @@ export function configurationNotReopenedReason(
       return `${PUT_CONFIGURATION_BACK}, or close the configuration on the file step.`;
     case "unavailable":
       return (
-        "The console could not read your working folder. Try opening " +
-        "alcove.yaml again."
+        "The console could not read your working folder. " +
+        `Choose "${REOPEN_CONFIGURATION_LABEL}" to try again.`
       );
     default:
       return undefined;
@@ -1366,8 +1383,9 @@ export function configurationNotReopenedAlert(
 }
 
 /** What a start says under {@link OPENED_SAVED_NOT_STARTED_TITLE} where the
- * read after its save did not open the file. */
-export function savedFileNotOpenedLine(
+ * read after its save did not open the file, and a stopped run's screen where
+ * the read for {@link REOPEN_CONFIGURATION_LABEL} did not. */
+export function fileNotOpenedLine(
   answer: Exclude<MountedConfigurationAnswer, { kind: "opened" }>,
 ): string {
   const notOpened = "The console could not open alcove.yaml again";
@@ -1377,7 +1395,7 @@ export function savedFileNotOpenedLine(
     case "absent":
       return `${notOpened}. ${PUT_CONFIGURATION_BACK}.`;
     case "unavailable":
-      return `${notOpened}, because it could not read your working folder. Try opening alcove.yaml again.`;
+      return `${notOpened}, because it could not read your working folder. Choose "${REOPEN_CONFIGURATION_LABEL}" to try again.`;
   }
 }
 

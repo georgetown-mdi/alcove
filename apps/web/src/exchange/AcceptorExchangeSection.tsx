@@ -109,7 +109,7 @@ export function AcceptorExchangeSection({
   // so each returns there beside the retry while the invitation can still run.
   const columnsCanResolve =
     (failure?.category === "config" &&
-      failure.opensFilesFromStartPage !== true &&
+      failure.opensFilesAgain !== true &&
       failure.settingsCannotResolve !== true &&
       failure.changeTurnKeyStep === undefined) ||
     ((failure?.sharedName === true || failure?.connectionMayResolve === true) &&
@@ -119,7 +119,7 @@ export function AcceptorExchangeSection({
     !retryable &&
     failure.connectionLost !== true &&
     failure.changeSftpConnection !== true &&
-    failure.opensFilesFromStartPage !== true &&
+    failure.opensFilesAgain !== true &&
     (failure.changeTurnKeyStep === undefined || !invitationRuns) &&
     failure.stepOutsideApp !== true &&
     (failure.category === "security" ||

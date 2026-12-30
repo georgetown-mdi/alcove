@@ -65,6 +65,10 @@ import {
   RETAIN_FILES_LABEL,
 } from "@exchange/exchangeFilesModel";
 import {
+  OPEN_CONFIGURATION_LABEL,
+  REOPEN_CONFIGURATION_LABEL,
+} from "@console/mountedConfiguration";
+import {
   RELAY_PROXY_STEPS_CAP,
   validateAndSanitizeEvent,
 } from "@jobs/cliDriver";
@@ -78,7 +82,6 @@ import {
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor, sanitizedFailureMessage } from "@exchange/runFailure";
-import { OPEN_CONFIGURATION_LABEL } from "@console/mountedConfiguration";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
 
 import type {
@@ -820,7 +823,9 @@ describe("a console run that failed on a catalog cause", () => {
   });
 
   const OPENED = { openedConfiguration: { keyStoreNamed: false } };
-  const AFTER_EDIT_ON_A_CREATED_RUN =
+  const AFTER_EDIT_ON_A_CREATED_RUN = `choose "${REOPEN_CONFIGURATION_LABEL}".`;
+  // Only the inviter's run screen has that button.
+  const AFTER_EDIT_ELSEWHERE =
     "discard this run on the start page, choose Create an invitation there, " +
     `and choose "${OPEN_CONFIGURATION_LABEL}".`;
   const TO_CHANGE_THE_CONNECTION =
@@ -1076,10 +1081,18 @@ describe("a console run that failed on a catalog cause", () => {
       for (const cause of SAMPLES[kind]) {
         const messageOf = (context: FailureContext) =>
           consoleFailureForCause(cause, context)?.message;
-        const kept = messageOf({ keptConfiguration: true, seat: "acceptor" });
-        expect(kept).toBe(
-          messageOf({ keptConfiguration: true, seat: "inviter" }),
+        const kept = messageOf({ keptConfiguration: true, seat: "inviter" });
+        const elsewhere = kept?.replace(
+          AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1),
+          AFTER_EDIT_ELSEWHERE.slice(0, -1),
         );
+        for (const context of [
+          { seat: "acceptor" },
+          { seat: "inviter", onStartPage: true },
+        ] as const)
+          expect(messageOf({ keptConfiguration: true, ...context })).toBe(
+            elsewhere,
+          );
         expect(kept).toContain(
           "under connection.server in your working folder's alcove.yaml",
         );
@@ -1147,19 +1160,21 @@ describe("a console run that failed on a catalog cause", () => {
         ] as const)
           expect(
             consoleFailureForCause(failureCause, context)?.message,
-          ).not.toContain("discard this run");
+          ).not.toMatch(/discard this run|Go back to editing/);
       }
     },
   );
 
-  test("a run not offered Try again takes the start page in place of its other ways on wherever its remedy opens the files from there", () => {
-    const named = new Set<string>();
+  test("a stop opens its files again wherever its remedy does, with the button on the inviter's run screen and from the start page elsewhere", () => {
+    const named = { button: new Set<string>(), startPage: new Set<string>() };
     for (const context of [
       { seat: "inviter" },
       { seat: "inviter", keptConfiguration: true },
       { seat: "inviter", ...OPENED },
       { seat: "acceptor" },
       { seat: "acceptor", keptConfiguration: true },
+      { seat: "inviter", onStartPage: true },
+      { seat: "inviter", keptConfiguration: true, onStartPage: true },
       { quickExchange: true },
     ] satisfies Array<FailureContext>)
       for (const failureCause of Object.values(SAMPLES).flat()) {
@@ -1168,16 +1183,45 @@ describe("a console run that failed on a catalog cause", () => {
           relayed("the CLI's text", { failureCause, exitCode: 69 }),
           { ...context, channel: "sftp" },
         );
+        const namesButton = /choose "Go back to editing"/i.test(
+          failure.message,
+        );
+        const namesStartPage = /discard this run on the start page/i.test(
+          failure.message,
+        );
+        const hasButton =
+          "seat" in context &&
+          context.seat === "inviter" &&
+          !("onStartPage" in context);
+        if (hasButton) expect(namesStartPage).toBe(false);
+        else expect(namesButton).toBe(false);
+        // Beside a retry, the pages without the button offer no control.
         const opensFiles =
-          failure.retry === "withheld" &&
-          /discard this run on the start page/i.test(failure.message);
-        if (opensFiles) named.add(failureCause.kind);
+          namesButton || (namesStartPage && failure.retry === "withheld");
+        if (opensFiles)
+          named[namesButton ? "button" : "startPage"].add(failureCause.kind);
         expect({
+          context,
           kind: failureCause.kind,
-          offered: failure.opensFilesFromStartPage === true,
-        }).toEqual({ kind: failureCause.kind, offered: opensFiles });
+          offered: failure.opensFilesAgain === true,
+        }).toEqual({ context, kind: failureCause.kind, offered: opensFiles });
       }
-    expect([...named].sort()).toEqual([
+    expect([...named.button].sort()).toEqual([
+      "coordination-key-refused",
+      "folder-missing",
+      "matching-column-blank",
+      "no-direct-connection",
+      "relay-key-not-registered",
+      "sftp-folder-missing",
+      "sftp-host-key-changed",
+      "sftp-host-key-not-pinned",
+      "sftp-server-not-ssh",
+      "sftp-server-unreachable",
+      "sftp-sign-in-refused",
+      "sftp-sign-in-unfinished",
+      "turn-key-refused",
+    ]);
+    expect([...named.startPage].sort()).toEqual([
       "coordination-key-refused",
       "sftp-folder-missing",
       "sftp-host-key-changed",
@@ -1212,9 +1256,8 @@ describe("a console run that failed on a catalog cause", () => {
     const [cause] = SAMPLES["sftp-host-key-not-pinned"];
     for (const context of [OPENED, { keptConfiguration: true as const }, {}])
       expect(consoleFailureForCause(cause, context)?.message).toBe(
-        `${failureCauseSentence(cause)} Discard this run on the start ` +
-          "page, choose Create an invitation there, and choose " +
-          '"Open configuration in my folder". On the Review & create step, ' +
+        `${failureCauseSentence(cause)} Choose "Go back to editing". On the ` +
+          "Review & create step, " +
           'choose "Edit connection", then "Read fingerprint from server". ' +
           "Confirm the fingerprint with the server's " +
           "administrator before you use it, then start the exchange.",
@@ -1349,20 +1392,24 @@ describe("a console run that failed on a catalog cause", () => {
       cause: FailureCause,
       context?: Parameters<typeof consoleFailureForCause>[1],
     ) => consoleFailureForCause(cause, context)?.message;
-    const reopen =
-      "discard this run on the start page, choose Create an invitation " +
-      'there, and choose "Open configuration in my folder"';
-    const elsewhere = (cause: FailureCause, these: string, each: string) =>
+    const elsewhere = (
+      cause: FailureCause,
+      these: string,
+      each: string,
+      reopen = AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1),
+    ) =>
       `${failureCauseSentence(cause)} Correct the input file, then try again. ` +
       `If ${these} may be blank, ${reopen}, then tick "May be blank" beside ` +
       `${each} on the Matching & sharing step.`;
     expect(consoleFailureForCause(one)).toEqual({
       title: "A column used for matching is blank",
       message: elsewhere(one, "this column", "it"),
+      opensFilesAgain: true,
     });
     expect(consoleFailureForCause(two, { keptConfiguration: true })).toEqual({
       title: "Columns used for matching are blank",
       message: elsewhere(two, "these columns", "each of them"),
+      opensFilesAgain: true,
     });
     expect(
       message(one, {
@@ -1370,7 +1417,9 @@ describe("a console run that failed on a catalog cause", () => {
         seat: "acceptor",
         columnsShown: true,
       }),
-    ).toBe(elsewhere(one, "this column", "it"));
+    ).toBe(
+      elsewhere(one, "this column", "it", AFTER_EDIT_ELSEWHERE.slice(0, -1)),
+    );
 
     expect(
       consoleFailureForCause(one, {
@@ -1631,9 +1680,8 @@ describe("a console run that failed on a catalog cause", () => {
     );
   });
 
-  const OPEN_IT =
-    "discard this run on the start page, choose Create an invitation there, " +
-    'and choose "Open configuration in my folder". ';
+  const GO_BACK = `then ${AFTER_EDIT_ON_A_CREATED_RUN} `;
+  const OPEN_IT = `${AFTER_EDIT_ELSEWHERE} `;
   const BLOCKED = "your networks blocked a direct connection";
   const NOT_CONNECTED =
     "neither a direct connection nor this side's relay connected you. ";
@@ -1652,7 +1700,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
         "turn one on, then try again. If they cannot, set " +
-        `connection.turn in your working folder's alcove.yaml, ${OPEN_IT}` +
+        `connection.turn in your working folder's alcove.yaml, ${GO_BACK}` +
         "They need no new invitation.",
       opened:
         `${BLOCKED}. A relay usually gets round this. Ask your partner to ` +
@@ -1666,7 +1714,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${LEFT_OUT}Ask your partner to use a relay, then try again. If ` +
         "they cannot, add your relay's host to " +
-        `connection.allowed_relays in alcove.yaml, ${OPEN_IT}They need no ` +
+        `connection.allowed_relays in alcove.yaml, ${GO_BACK}They need no ` +
         "new invitation.",
     },
     ...(["turn", "websocket"] as const).map((relay) => ({
@@ -1675,7 +1723,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${NOT_CONNECTED}Choose "Check relays". If it fails, correct ` +
         `connection.${relay === "turn" ? "turn" : "websocket_relay"} in ` +
-        `alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
+        `alcove.yaml, ${GO_BACK}Otherwise, ask your partner to use a ` +
         "relay, then try again.",
       opened:
         `${NOT_CONNECTED}Choose "Check relays". If it fails, choose "Start ` +
@@ -1726,7 +1774,9 @@ describe("a console run that failed on a catalog cause", () => {
         [
           OPENED,
           opened === undefined
-            ? shown.replace(OPEN_IT, "then try again. ")
+            ? shown
+                .replace(OPEN_IT, "then try again. ")
+                .replace(GO_BACK, "then try again. ")
             : `${online}${opened}`,
         ],
       ] as const) {
@@ -1746,6 +1796,9 @@ describe("a console run that failed on a catalog cause", () => {
           retry: "offered",
           reportedCause: detail,
         });
+        expect(failure.opensFilesAgain).toBe(
+          seat === "inviter" && configuration !== OPENED ? true : undefined,
+        );
         expect(failure.freshInvitationBesideRetry).toBe(
           configuration === OPENED && opened !== undefined ? true : undefined,
         );
@@ -1815,9 +1868,8 @@ describe("a console run that failed on a catalog cause", () => {
           (seat === "acceptor"
             ? "enter the new fingerprint in the SFTP connection, then run the " +
               "exchange again."
-            : "discard this run on the start page, choose Create an " +
-              "invitation there, and choose " +
-              `"${OPEN_CONFIGURATION_LABEL}", then choose "Edit connection" ` +
+            : `choose "${REOPEN_CONFIGURATION_LABEL}", then choose ` +
+              '"Edit connection" ' +
               "on the Review & create step and enter the new fingerprint."),
         // Not the security category, whose action on the accepting side is a
         // fresh invitation.

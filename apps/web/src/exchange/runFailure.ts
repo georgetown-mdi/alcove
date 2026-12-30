@@ -313,11 +313,12 @@ export interface RunFailure {
    * inviter's seat offers in place of its retry and start-over. */
   reopensConfiguration?: true;
   /** Set on a console run of an invitation created or accepted here whose way
-   * on is to discard it on the start page and open its files there. Each seat
-   * offers the start page in place of its other ways on: the files refuse the
-   * new invitation the inviter's start-over leads to, and the console runs a
-   * changed file only once it is opened. */
-  opensFilesFromStartPage?: true;
+   * on is to open its files again: the files refuse the new invitation the
+   * inviter's start-over leads to, and the console runs a changed file only
+   * once it is opened. The inviter's seat opens them itself, in place of its
+   * start-over, and the acceptor's offers the start page in place of its other
+   * ways on. */
+  opensFilesAgain?: true;
   /** Set where the console no longer has the run, one started here
    * ({@link goneRunFailure}) or one a busy create re-attached to
    * ({@link reattachedRunFailure}). No way on from it discards anything: a
@@ -595,7 +596,7 @@ export function endedByFailure(failure: RunFailure | undefined): boolean {
  * first offers the retry, and the second does not. A changed pin offers it to a
  * run of the opened file alone: the console retries the pair of an invitation it
  * created or accepted only over the file as that run left it. An answer that
- * does not offer it leads to the start page, as the answer's own step says.
+ * does not offer it opens the run's files again, as the answer's own step says.
  * Any other failure is returned as it is. */
 export function withPartnerCertificateAnswered(
   failure: RunFailure | undefined,
@@ -610,7 +611,7 @@ export function withPartnerCertificateAnswered(
     partnerCertificateAnswer: outcome,
     ...(retried
       ? { retry: "offered" as const }
-      : { opensFilesFromStartPage: true as const }),
+      : { opensFilesAgain: true as const }),
   };
 }
 
@@ -1416,6 +1417,7 @@ function relayedTerminalContent(
             openedConfiguration,
             keptConfiguration,
             quickExchange,
+            onStartPage,
           },
         )
       : undefined;

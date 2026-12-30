@@ -49,6 +49,7 @@ import {
   SHARED_FOLDER_KEY_STOP,
   SHARED_FOLDER_UNCHECKED_STOP,
   START_OPENED_EXCHANGE_LABEL,
+  STEPS_BEHIND_FILE,
   UNCONFIRMED_WRITE_ALERTS,
   UNCONFIRMED_WRITE_HOLD,
   UNSAVED_CHANGES_HOLD,
@@ -2691,12 +2692,46 @@ describe("the open configuration over the files it is derived across", () => {
       .element(dialog.getByText(RECORD_NOT_OFFERED_CONFIRM.body))
       .toBeInTheDocument();
     expect(discardedJobs).toEqual([]);
-    expect(configReads).toHaveLength(reads);
+    expect(configReads).toHaveLength(reads + 1);
     await dialog
       .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
       .click();
     await expect.element(unconfirmedApply()).not.toBeInTheDocument();
     expect(discardedJobs).toEqual(["job-8"]);
+    expect(configReads).toHaveLength(reads + 1);
+  });
+
+  test("a run kept at the confirm leaves the steps behind the file it read, and a save of them is refused until it is opened", async () => {
+    await updateTermsBehindStoppedRun(RECORD_CREATED_AT);
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await reopenButton().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(discardedJobs).toEqual([]);
+
+    const saves = savedBodies.length;
+    await startOpened().click();
+    await expect.element(page.getByText(STEPS_BEHIND_FILE)).toBeVisible();
+    expect(savedBodies).toHaveLength(saves);
+    expect(createdBodies).toHaveLength(1);
+    expect(discardedJobs).toEqual([]);
+
+    await reopenButton().first().click();
+    await dialog
+      .getByRole("button", { name: REOPEN_CONFIGURATION_LABEL })
+      .click();
+    await expect
+      .element(page.getByText(STEPS_BEHIND_FILE))
+      .not.toBeInTheDocument();
+    expect(discardedJobs).toEqual(["job-8"]);
+    expectConsole("error", "RelayedTerminalError: the connection dropped");
+    await startOpened().click();
+    await vi.waitFor(() => expect(createdBodies).toHaveLength(2));
+    await expect.element(tryAgainButton()).toBeEnabled();
   });
 
   const BUSY_CREATE =
@@ -2798,14 +2833,20 @@ describe("the open configuration over the files it is derived across", () => {
   );
 
   test.each([
-    ["fails", undefined, "The console could not read your working folder."],
+    [
+      "fails",
+      undefined,
+      "The console could not open alcove.yaml again, because it could not " +
+        "read your working folder.",
+    ],
     [
       "finds no file",
       { status: 200, body: { present: false } },
-      "or close the configuration on the file step.",
+      "The console could not open alcove.yaml again. There is no alcove.yaml " +
+        "in your working folder.",
     ],
   ])(
-    "a read that %s once the stopped run is left keeps the start held, and can be asked for again",
+    "a read that %s before the stopped run is left keeps that run and the held start, and can be asked for again",
     async (_, answer, reason) => {
       await updateTermsBehindStoppedRun();
       await loseTermsApply();
@@ -2813,7 +2854,7 @@ describe("the open configuration over the files it is derived across", () => {
       if (answer !== undefined) failingRead.answer = answer;
       await reopenButton().click();
       await expect.element(page.getByText(reason)).toBeInTheDocument();
-      expect(discardedJobs).toEqual(["job-8"]);
+      expect(discardedJobs).toEqual([]);
       await expect.element(unconfirmedApply()).toBeInTheDocument();
       await expect.element(startOpened()).toBeDisabled();
       expect(createdBodies).toHaveLength(1);
@@ -5015,10 +5056,10 @@ describe("the open configuration over the files it is derived across", () => {
       name: "does not answer",
       message:
         "The console could not open alcove.yaml again, because it could not " +
-        "read your working folder. Try opening alcove.yaml again.",
+        'read your working folder. Choose "Go back to editing" to try again.',
       reason:
-        "The console could not read your working folder. Try opening " +
-        "alcove.yaml again.",
+        'The console could not read your working folder. Choose "Go back ' +
+        'to editing" to try again.',
     },
     {
       name: "is refused",
