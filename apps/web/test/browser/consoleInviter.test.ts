@@ -98,7 +98,7 @@ import {
 } from "./reattachedRun";
 import { clickSettled, openDisclosure } from "./collapsePanels";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { failureBox, failureControlNames } from "./failureArea";
+import { failureArea, failureBox, failureControlNames } from "./failureArea";
 import { alertStatus } from "./alertStatus";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
@@ -2937,7 +2937,7 @@ describe("console inviter run teardown and abandonment", () => {
       .element(failureBox())
       .toMatchTextContent("dr.example.gov port 2222");
     await expect
-      .element(failureBox())
+      .element(await failureArea())
       .toMatchTextContent(
         "Your invitation has expired, so this exchange cannot be tried " +
           "again. Choose Start over with a fresh invitation and send your " +
