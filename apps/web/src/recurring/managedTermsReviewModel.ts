@@ -30,10 +30,9 @@ export const CHOOSE_TERMS_INPUT_FILE_LABEL = "Choose your input file";
 /** What is said while the folder's file is read. */
 export const READING_TERMS_INPUT_TEXT = "Reading your input file.";
 
-/** What a run says before why it cannot take a change on. */
-const RUN_TERMS_DIFFER_TEXT =
-  "Your partner's terms differ, as shown below. This run stops, and their " +
-  "terms wait on this page.";
+/** What is said once the file is read and the terms can be accepted. */
+export const TERMS_INPUT_COVERS_TEXT =
+  "This exchange can use your input file with the new terms.";
 
 /**
  * Why the terms `weighed` is for cannot be accepted, and what to do, or
@@ -52,7 +51,7 @@ export function termsNotAcceptableText({
   if (decision.acceptable || decision.inputNeeded) return undefined;
   return decision.missing.length > 0
     ? missingColumnsText(decision)
-    : "The new terms hold a linkage key whose own rule drops every record, " +
+    : "A linkage key in the new terms has a rule that drops every record, " +
         "so a run under them cannot start. Nothing was changed. Ask your " +
         "partner for corrected terms.";
 }
@@ -60,6 +59,7 @@ export function termsNotAcceptableText({
 /** Names each field with no column, beside the column the exchange reads it
  * from where it names one, which only the file can supply. */
 function missingColumnsText({
+  before,
   exchangeFile,
   missing,
 }: ManagedTermsDecision): string {
@@ -70,10 +70,11 @@ function missingColumnsText({
       ? label
       : `${label} (this exchange reads it from ${sanitizeForDisplay(column)})`;
   });
+  const readsNamed = missing.some(({ column }) => column !== undefined);
   return [
     "Your input file has no column this exchange can use for: " +
       `${[...new Set(named)].join(", ")}. Nothing was changed.`,
-    ...(missing.some(({ column }) => column !== undefined)
+    ...(readsNamed
       ? [
           "Add each column named here back to the file, or check that this " +
             "is the right file.",
@@ -81,12 +82,26 @@ function missingColumnsText({
       : []),
     ...(missing.some(({ column }) => column === undefined)
       ? [
-          "To use these terms, set up a new exchange with your partner, " +
-            "where you choose the column for each. To keep this exchange, " +
-            "ask your partner for terms without them.",
+          (before.metadata === undefined
+            ? renameColumnText(readsNamed)
+            : "To use these terms,") +
+            " set up a new exchange with your partner, where you choose the " +
+            "column for each. To keep this exchange, ask your partner for " +
+            "terms without them.",
         ]
       : []),
   ].join(" ");
+}
+
+/** What helps first where the exchange takes its columns from the file by
+ * their names, up to the new exchange that is left after it. */
+function renameColumnText(readsNamed: boolean): string {
+  return (
+    (readsNamed
+      ? "Rename the column for each of the others to a name Alcove recognizes."
+      : "Check that this is the right file, or rename the column for each in " +
+        "it to a name Alcove recognizes.") + " If that does not help,"
+  );
 }
 
 /** What follows where the input file has no column for a field that only a
@@ -107,13 +122,16 @@ export function termsNoColumnNotes({
   );
 }
 
-/** What a run in progress says of a change it cannot take on, or `undefined`
- * where it can. */
+/** What a run in progress says of a change it cannot take on: where the
+ * partner's terms are, by whether they were `kept` for the page, and why. */
 export function termsStopRunText(
   weighed: ManagedTermsWeighed,
-): string | undefined {
+  kept: boolean,
+): string {
+  const stops = kept
+    ? "This run stops, and their terms wait on this page."
+    : "This run stops. Their terms could not be kept for this page; your " +
+      "next run shows them again.";
   const reason = termsNotAcceptableText(weighed);
-  return reason === undefined
-    ? undefined
-    : `${RUN_TERMS_DIFFER_TEXT} ${reason}`;
+  return reason === undefined ? stops : `${stops} ${reason}`;
 }

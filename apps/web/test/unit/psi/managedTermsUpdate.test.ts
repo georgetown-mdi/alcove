@@ -52,7 +52,6 @@ import {
   IDENTIFIER_COLUMN_NOTE,
   NEWER_TERMS_UPDATE_TEXT,
   TERMS_UPDATE_APPLIED_TEXT,
-  TERMS_UPDATE_CHANGE_TEXT,
   TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_NOT_APPLIED_TEXT,
   readTermsUpdateFile,
@@ -61,10 +60,10 @@ import {
   termsUpdateFileContent,
   termsUpdateFileName,
   termsUpdateNotAppliedText,
-  termsUpdateReadingText,
 } from "@recurring/managedTermsUpdateModel";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
 import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
+import { termsLead } from "@recurring/managedTermsChangeModel";
 
 import {
   CLI_TERMS_UPDATE,
@@ -939,8 +938,8 @@ describe("applying a partner's terms update", () => {
 
     const reading = await readManagedTermsUpdate(record, update);
     expect(reading.matchingKeyTurnedOff).toBe("single-pass");
-    expect(termsUpdateReadingText(reading, true)).toBe(
-      `${TERMS_UPDATE_CHANGE_TEXT} ` +
+    expect(termsLead("update", true, reading.matchingKeyTurnedOff)).toBe(
+      `${termsLead("update", true)} ` +
         "This change also turns off the setting to name the linkage key each " +
         "match was made on, because the new terms use the single-pass " +
         "linkage strategy, where the party that sends its records first is " +

@@ -1994,13 +1994,13 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   - **Accept is offered only where your columns cover the new terms.** Otherwise
     the page names each field with no column, and nothing is changed. This page
     has no way to choose a column for a new field, even where your file has the
-    data under a name Alcove does not recognize. To use the terms, set up a new
-    exchange with your partner, where you choose the columns. To keep this
-    exchange, ask your partner for terms without the field. Where the exchange
-    read the field from a column your file no longer has, add the column back.
-    Where the exchange names no columns of its own, each run takes them from
-    your file, so there you can also rename the column to a name Alcove
-    recognizes.
+    data under a name Alcove does not recognize. Where the exchange names no
+    columns of its own, each run takes them from your file, so first check that
+    it is the right file, or rename the column to a name Alcove recognizes.
+    Where the exchange read the field from a column your file no longer has, add
+    the column back. Otherwise, to use the terms, set up a new exchange with
+    your partner, where you choose the columns. To keep this exchange, ask your
+    partner for terms without the field.
   - **A date of birth used only to find records that have none** can go without
     a column. Every record of yours then counts as having none, and the page
     says so.
@@ -2036,8 +2036,8 @@ change](CLI.md#when-your-partners-terms-change)).
   **Decline** stops the run and leaves the exchange as it was. Your partner's
   run waits for your answer only within its own inactivity bound, so answer
   promptly. Where your input file does not cover the new terms, there is nothing
-  to accept: the question says why, its one button is **Stop this run**, and the
-  page keeps your partner's terms as a scheduled run does.
+  to accept: the page keeps your partner's terms as a scheduled run does, before
+  it asks, and the question says why, with **Stop this run** as its one button.
 - **A scheduled run** stops before any linkage key or payload moves, keeps your
   partner's terms beside the exchange in this browser, and notifies you if
   notifications are on.

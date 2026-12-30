@@ -400,6 +400,7 @@ describe("what the driver reports along the way", () => {
     const question = {
       change: {} as TermsChange,
       weighed: undefined,
+      kept: false,
       matchingKeyTurnedOff: undefined,
       answer: () => undefined,
     };
@@ -888,6 +889,7 @@ const ROUTING: {
       question: {
         change: {} as TermsChange,
         weighed: undefined,
+        kept: false,
         matchingKeyTurnedOff: undefined,
         answer: () => undefined,
       },

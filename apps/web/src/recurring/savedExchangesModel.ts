@@ -260,7 +260,7 @@ function tierStatus(
       return `Last run stopped: ${tooLargeFailureClause(entry)} (${at}); split your input`;
     case "terms-change":
       return termsProposalStored
-        ? `Your partner's terms and yours differ (${at}); apply or decline theirs`
+        ? `Your partner's terms and yours differ (${at}); review theirs on the exchange's page`
         : `Your partner's terms and yours differ (${at}); you declined theirs, run again to review them`;
     case "partner-set-too-large":
       return `Last run stopped: your partner's set is too large for this browser (${at}); use the command-line application`;

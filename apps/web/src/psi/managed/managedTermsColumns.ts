@@ -49,6 +49,19 @@ export function managedMetadataOver(
   return metadata ?? inferMetadata([...columns], []);
 }
 
+/** Whether a file with `columns` has none of the columns the exchange matches
+ * on, so the exchange could not have run over it. */
+export function noMatchingColumnIn(
+  { metadata, standardization }: ExchangeSpec,
+  columns: ReadonlyArray<string>,
+): boolean {
+  return !(
+    managedMetadataOver(metadata, columns).some(
+      ({ name, role }) => role === "linkage" && columns.includes(name),
+    ) || standardization?.some(({ input }) => columns.includes(input)) === true
+  );
+}
+
 /** The column of a file with `columns` whose values a terms change reads a
  * date layout from. A column with no name is passed over. */
 export function managedDateColumn(

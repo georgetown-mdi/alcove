@@ -1003,9 +1003,9 @@ describe("savedExchangeRow: a partner terms change the last run did not take on"
     },
   };
 
-  test("with a proposal stored, points at applying or declining it", () => {
+  test("with a proposal stored, points at reviewing it, not at a control the page may not offer", () => {
     expect(savedExchangeRow(terms, stored, NOW).status).toMatch(
-      /apply or decline theirs/,
+      /review theirs on the exchange's page/,
     );
   });
 

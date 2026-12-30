@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 
+import {
+  managedTermsAcceptable,
+  weighManagedTermsChange,
+} from "@psi/managed/managedTermsDecision";
 import { emptyColumnPositions } from "@psi/columnNames";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
-import { weighManagedTermsChange } from "@psi/managed/managedTermsDecision";
 import { whenDiagnostic } from "@utils/diagnostics";
 
 import {
@@ -15,6 +18,7 @@ import {
 
 import type {
   ManagedTermsApplyWrite,
+  ManagedTermsDecision,
   ManagedTermsWeighed,
 } from "@psi/managed/managedTermsDecision";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -70,6 +74,9 @@ async function readInput(
 /** A review of a partner's changed terms in progress: what accepting them does
  * as things stand, or why the exchange cannot take them. */
 export type ManagedTermsReview = ManagedTermsWeighed & {
+  /** The decision where it may be accepted: what decides both whether the
+   * control taking the terms on is shown and whether the lead names it. */
+  offered: ManagedTermsDecision | undefined;
   /** The input file's columns, where the change needs them and it was read. */
   header: ManagedInputHeader | undefined;
   /** Where the header was read, for the read again at Accept. */
@@ -140,6 +147,7 @@ export function useManagedTermsReview(
   const reading = folder !== undefined && folderRead === undefined;
   return {
     ...reviewed,
+    offered: managedTermsAcceptable(reviewed) ? reviewed.decision : undefined,
     header,
     source: header === undefined ? undefined : read?.source,
     reading,

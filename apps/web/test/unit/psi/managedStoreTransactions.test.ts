@@ -1167,6 +1167,35 @@ describe("the secret refusals are made inside the transaction, in their order", 
     expect(storedRecord(record.id)).toEqual(stored);
   });
 
+  test("a run's own terms write that would store another document than the one shown writes nothing", async () => {
+    const record = await createRunnable();
+    const expected = {
+      id: record.id,
+      linkageTerms: record.exchangeFile.linkageTerms,
+    };
+    const write = { scope: "apply", partnerTerms: linkageTerms } as const;
+    const shown = applyManagedExchangeTermsChange(record, write).exchangeFile;
+    // Another tab changed this party's columns, and no terms, during the run.
+    await putManagedExchange({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        metadata: inferMetadata(["first_name"], []),
+      },
+    });
+    const before = storedRecord(record.id);
+
+    expect(
+      await persistManagedRunTermsChange(expected, write, shown),
+    ).toBeUndefined();
+    expect(storedRecord(record.id)).toEqual(before);
+
+    await putManagedExchange(record);
+    const stored = await persistManagedRunTermsChange(expected, write, shown);
+    expect(stored?.exchangeFile).toEqual(shown);
+    expect(storedRecord(record.id)).toEqual(stored);
+  });
+
   test("a kept proposal is applied or declined only while it is the one stored, a newer one kept during the file read included", async () => {
     const record = await createRunnable();
     const proposalAt = (proposedAt: string) => ({

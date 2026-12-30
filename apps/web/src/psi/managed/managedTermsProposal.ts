@@ -106,7 +106,7 @@ export function managedTermsProposalDelta(
   };
 }
 
-/** Keep `change`, which an unattended run refused, for the next visit. */
+/** Keep `change`, which a run refused, for the next visit. */
 async function keepManagedTermsProposal(
   id: string,
   change: TermsChange,
@@ -196,7 +196,7 @@ export const TERMS_CHANGE_DECLINED_REASON =
 export const TERMS_CHANGE_UNATTENDED_REASON =
   "your partner's linkage terms and yours differ and a scheduled run cannot " +
   "ask you about them, so it stopped before any linkage key or payload was " +
-  "sent; open this exchange to apply or decline theirs";
+  "sent; open this exchange to review theirs";
 
 /** Why a run did not take on its partner's terms: this exchange could not run
  * under them over the input file. */
@@ -205,7 +205,7 @@ export const TERMS_CHANGE_NOT_SUPPLIED_REASON =
   "file, so the run stopped before any linkage key or payload was sent; open " +
   "this exchange to see what theirs need";
 
-/** What an unattended refusal adds when the change could not be kept for the
+/** What a refusal adds when the change could not be kept for the
  * next visit. */
 export const TERMS_CHANGE_NOT_KEPT_REASON =
   "their terms could not be kept for your next visit";
@@ -230,10 +230,12 @@ export function managedTermsChangeWrite(
 /** Asks the operator of an attended run about a partner's changed terms.
  * `weighed` is given where the run stops for the change: whether to take the
  * terms on where it may be accepted ({@link managedTermsAcceptable}), and
- * otherwise only why the run stops. */
+ * otherwise only why the run stops. `kept` is whether the change is already
+ * stored for the exchange's page, which only one that may not be accepted is. */
 export type ManagedTermsChangeAsk = (
   change: TermsChange,
   weighed: ManagedTermsWeighed | undefined,
+  kept: boolean,
 ) => Promise<boolean>;
 
 /** The record a run in progress reads, and its input file's header. */
@@ -256,14 +258,16 @@ export interface ManagedTermsRunInput {
  * stored exchange holds the partner's terms.
  *
  * Attended, a change this run stops for is weighed over `inputOf`, the run's
- * own input. One that may not be accepted is kept for the exchange's page and
- * refused, whatever the answer. Otherwise the take-on writes this party's
- * cleaning over the same header.
+ * own input. One that may not be accepted is kept for the exchange's page
+ * before the question, so a closed tab loses nothing, and refused, whatever the
+ * answer. Otherwise the take-on writes this party's cleaning over the same
+ * header.
  *
  * The take-on compares the stored terms with `expected`
  * ({@link ManagedRunRecordExpectation}): a terms write the operator made
  * during the run is kept, the take-on then writes nothing and the run goes
- * on, and a take-on that lands moves `expected` to the terms it stored.
+ * on, and a take-on that lands moves `expected` to the terms it stored. One the
+ * run stops for is also written only as it was weighed.
  */
 export function managedTermsChangeHandler(
   expected: ManagedRunRecordExpectation,
@@ -285,8 +289,7 @@ export function managedTermsChangeHandler(
       if (weighed.decision !== undefined) write = weighed.decision.write;
     }
     const blocked = weighed !== undefined && !managedTermsAcceptable(weighed);
-    const accepted = await decideTermsChange?.(change, weighed);
-    if (accepted === undefined || blocked) {
+    if (decideTermsChange === undefined || blocked) {
       const reason = blocked
         ? TERMS_CHANGE_NOT_SUPPLIED_REASON
         : TERMS_CHANGE_UNATTENDED_REASON;
@@ -298,6 +301,7 @@ export function managedTermsChangeHandler(
         () => undefined,
         (error: unknown) => error,
       );
+      await decideTermsChange?.(change, weighed, keepFailure === undefined);
       throw new TermsChangeRefusedError(
         keepFailure === undefined
           ? reason
@@ -308,16 +312,20 @@ export function managedTermsChangeHandler(
         change.delta,
       );
     }
-    if (!accepted)
+    if (!(await decideTermsChange(change, weighed, false)))
       throw new TermsChangeRefusedError(
         TERMS_CHANGE_DECLINED_REASON,
         change.delta,
       );
-    const written = await persistManagedRunTermsChange(expected, write);
+    const written = await persistManagedRunTermsChange(
+      expected,
+      write,
+      weighed?.decision?.exchangeFile,
+    );
     if (written === undefined) return;
     expected.linkageTerms = written.exchangeFile.linkageTerms;
     onTakenOn();
-    // A change an earlier scheduled run kept is answered by this one.
+    // A change an earlier run kept is answered by this one.
     // Best-effort: a proposal left behind is one the operator can decline.
     await declineManagedTermsProposal(id).catch(() => undefined);
   };

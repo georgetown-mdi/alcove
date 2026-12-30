@@ -77,6 +77,8 @@ export interface ManagedTermsChangeQuestion {
   change: TermsChange;
   /** What accepting them does, where the run stops for the change. */
   weighed: ManagedTermsWeighed | undefined;
+  /** Whether the change is stored for this page, where the run only stops. */
+  kept: boolean;
   /** Why accepting turns off the matched-key column, absent where it does
    * not. */
   matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined;

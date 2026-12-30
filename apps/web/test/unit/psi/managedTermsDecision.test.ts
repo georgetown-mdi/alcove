@@ -20,6 +20,7 @@ import {
 } from "@psi/managed/managedTermsDecision";
 import {
   managedInputHeaderOf,
+  noMatchingColumnIn,
   sameManagedInputHeader,
 } from "@psi/managed/managedTermsColumns";
 import {
@@ -203,6 +204,36 @@ describe("a change that adds a field", () => {
     const decision = decided(recordHolding(), adding([named]));
     expect(decision.missing).toEqual([{ field: named }]);
     expect(decision.acceptable).toBe(false);
+  });
+
+  test.each([
+    [
+      "first says to check or rename where the exchange declares no columns",
+      {},
+      adding([PHONE]),
+      "Phone number. Nothing was changed. Check that this is the right file, " +
+        "or rename the column for each in it to a name Alcove recognizes. If " +
+        "that does not help, set up a new exchange with your partner, where " +
+        "you choose the column for each. To keep this exchange, ask your " +
+        "partner for terms without them.",
+    ],
+    [
+      "says so beside a column the stated cleaning reads",
+      { standardization: statedCleaning().standardization },
+      adding([PHONE], partnerBefore),
+      "Nothing was changed. Add each column named here back to the file, or " +
+        "check that this is the right file. Rename the column for each of " +
+        "the others to a name Alcove recognizes. If that does not help, set " +
+        "up a new exchange",
+    ],
+  ])("%s", (_, own, terms, said) => {
+    const decision = decided(recordHolding(own), terms, [
+      "first_name",
+      "last_name",
+      ...("standardization" in own ? [] : ["dob"]),
+      "ssn",
+    ]);
+    expect(termsNotAcceptableText({ decision })).toContain(said);
   });
 
   test("names a column the exchange reads that the file no longer holds", () => {
@@ -487,19 +518,36 @@ describe("terms no file can supply", () => {
 });
 
 describe("what a run in progress says", () => {
-  test("is why it stops, and nothing where the file covers the change", () => {
-    const stopped = termsStopRunText({
-      decision: decided(recordHolding(), adding([PHONE])),
-    });
-    expect(stopped).toMatch(/^Your partner's terms differ.*This run stops/);
-    expect(stopped).toMatch(
-      /no column this exchange can use for: Phone number/,
+  test.each([
+    [true, "This run stops, and their terms wait on this page."],
+    [
+      false,
+      "This run stops. Their terms could not be kept for this page; your " +
+        "next run shows them again.",
+    ],
+  ])("is where the terms are (kept: %s) and why it stops", (kept, where) => {
+    const decision = decided(recordHolding(), adding([PHONE]));
+    expect(termsStopRunText({ decision }, kept)).toBe(
+      `${where} ${termsNotAcceptableText({ decision })}`,
     );
-    expect(
-      termsStopRunText({
-        decision: decided(recordHolding(), dropping(fieldOfType("ssn"))),
-      }),
-    ).toBeUndefined();
+  });
+});
+
+describe("a file none of the exchange's columns are in", () => {
+  test.each([
+    ["no column recognized", {}, ["alpha", "beta"], true],
+    ["one column recognized", {}, ["alpha", "ssn"], false],
+    [
+      "only a column the cleaning names",
+      {
+        standardization: [{ output: "ssn", input: "beta", steps: [] }],
+      },
+      ["alpha", "beta"],
+      false,
+    ],
+  ])("with none declared: %s", (_, own, columns, none) => {
+    const { exchangeFile } = recordHolding({});
+    expect(noMatchingColumnIn({ ...exchangeFile, ...own }, columns)).toBe(none);
   });
 });
 

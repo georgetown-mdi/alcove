@@ -261,7 +261,7 @@ export async function readManagedTermsUpdate(
 /**
  * Apply the partner's terms update `shown` holds to the stored exchange
  * (the `update` scope of `applyManagedExchangeTermsChange`), then drop any
- * terms change a scheduled run kept, which this answers. The stored record is
+ * terms change a run kept, which this answers. The stored record is
  * read and checked again, and applied only where the change is still the one
  * shown, the matched-key column it turns off included, and stores what
  * `decision` shows: the update's own, or the one made over the input file read

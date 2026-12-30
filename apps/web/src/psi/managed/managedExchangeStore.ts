@@ -958,14 +958,14 @@ export interface ManagedRunRecordExpectation {
 /**
  * A run's own terms write: `apply` over the stored record, inside one
  * strict-durability readwrite transaction, only where it still holds the
- * terms `expected` names.
+ * terms `expected` names and `apply` gives a record to write.
  *
  * @returns the record written, or `undefined` where nothing was.
  * @throws {Error} if no record with the id exists.
  */
 async function modifyRunRecordIfCurrent(
   expected: ManagedRunRecordExpectation,
-  apply: (existing: ManagedExchangeRecord) => ManagedExchangeRecord,
+  apply: (existing: ManagedExchangeRecord) => ManagedExchangeRecord | undefined,
 ): Promise<ManagedExchangeRecord | undefined> {
   const outcome: { written?: ManagedExchangeRecord } = {};
   await modifyStoredRecord(expected.id, (existing) => {
@@ -975,7 +975,7 @@ async function modifyRunRecordIfCurrent(
     )
       return { unwritten: existing };
     outcome.written = apply(existing);
-    return outcome.written;
+    return outcome.written ?? { unwritten: existing };
   });
   return outcome.written;
 }
@@ -1631,8 +1631,9 @@ export async function persistManagedExchangeTermsChange(
 /**
  * A run's own terms write, the partner's changed terms an attended run took on:
  * {@link persistManagedExchangeTermsChange}, made only while the stored record
- * holds the terms `expected` names. Where an operator's terms write moved it
- * past them, nothing is written and the operator's write is kept.
+ * holds the terms `expected` names and, with `shown`, while the result is that
+ * document ({@link sameManagedTermsDocument}). Where an operator's write moved
+ * it past either, nothing is written and the operator's write is kept.
  *
  * @returns the record written, or `undefined` where nothing was.
  * @throws {Error} if no record with the id exists.
@@ -1642,10 +1643,15 @@ export async function persistManagedExchangeTermsChange(
 export async function persistManagedRunTermsChange(
   expected: ManagedRunRecordExpectation,
   write: ManagedTermsChangeWrite,
+  shown?: ExchangeSpec,
 ): Promise<ManagedExchangeRecord | undefined> {
-  return modifyRunRecordIfCurrent(expected, (existing) =>
-    applyManagedExchangeTermsChange(existing, write),
-  );
+  return modifyRunRecordIfCurrent(expected, (existing) => {
+    const changed = applyManagedExchangeTermsChange(existing, write);
+    return shown === undefined ||
+      sameManagedTermsDocument(changed.exchangeFile, shown)
+      ? changed
+      : undefined;
+  });
 }
 
 /**

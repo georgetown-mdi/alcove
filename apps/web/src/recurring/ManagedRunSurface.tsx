@@ -670,6 +670,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               <TermsChangeQuestion
                 change={termsChangeQuestion.change}
                 weighed={termsChangeQuestion.weighed}
+                kept={termsChangeQuestion.kept}
                 matchingKeyTurnedOff={termsChangeQuestion.matchingKeyTurnedOff}
                 onAnswer={termsChangeQuestion.answer}
               />

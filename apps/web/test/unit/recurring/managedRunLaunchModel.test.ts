@@ -3145,9 +3145,7 @@ describe("managedRunFailureFromRecord: a partner terms change the run did not ta
 
   test("with a proposal stored, the alert points at applying it and offers no retry", () => {
     const failure = managedRunFailureFromRecord(terms, stored, NOW);
-    expect(failure?.message).toMatch(
-      /Apply or decline theirs on this exchange's page/,
-    );
+    expect(failure?.message).toMatch(/Review theirs on this exchange's page/);
     expect(failure?.recovery).toBe("none");
   });
 
@@ -3157,7 +3155,7 @@ describe("managedRunFailureFromRecord: a partner terms change the run did not ta
     expect(failure?.message).toMatch(
       /theirs were declined, .* To apply theirs, run it again and accept them\. To have your partner apply yours, choose Make a terms update/,
     );
-    expect(failure?.message).not.toMatch(/Apply or decline/);
+    expect(failure?.message).not.toMatch(/Review theirs/);
     expect(failure?.recovery).toBe("retry");
   });
 });

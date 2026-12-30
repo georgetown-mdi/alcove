@@ -9,8 +9,9 @@ import "@mantine/core/styles.css";
 
 import {
   ACCEPT_TERMS_CHANGE_LABEL,
+  DECLINE_TERMS_CHANGE_LABEL,
   STOP_RUN_LABEL,
-  termsChangeQuestionText,
+  termsLead,
 } from "@recurring/managedTermsChangeModel";
 import {
   AnotherExchangeFoot,
@@ -26,6 +27,9 @@ import { acceptorTerms } from "./acceptFixtures";
 import { expectLayoutHolds } from "./reflowChecks";
 import { expectNoAccessibilityViolations } from "./accessibilityRules";
 import { expectNoAxeViolations } from "./axeScan";
+
+import type { ComponentProps } from "react";
+import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 
 // A confirm dialog opened from the keyboard holds focus while open, passes
 // both scans, and lets the keyboard out with Escape back to its trigger
@@ -78,7 +82,11 @@ test("Escape closes a confirm the keyboard opened and returns focus to its trigg
     .toBe("Remove this exchange");
 });
 
-test("the question about a partner's changed terms opens on the change, before Accept", async () => {
+/** Shows the question about a change of the partner's terms. */
+function askAboutTerms(
+  asked: Partial<ComponentProps<typeof TermsChangeQuestion>> = {},
+  continuable = true,
+): void {
   app.render(
     createElement(TermsChangeQuestion, {
       change: {
@@ -90,54 +98,101 @@ test("the question about a partner's changed terms opens on the change, before A
         },
         partnerTerms: acceptorTerms,
         adoptedTerms: acceptorTerms,
-        continuable: true,
+        continuable,
       },
       weighed: undefined,
+      kept: false,
       matchingKeyTurnedOff: undefined,
       onAnswer: () => undefined,
+      ...asked,
     }),
   );
+}
+
+test("the question about a partner's changed terms opens on the change, before Accept", async () => {
+  askAboutTerms();
   const dialog = page.getByRole("dialog");
   await expect.element(dialog).toBeVisible();
   await expect
     .poll(() => dialog.element().contains(document.activeElement))
     .toBe(true);
   const read = document.activeElement?.textContent;
-  expect(read?.startsWith(termsChangeQuestionText(true))).toBe(true);
+  expect(read?.startsWith(termsLead("run", true))).toBe(true);
   expect(read?.endsWith("county")).toBe(true);
   expectNoAccessibilityViolations(dialog.element());
   await expectNoAxeViolations(dialog.element());
 });
 
-test("a partner's change the exchange cannot take offers only to stop the run", async () => {
-  const onAnswer = vi.fn();
-  app.render(
-    createElement(TermsChangeQuestion, {
-      change: {
-        delta: {
-          received: undefined,
-          sent: undefined,
-          partnerDeduplicate: undefined,
-          otherTerms: ["linkageFields"],
-        },
-        partnerTerms: acceptorTerms,
-        adoptedTerms: acceptorTerms,
-        continuable: false,
-      },
-      weighed: { error: new Error("the rule they break") },
-      matchingKeyTurnedOff: undefined,
-      onAnswer,
-    }),
-  );
-  const dialog = page.getByRole("dialog");
-  await expect.element(dialog).toBeVisible();
-  await expect.element(dialog.getByText(/This run stops/)).toBeVisible();
-  await expect
-    .element(dialog.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL }))
-    .not.toBeInTheDocument();
-  await dialog.getByRole("button", { name: STOP_RUN_LABEL }).click();
-  expect(onAnswer).toHaveBeenCalledExactlyOnceWith(false);
+const COVERED = { acceptable: true, withoutColumn: [] };
+const NOT_COVERED = {
+  acceptable: false,
+  inputNeeded: false,
+  missing: [{ field: { name: "phone", type: "phone_number" } }],
+  withoutColumn: [],
+  before: {},
+  exchangeFile: { linkageTerms: acceptorTerms },
+};
+const weighedAs = (decision: object) => ({
+  decision: decision as ManagedTermsDecision,
 });
+
+test.each([
+  ["the run goes on under", undefined, true],
+  ["the run stops for and the file covers", weighedAs(COVERED), false],
+])(
+  "a change %s offers Accept and Decline, and says what each does",
+  async (_, weighed, continuable) => {
+    askAboutTerms({ weighed }, continuable);
+    const dialog = page.getByRole("dialog");
+    await expect
+      .element(
+        dialog.getByText(termsLead(continuable ? "run" : "run-stops", true), {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    for (const name of [ACCEPT_TERMS_CHANGE_LABEL, DECLINE_TERMS_CHANGE_LABEL])
+      await expect.element(dialog.getByRole("button", { name })).toBeVisible();
+    await expect
+      .element(dialog.getByRole("button", { name: STOP_RUN_LABEL }))
+      .not.toBeInTheDocument();
+  },
+);
+
+test.each([
+  [
+    "the file does not cover, kept",
+    weighedAs(NOT_COVERED),
+    true,
+    /their terms wait on this page\. Your input file has no column/,
+  ],
+  [
+    "the file does not cover, not kept",
+    weighedAs(NOT_COVERED),
+    false,
+    /Their terms could not be kept for this page; .*Your input file has no/,
+  ],
+  [
+    "no run accepts",
+    { error: new Error("the rule they break") },
+    true,
+    /their terms wait on this page\. .*the rule they break/,
+  ],
+])(
+  "a change %s offers only to stop the run, and names neither Accept nor Decline",
+  async (_, weighed, kept, said) => {
+    const onAnswer = vi.fn();
+    askAboutTerms({ weighed, kept, onAnswer }, false);
+    const dialog = page.getByRole("dialog");
+    await expect
+      .element(dialog.getByText(termsLead("run-stops", false), { exact: true }))
+      .toBeVisible();
+    await expect.element(dialog.getByText(said)).toBeVisible();
+    expect(dialog.element().textContent).not.toMatch(/Accept|Decline/);
+    await dialog.getByRole("button", { name: STOP_RUN_LABEL }).click();
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(false);
+  },
+);
 
 const FOLDER = {
   name: "job-1",

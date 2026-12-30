@@ -10,7 +10,7 @@ import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 
 /** The title over the question an attended run asks, and over the kept
- * proposal a scheduled run left. */
+ * proposal a run left. */
 export const TERMS_CHANGE_QUESTION_TITLE = TERMS_DIFFER;
 
 /** The label of the control that takes the partner's terms on. */
@@ -26,49 +26,62 @@ export const STOP_RUN_LABEL = "Stop this run";
 /** The label of the control that applies a kept proposal. */
 export const APPLY_TERMS_PROPOSAL_LABEL = "Apply to this exchange";
 
-function withMatchingKeyTurnedOff(
-  text: string,
-  matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined,
+const PARTNER_TERMS_DIFFER_TEXT =
+  "Your partner's terms differ, as shown below.";
+
+/** What each review of a partner's terms says above the change: `said` in every
+ * state, and `answer` only beside the control it names. */
+const TERMS_LEADS = {
+  run: {
+    said: PARTNER_TERMS_DIFFER_TEXT,
+    answer:
+      "Accept to save them and continue this run, or Decline to stop it and " +
+      "keep the exchange as it is.",
+  },
+  "run-stops": {
+    said: PARTNER_TERMS_DIFFER_TEXT,
+    answer:
+      "This run stops either way: Accept to save them for the next run, or " +
+      "Decline to keep the exchange as it is.",
+  },
+  kept: {
+    said: "A run stopped because your partner's terms differ, as shown below.",
+    answer:
+      "Apply them and run again, or Decline and send your partner a terms " +
+      "update with yours. Runs stop until one of you applies the other's.",
+  },
+  update: {
+    said: PARTNER_TERMS_DIFFER_TEXT,
+    answer:
+      "Accept to use them from your next run, or Decline to keep the " +
+      "exchange as it is.",
+  },
+  "update-unchanged": {
+    said:
+      "Your partner's terms in this update match the ones this exchange " +
+      "holds.",
+    answer:
+      "Accept to save them to this exchange anyway, or Decline to leave it " +
+      "as it is.",
+  },
+} as const;
+
+/**
+ * What a review says above the change. `offered` is the value that decides
+ * whether the control taking the terms on is shown: without it the lead only
+ * says what the partner did. With it, the lead also says what each answer does
+ * and names the matched-key column taking the terms on turns off, if it does.
+ */
+export function termsLead(
+  route: keyof typeof TERMS_LEADS,
+  offered: boolean,
+  matchingKeyTurnedOff?: MatchingKeyUnavailableReason,
 ): string {
+  const { said, answer } = TERMS_LEADS[route];
+  if (!offered) return said;
   return matchingKeyTurnedOff === undefined
-    ? text
-    : `${text} ${matchingKeyTurnedOffNotice(matchingKeyTurnedOff, "will")}`;
-}
-
-/**
- * What the question an attended run asks says above the change: what
- * accepting does, which depends on whether this run can continue under the
- * new terms, and the matched-key column accepting turns off, if it does.
- */
-export function termsChangeQuestionText(
-  continuable: boolean,
-  matchingKeyTurnedOff?: MatchingKeyUnavailableReason,
-): string {
-  return withMatchingKeyTurnedOff(
-    continuable
-      ? "Your partner's terms differ, as shown below. Accept to save them " +
-          "and continue this run, or Decline to stop it and keep the " +
-          "exchange as it is."
-      : "Your partner's terms differ, as shown below. This run stops either " +
-          "way: Accept to save them for the next run, or Decline to keep " +
-          "the exchange as it is.",
-    matchingKeyTurnedOff,
-  );
-}
-
-const TERMS_PROPOSAL_TEXT =
-  "A run stopped because your partner's terms differ, as shown " +
-  "below. Apply them and run again, or Decline and send your partner a terms " +
-  "update with yours. Runs stop until one of you applies the other's.";
-
-/**
- * What the kept proposal's panel says above the change, naming the
- * matched-key column applying it turns off, if it does.
- */
-export function termsProposalText(
-  matchingKeyTurnedOff?: MatchingKeyUnavailableReason,
-): string {
-  return withMatchingKeyTurnedOff(TERMS_PROPOSAL_TEXT, matchingKeyTurnedOff);
+    ? `${said} ${answer}`
+    : `${said} ${answer} ${matchingKeyTurnedOffNotice(matchingKeyTurnedOff, "will")}`;
 }
 
 /**
@@ -82,7 +95,8 @@ export function termsProposalFailureText(error: unknown): string {
     return error.refusal === "input-changed"
       ? "Your input file could not be read again, or its columns or date " +
           "format changed while you reviewed these terms, so the exchange " +
-          "was not changed. Check the file, then apply them again."
+          "was not changed. Check the file. This page says above whether " +
+          "your columns cover the new terms."
       : "Your input file does not cover these terms, so the exchange was " +
           "not changed. Reload the page to see which column is missing.";
   if (error instanceof ManagedExchangeTermsNotShownError)

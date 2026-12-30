@@ -57,7 +57,7 @@ export interface ManagedImportMarker {
 export type ManagedStoredColumnsChange = PayloadColumnsChange;
 
 /**
- * The partner terms change an unattended run refused, kept for the operator's
+ * The partner terms change a run refused and kept for the operator's
  * next visit to apply or decline: when the run met it, the partner's terms as
  * they crossed the wire, and how they differ from the stored exchange's
  * (@alcove/exchange's `TermsDelta`, each part present where the library states
@@ -104,7 +104,7 @@ export interface ManagedLocalState {
    * files (see {@link ManagedImportMarker}); absent for a record created by an
    * invite/accept deposit and not imported since. */
   imported?: ManagedImportMarker;
-  /** The partner terms change the last unattended run refused (see
+  /** The partner terms change the last run to keep one refused (see
    * {@link ManagedTermsProposal}); absent when none is pending. */
   termsProposal?: ManagedTermsProposal;
 }

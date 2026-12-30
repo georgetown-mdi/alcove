@@ -920,11 +920,11 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         ? {
             cause: `${TERMS_DIFFER}, and this run did not take theirs on.`,
             step:
-              `${TERMS_DIFFER_PLAN} Apply or decline theirs on this ` +
-              `exchange's page. ${SEND_YOUR_TERMS_STEP}`,
+              `${TERMS_DIFFER_PLAN} Review theirs on this exchange's page. ` +
+              SEND_YOUR_TERMS_STEP,
             notification: {
               step:
-                "Open this app to apply their terms, or send them a terms " +
+                "Open this app to review their terms, or send them a terms " +
                 "update with yours. Runs stop until one of you applies the " +
                 "other's.",
             },

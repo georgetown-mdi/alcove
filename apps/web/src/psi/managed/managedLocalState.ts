@@ -12,7 +12,7 @@
  *   {@link ./managedBackupState.ts}).
  * - The import marker is this device's own restore history, meaningless to an
  *   imported copy.
- * - The terms proposal is a partner terms change an unattended run refused,
+ * - The terms proposal is a partner terms change a run refused and kept,
  *   pending the operator's decision on this device ({@link ./managedTermsProposal.ts}).
  *
  * This is the thin IndexedDB layer over the sibling store the records database also
@@ -204,7 +204,7 @@ export async function markManagedExchangeKeyImported(
 }
 
 /**
- * Keep the partner terms change an unattended run refused, for the next
+ * Keep the partner terms change a run refused, for the next
  * visit to apply or decline, replacing any earlier one: the latest refusal
  * states the partner's current terms.
  */

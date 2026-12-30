@@ -535,8 +535,13 @@ export function useManagedRunSurface(
           // Asked in a dialog while the partner's run waits at the terms
           // exchange. Tearing the run down answers no, so the exchange never
           // waits on a question nobody can see.
-          decideTermsChange: (change, weighed) =>
+          decideTermsChange: (change, weighed, kept) =>
             new Promise<boolean>((resolve) => {
+              // An abort before the question is never told to its listener.
+              if (controller.signal.aborted) {
+                resolve(false);
+                return;
+              }
               let answered = false;
               const answer = (accept: boolean) => {
                 if (answered) return;
@@ -552,6 +557,7 @@ export function useManagedRunSurface(
                 question: {
                   change,
                   weighed,
+                  kept,
                   matchingKeyTurnedOff: matchingKeyTurnedOffByWrite(
                     launched,
                     managedTermsChangeWrite(change),

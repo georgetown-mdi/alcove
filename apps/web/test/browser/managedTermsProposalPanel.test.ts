@@ -13,6 +13,11 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
+  APPLY_TERMS_PROPOSAL_LABEL,
+  DECLINE_TERMS_CHANGE_LABEL,
+  termsLead,
+} from "@recurring/managedTermsChangeModel";
+import {
   applyManagedTermsProposal,
   managedTermsProposalFor,
 } from "@psi/managed/managedTermsProposal";
@@ -25,7 +30,6 @@ import {
   getManagedLocalState,
   recordManagedExchangeTermsProposal,
 } from "@psi/managed/managedLocalState";
-import { APPLY_TERMS_PROPOSAL_LABEL } from "@recurring/managedTermsChangeModel";
 import { CHOOSE_TERMS_INPUT_FILE_LABEL } from "@recurring/managedTermsReviewModel";
 import { TermsProposalPanel } from "@recurring/ManagedTermsChange";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -110,11 +114,26 @@ const ADDING_PHONE: LinkageTerms = {
 const applyButton = () =>
   page.getByRole("button", { name: APPLY_TERMS_PROPOSAL_LABEL });
 
+/** Apply, and the lead naming it, are there or not as one, beside Decline. */
+async function expectLead(offered: boolean): Promise<void> {
+  await expect
+    .element(page.getByText(termsLead("kept", offered), { exact: true }))
+    .toBeVisible();
+  if (offered) await expect.element(applyButton()).toBeVisible();
+  else {
+    await expect.element(applyButton()).not.toBeInTheDocument();
+    expect(app.container.textContent).not.toMatch(/\bApply\b/);
+  }
+  await expect
+    .element(page.getByRole("button", { name: DECLINE_TERMS_CHANGE_LABEL }))
+    .toBeVisible();
+}
+
 async function chooseFile(...columns: Array<string>): Promise<void> {
   await expect
     .element(page.getByRole("button", { name: CHOOSE_TERMS_INPUT_FILE_LABEL }))
     .toBeVisible();
-  await expect.element(applyButton()).not.toBeInTheDocument();
+  await expectLead(false);
   await userEvent.upload(
     page.elementLocator(
       document.querySelector('input[type="file"]') as HTMLElement,
@@ -141,6 +160,7 @@ test("kept terms that add a field ask for the file, and apply as shown where it 
     [...COLUMNS, "phone"],
   );
   await chooseFile(...COLUMNS, "phone");
+  await expectLead(true);
   await userEvent.click(applyButton());
   await expect.poll(() => applied.length).toBe(1);
   await applied[0];
@@ -164,10 +184,31 @@ test("kept terms that add a field the file has no column for name it and are not
       page.getByText(/no column this exchange can use for: Phone number/),
     )
     .toBeVisible();
-  await expect.element(applyButton()).not.toBeInTheDocument();
+  await expectLead(false);
   expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
     record.exchangeFile,
   );
+});
+
+test("kept terms no run accepts name the rule they break and are not offered", async () => {
+  const [first, ...rest] = inviterTerms.linkageKeys;
+  await renderKept({
+    ...inviterTerms,
+    linkageKeys: [
+      {
+        ...first,
+        elements: [
+          { ...first.elements[0], transform: [{ function: "pad_left" }] },
+          ...first.elements.slice(1),
+        ],
+      },
+      ...rest,
+    ],
+  });
+  await expect
+    .element(page.getByText(/The rule the terms break/))
+    .toBeVisible();
+  await expectLead(false);
 });
 
 test.each([true, false])(
@@ -181,6 +222,7 @@ test.each([true, false])(
     await renderKept(partnerTerms);
 
     await expect.element(page.getByText("county")).toBeVisible();
+    await expectLead(true);
     const line = page.getByText(
       "several of your partner's records can match one of yours",
     );

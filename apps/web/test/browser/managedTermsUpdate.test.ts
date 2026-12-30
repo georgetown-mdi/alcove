@@ -43,6 +43,7 @@ import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRec
 import {
   ACCEPT_TERMS_CHANGE_LABEL,
   DECLINE_TERMS_CHANGE_LABEL,
+  termsLead,
 } from "@recurring/managedTermsChangeModel";
 import {
   APPLY_TERMS_UPDATE_LABEL,
@@ -62,17 +63,18 @@ import {
   SENT_COLUMNS_REFUSED_TEXT,
   SENT_COLUMNS_SAVED_TEXT,
   TERMS_UPDATE_APPLIED_TEXT,
-  TERMS_UPDATE_CHANGE_TEXT,
   TERMS_UPDATE_FILE_NOTE,
   TERMS_UPDATE_FILE_REFUSAL_TEXT,
   TERMS_UPDATE_INPUT_LABEL,
   TERMS_UPDATE_MADE_TEXT,
   TERMS_UPDATE_NOT_APPLIED_TEXT,
   TERMS_UPDATE_NOT_MADE_TEXT,
-  TERMS_UPDATE_NO_CHANGE_TEXT,
   unnamedInputColumnText,
 } from "@recurring/managedTermsUpdateModel";
-import { CHOOSE_TERMS_INPUT_FILE_LABEL } from "@recurring/managedTermsReviewModel";
+import {
+  CHOOSE_TERMS_INPUT_FILE_LABEL,
+  TERMS_INPUT_COVERS_TEXT,
+} from "@recurring/managedTermsReviewModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
 import { MAX_TERMS_UPDATE_TEXT_LENGTH } from "@alcove/console-job-api/termsUpdate";
@@ -909,6 +911,14 @@ describe("applying a partner's terms update", () => {
 
   const acceptButton = () =>
     page.getByRole("button", { name: ACCEPT_TERMS_CHANGE_LABEL });
+  /** Accept, and the lead naming it, are there or not as one. */
+  async function expectLead(offered: boolean): Promise<void> {
+    await expect
+      .element(page.getByText(termsLead("update", offered), { exact: true }))
+      .toBeVisible();
+    if (offered) await expect.element(acceptButton()).toBeVisible();
+    else await expect.element(acceptButton()).not.toBeInTheDocument();
+  }
   const noPhoneColumn = () =>
     page.getByText(/no column this exchange can use for: Phone number/);
 
@@ -1000,9 +1010,10 @@ describe("applying a partner's terms update", () => {
     renderSection(record);
     await checkUpdate(update);
 
-    await expect.element(acceptButton()).not.toBeInTheDocument();
+    await expectLead(false);
     await chooseTermsInputFile(`${columns.join(",")}\n`);
-    await expect.element(acceptButton()).toBeVisible();
+    await expectLead(true);
+    await expect.element(page.getByText(TERMS_INPUT_COVERS_TEXT)).toBeVisible();
     await expectNoAxeViolations(app.container);
     expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
       record.exchangeFile,
@@ -1042,7 +1053,7 @@ describe("applying a partner's terms update", () => {
 
     await expect.element(noPhoneColumn()).toBeVisible();
     await expect.element(page.getByText(/Nothing was changed/)).toBeVisible();
-    await expect.element(acceptButton()).not.toBeInTheDocument();
+    await expectLead(false);
     await expectNoAxeViolations(app.container);
     await userEvent.click(
       page.getByRole("button", { name: DECLINE_TERMS_CHANGE_LABEL }),
@@ -1064,16 +1075,22 @@ describe("applying a partner's terms update", () => {
     ).toBe(1);
   });
 
-  test("a file with none of the exchange's columns is said to be the wrong one", async () => {
-    renderSection(await storedAgencyB());
-    await checkUpdate(await updateAddingPhone());
-    await chooseTermsInputFile("alpha,beta\n");
-    await expect
-      .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
-      .toBeVisible();
-    await expect.element(noPhoneColumn()).not.toBeInTheDocument();
-    await expect.element(acceptButton()).not.toBeInTheDocument();
-  });
+  test.each([
+    ["declares its columns", undefined],
+    ["takes them from the file", "inferred" as const],
+  ])(
+    "a file with none of its columns is said to be the wrong one where the exchange %s",
+    async (_, metadata) => {
+      renderSection(await storedAgencyB(metadata));
+      await checkUpdate(await updateAddingPhone());
+      await chooseTermsInputFile("alpha,beta\n");
+      await expect
+        .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
+        .toBeVisible();
+      await expect.element(noPhoneColumn()).not.toBeInTheDocument();
+      await expect.element(acceptButton()).not.toBeInTheDocument();
+    },
+  );
 
   test("a date of birth only a key's condition reads does not block, and is stated", async () => {
     const { linkageTerms } = await decodeTermsUpdate(
@@ -1233,10 +1250,10 @@ describe("applying a partner's terms update", () => {
       )
       .toBeVisible();
     await expect
-      .element(page.getByText(TERMS_UPDATE_NO_CHANGE_TEXT))
+      .element(page.getByText(termsLead("update-unchanged", true)))
       .toBeVisible();
     await expect
-      .element(page.getByText(TERMS_UPDATE_CHANGE_TEXT))
+      .element(page.getByText(termsLead("update", true)))
       .not.toBeInTheDocument();
   });
 
@@ -1246,7 +1263,7 @@ describe("applying a partner's terms update", () => {
       name: ACCEPT_TERMS_CHANGE_LABEL,
     });
     const input = page.getByLabelText(TERMS_UPDATE_INPUT_LABEL);
-    const differs = page.getByText(TERMS_UPDATE_CHANGE_TEXT);
+    const differs = page.getByText(termsLead("update", true));
     const lead = page.getByText(APPLY_TERMS_UPDATE_LABEL, { exact: true });
     async function check(): Promise<void> {
       await userEvent.fill(input, CLI_TERMS_UPDATE);

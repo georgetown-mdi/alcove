@@ -45,6 +45,7 @@ import styles from "@styles/app.module.css";
 import {
   ACCEPT_TERMS_CHANGE_LABEL,
   DECLINE_TERMS_CHANGE_LABEL,
+  termsLead,
 } from "./managedTermsChangeModel";
 import {
   APPLY_TERMS_UPDATE_LABEL,
@@ -84,7 +85,6 @@ import {
   termsUpdateFileContent,
   termsUpdateFileName,
   termsUpdateNotAppliedText,
-  termsUpdateReadingText,
 } from "./managedTermsUpdateModel";
 import { ManagedTermsReviewBody } from "./ManagedTermsReview";
 import { useInputFileColumns } from "./useInputFileColumns";
@@ -95,6 +95,7 @@ import type { InputFileColumns } from "./useInputFileColumns";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
+import type { RefObject } from "react";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** How the last save of the column choice ended. */
@@ -588,19 +589,15 @@ function ApplyTermsUpdate({
           </FileButton>
         </Group>
       ) : (
-        <div>
-          <p className={styles.small} ref={readingRef} tabIndex={-1}>
-            {termsUpdateReadingText(shown, !termsDeltaIsEmpty(shown.delta))}
-          </p>
-          <TermsUpdateReview
-            key={shown.encoded}
-            record={record}
-            update={shown}
-            busy={busy}
-            onAccept={(decision, source) => accept(shown, decision, source)}
-            onDecline={decline}
-          />
-        </div>
+        <TermsUpdateReview
+          key={shown.encoded}
+          record={record}
+          update={shown}
+          busy={busy}
+          leadRef={readingRef}
+          onAccept={(decision, source) => accept(shown, decision, source)}
+          onDecline={decline}
+        />
       )}
       <StatusRegion>
         {status !== undefined && <p className={styles.small}>{status}</p>}
@@ -615,12 +612,15 @@ function TermsUpdateReview({
   record,
   update,
   busy,
+  leadRef,
   onAccept,
   onDecline,
 }: {
   record: RunnableManagedExchangeRecord;
   update: ManagedTermsUpdateReading;
   busy: boolean;
+  /** The text above the change, which takes the focus once it is shown. */
+  leadRef: RefObject<HTMLParagraphElement | null>;
   /** Settles once the answer is saved or refused. */
   onAccept: (
     decision: ManagedTermsDecision,
@@ -629,16 +629,23 @@ function TermsUpdateReview({
   onDecline: () => void;
 }) {
   const review = useManagedTermsReview(record, update.decision.write);
-  const { decision, source } = review;
+  const { offered, source } = review;
   return (
-    <>
+    <div>
+      <p className={styles.small} ref={leadRef} tabIndex={-1}>
+        {termsLead(
+          termsDeltaIsEmpty(update.delta) ? "update-unchanged" : "update",
+          offered !== undefined,
+          update.matchingKeyTurnedOff,
+        )}
+      </p>
       <ManagedTermsReviewBody delta={update.delta} review={review} />
       <Group mt="sm">
-        {decision?.acceptable === true && (
+        {offered !== undefined && (
           <BusyButton
             busy={busy}
             onClick={() =>
-              void onAccept(decision, source).then(() => review.reread())
+              void onAccept(offered, source).then(() => review.reread())
             }
           >
             {ACCEPT_TERMS_CHANGE_LABEL}
@@ -648,6 +655,6 @@ function TermsUpdateReview({
           {DECLINE_TERMS_CHANGE_LABEL}
         </BusyButton>
       </Group>
-    </>
+    </div>
   );
 }

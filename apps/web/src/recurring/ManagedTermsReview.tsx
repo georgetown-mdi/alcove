@@ -5,12 +5,14 @@ import { FileButton } from "@mantine/core";
 import { BusyButton } from "@components/BusyButton";
 import { StatusRegion } from "@components/StatusRegion";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
+import { noMatchingColumnIn } from "@psi/managed/managedTermsColumns";
 
 import styles from "@styles/app.module.css";
 
 import {
   CHOOSE_TERMS_INPUT_FILE_LABEL,
   READING_TERMS_INPUT_TEXT,
+  TERMS_INPUT_COVERS_TEXT,
   TERMS_INPUT_FILE_TEXT,
   termsNoColumnNotes,
   termsNotAcceptableText,
@@ -26,8 +28,8 @@ import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 /**
  * A partner's changed terms under review: the differences, the input file they
  * are checked against, and why they cannot be accepted. The panel that shows it
- * offers Accept only where `review.decision.acceptable`. The partner's names
- * arrive raw and are escaped where they are shown.
+ * offers Accept only where `review.offered`. The partner's names arrive raw and
+ * are escaped where they are shown.
  */
 export function ManagedTermsReviewBody({
   delta,
@@ -36,12 +38,13 @@ export function ManagedTermsReviewBody({
   delta: TermsDelta;
   review: ManagedTermsReview;
 }) {
-  const { decision, header, reading } = review;
+  const { decision, header, offered, reading } = review;
   const wrongFile =
     decision?.acceptable === false &&
     header !== undefined &&
-    decision.before.metadata !== undefined &&
-    inputFileNewColumns(decision.before, header.columns).noneDeclared;
+    (decision.before.metadata === undefined
+      ? noMatchingColumnIn(decision.before, header.columns)
+      : inputFileNewColumns(decision.before, header.columns).noneDeclared);
   const blocked = wrongFile
     ? NO_DECLARED_COLUMNS_TEXT
     : termsNotAcceptableText(review);
@@ -53,6 +56,9 @@ export function ManagedTermsReviewBody({
       {review.choose !== undefined && <TermsInputFile review={review} />}
       <StatusRegion>
         {reading && <p className={styles.small}>{READING_TERMS_INPUT_TEXT}</p>}
+        {offered !== undefined && header !== undefined && (
+          <p className={styles.small}>{TERMS_INPUT_COVERS_TEXT}</p>
+        )}
         {blocked !== undefined && <p className={styles.small}>{blocked}</p>}
         {notes.map((note) => (
           <p key={note} className={styles.small}>

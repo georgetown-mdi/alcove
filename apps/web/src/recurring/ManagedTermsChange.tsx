@@ -5,6 +5,7 @@ import { Alert, Button, Group, Text } from "@mantine/core";
 import { BusyButton } from "@components/BusyButton";
 import { QuestionDialog } from "@components/QuestionDialog";
 import { TermsChangeDelta } from "@components/TermsChangeDelta";
+import { managedTermsAcceptable } from "@psi/managed/managedTermsDecision";
 import { managedTermsProposalDelta } from "@psi/managed/managedTermsProposal";
 import { matchingKeyTurnedOffBy } from "@psi/managed/managedRecordTerms";
 
@@ -14,8 +15,7 @@ import {
   DECLINE_TERMS_CHANGE_LABEL,
   STOP_RUN_LABEL,
   TERMS_CHANGE_QUESTION_TITLE,
-  termsChangeQuestionText,
-  termsProposalText,
+  termsLead,
 } from "./managedTermsChangeModel";
 import {
   termsNoColumnNotes,
@@ -46,18 +46,21 @@ import type { TermsChange } from "@alcove/exchange/protocolSetup";
 export function TermsChangeQuestion({
   change,
   weighed,
+  kept,
   matchingKeyTurnedOff,
   onAnswer,
 }: {
   change: TermsChange;
   /** What accepting does, where the run stops for the change. */
   weighed: ManagedTermsWeighed | undefined;
+  /** Whether the change is stored for this page, where the run only stops. */
+  kept: boolean;
   /** Why accepting turns off the matched-key column, absent where it does
    * not. */
   matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined;
   onAnswer: (accept: boolean) => void;
 }) {
-  const stopped = weighed === undefined ? undefined : termsStopRunText(weighed);
+  const offered = weighed === undefined || managedTermsAcceptable(weighed);
   const notes =
     weighed?.decision === undefined ? [] : termsNoColumnNotes(weighed.decision);
   return (
@@ -69,9 +72,17 @@ export function TermsChangeQuestion({
       says={
         <>
           <Text size="sm" mb="sm">
-            {stopped ??
-              termsChangeQuestionText(change.continuable, matchingKeyTurnedOff)}
+            {termsLead(
+              change.continuable ? "run" : "run-stops",
+              offered,
+              matchingKeyTurnedOff,
+            )}
           </Text>
+          {!offered && (
+            <Text size="sm" mb="sm">
+              {termsStopRunText(weighed, kept)}
+            </Text>
+          )}
           {notes.map((note) => (
             <Text key={note} size="sm" mb="sm">
               {note}
@@ -82,13 +93,13 @@ export function TermsChangeQuestion({
       }
     >
       <Group mt="md">
-        {stopped === undefined && (
+        {offered && (
           <Button onClick={() => onAnswer(true)}>
             {ACCEPT_TERMS_CHANGE_LABEL}
           </Button>
         )}
         <Button variant="default" onClick={() => onAnswer(false)}>
-          {stopped === undefined ? DECLINE_TERMS_CHANGE_LABEL : STOP_RUN_LABEL}
+          {offered ? DECLINE_TERMS_CHANGE_LABEL : STOP_RUN_LABEL}
         </Button>
       </Group>
     </QuestionDialog>
@@ -127,17 +138,15 @@ export function TermsProposalPanel({
     [partnerTerms],
   );
   const review = useManagedTermsReview(record, write);
-  const { decision, source } = review;
+  const { offered, source } = review;
   return (
     <Alert color="warn" title={TERMS_CHANGE_QUESTION_TITLE} mb="md">
       <Text size="sm" mb="sm">
-        {termsProposalText(
-          decision === undefined
-            ? undefined
-            : matchingKeyTurnedOffBy(
-                record.exchangeFile,
-                decision.exchangeFile,
-              ),
+        {termsLead(
+          "kept",
+          offered !== undefined,
+          offered &&
+            matchingKeyTurnedOffBy(record.exchangeFile, offered.exchangeFile),
         )}
       </Text>
       <ManagedTermsReviewBody
@@ -145,11 +154,11 @@ export function TermsProposalPanel({
         review={review}
       />
       <Group mt="md">
-        {decision?.acceptable === true && (
+        {offered !== undefined && (
           <BusyButton
             busy={busy}
             onClick={() =>
-              void onApply(decision, source).then(() => review.reread())
+              void onApply(offered, source).then(() => review.reread())
             }
           >
             {APPLY_TERMS_PROPOSAL_LABEL}
