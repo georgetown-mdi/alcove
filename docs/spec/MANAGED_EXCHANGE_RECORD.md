@@ -617,9 +617,9 @@ exchange, stored beside the record and never in it
 Holding one is the operator's choice, off at first, so none of the three routes
 stores one, and a restored or imported exchange asks for it. A replace onto a
 stored copy keeps the copy's sign-in only where the server's host, port and
-username stay the same. An exchange an earlier build saved may hold a key that
-build made for it, which its runs sign in with until the operator replaces or
-forgets it.
+username and the SFTP relay stay the same. An exchange an earlier build saved
+may hold a key that build made for it, which its runs sign in with until the
+operator replaces or forgets it.
 
 **A run.** `openManagedSftpRunConnection`
 (`apps/web/src/psi/managed/managedSftpRun.ts`) takes the sign-in given or
