@@ -58,7 +58,7 @@ export const INPUT_BYTES_PER_RECORD = 430;
 export const INPUT_FIXED_BYTES = 90_000_000;
 
 /** The records from which {@link INPUT_FIXED_BYTES} is counted whole: the
- * smallest input measured in a whole run. */
+ * smallest input the figure was fitted to. */
 export const INPUT_FIXED_PART_RECORDS = 250_000;
 
 /**

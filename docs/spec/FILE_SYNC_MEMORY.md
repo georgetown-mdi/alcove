@@ -78,8 +78,10 @@ The figure covers six whole runs of the built CLI, both parties on one host over
 
 The round's need is 434,750,000 bytes over 250,000 elements, 665,000,000 over 1,000,000 and 972,000,000 over 2,000,000. The line through the starter's peaks at 250,000 and 1,000,000 records, less the round's need, is 85.6 MB and 418.5 bytes a record; the figure is 3% over it, rounded. A unit test holds the need at or above every peak in the table.
 
+**With the P-384 library itself the peaks were lower.** Three whole runs of the same input at 1,000,000 records a side, on the same day in the same container, at a low CPU priority, completed with the known result in 28 to 31 minutes. The starter peaked at 958,672,896 bytes, in one run, and the joiner at 873,160,704 at most, in three; the need is 24% and 36% over them. In two of the runs the starter was a build that holds its input as strings on the heap, whose figures are not given here.
+
 - **The margin is small.** At 250,000 and 1,000,000 records the need is 1% over the highest peak, and 250,000 was run once. Past 2,000,000 records it is the line extended.
-- **Between 20,000 and 250,000 records nothing was measured.** At 20,000, runs of the same input with the P-384 library itself peaked at 271,921,152 bytes at most, against a need of 379,940,000.
+- **Between 20,000 and 250,000 records nothing was measured.** At 20,000, four whole runs with the P-384 library itself, set up the same way on the same day, peaked at 259,489,792 bytes at most, against a need of 379,940,000. They are not in the fit.
 - **A tight heap does not lower the peak much.** The runs of [The main thread's heap](#the-main-threads-heap) at the least heap limit peaked at 1.07 GB for 1,000,000 records and 1.85 GB for 2,000,000, which the need covers too.
 - **One shape.** An input of wider or more columns takes more. With 16 short code columns and 120 characters of free text beside the four columns, 1,000,000 records a side (217 MB a file) peaked at 1,546,285,056 bytes, 30% over the need.
 
