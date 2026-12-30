@@ -283,32 +283,31 @@ export function sameSftpAccount(
   );
 }
 
-/** Whether a sign-in for `one`'s runs may go where `other`'s runs go: the same
+/** Whether a sign-in given for `before` may go where `after`'s runs go: the same
  * account ({@link sameSftpAccount}), and not both another relay and another
  * pinned host key. The relay decides which server a run reaches and the pin
  * whether it is accepted, so the two together can name another server under the
- * same host. Pins are compared only where both records hold one. */
+ * same host. A pin added where `before` held none is another one. With none in
+ * `after`, a run asks the person about the server's key, or does not dial. */
 export function sameSftpServer(
-  one: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
-  other: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+  before: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+  after: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
 ): boolean {
-  const target = managedSftpRunTarget(one);
-  const otherTarget = managedSftpRunTarget(other);
+  const target = managedSftpRunTarget(before);
+  const nextTarget = managedSftpRunTarget(after);
   if (
     target === undefined ||
-    otherTarget === undefined ||
-    !sameSftpAccount(one, other)
+    nextTarget === undefined ||
+    !sameSftpAccount(before, after)
   )
     return false;
-  if (new URL(target.relayUrl).href === new URL(otherTarget.relayUrl).href)
+  if (new URL(target.relayUrl).href === new URL(nextTarget.relayUrl).href)
     return true;
   const pins = pinnedHostKeys(target);
-  const otherPins = pinnedHostKeys(otherTarget);
+  const nextPins = pinnedHostKeys(nextTarget);
   return (
-    pins.size === 0 ||
-    otherPins.size === 0 ||
-    (pins.size === otherPins.size &&
-      [...pins].every((pin) => otherPins.has(pin)))
+    nextPins.size === 0 ||
+    (pins.size === nextPins.size && [...pins].every((pin) => nextPins.has(pin)))
   );
 }
 

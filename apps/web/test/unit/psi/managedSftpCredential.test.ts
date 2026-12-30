@@ -425,15 +425,16 @@ describe("a run whose stored record has no SFTP run", () => {
   );
 
   test.each([
-    ["server", sftpExchange({ host: "other.example.org" })],
-    ["port", sftpExchange({ port: 2222 })],
-    ["user name", sftpExchange({ username: "lakeside" })],
+    ["another server", sftpExchange({ host: "other.example.org" })],
+    ["another port", sftpExchange({ port: 2222 })],
+    ["another user name", sftpExchange({ username: "lakeside" })],
     [
-      "relay and server key",
+      "another relay and server key",
       sftpExchange({ hostKeyFingerprint: OTHER_PIN }, OTHER_RELAY),
     ],
+    ["another relay and no server key", sftpExchange({}, OTHER_RELAY)],
   ])(
-    "does not sign in with what was given for another %s, and records that nothing was given for this one",
+    "does not sign in with what was given for %s, and records that nothing was given for this one",
     async (_name, shown) => {
       const stored = await savedAs(sftpExchange({ hostKeyFingerprint: PIN }));
       const error = await openManagedSftpRunConnection(stored, {
@@ -454,6 +455,43 @@ describe("a run whose stored record has no SFTP run", () => {
 });
 
 describe("removing what is remembered", () => {
+  test.each([
+    ["another relay and adds a server key", PIN, OTHER_RELAY, false],
+    [
+      "another relay, with no server key before or after",
+      undefined,
+      OTHER_RELAY,
+      true,
+    ],
+    ["no other relay and adds a server key", PIN, RELAY, true],
+  ])(
+    "an import over an exchange with no server key that names %s keeps it: %#",
+    async (_name, hostKeyFingerprint, relay, kept) => {
+      const record = await remembered();
+      const imported = runnableManagedExchangeOrRefuse(
+        buildManagedExchangeRecord(
+          sftpExchange(
+            hostKeyFingerprint === undefined ? {} : { hostKeyFingerprint },
+            relay,
+          ),
+        ),
+      );
+      const outcome = await replaceManagedExchangeFromImport(
+        record.id,
+        record.sharedSecret,
+        new Date().toISOString(),
+        imported,
+        "command-line",
+      );
+      expect(outcome.kind).toBe("replaced");
+      expect((await storedSignIn(record.id)) !== undefined).toBe(kept);
+      // What was typed for the earlier record is held to the same rule.
+      expect(
+        await rememberManagedSftpCredential(record, { password: PASSWORD }),
+      ).toBe(kept);
+    },
+  );
+
   async function remembered(): Promise<ManagedExchangeRecord> {
     const record = await createManagedExchange(sftpExchange());
     await rememberManagedSftpCredential(record, { password: PASSWORD });

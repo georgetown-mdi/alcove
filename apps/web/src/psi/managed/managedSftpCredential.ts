@@ -144,8 +144,8 @@ export async function readManagedSftpCredential(
 /**
  * Remember `given` for `record`'s exchange, in place of what was remembered
  * before. Only the key's parts are stored, never its file or passphrase.
- * Returns false, storing nothing, where the stored record is gone or signs in
- * elsewhere than `record` ({@link sameSftpServer}).
+ * Returns false, storing nothing, where the stored record is gone or its runs
+ * go elsewhere than `record`'s ({@link sameSftpServer}).
  */
 export async function rememberManagedSftpCredential(
   record: ManagedExchangeRecord,
@@ -171,7 +171,7 @@ export async function rememberManagedSftpCredential(
         [store(MANAGED_EXCHANGE_STORE_NAME).get(record.id)] as const,
         ([raw]) => {
           const stored = safeParseManagedExchangeRecord(raw);
-          if (!stored.success || !sameSftpServer(stored.data, record)) return;
+          if (!stored.success || !sameSftpServer(record, stored.data)) return;
           store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).put(value, record.id);
           remembered = true;
         },

@@ -881,11 +881,11 @@ choose to save it. The code is
   SFTP here, sign in to the same host, port and username, and do not differ in
   both the relay they dial and the pinned host key (`sameSftpServer`): the relay
   decides which server is reached and the pin whether it is accepted. An import
-  that changes one of the two keeps it. Pins differ where both records hold one
-  and the lists are not the same keys. Where the imported record holds none, a
-  person's run asks about the server's key and a scheduled one does not dial. A
-  limit: where only the imported record holds one, the sign-in is kept, and a
-  run sends it to the server with that key.
+  that changes one of the two keeps it. The pin differs where the imported
+  record's keys are not the ones the replaced record held, a pin added where it
+  held none included. An imported record with no pin keeps the sign-in: a
+  person's run asks about the server's key before it signs in, and a scheduled
+  one does not dial.
 - **What it exposes.** Script running in the application's origin, or anyone
   who opens the browser profile in the browser, can sign with a stored key, and
   can read a stored password. They cannot read a private key out through the
