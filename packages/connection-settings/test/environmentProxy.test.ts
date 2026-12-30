@@ -34,6 +34,7 @@ import {
   proxyFailureSteps,
   useEnvironmentProxy,
 } from "../src/environmentProxy.ts";
+import { stubNameLookup } from "./stubNameLookup.ts";
 import type { ProxyNotice } from "../src/environmentProxy.ts";
 
 const PASSWORD = "pr0xy-secret";
@@ -45,6 +46,7 @@ let closedPort: number;
 let portHolder: net.Socket;
 let portHolderPeer: net.Server;
 let installedAuthorities: string[];
+let lookups: ReturnType<typeof stubNameLookup>;
 let undo: () => void = () => undefined;
 
 /** Answer an upgrade as a WebSocket server does, and nothing after it. */
@@ -100,6 +102,7 @@ function useProxy(
 }
 
 beforeAll(async () => {
+  lookups = stubNameLookup();
   // Each answer closes its connection, so no test is given one an earlier test
   // opened.
   plain = http.createServer((request, response) => {
@@ -134,10 +137,12 @@ afterEach(async () => {
   undo();
   undo = () => undefined;
   vi.unstubAllEnvs();
+  lookups.asked.length = 0;
   await proxy.close();
 });
 
 afterAll(() => {
+  lookups.restore();
   portHolder.destroy();
   portHolderPeer.close();
   tls.setDefaultCACertificates(installedAuthorities);
@@ -259,6 +264,7 @@ test.each([
   await expect(fetch(`http://${target}/`)).rejects.toThrow();
   expect(await dialWebSocket(`ws://${target}/`)).toBe(false);
 
+  expect(new Set(lookups.asked)).toEqual(new Set([PROXIED_HOST]));
   expect(proxy.reached).toEqual([]);
   expect(notices).toEqual([]);
   expect(
@@ -311,6 +317,9 @@ test.each(["agency.example", ".agency.example"])(
       await dialWebSocket(`ws://${host}/`);
     }
 
+    expect(new Set(lookups.asked)).toEqual(
+      new Set(["agency.example", "vault.agency.example"]),
+    );
     expect(proxy.reached).toEqual([]);
     expect((await fetch("http://notagency.example/")).status).toBe(403);
     expect(proxy.reached).toEqual(["notagency.example"]);
@@ -485,6 +494,7 @@ test("an http connection goes direct where HTTP_PROXY names no proxy and HTTPS_P
     fetch(`http://${PROXIED_HOST}:${portOf(plain)}/`),
   ).rejects.toThrow();
 
+  expect(lookups.asked).toEqual([PROXIED_HOST]);
   expect(proxy.reached).toEqual([]);
   expect(notices.map(({ level }) => level)).toEqual(["warn"]);
   expect(process.env["HTTP_PROXY"]).toContain(PASSWORD);
