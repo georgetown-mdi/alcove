@@ -789,6 +789,7 @@ export function WebInviterScreen() {
           ? { inviterSigningFingerprint: signingFingerprint }
           : {}),
       });
+      dropUnusedSftpSignIn();
       dispatch({
         type: "invitation-minted",
         editor,
@@ -799,6 +800,12 @@ export function WebInviterScreen() {
     } catch (error) {
       dispatch({ type: "mint-failed", alert: createFailureAlert(error) });
     }
+  }
+
+  // A sign-in given on the SFTP card, then left for another way of running, is
+  // of no use to the invitation created, and is dropped with its creation.
+  function dropUnusedSftpSignIn() {
+    if (!hostedSftpOffered) dropSftpSignIn();
   }
 
   // Mint the invitation code and the CLI config YAML together and trigger the
@@ -833,6 +840,7 @@ export function WebInviterScreen() {
       });
       const fileName = exchangeFileName(new Date());
       triggerBlobDownload(fileName, yaml, "application/yaml");
+      dropUnusedSftpSignIn();
       dispatch({
         type: "exchange-file-saved",
         terms: saveTerms,

@@ -380,8 +380,8 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
     "the file that saves.",
   "unsupported-kind": (algorithm) =>
     `This file's key is of ${algorithm === "" ? "a kind" : `the kind ${algorithm}, which`} ` +
-    "this browser cannot sign in with. Ask whoever gave you the file for a " +
-    "key of another kind, such as RSA.",
+    "this browser cannot sign in with. Choose a key file of another kind, such " +
+    "as RSA. If you have none, ask the server's administrator.",
   "unsupported-cipher": (algorithm) =>
     `This key file is protected with ${algorithm === "" ? "a cipher" : `${algorithm}, which`} ` +
     `this browser cannot use. ${REWRITE_KEY_FILE_STEP}`,

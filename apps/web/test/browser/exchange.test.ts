@@ -158,6 +158,24 @@ vi.mock("@psi/transport/sftpRunConnection", () => ({
   },
 }));
 
+// What each hosted SFTP run state on the page last held to sign in with.
+const sftpSignInHarness = vi.hoisted(() => ({
+  held: new Map<string, unknown>(),
+}));
+vi.mock("@exchange/hostedSftpRun", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@exchange/hostedSftpRun")>();
+  const { useId } = await import("react");
+  return {
+    ...actual,
+    useHostedSftpRun: () => {
+      const state = actual.useHostedSftpRun();
+      sftpSignInHarness.held.set(useId(), state.signIn);
+      return state;
+    },
+  };
+});
+
 // Defer or fail the CSV parse per-test to observe in-flight state (the
 // Continue gate, the abort signal) and the read-failure path, which a real
 // parse of an inline File cannot reach deterministically. With both settings
@@ -234,6 +252,7 @@ afterEach(async () => {
   csvLoadHarness.lastRead = undefined;
   csvLoadHarness.resolve = undefined;
   lifecycleCalls.length = 0;
+  sftpSignInHarness.held.clear();
   // The screen reads the viewport width to choose its wide vs narrow layout, so
   // a test that narrows the page must not leak that width into the next:
   // restore the browser project's configured wide default (vite.config.ts).
@@ -4756,6 +4775,54 @@ describe("a hosted SFTP invite run in this tab", () => {
       expect(lifecycleCall(1).sharedSecret).toBe(first.sharedSecret);
       expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
     });
+
+  const heldSignIns = () =>
+    JSON.stringify([...sftpSignInHarness.held.values()]);
+
+  test("a password typed for SFTP lasts a switch back and forth, and is dropped once an invitation is created that runs over WebRTC", async () => {
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    const password = page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true });
+    await userEvent.fill(password, PASSWORD);
+    await page.getByLabelText("Live, in this browser").click();
+    await expect.element(password).not.toBeInTheDocument();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await expect.element(password).toHaveValue(PASSWORD);
+    await page.getByLabelText("Live, in this browser").click();
+    expect(heldSignIns()).toContain(PASSWORD);
+
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your invitation is ready");
+    expect(heldSignIns()).not.toContain(PASSWORD);
+  });
+
+  test("a password typed for a run here is dropped once a file is saved for the command-line tool", async () => {
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await userEvent.fill(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      PASSWORD,
+    );
+    await chooseSftpSaveFile();
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await userEvent.fill(
+      page.getByLabelText("SFTP server address"),
+      "sftp.riverbend.example.gov",
+    );
+    await userEvent.fill(
+      page.getByLabelText("Folder", { exact: true }),
+      "/exchanges/alcove",
+    );
+    expect(heldSignIns()).toContain(PASSWORD);
+
+    await page.getByRole("button", { name: "Save exchange file" }).click();
+    await expect
+      .element(page.getByText("Saved to your downloads"))
+      .toBeInTheDocument();
+    expect(heldSignIns()).not.toContain(PASSWORD);
+  });
 
   /** Reach the SFTP card with this browser's relay set and every field of a
    * single shared folder filled in. */

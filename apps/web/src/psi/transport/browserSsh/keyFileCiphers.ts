@@ -78,8 +78,10 @@ export async function decryptOpenSshSection(
   iv: Bytes,
   data: Bytes,
   secrets: SecretBuffers,
+  signal: AbortSignal | undefined,
 ): Promise<Bytes> {
   const aes = await importAesKey(mode, key);
+  signal?.throwIfAborted();
   if (mode === "AES-CTR")
     return new Uint8Array(
       await crypto.subtle.decrypt(
@@ -105,6 +107,7 @@ export async function decryptOpenSshSection(
     aes,
     new Uint8Array(0),
   );
+  signal?.throwIfAborted();
   return new Uint8Array(
     await crypto.subtle.decrypt(
       { name: mode, iv },
@@ -132,6 +135,7 @@ async function decryptDerKey(
   iv: Bytes,
   data: Bytes,
   secrets: SecretBuffers,
+  signal: AbortSignal | undefined,
 ): Promise<Bytes> {
   if (
     iv.length !== AES_BLOCK_BYTES ||
@@ -140,12 +144,14 @@ async function decryptDerKey(
   )
     throw new BrowserSshKeyFileError("damaged");
   const aes = await importAesKey("AES-CBC", key);
+  signal?.throwIfAborted();
   const decrypted = await crypto.subtle
     .decrypt({ name: "AES-CBC", iv }, aes, data)
     .catch(() => {
       throw new BrowserSshKeyFileError("passphrase-wrong");
     });
   const der = secrets.hold(new Uint8Array(decrypted));
+  signal?.throwIfAborted();
   if (!isOneSequence(der)) throw new BrowserSshKeyFileError("passphrase-wrong");
   return der;
 }
@@ -200,6 +206,7 @@ export async function decryptPemBody(
   data: Bytes,
   passphrase: Uint8Array | undefined,
   secrets: SecretBuffers,
+  signal: AbortSignal | undefined,
 ): Promise<Bytes> {
   const keyBytes = PEM_AES_KEY_BYTES.get(cipherName);
   if (keyBytes === undefined)
@@ -211,7 +218,7 @@ export async function decryptPemBody(
   const second = secrets.hold(md5(secrets.hold(concatBytes(first, salted))));
   const both = secrets.hold(concatBytes(first, second));
   const key = secrets.hold(both.slice(0, keyBytes));
-  return await decryptDerKey(key, iv, data, secrets);
+  return await decryptDerKey(key, iv, data, secrets, signal);
 }
 
 /** Decrypt a PKCS#8 `EncryptedPrivateKeyInfo` (RFC 5958) under PBES2 with
@@ -220,6 +227,7 @@ export async function decryptPkcs8(
   file: Uint8Array,
   passphrase: Bytes | undefined,
   secrets: SecretBuffers,
+  signal: AbortSignal | undefined,
 ): Promise<Bytes> {
   const whole = new DerReader(file);
   const outer = whole.sequence();
@@ -267,6 +275,7 @@ export async function decryptPkcs8(
     false,
     ["deriveBits"],
   );
+  signal?.throwIfAborted();
   const key = secrets.hold(
     new Uint8Array(
       await crypto.subtle.deriveBits(
@@ -276,5 +285,6 @@ export async function decryptPkcs8(
       ),
     ),
   );
-  return await decryptDerKey(key, iv, data, secrets);
+  signal?.throwIfAborted();
+  return await decryptDerKey(key, iv, data, secrets, signal);
 }

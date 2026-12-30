@@ -1227,7 +1227,9 @@ retry (`SftpSignInFields`, `apps/web/src/web/`).
   for, the unopened file and the typed passphrase are held in that control alone,
   and both are dropped once the file is open. The opened key is held where a typed
   password is (`SftpSignIn`, `apps/web/src/exchange/sftpSignIn.ts`), and is
-  dropped where a password is. Choosing another file, or the password, drops the
+  dropped where a password is: when the run completes or fails, when the person
+  starts over, and when an invitation is created that this tab does not run over
+  SFTP. Choosing another file, or the password, drops the
   key at once and ends a read under way. The passphrase field is a password
   input with `autocomplete="new-password"`, in a form that Enter submits;
   whether a browser offers to save the passphrase is not measured.
@@ -1284,8 +1286,9 @@ retry (`SftpSignInFields`, `apps/web/src/web/`).
   go to no storage, log, error or URL.
 - **What cannot be cleared from memory.** The byte buffers a read makes for the
   file, the passphrase and the numbers are overwritten with zeros when it ends,
-  accepted or refused. An abort rejects at once, and the buffers are overwritten
-  when the WebCrypto call under way returns. These are left to the browser's garbage
+  accepted or refused. An abort rejects at once and stops the read at the step
+  under way: when that returns, the read makes no further WebCrypto call, drops
+  what the call gave, and overwrites the buffers. These are left to the browser's garbage
   collector, which overwrites nothing on demand: the chosen file as the
   browser holds it; the file's text, its decoded form and the passphrase, which
   are strings; WebCrypto's own copies; an RSA key's numbers, which the check holds as
@@ -1298,7 +1301,8 @@ retry (`SftpSignInFields`, `apps/web/src/web/`).
 **Held by**: `apps/web/test/unit/psi/browserSsh/sshKeyFile.test.ts` (each kind
 and format, each refusal, each bound at its value and one past it, a few hundred
 seeded damages a kind, each copy of the public key changed, bytes and elements
-left over in each format, a refusal by WebCrypto at each call a read makes,
+left over in each format, a refusal by WebCrypto at each call a read makes, no
+further call by a read ended during any of them,
 signatures checked by `node:crypto`, no message
 quoting a damaged file, and, after a read of each format accepted or refused, no
 run of the file (but its public key and its format's fixed bytes), its private

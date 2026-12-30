@@ -292,15 +292,19 @@ async function openOpenSshSection(
       signal,
     ),
   );
-  return secrets.hold(
+  signal?.throwIfAborted();
+  const decrypted = secrets.hold(
     await decryptOpenSshSection(
       cipher,
       secrets.hold(derived.slice(0, keyBytes)),
       secrets.hold(derived.slice(keyBytes)),
       secrets.hold(concatBytes(section, tag)),
       secrets,
+      signal,
     ),
   );
+  signal?.throwIfAborted();
+  return decrypted;
 }
 
 /** Read the `openssh-key-v1` format (OpenSSH `PROTOCOL.key`). */
@@ -477,7 +481,7 @@ async function parseKeyFile(
   text: string,
   context: ReadContext,
 ): Promise<ParsedKey> {
-  const { passphrase, secrets } = context;
+  const { passphrase, secrets, signal } = context;
   const begin = /-----BEGIN ([A-Z0-9 ]{0,40})PRIVATE KEY-----/.exec(text);
   if (begin === null) throw otherFileRefusal(text);
   const label = begin[1].trim();
@@ -508,7 +512,10 @@ async function parseKeyFile(
   if (label === "OPENSSH") return await parseOpenSsh(file, context);
   if (label === "") return parsePkcs8(file, secrets);
   if (label === "ENCRYPTED")
-    return parsePkcs8(await decryptPkcs8(file, passphrase, secrets), secrets);
+    return parsePkcs8(
+      await decryptPkcs8(file, passphrase, secrets, signal),
+      secrets,
+    );
   if (encryption !== undefined)
     file = await decryptPemBody(
       encryption.cipherName,
@@ -516,6 +523,7 @@ async function parseKeyFile(
       file,
       passphrase,
       secrets,
+      signal,
     );
   return label === "RSA"
     ? parsePkcs1(file, secrets)
@@ -525,7 +533,9 @@ async function parseKeyFile(
 async function importPrivateKey(
   { kind, pkcs8 }: ParsedKey,
   extractable: boolean,
+  signal: AbortSignal | undefined,
 ): Promise<CryptoKey> {
+  signal?.throwIfAborted();
   const { importParams, sshName } = KEY_FILE_KINDS[kind];
   try {
     return await crypto.subtle.importKey(
@@ -547,12 +557,14 @@ async function importPrivateKey(
  * file states another key. The derivation is the one step that needs an
  * extractable import, dropped here.
  */
-async function derivePublicBlob(parsed: ParsedKey): Promise<Bytes> {
+async function derivePublicBlob(
+  parsed: ParsedKey,
+  signal: AbortSignal | undefined,
+): Promise<Bytes> {
   const { kind, statedKeys = [] } = parsed;
-  const jwk = await crypto.subtle.exportKey(
-    "jwk",
-    await importPrivateKey(parsed, true),
-  );
+  const extractable = await importPrivateKey(parsed, true, signal);
+  signal?.throwIfAborted();
+  const jwk = await crypto.subtle.exportKey("jwk", extractable);
   const x = Buffer.from(jwk.x ?? "", "base64");
   if (kind === "ed25519") {
     if (!statedKeys.every((key) => sameBytes(key, x))) throw damaged();
@@ -581,7 +593,8 @@ async function derivePublicBlob(parsed: ParsedKey): Promise<Bytes> {
  * Read an SSH private key file: OpenSSH's own format, PKCS#8, PKCS#1 or SEC1,
  * with or without a passphrase. The key it gives is not extractable, and
  * nothing of the file or the passphrase is written anywhere. The buffers this
- * read makes are overwritten when it ends.
+ * read makes are overwritten when it ends. One that `signal` ends rejects at
+ * once and takes no step after the one under way.
  *
  * @throws {BrowserSshKeyFileError} where the file is refused, before anything
  *   is sent.
@@ -599,6 +612,7 @@ export async function readSshKeyFile(
   const read = async (): Promise<KeyFileKeyPair> => {
     try {
       const bytes = secrets.hold(new Uint8Array(await keyFile.arrayBuffer()));
+      signal?.throwIfAborted();
       const passphrase = secrets.hold(
         new TextEncoder().encode(options.passphrase),
       );
@@ -608,7 +622,8 @@ export async function readSshKeyFile(
         secrets,
         deriveBcryptKey,
       });
-      const blob = parsed.checkedBlob ?? (await derivePublicBlob(parsed));
+      const blob =
+        parsed.checkedBlob ?? (await derivePublicBlob(parsed, signal));
       if (
         parsed.statedBlob !== undefined &&
         !sameBytes(parsed.statedBlob, blob)
@@ -616,7 +631,7 @@ export async function readSshKeyFile(
         throw damaged();
       return new KeyFileKeyPair(
         parsed.kind,
-        await importPrivateKey(parsed, false),
+        await importPrivateKey(parsed, false, signal),
         blob,
       );
     } catch (error) {

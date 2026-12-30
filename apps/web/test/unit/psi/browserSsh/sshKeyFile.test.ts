@@ -210,8 +210,7 @@ describe("refusals", () => {
         "not-a-key-file": "Choose the private key file",
         "public-key-file": "without .pub",
         "putty-file": "Export OpenSSH key",
-        "unsupported-kind":
-          "Ask whoever gave you the file for a key of another",
+        "unsupported-kind": "Choose a key file of another kind",
         "unsupported-cipher": "protected with ChaCha20-Poly1305,",
         "too-many-rounds": "Ask whoever gave you the file for one",
         "passphrase-needed": "choose Open key file",
@@ -513,6 +512,71 @@ describe("refusals", () => {
       readSshKeyFile(new Blob([""]), { signal: AbortSignal.abort(reason) }),
     ).rejects.toBe(reason);
   });
+});
+
+describe("a read the person ends", () => {
+  toolTest.for(
+    READABLE_KEY_FILES.filter(([, { kind }]) =>
+      ["ed25519", "rsa"].includes(kind),
+    ),
+  )(
+    "%s: makes no further WebCrypto call, and overwrites its buffers, whichever call it is ended in",
+    async ([, spec]) => {
+      const { text } = makeSshKeyFile(spec);
+      let derived: Uint8Array<ArrayBuffer> | undefined;
+      let ended = new AbortController();
+      const calls: Array<string> = [];
+      let endedIn = 0;
+      const subtle = crypto.subtle as unknown as Record<
+        string,
+        (...args: Array<unknown>) => Promise<unknown>
+      >;
+      for (const method of [
+        ...["importKey", "exportKey", "encrypt"],
+        ...["decrypt", "deriveBits"],
+      ]) {
+        const original = subtle[method].bind(subtle);
+        vi.spyOn(subtle, method).mockImplementation((...args) => {
+          calls.push(method);
+          if (calls.length === endedIn) ended.abort(new Error("ended"));
+          return original(...args);
+        });
+      }
+      /** Read the file, and give what the read rejected with, if anything, once
+       * it has overwritten the file's bytes. */
+      const readToItsEnd = async (): Promise<unknown> => {
+        const blob = new Blob([text]);
+        const bytes = await blob.arrayBuffer();
+        vi.spyOn(blob, "arrayBuffer").mockResolvedValue(bytes);
+        const rejection = await readSshKeyFile(blob, {
+          passphrase: KEY_FILE_PASSPHRASE,
+          signal: ended.signal,
+          // Derived once, since the worker's calls are not the reader's.
+          deriveBcryptKey: async (request) => {
+            derived ??= await bcryptPbkdf(request);
+            return derived.slice();
+          },
+        }).then(
+          () => undefined,
+          (reason: unknown) => reason,
+        );
+        await vi.waitFor(() =>
+          expect(new Uint8Array(bytes).some((byte) => byte !== 0)).toBe(false),
+        );
+        return rejection;
+      };
+
+      expect(await readToItsEnd()).toBeUndefined();
+      const whole = calls.splice(0);
+      if (spec.encrypted && spec.openssl?.[0] === "pkcs8")
+        expect(whole).toContain("deriveBits");
+      for (endedIn = 1; endedIn <= whole.length; endedIn += 1) {
+        ended = new AbortController();
+        expect(await readToItsEnd()).toEqual(new Error("ended"));
+        expect(calls.splice(0)).toEqual(whole.slice(0, endedIn));
+      }
+    },
+  );
 });
 
 describe("bounds", () => {
