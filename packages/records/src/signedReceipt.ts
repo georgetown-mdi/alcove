@@ -48,7 +48,7 @@ import type {
 } from "@alcove/signing/signingIdentity";
 import {
   InternalConsistencyError,
-  ConnectionError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 
 // Certificate-backed signed exchange receipts (the sign/exchange step): both
@@ -746,23 +746,6 @@ export function parseDualSignedRecord(
 const receiptWireSchema = SignedReceiptPartySchema;
 
 type ReceiptWireMessage = SignedReceiptParty;
-
-/**
- * A dedicated error kind for the receipt step so the CLI can report a
- * failed partner-signature or fingerprint-pin check as a security event
- * distinct from a plain transport drop. It is a {@link ConnectionError} of
- * kind `"security"`, marking it as a trust-boundary failure a consumer must
- * not silently retry. The CLI's exit-code mapping reads the class and
- * yields 76 (EX_PROTOCOL): the partner's certificate or signature was
- * refused, not this party's configuration, and a retry meets the same
- * partner.
- */
-export class ReceiptVerificationError extends ConnectionError {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, "security", options);
-    this.name = "ReceiptVerificationError";
-  }
-}
 
 /**
  * Verify a partner's presented receipt: the certificate is trusted by pin

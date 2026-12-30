@@ -8,13 +8,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   EncryptedMessageConnection,
-  AEAD_ENVELOPE_OVERHEAD_BYTES,
-  SINGLE_CALL_ENVELOPE_VERSION,
   IV_SEQ_OFFSET,
-  MAX_AEAD_FRAME_BYTES,
-  MAX_AEAD_PLAINTEXT_BYTES,
   TYPE_JSON,
 } from "../src/encryptedMessageConnection.ts";
+import {
+  AEAD_ENVELOPE_OVERHEAD_BYTES,
+  SINGLE_CALL_ENVELOPE_VERSION,
+  MAX_AEAD_FRAME_BYTES,
+  MAX_AEAD_PLAINTEXT_BYTES,
+} from "@alcove/connection/envelopeSize";
 import {
   MAX_JSON_OBJECT_KEYS,
   MAX_JSON_NESTING_DEPTH,

@@ -18,7 +18,7 @@ import {
 } from "@alcove/connection-settings/connection";
 import { safeParseSigningConfig } from "@alcove/signing/signing";
 import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
-import { minimalSsnTerms } from "../utils/preparedExchange.ts";
+import { minimalSsnTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 
 // Every safeParseX config helper runs camelizeKeys before Zod's safeParse, so
 // a camelize structural bound (the depth bound or the node-count/width

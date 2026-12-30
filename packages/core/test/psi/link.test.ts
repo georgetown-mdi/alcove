@@ -54,7 +54,7 @@ import {
   singlePassCeilingBreach,
   singlePassDatasetExceedsCap,
 } from "@alcove/failure-causes/singlePassSize";
-import { MAX_AEAD_FRAME_BYTES } from "@alcove/session/encryptedMessageConnection";
+import { MAX_AEAD_FRAME_BYTES } from "@alcove/connection/envelopeSize";
 
 import {
   createMessagePipe,

@@ -13,10 +13,8 @@ import {
   INBOUND_FRAME_MEMORY_MULTIPLES,
   inboundPsiFramePeakBytes,
 } from "@alcove/connection/inboundFrameMemory";
-import {
-  CHUNKED_ENVELOPE_VERSION,
-  SINGLE_CALL_ENVELOPE_VERSION,
-} from "@alcove/session/encryptedMessageConnection";
+import { CHUNKED_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
+import { SINGLE_CALL_ENVELOPE_VERSION } from "@alcove/connection/envelopeSize";
 import { ConnectionError, UsageError } from "@alcove/errors/errors";
 import { makeMockClient } from "@alcove/file-sync/testing/memoryFileTransport";
 

@@ -14,10 +14,8 @@ import {
   type MessageConnection,
   type TransportControls,
 } from "@alcove/connection/messageConnection";
-import {
-  EncryptedMessageConnection,
-  SINGLE_CALL_ENVELOPE_VERSION,
-} from "@alcove/session/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { SINGLE_CALL_ENVELOPE_VERSION } from "@alcove/connection/envelopeSize";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   isPartnerStopAtMatchingStart,

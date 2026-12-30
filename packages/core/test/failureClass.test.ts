@@ -9,6 +9,7 @@ import {
   PeerAbortError,
   ProtocolRefusalError,
   UsageError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 import {
   classifyFailure,
@@ -25,7 +26,7 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
 import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import { MAX_ERROR_CAUSE_DEPTH } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 function behindTransport(cause: unknown): ConnectionError {

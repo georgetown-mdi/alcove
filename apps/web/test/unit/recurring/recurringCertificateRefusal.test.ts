@@ -6,6 +6,10 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
 import {
+  PeerAbortError,
+  ReceiptVerificationError,
+} from "@alcove/errors/errors";
+import {
   assertPartnerCertificateTrusted,
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -14,8 +18,6 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { PeerAbortError } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,

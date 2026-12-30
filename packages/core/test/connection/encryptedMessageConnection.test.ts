@@ -1,9 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 
-import {
-  EncryptedMessageConnection,
-  SINGLE_CALL_ENVELOPE_VERSION,
-} from "@alcove/session/encryptedMessageConnection";
+import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { SINGLE_CALL_ENVELOPE_VERSION } from "@alcove/connection/envelopeSize";
 
 import {
   fromEventConnection,

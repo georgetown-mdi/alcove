@@ -6,9 +6,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   CHUNKED_ENVELOPE_VERSION,
   EncryptedMessageConnection,
+} from "../src/encryptedMessageConnection.ts";
+import {
   MAX_AEAD_FRAME_BYTES,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "../src/encryptedMessageConnection.ts";
+} from "@alcove/connection/envelopeSize";
 import {
   AEAD_CHUNK_PLAINTEXT_BYTES,
   AEAD_TAG_BYTES,

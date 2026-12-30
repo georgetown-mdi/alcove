@@ -23,6 +23,7 @@ import {
   LinkageTermsUnsatisfiableError,
   OtherRunFilesAtEntryError,
   PeerAbortError,
+  ReceiptVerificationError,
   RoundCapacityError,
   isSetTooLargeError,
 } from "@alcove/errors/errors";
@@ -46,7 +47,7 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/core/failureClass";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {

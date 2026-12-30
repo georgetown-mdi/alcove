@@ -6,9 +6,11 @@ import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
+import {
+  PeerAbortError,
+  ReceiptVerificationError,
+} from "@alcove/errors/errors";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
-import { PeerAbortError } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 
 import { failureFor } from "@exchange/runFailure";
 import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";

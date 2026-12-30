@@ -24,7 +24,7 @@ import type { ConsentRelevantTerm } from "../../src/testing/consent/linkageTermC
  */
 function declaredTermPositions(): Set<string> {
   return declaredPositions({
-    sourcePathFromCoreRoot: "../linkage-terms/src/linkageTermsSchema.ts",
+    sourcePathFromRoot: "packages/linkage-terms/src/linkageTermsSchema.ts",
     rootInterface: "LinkageTerms",
     recordValuePositions: ["linkageKeys[].elements[].transform[].params"],
   }).all;

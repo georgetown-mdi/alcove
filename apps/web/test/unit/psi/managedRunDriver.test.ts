@@ -7,6 +7,7 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
   PeerAbortError,
+  ReceiptVerificationError,
   RoundSetLimitError,
 } from "@alcove/errors/errors";
 import {
@@ -14,7 +15,7 @@ import {
   exchangeRecordOwedButUnbuilt,
 } from "@alcove/core/exchange/failureRecords";
 import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
 import { deriveRelayKey } from "@alcove/relay/relayCredential";
 import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";

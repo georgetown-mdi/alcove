@@ -11,10 +11,7 @@ import {
   resolvePartnerCertificateOrAbort,
 } from "../../src/exchange/signingChecks.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import {
-  ReceiptVerificationError,
-  SIGNED_RECEIPT_V2_VERSION,
-} from "@alcove/records/signedReceipt";
+import { SIGNED_RECEIPT_V2_VERSION } from "@alcove/records/signedReceipt";
 import {
   PARTNER_CANNOT_READ_CERTIFICATE_MESSAGE,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -24,7 +21,11 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   throwIfPartnerAbort,
 } from "@alcove/connection/partnerAbortFrame";
-import { PeerAbortError, statesItsOwnNextStep } from "@alcove/errors/errors";
+import {
+  PeerAbortError,
+  statesItsOwnNextStep,
+  ReceiptVerificationError,
+} from "@alcove/errors/errors";
 import {
   failureCauseOf,
   failureCauseSentence,
@@ -41,7 +42,8 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RunExchangeOptions } from "../../src/exchange.ts";
 import type { PartnerCertificateRefusalKind } from "../../src/exchange/signingChecks.ts";
-import { firstNameTerms, prepared } from "../utils/preparedExchange.ts";
+import { prepared } from "../utils/preparedExchange.ts";
+import { firstNameTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 
 /** The step a first contact's check-failure message adds to the registered
  * literal, written out whole so a byte moving in core fails here. */

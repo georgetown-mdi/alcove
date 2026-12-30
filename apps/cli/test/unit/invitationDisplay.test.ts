@@ -34,13 +34,13 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { hostileVariants } from "@alcove/core/testing/consent/displayEscapingFixtures";
 import {
   BEL,
   ESC,
   PRINTABLE_ASCII,
   RLO,
-  hostileVariants,
-} from "@alcove/core/testing/consent/displayEscapingFixtures";
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import {
   CONSENT_PROBE_TERMS,
   COUNT_ONLY_PROBE_TERMS,

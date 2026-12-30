@@ -16,11 +16,11 @@ import { parseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ResolvedRunShape } from "../src/pairTableProjection.ts";
 import type { ExchangeResult, PreparedExchange } from "../src/exchange.ts";
 import type { CSVRow } from "@alcove/csv/file";
+import { prepared } from "./utils/preparedExchange.ts";
 import {
   bothOutput,
   firstNameTerms,
-  prepared,
-} from "./utils/preparedExchange.ts";
+} from "@alcove/linkage-terms/testing/minimalTerms";
 
 // The run's resolved cardinality and its projected pair table are named for the
 // operator at the post-terms, pre-round boundary. Core composes both strings

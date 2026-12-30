@@ -7,7 +7,7 @@ import { CHUNKED_ENVELOPE_VERSION } from "@alcove/connection/chunkedAead";
 import {
   AEAD_ENVELOPE_OVERHEAD_BYTES,
   aeadEnvelopeOverheadBytes,
-} from "@alcove/session/encryptedMessageConnection";
+} from "@alcove/connection/envelopeSize";
 import {
   BROWSER_PSI_SET_MAX_ELEMENTS,
   MAX_PSI_DECODE_ELEMENTS,

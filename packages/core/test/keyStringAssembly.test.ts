@@ -16,7 +16,7 @@ import {
   ESC,
   PRINTABLE_ASCII,
   RLO,
-} from "../src/testing/consent/displayEscapingFixtures.ts";
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import {
   UnknownStandardizationFunctionError,
   UsageError,

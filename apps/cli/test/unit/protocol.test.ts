@@ -517,6 +517,7 @@ import {
   PartnerCopyBehindError,
   PartnerProtocolRefusalError,
   ProtocolRefusalError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 import {
   runExchange,
@@ -566,7 +567,7 @@ import {
   parseExchangeRecord,
   parseVerificationKeys,
 } from "@alcove/records/exchangeRecord";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,

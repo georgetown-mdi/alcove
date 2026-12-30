@@ -6,11 +6,8 @@ import {
   UNNAMED_PARTY_LABEL,
 } from "../../src/records/partyIdentityDisplay.ts";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
-import {
-  ESC,
-  hostileTerms,
-  RLO,
-} from "../../src/testing/consent/displayEscapingFixtures.ts";
+import { hostileTerms } from "../../src/testing/consent/displayEscapingFixtures.ts";
+import { ESC, RLO } from "@alcove/untrusted-text/testing/hostileCharacters";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 

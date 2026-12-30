@@ -14,12 +14,13 @@ import {
   assertPartnerCertificateTrusted,
   generateSigningIdentity,
 } from "@alcove/signing/signingIdentity";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import {
   LinkageTermsUnsatisfiableError,
   OperatorConfigError,
   StandardizationTermsError,
   UsageError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 import { singlePassDatasetExceedsCap } from "@alcove/failure-causes/singlePassSize";
 import {

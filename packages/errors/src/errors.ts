@@ -739,6 +739,23 @@ export class AuthenticationError extends ConnectionError {
 }
 
 /**
+ * A dedicated error kind for the receipt step so the CLI can report a
+ * failed partner-signature or fingerprint-pin check as a security event
+ * distinct from a plain transport drop. It is a {@link ConnectionError} of
+ * kind `"security"`, marking it as a trust-boundary failure a consumer must
+ * not silently retry. The CLI's exit-code mapping reads the class and
+ * yields 76 (EX_PROTOCOL): the partner's certificate or signature was
+ * refused, not this party's configuration, and a retry meets the same
+ * partner.
+ */
+export class ReceiptVerificationError extends ConnectionError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, "security", options);
+    this.name = "ReceiptVerificationError";
+  }
+}
+
+/**
  * The SFTP server presented a host key this side's check refused, at a run's
  * first connection or later in it. A caller that retries or absorbs a failed
  * file operation ends the run on this one instead.

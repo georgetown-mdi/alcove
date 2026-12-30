@@ -10,7 +10,7 @@ import {
   resolvePartnerCertificateOrAbort,
 } from "../../src/exchange/signingChecks.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+import { ReceiptVerificationError } from "@alcove/errors/errors";
 import {
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
   PARTNER_CERTIFICATE_UNAUTHORIZED_IDENTITY_ABORT_REASON,

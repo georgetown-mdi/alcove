@@ -21,7 +21,7 @@ import type {
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
 import { encodeRawInvitation } from "../utils/rawInvitation.ts";
-import { minimalSsnTerms } from "../utils/preparedExchange.ts";
+import { minimalSsnTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 
 const VALID_SECRET = "A".repeat(43);
 

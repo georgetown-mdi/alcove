@@ -1,6 +1,7 @@
 import {
   OperatorConfigError,
   markStatesItsOwnNextStep,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 import {
   annotate,
@@ -25,7 +26,7 @@ import {
   sendAbort,
   type AbortReasonAfterTerms,
 } from "@alcove/connection/partnerAbortFrame";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import {
   boundedWireCertificateSchema,
   certificateAuthorizesIdentity,

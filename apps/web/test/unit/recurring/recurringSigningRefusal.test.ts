@@ -5,12 +5,14 @@ import {
   divergentPartnerCertificateMessage,
 } from "@alcove/core/exchange/signingChecks";
 import {
+  PeerAbortError,
+  ReceiptVerificationError,
+} from "@alcove/errors/errors";
+import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
 import { PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
-import { PeerAbortError } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 
 import {
   benignRerunOutcome,

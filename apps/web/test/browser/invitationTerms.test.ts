@@ -50,18 +50,20 @@ import { lessCertainInfoLabel } from "@components/LessCertainInfo";
 import {
   BEL,
   ESC,
-  HOSTILE_IDENTITY,
   PRINTABLE_ASCII,
   RLO,
-  hostileSource,
-  hostileTerms,
-  hostileVariants,
-} from "@alcove/core/testing/consent/displayEscapingFixtures";
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import {
   CONSENT_PROBE_TERMS,
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
 } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+import {
+  HOSTILE_IDENTITY,
+  hostileSource,
+  hostileTerms,
+  hostileVariants,
+} from "@alcove/core/testing/consent/displayEscapingFixtures";
 import { activate, control as namedControl } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import {

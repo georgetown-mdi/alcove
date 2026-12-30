@@ -1,14 +1,16 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  BEL,
-  ESC,
   HOSTILE_IDENTITY,
-  PRINTABLE_ASCII,
-  RLO,
   hostileSource,
   hostileVariants,
 } from "../../src/testing/consent/displayEscapingFixtures.ts";
+import {
+  BEL,
+  ESC,
+  PRINTABLE_ASCII,
+  RLO,
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import { summarizeInvitation } from "../../src/consent/invitationSummary.ts";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { declaredPositions } from "../utils/declaredPositions.ts";
@@ -175,7 +177,7 @@ describe("the display-struct brand", () => {
       // An optional field added to a summary struct joins `declared.optional`
       // with no edit here, and fails below until a fixture populates it.
       const declared = declaredPositions({
-        sourcePathFromCoreRoot: "src/consent/invitationSummary.ts",
+        sourcePathFromRoot: "packages/core/src/consent/invitationSummary.ts",
         rootInterface: "InvitationSummary",
         stringIntersectionEndsPath: true,
       });

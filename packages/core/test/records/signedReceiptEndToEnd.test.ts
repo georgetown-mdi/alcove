@@ -18,9 +18,9 @@ import {
   OperatorConfigError,
   TransportWriteIndeterminateError,
   ConnectionError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 import {
-  ReceiptVerificationError,
   SIGNED_RECEIPT_VERSION,
   verifyReceiptSignature,
 } from "@alcove/records/signedReceipt";
@@ -54,11 +54,8 @@ import {
   partFrame,
   payloadPartBody,
 } from "@alcove/psi/testing/matchedListPartFrames";
-import {
-  firstNameTerms,
-  prepared,
-  withSentNote,
-} from "../utils/preparedExchange.ts";
+import { prepared, withSentNote } from "../utils/preparedExchange.ts";
+import { firstNameTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 
 // End-to-end coverage of the signed-receipt step in runExchange: two parties
 // run a full exchange over an in-memory pipe (real PSI) with signing identities

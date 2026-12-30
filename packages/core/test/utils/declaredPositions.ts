@@ -2,11 +2,11 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
-const CORE_ROOT_URL = new URL("../../", import.meta.url);
+const REPOSITORY_ROOT_URL = new URL("../../../../", import.meta.url);
 
-/** Absolute path of a `packages/core` file named relative to the package root. */
-function corePath(relative: string): string {
-  return fileURLToPath(new URL(relative, CORE_ROOT_URL));
+/** Absolute path of a file named relative to the repository root. */
+function repositoryPath(relative: string): string {
+  return fileURLToPath(new URL(relative, REPOSITORY_ROOT_URL));
 }
 
 /**
@@ -28,8 +28,8 @@ const STRUCTURELESS_TYPE =
 
 /** What to walk, and the two respects in which callers differ. */
 export interface DeclaredPositionsRequest {
-  /** The file declaring {@link rootInterface}, relative to `packages/core`. */
-  sourcePathFromCoreRoot: string;
+  /** The file declaring {@link rootInterface}, relative to the repository root. */
+  sourcePathFromRoot: string;
   /** Name of the interface the walk descends from. */
   rootInterface: string;
   /**
@@ -71,22 +71,22 @@ export interface DeclaredPositions {
  * keeps a walk that stops short from silently shrinking that coverage.
  */
 export function declaredPositions({
-  sourcePathFromCoreRoot,
+  sourcePathFromRoot,
   rootInterface,
   stringIntersectionEndsPath = false,
   recordValuePositions = [],
 }: DeclaredPositionsRequest): DeclaredPositions {
-  const sourcePath = corePath(sourcePathFromCoreRoot);
-  const configPath = corePath("tsconfig.json");
+  const sourcePath = repositoryPath(sourcePathFromRoot);
+  const configPath = repositoryPath("tsconfig.library.json");
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error !== undefined)
     throw new Error(
       `cannot read ${configPath} for the ${rootInterface} derivation`,
     );
   const parsed = ts.parseJsonConfigFileContent(
-    config.config,
+    { ...config.config, files: [] },
     ts.sys,
-    corePath("."),
+    repositoryPath("."),
   );
   const program = ts.createProgram({
     rootNames: [sourcePath],

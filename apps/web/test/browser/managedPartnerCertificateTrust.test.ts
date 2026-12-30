@@ -70,8 +70,7 @@ vi.mock("@alcove/core/exchange/signingChecks", async (importOriginal) => {
 // The run is stubbed to the divergent refusal: nothing dials a partner.
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  const { ReceiptVerificationError } =
-    await import("@alcove/records/signedReceipt");
+  const { ReceiptVerificationError } = await import("@alcove/errors/errors");
   const {
     divergentPartnerCertificateMessage: coreDivergentPartnerCertificateMessage,
   } = await import("@alcove/core/exchange/signingChecks");

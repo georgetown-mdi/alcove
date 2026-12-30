@@ -14,7 +14,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { prepareForExchange, runExchange } from "../src/exchange.ts";
 import type { ExchangeResult, PreparedExchange } from "../src/exchange.ts";
-import { bothOutput } from "./utils/preparedExchange.ts";
+import { bothOutput } from "@alcove/linkage-terms/testing/minimalTerms";
 
 const psiLibrary = await PSI();
 

@@ -16,6 +16,7 @@ import {
   HostKeyRefusedError,
   isPeerWaitTimeout,
   statesItsOwnNextStep,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 import { describeExchangeStages, runExchange } from "@alcove/core/exchange";
 import {
@@ -52,7 +53,7 @@ import {
   SINGLE_PASS_STAGE_IDS,
 } from "@alcove/psi/singlePassLink";
 import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import { signingKeyHandleFromIdentity } from "@alcove/signing/signingIdentity";
 import {
   allowedRelaysLeaveOutInvitationRelay,

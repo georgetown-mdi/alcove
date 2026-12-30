@@ -4,11 +4,13 @@ import PSI from "@openmined/psi.js";
 
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import {
-  AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
-  aeadEnvelopeOverheadBytes,
   EncryptedMessageConnection,
 } from "@alcove/session/encryptedMessageConnection";
+import {
+  AEAD_ENVELOPE_OVERHEAD_BYTES,
+  aeadEnvelopeOverheadBytes,
+} from "@alcove/connection/envelopeSize";
 import { fileSyncMessageFileBytes } from "@alcove/connection/fileSyncOutboundBound";
 import {
   MAX_FRAME_SIZE_BYTES,

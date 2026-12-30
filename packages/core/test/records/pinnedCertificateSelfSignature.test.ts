@@ -3,10 +3,8 @@ import { describe, expect, test } from "vitest";
 import { resolvePartnerCertificateOrAbort } from "../../src/exchange/signingChecks.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import {
-  ReceiptVerificationError,
-  exchangeSignedReceipt,
-} from "@alcove/records/signedReceipt";
+import { exchangeSignedReceipt } from "@alcove/records/signedReceipt";
+import { ReceiptVerificationError } from "@alcove/errors/errors";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,

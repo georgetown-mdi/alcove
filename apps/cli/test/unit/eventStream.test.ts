@@ -14,9 +14,10 @@ import {
   markStatesItsOwnNextStep,
   ProtocolRefusalError,
   StandardizationTermsError,
+  ReceiptVerificationError,
 } from "@alcove/errors/errors";
 import { isImplementedKexSuite } from "@alcove/session/kex";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import { SIGNING_CERTIFICATE_VERSION } from "@alcove/signing/signingIdentity";
 import {
   DISPLAY_TRUNCATION_MARKER,

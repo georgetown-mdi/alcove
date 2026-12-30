@@ -19,10 +19,10 @@ import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ExchangeResult } from "../../src/exchange.ts";
 import {
   firstNameAndSentNote,
-  firstNameTerms,
   prepared,
   withSentNote,
 } from "../utils/preparedExchange.ts";
+import { firstNameTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 
 // End-to-end coverage of the record boundary in runExchange: two parties run
 // a full exchange over an in-memory pipe (real PSI), and we assert the

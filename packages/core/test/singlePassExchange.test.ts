@@ -29,10 +29,10 @@ import type {
 } from "../src/exchange.ts";
 import {
   firstNameAndSentNote,
-  firstNameTerms,
   prepared,
   withSentNote,
 } from "./utils/preparedExchange.ts";
+import { firstNameTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 import { readPartFrame } from "@alcove/psi/testing/matchedListPartFrames";
 import { plainPayload } from "./utils/plainPayload.ts";
 import { RESOLVED_TABLE_LAYOUT } from "@alcove/psi/uint32ListParts";

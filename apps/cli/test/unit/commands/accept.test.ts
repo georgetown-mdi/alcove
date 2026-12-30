@@ -58,7 +58,7 @@ import {
   ESC,
   PRINTABLE_ASCII,
   RLO,
-} from "@alcove/core/testing/consent/displayEscapingFixtures";
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import type {
   ConnectionConfig,
   FileSyncOptions,

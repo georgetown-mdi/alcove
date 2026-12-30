@@ -13,11 +13,8 @@ import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { runExchange } from "../../src/exchange.ts";
 import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
-import {
-  distinctFirstName,
-  firstNameTerms,
-  prepared,
-} from "../utils/preparedExchange.ts";
+import { distinctFirstName, prepared } from "../utils/preparedExchange.ts";
+import { firstNameTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { PsiEngine, PsiEngineMode } from "@alcove/psi/psiEngine";

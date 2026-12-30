@@ -9,12 +9,14 @@ import {
 } from "@alcove/connection/fileSyncFraming";
 
 import {
-  AEAD_ENVELOPE_OVERHEAD_BYTES,
   CHUNKED_ENVELOPE_VERSION,
   EncryptedMessageConnection,
+} from "@alcove/session/encryptedMessageConnection";
+import {
+  AEAD_ENVELOPE_OVERHEAD_BYTES,
   MAX_AEAD_FRAME_BYTES,
   SINGLE_CALL_ENVELOPE_VERSION,
-} from "@alcove/session/encryptedMessageConnection";
+} from "@alcove/connection/envelopeSize";
 
 import { FrameSizeExceededError, ConnectionError } from "@alcove/errors/errors";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";

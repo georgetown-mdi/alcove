@@ -55,7 +55,7 @@ import {
   encodeRawInvitation,
   encodeRawInvitationPayload,
 } from "../utils/rawInvitation.ts";
-import { minimalSsnTerms } from "../utils/preparedExchange.ts";
+import { minimalSsnTerms } from "@alcove/linkage-terms/testing/minimalTerms";
 
 // A SHARED_SECRET_REGEX-valid placeholder (43 base64url chars = 32 zero bytes).
 // InvitationTokenSchema enforces that shape, so test tokens hold a real one

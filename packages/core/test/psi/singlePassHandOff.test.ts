@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { MAX_AEAD_FRAME_BYTES } from "@alcove/session/encryptedMessageConnection";
+import { MAX_AEAD_FRAME_BYTES } from "@alcove/connection/envelopeSize";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   createMessagePipe,
