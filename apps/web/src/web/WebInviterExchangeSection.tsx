@@ -93,8 +93,7 @@ export function WebInviterExchangeSection({
   // refused password is typed again beside the retry, and a wrong username is
   // changed there too.
   const connectionCanResolve =
-    failure?.changeSftpConnection === true ||
-    (failure?.passwordRefused === true && retryOffered);
+    failure?.changeSftpConnection === true || failure?.passwordRefused === true;
   return (
     <InviterExchangeSection
       {...section}
@@ -112,14 +111,17 @@ export function WebInviterExchangeSection({
           : BROWSER_RUN_KEEP_OPEN_BODY,
       ]}
       failureLead={
-        noShow &&
-        retryOffered && (
+        noShow && (
           <p>
-            {minted !== undefined &&
-              "Your invitation can still be accepted until " +
-                dateTimeLabel(new Date(minted.expires)) +
-                ". "}
-            Agree on a time with your partner, then choose Keep waiting.
+            {retryOffered
+              ? (minted === undefined
+                  ? ""
+                  : "Your invitation can still be accepted until " +
+                    dateTimeLabel(new Date(minted.expires)) +
+                    ". ") +
+                "Agree on a time with your partner, then choose Keep waiting."
+              : "Your invitation has expired. Start over with a fresh " +
+                "invitation and send it to your partner."}
           </p>
         )
       }

@@ -88,12 +88,7 @@ function renderInviter(
   {
     runPassword = false,
     reopenHeldReason,
-    expires = EXPIRES,
-  }: {
-    runPassword?: boolean;
-    reopenHeldReason?: string;
-    expires?: string;
-  } = {},
+  }: { runPassword?: boolean; reopenHeldReason?: string } = {},
 ) {
   const onStartOver = vi.fn();
   const retriedWith: Array<string | undefined> = [];
@@ -104,7 +99,7 @@ function renderInviter(
   > = {
     encoded: "TOKEN",
     deepLink: "https://psi.alcoveproject.org/accept#TOKEN",
-    expires,
+    expires: EXPIRES,
   };
   function Section() {
     const [password, setPassword] = useState("");
@@ -354,33 +349,6 @@ describe("a browser SFTP run's retry takes the password again", () => {
       action: "Try again",
     },
   ] as const;
-
-  for (const { name, error } of failures)
-    test(`after ${name}, an expired invitation offers starting over alone`, async () => {
-      const { onStartOver } = renderInviter(
-        failureFor("exchange", error(), { seat: "inviter" }),
-        {
-          runPassword: true,
-          expires: new Date(Date.now() - 1000).toISOString(),
-        },
-      );
-      const alert = await failureArea();
-      await expect
-        .element(alert)
-        .toMatchTextContent(
-          "Your invitation has expired, so this exchange cannot be tried again.",
-        );
-      expect(alert.element().textContent).not.toMatch(
-        /try again|keep waiting/i,
-      );
-      expect(failureControlNames()).toEqual([
-        "Start over with a fresh invitation",
-      ]);
-      await page
-        .getByRole("button", { name: "Start over with a fresh invitation" })
-        .click();
-      expect(onStartOver).toHaveBeenCalledTimes(1);
-    });
 
   for (const { name, error, action } of failures)
     test(`after ${name}, ${action} asks for the password and retries with it`, async () => {

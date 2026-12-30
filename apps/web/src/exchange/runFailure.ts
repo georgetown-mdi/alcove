@@ -673,7 +673,7 @@ const TERMS_DIFFERENCE_STEP: Record<ExchangeSeat, string> = {
  * inviter and asked for by the acceptor. Each names the control its seat's
  * alert offers.
  */
-const FRESH_INVITATION_REMEDY: Record<ExchangeSeat, string> = {
+export const FRESH_INVITATION_REMEDY: Record<ExchangeSeat, string> = {
   inviter:
     "Choose Start over with a fresh invitation and send your partner the new " +
     "invitation.",
@@ -705,23 +705,6 @@ const INVITATION_NAME: Record<ExchangeSeat, string> = {
   inviter: "Your invitation",
   acceptor: "This invitation",
 };
-
-/** `failure`, whose retry is withdrawn because the invitation expired, with
- * the one way on that is left. The title still names what stopped the run. A
- * run the console no longer has keeps its message, which names no retry and
- * says that data may have been sent. */
-export function lapsedInvitationFailure(
-  failure: RunFailure,
-  seat: ExchangeSeat,
-): RunFailure {
-  if (failure.runGone === true) return failure;
-  return {
-    ...failure,
-    message:
-      `${INVITATION_NAME[seat]} has expired, so this exchange cannot be tried ` +
-      `again. ${FRESH_INVITATION_REMEDY[seat]}`,
-  };
-}
 
 /** The alert content a refused job create shows: always `config` or the
  * retryable `exchange`. */

@@ -20,7 +20,6 @@ import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { InvitationFileDownload } from "./InvitationFileDownload";
 import { awaitingPartner } from "./exchangeRun";
 import { invitationReach } from "./invitationReach";
-import { lapsedInvitationFailure } from "./runFailure";
 
 import type { ExchangeRun } from "./exchangeRun";
 import type { InviterRunBasis } from "@psi/invitation";
@@ -264,14 +263,7 @@ export function InviterExchangeSection({
       )}
       {runNotice}
       {failure !== undefined && (
-        <FailureAlert
-          failure={
-            failure.retry === "offered" && !retryable
-              ? lapsedInvitationFailure(failure, "inviter")
-              : failure
-          }
-          underStoppedHeading
-        >
+        <FailureAlert failure={failure} underStoppedHeading>
           {failureLead}
           {retryable && (
             <>

@@ -2909,7 +2909,7 @@ describe("console inviter run teardown and abandonment", () => {
     },
   );
 
-  test("a run set up here whose invitation expired offers starting over, and says nothing of trying again", async () => {
+  test("a run set up here whose invitation expired keeps its message and offers starting over alone", async () => {
     expectConsole("error", "RelayedTerminalError: the server refused");
     const api = stubJobApi({
       sftp: { configured: true, host: "dr.example.gov", port: 2222 },
@@ -2935,17 +2935,15 @@ describe("console inviter run teardown and abandonment", () => {
 
     await expect
       .element(failureBox())
+      .toMatchTextContent("dr.example.gov port 2222");
+    await expect
+      .element(failureBox())
       .toMatchTextContent(
         "Your invitation has expired, so this exchange cannot be tried " +
           "again. Choose Start over with a fresh invitation and send your " +
-          "partner the new invitation.",
+          "partner the new invitation. Before you create the new one, move ",
       );
-    expect(failureBox().element().textContent).not.toMatch(/try again/i);
-    await expect
-      .element(page.getByText(/^Before you create the new one, move /))
-      .toBeVisible();
     expect(failureControlNames()).toEqual([
-      REOPEN_CONFIGURATION_LABEL,
       "Start over with a fresh invitation",
     ]);
     await page

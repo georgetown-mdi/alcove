@@ -5,6 +5,7 @@ import {
   REPLACE_INVITATION_BODY,
   inviterRetryOffered,
 } from "@exchange/InviterExchangeSection";
+import { FRESH_INVITATION_REMEDY } from "@exchange/runFailure";
 import { SERVER_JOB_KEEP_OPEN_BODY } from "@exchange/RunSurface";
 import { SharedFolderPartnerNote } from "@exchange/SharedFolderPartnerNote";
 import { awaitingPartner } from "@exchange/exchangeRun";
@@ -126,11 +127,15 @@ export function ConsoleInviterExchangeSection({
     setTermsApplied(false);
   }, [failure]);
 
-  const opensFiles =
-    failure?.reopensConfiguration === true || failure?.opensFilesAgain === true;
   const lapsed =
     failure?.retry === "offered" &&
     !inviterRetryOffered(section.invitation, failure);
+  // Starting over keeps the settings, so what stopped a lapsed run is
+  // corrected there.
+  const opensFiles =
+    !lapsed &&
+    (failure?.reopensConfiguration === true ||
+      failure?.opensFilesAgain === true);
 
   return (
     <InviterExchangeSection
@@ -146,7 +151,6 @@ export function ConsoleInviterExchangeSection({
         failure !== undefined && (
           <>
             {lostRunSteps}
-            {lapsed && failure.runGone !== true && <p>{MOVE_FILES_FIRST}</p>}
             {failure.termsChange !== undefined && (
               <TermsChangeRecovery
                 termsChange={failure.termsChange}
@@ -183,12 +187,18 @@ export function ConsoleInviterExchangeSection({
                 folder={parts.discardFolder}
               />
             )}
+            {lapsed && failure.runGone !== true && (
+              <p>
+                Your invitation has expired, so this exchange cannot be tried
+                again. {FRESH_INVITATION_REMEDY.inviter} {MOVE_FILES_FIRST}
+              </p>
+            )}
           </>
         )
       }
       afterRetry={relayCheckOffered && <RelayCheckPanel />}
       startOverLabel={continuesOpenedExchange ? "Start over" : undefined}
-      startOverWithheld={termsApplied || (opensFiles && !lapsed)}
+      startOverWithheld={termsApplied || opensFiles}
       beforeInvitation={
         <>
           {waiting &&

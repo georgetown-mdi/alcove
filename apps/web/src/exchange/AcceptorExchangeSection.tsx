@@ -9,7 +9,6 @@ import {
 } from "./RunSurface";
 import { RunSectionTail, useRunHeadingFocus } from "./RunSectionTail";
 import { acceptorRetryAllowed } from "./useAcceptorExchange";
-import { lapsedInvitationFailure } from "./runFailure";
 
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { ExchangeRun } from "./exchangeRun";
@@ -164,14 +163,7 @@ export function AcceptorExchangeSection({
       )}
       {runNotice}
       {failure !== undefined && (
-        <FailureAlert
-          failure={
-            failure.retry === "offered" && !invitationRuns
-              ? lapsedInvitationFailure(failure, "acceptor")
-              : failure
-          }
-          underStoppedHeading
-        >
+        <FailureAlert failure={failure} underStoppedHeading>
           {failureLead}
           {retryable && (
             <>
