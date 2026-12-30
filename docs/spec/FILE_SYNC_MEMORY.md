@@ -63,7 +63,7 @@ The heap ceiling is that need at the protocol's per-set maximum, 2^24 = 16,777,2
 
 A run also holds this party's input on the main thread: the parsed records, their cleaned values, and the round's value maps and result. The checks count it at `1,060 * r` bytes for an input of `r` records (`inputMemoryNeedBytes`), so a run over `r` records needs `358,000,000 + 1,367 * r` bytes in all.
 
-The figure covers three whole runs on the P-384 suite, both parties on one host, at two sizes of the four-column input of [Measured runs at 2^24](#measured-runs-at-224), half of it shared. Each was driven by `apps/cli/test/stress/fileSyncCompletion.stress.test.ts` under the images' heap setting, on the native library. Every party completed with the known result, over seven linkage keys, and none had memory swapped out:
+The figure covers three whole runs on the P-384 suite, both parties on one host, at two sizes of the four-column input of [Measured runs at 2^24](#measured-runs-at-224), half of it shared. Each was driven by `apps/cli/test/stress/fileSyncCompletion.stress.test.ts` under the images' heap setting, on the native library. These runs kept the shared-value count's index of every SSN to the end, about 40 bytes a record; a run releases it once the count is done, so its figures are a little lower. Every party completed with the known result, over seven linkage keys, and none had memory swapped out:
 
 - **Development container**, 2026-12-23: aarch64 Linux, 10 CPUs, 23 GB, Node v26.13.0, with other workloads beside it. The run took 2,766 s.
 - **x86-64 host**, 2026-12-23: Intel Core i3-14100, 6 CPUs, 21.5 GB, Linux, Node v26.8.2. The runs took 2,952 s at 2,000,000 records a side and 5,908 s at 4,000,000.
