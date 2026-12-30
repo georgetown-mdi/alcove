@@ -343,11 +343,15 @@ export function useTermsUpdate({
       });
       return;
     }
-    setApplyOutcome({
-      state: { status: "done", outcome },
-      generation: nextGeneration(),
-    });
+    const appliedGeneration = nextGeneration();
     await readConfiguration();
+    setApplyOutcome({
+      state: {
+        status: "done",
+        outcome: { ...outcome, stepsBehindFile: writes.stepsBehindFile() },
+      },
+      generation: appliedGeneration,
+    });
   }
 
   return {

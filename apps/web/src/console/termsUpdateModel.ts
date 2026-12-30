@@ -172,7 +172,7 @@ export const TERMS_UPDATE_NOT_MADE_TEXT = {
     "is now.",
   "may-hold-another-file":
     "These steps may not show what alcove.yaml holds, so no update was made. " +
-    `Choose "${REOPEN_CONFIGURATION_LABEL}" to read it again.`,
+    "Open it again first.",
   "exchange-running":
     "An exchange is using this folder's files. Make the update after it ends.",
   busy: "The console is still changing alcove.yaml. Try again in a moment.",
@@ -250,10 +250,12 @@ export function termsPreviewWarningNotice(
 
 /** The outcomes of an apply the review step shows beside Apply, as
  * {@link ShownTermsUpdateOutcome} is for a made update. */
-export type ShownTermsApplyOutcome = Exclude<
-  TermsApplyOutcome,
-  { kind: "unconfirmed" }
->;
+export type ShownTermsApplyOutcome =
+  | Exclude<TermsApplyOutcome, { kind: "unconfirmed" | "applied" }>
+  | (Extract<TermsApplyOutcome, { kind: "applied" }> & {
+      /** The read after the apply left the steps behind the file. */
+      stepsBehindFile?: boolean;
+    });
 
 /** Where applying a terms update the operator pasted stands. */
 export type ConsoleTermsApplyState =
@@ -401,6 +403,12 @@ export const TERMS_APPLY_APPLIED_TEXT =
   "Your partner's terms were written to alcove.yaml and opened here. Review " +
   "them before you start the exchange.";
 
+/** What it says where the steps did not take the file read after the
+ * apply. */
+export const TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT =
+  "Your partner's terms were written to alcove.yaml. These steps do not show " +
+  "them until you open it again.";
+
 /** What it says where the file was not opened again, since the console did not
  * confirm another write of it. */
 export const TERMS_APPLY_APPLIED_UNOPENED_TEXT =
@@ -434,8 +442,9 @@ export function termsApplyStatusLine(
 ): string {
   switch (outcome.kind) {
     case "applied":
-      return writeUnconfirmed
-        ? TERMS_APPLY_APPLIED_UNOPENED_TEXT
+      if (writeUnconfirmed) return TERMS_APPLY_APPLIED_UNOPENED_TEXT;
+      return outcome.stepsBehindFile
+        ? TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT
         : TERMS_APPLY_APPLIED_TEXT;
     case "refused":
       return [

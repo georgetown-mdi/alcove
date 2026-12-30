@@ -86,6 +86,7 @@ import {
   SHARED_SIGNING_KEY_UNANSWERED,
 } from "@console/sharedSigningKeyModel";
 import {
+  TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT,
   TERMS_APPLY_APPLIED_TEXT,
   TERMS_APPLY_APPLIED_UNOPENED_TEXT,
   TERMS_APPLY_INPUT_LABEL,
@@ -2748,10 +2749,10 @@ describe("the open configuration over the files it is derived across", () => {
 
   const NOT_SAVED_OVER_UNCERTAIN_STEPS =
     "These steps may not show what alcove.yaml holds, so nothing was saved. " +
-    'Choose "Go back to editing" to read it again.';
+    "Open it again first.";
   const NOT_MADE_OVER_UNCERTAIN_STEPS =
     "These steps may not show what alcove.yaml holds, so no update was made. " +
-    'Choose "Go back to editing" to read it again.';
+    "Open it again first.";
 
   /** Enter a note in the webrtc configuration's other setting, which offers
    * its save. */
@@ -2858,7 +2859,7 @@ describe("the open configuration over the files it is derived across", () => {
     const reads = configReads.length;
     await apply.click();
     await expect
-      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .element(page.getByText(TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT))
       .toBeInTheDocument();
     await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
     await flushPendingUpdates();
@@ -2887,7 +2888,7 @@ describe("the open configuration over the files it is derived across", () => {
         .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
         .click();
       await expect
-        .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+        .element(page.getByText(TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT))
         .toBeInTheDocument();
       await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
       await flushPendingUpdates();

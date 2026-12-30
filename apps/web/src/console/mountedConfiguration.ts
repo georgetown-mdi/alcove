@@ -168,7 +168,7 @@ export const REOPEN_CONFIGURATION_LABEL = "Go back to editing";
  * file than the steps show. */
 export const SAVE_OVER_OTHER_FILE_MESSAGE =
   "These steps may not show what alcove.yaml holds, so nothing was saved. " +
-  `Choose "${REOPEN_CONFIGURATION_LABEL}" to read it again.`;
+  "Open it again first.";
 
 /** What {@link REOPEN_CONFIGURATION_LABEL} does on a stopped run. */
 export const REOPEN_CONFIGURATION_HINT =
