@@ -179,6 +179,8 @@ export interface RunRecordNotWritten extends ParkedRunEntry {
  * held. The entry says so and holds nothing of the files. */
 export interface RunFilesNotKept extends ParkedRunEntry {
   kind: "files-not-kept";
+  /** This entry holds no count. */
+  pairTableFactors?: never;
   /** Set where the run built a results file that was not kept. */
   resultsNotKept?: true;
   /** Set where the run signed a receipt that was not kept. */
@@ -242,11 +244,17 @@ const receiptDeliverySchema: ZodType<RunReceiptDelivery> = z.discriminatedUnion(
 /** The fields every entry holds, spread into each shape below: the union is
  * `.strict()` shape by shape, so a shared base has to be spread rather than
  * extended. */
-const runEntryFields = {
+const uncountedRunEntryFields = {
   runAt: z.iso.datetime(),
-  pairTableFactors: pairTableFactorsSchema.optional(),
   recordNotWritten: fallbackSchema.optional(),
   disclosureNotFiled: z.literal(true).optional(),
+};
+
+/** {@link uncountedRunEntryFields} and the declared record counts, which every
+ * shape but `files-not-kept` may hold. */
+const runEntryFields = {
+  ...uncountedRunEntryFields,
+  pairTableFactors: pairTableFactorsSchema.optional(),
 };
 
 const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
@@ -307,7 +315,7 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
     .strict(),
   z
     .object({
-      ...runEntryFields,
+      ...uncountedRunEntryFields,
       kind: z.literal("files-not-kept"),
       resultsNotKept: z.literal(true).optional(),
       receiptNotKept: z.literal(true).optional(),

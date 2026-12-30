@@ -360,6 +360,7 @@ export function useManagedRunSurface(
     id,
     reads,
     finishedAt,
+    liveFailure?.runNumber,
     load.refresh?.started ?? 0,
     dispatchSurface,
   );

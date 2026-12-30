@@ -677,12 +677,13 @@ without, and one that stopped after it sent, whose record states that in its
   and whose page still offers them to download.
 
 **What an entry holds.** One entry per run, in run order, as one of seven shapes.
-Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp), an
-optional `pairTableFactors`, the two declared record counts described under
-"What a run projects and what it keeps" below, and an optional
-`recordNotWritten` (`"ungranted"` \| `"write-failed"`), present where the folder
-did not take all of the run's record files, and an optional `disclosureNotFiled`
-(`true`), present where the accounting of disclosures refused the run's record:
+Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp) and an
+optional `recordNotWritten` (`"ungranted"` \| `"write-failed"`), present where
+the folder did not take all of the run's record files, and an optional
+`disclosureNotFiled` (`true`), present where the accounting of disclosures
+refused the run's record. Every shape but Files not kept also holds an optional
+`pairTableFactors`, the two declared record counts described under "What a run
+projects and what it keeps" below:
 
 | Shape | Further fields | What it means |
 | --- | --- | --- |
@@ -849,6 +850,10 @@ which states the reach and the bounds, and claims no at-rest protection.
 Removing a managed exchange erases its parked results in the same one-step
 removal (see [Removing a managed
 exchange](../MANAGED_EXCHANGE.md#removing-a-managed-exchange)).
+
+A run whose page was left and whose exchange is removed before the run settles
+can still store its note, under an id no page shows; it holds an instant, flags
+and folder causes, and no row, count or name.
 
 ## See also
 

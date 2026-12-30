@@ -1046,6 +1046,43 @@ describe("a backup offered while a run's disclosure is not in the accounting", (
     await expect.element(page.getByText(NOTICE)).not.toBeInTheDocument();
   });
 
+  test("is stated after a run that sent, stopped and could not file its record", async () => {
+    expectConsole("error", "Error: the channel dropped");
+    const id = await savedExchange();
+    const disclosure = await builtDisclosure({ createdAt: RUN_AT });
+    stub.audit = disclosure;
+    stub.filed = false;
+    stub.fails = new Error("the channel dropped");
+    let release: () => void = () => undefined;
+    stub.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      stub.started = resolve;
+    });
+    app.render(createElement(ManagedRunSurface, { id }));
+    const backup = page.getByRole("button", { name: "Download a backup" });
+    await expect.element(backup).toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(app.container.textContent).not.toContain("every disclosure");
+
+    await page.getByRole("button", { name: "Run exchange" }).click();
+    await started;
+    // The driver notes the run before it rejects.
+    await noteUnfiledDisclosureRun(id, disclosure.record, RUN_AT);
+    release();
+
+    await expect
+      .element(
+        page.getByText("agreed terms were written to the folder you chose", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect.element(backup).toBeInTheDocument();
+    await expect.element(page.getByText(NOTICE)).toBeInTheDocument();
+  });
+
   test("is not stated where every disclosure is filed", async () => {
     const id = await savedExchange();
     app.render(createElement(ManagedRunSurface, { id }));

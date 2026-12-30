@@ -16,14 +16,14 @@ import type {
 /**
  * Read the stores beside the managed record for exchange `id` and report each
  * read through `dispatch`: again each time a read count in `reads` moves, and the
- * accounting and its shortfall again when a run finishes (`finishedAt`), so the
- * entry that run filed, or failed to file, shows without a reload. Every read is
- * made again each time `refreshes` moves, with what is shown left in place until
- * it answers. Each read
- * classifies its own failures, so what lands is a state to render rather than an
- * error to interpret; a read that rejects anyway lands as unavailable, which
- * claims nothing about what is stored, where a rejection would leave its section
- * on a spinner.
+ * accounting and its shortfall again when a run finishes (`finishedAt`) or fails
+ * (`failedRun`, the failed run's number), so the entry that run filed, or
+ * failed to file, shows without a reload. Every read is made again each time
+ * `refreshes` moves, with what is shown left in place until it answers. Each
+ * read classifies its own failures, so what lands is a state to render rather
+ * than an error to interpret; a read that rejects anyway lands as unavailable,
+ * which claims nothing about what is stored, where a rejection would leave its
+ * section on a spinner.
  *
  * Returns the call that drops the store's unrecorded-run flag, made by the alert
  * that shows it once it has rendered: the surface shows nothing for a missing,
@@ -34,6 +34,7 @@ export function useManagedSurfaceReads(
   id: string,
   reads: ManagedStoreReads,
   finishedAt: Date | undefined,
+  failedRun: number | undefined,
   refreshes: number,
   dispatch: (action: ManagedStoreReadAction) => void,
 ): { dropUnrecordedRunFlag: () => void } {
@@ -53,7 +54,7 @@ export function useManagedSurfaceReads(
     return () => {
       live = false;
     };
-  }, [id, finishedAt, accountingReads, refreshes, dispatch]);
+  }, [id, finishedAt, failedRun, accountingReads, refreshes, dispatch]);
 
   useEffect(() => {
     let live = true;
@@ -73,7 +74,7 @@ export function useManagedSurfaceReads(
     return () => {
       live = false;
     };
-  }, [id, finishedAt, accountingReads, refreshes, dispatch]);
+  }, [id, finishedAt, failedRun, accountingReads, refreshes, dispatch]);
 
   // The read applies the stated retention, so no released entry lands.
   useEffect(() => {

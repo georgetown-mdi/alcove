@@ -830,4 +830,52 @@ describe("what a backup offer says of a disclosure missing from the accounting",
   ] as const)("states what is not known as possibly missing: $kind", (read) => {
     expect(backupMissingDisclosureNote(read, false)?.title).toBe(MAY_NOT);
   });
+
+  const OTHERS_TOO = "The backup may lack the disclosures of other runs too.";
+
+  test("says nothing of other runs where one run is known to be missing", () => {
+    expect(
+      backupMissingDisclosureNote(
+        { kind: "unfiled", disclosures: [{ at: AT }] },
+        false,
+      )?.message,
+    ).toBe(
+      "A run of this exchange disclosed your columns, and its record is not " +
+        "in the accounting of disclosures, so a backup does not contain that " +
+        "disclosure. The accounting of disclosures on this exchange's page " +
+        "says what to do.",
+    );
+  });
+
+  test.each([
+    {
+      name: "a known run beside one that may have sent",
+      read: {
+        kind: "unfiled",
+        disclosures: [{ at: AT }, { at: AT, mayHaveSent: true }],
+      },
+      flagged: false,
+    },
+    {
+      name: "the flag beside a note this build cannot read",
+      read: { kind: "unreadable" },
+      flagged: true,
+    },
+    {
+      name: "the flag beside a stale page",
+      read: { kind: "stale-page" },
+      flagged: true,
+    },
+    {
+      name: "the flag beside a run that may have sent",
+      read: { kind: "unfiled", disclosures: [{ at: AT, mayHaveSent: true }] },
+      flagged: true,
+    },
+  ] as const)("names what else may be missing: $name", ({ read, flagged }) => {
+    const note = backupMissingDisclosureNote(read, flagged);
+    expect(note?.title).toBe(NOT_EVERY);
+    expect(note?.message).toContain(
+      `does not contain that disclosure. ${OTHERS_TOO} The accounting`,
+    );
+  });
 });

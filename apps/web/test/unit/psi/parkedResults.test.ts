@@ -192,6 +192,7 @@ describe("what a stored set of parked results admits", () => {
     for (const extra of [
       { csv: new Blob(["a"]) },
       { matchedRecordCount: 1 },
+      { pairTableFactors: { local: 12_345, partner: 678 } },
       { directoryName: "Riverbend" },
     ])
       expect(() =>
