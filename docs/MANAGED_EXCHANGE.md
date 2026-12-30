@@ -1475,9 +1475,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   username or SFTP relay and an SFTP sign-in is saved for it, the question says
   that the sign-in will be removed. Where a sign-in is saved for it and the
   files keep that account and relay but pin a server key it does not, the
-  question says that the sign-in is kept: replace it only if the server's
-  administrator confirms that the server's key has changed. Where the files do
-  not list the columns you
+  question says that the sign-in is kept: replace the exchange only if the
+  server's administrator confirms that the server's key has changed. Where the
+  files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
   goes for the Allowed relays: runs here then do not use a relay from the files
   that the kept list leaves out, and the import names each one. Where the files

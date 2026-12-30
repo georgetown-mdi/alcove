@@ -274,8 +274,9 @@ function signInChanges(copies: ReadonlyArray<ManagedStoredCopy>): string {
       if (signInRemoved === undefined)
         return (
           ` Replacing ${named} changes the server key its runs accept and ` +
-          "keeps the SFTP sign-in saved for it. Replace it only if the SFTP " +
-          "server's administrator confirms that the server's key has changed."
+          "keeps the SFTP sign-in saved for it. Replace the exchange only if " +
+          "the SFTP server's administrator confirms that the server's key has " +
+          "changed."
         );
       return (
         ` Replacing ${named} changes its server, user name or relay, so ` +
