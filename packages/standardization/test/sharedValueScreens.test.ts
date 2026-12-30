@@ -11,6 +11,7 @@ import {
 } from "../src/standardization.ts";
 import { personColumns } from "../src/personColumns.ts";
 import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
+import { DistinctValues } from "@alcove/large-collections/distinctValues";
 import {
   droppedSharedValues,
   moreDistinctPeopleThan,
@@ -571,6 +572,35 @@ describe("counting distinct people", () => {
       () => [],
     );
     expect(dropped.none).toBe(true);
+  });
+
+  test("the count's index of every value is collectable once it is done", async (ctx) => {
+    const collect = (globalThis as { gc?: () => void }).gc;
+    ctx.skip(collect === undefined, "run without --expose-gc");
+    // The count's index is the first one the screen adds a value to.
+    let countIndex: WeakRef<DistinctValues> | undefined;
+    const { add } = DistinctValues.prototype;
+    DistinctValues.prototype.add = function (value: string) {
+      countIndex ??= new WeakRef(this);
+      return add.call(this, value);
+    };
+    let dropped;
+    try {
+      dropped = droppedSharedValues(
+        1,
+        3,
+        (index) => [index < 2 ? "2025550123" : "2025550199"],
+        (index) => [`P${index}`],
+      );
+    } finally {
+      DistinctValues.prototype.add = add;
+    }
+    // A WeakRef keeps its target until the turn that made it ends.
+    await new Promise((resolve) => setImmediate(resolve));
+    collect?.();
+    expect(countIndex).toBeDefined();
+    expect(countIndex?.deref()).toBeUndefined();
+    expect(dropped.has("2025550123")).toBe(true);
   });
 });
 

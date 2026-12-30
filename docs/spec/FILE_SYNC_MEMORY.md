@@ -162,7 +162,7 @@ A command stops before it connects only where its own records cannot fit: where 
 - **A command that only reads the input keeps at least 64** (`LEAST_READ_HEAP_BYTES_PER_RECORD`), and is stopped past 68,681,728.
 - **No other limit stops a run.** The host's memory and a container's limit are hard limits only together with their swap, which the CLI does not read, so a need over them is a warning.
 
-Measured 2026-12-23 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.13.0), one process a run under `--expose-gc`: the CLI's read, the preparation of a cascade with one linkage key, the constraint pass, and the first-round count. A figure is V8's `used_heap_size` after two forced collections, less the same before the read, over the records:
+Measured 2026-12-23 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.13.0), one process a run under `--expose-gc`: the CLI's read, the preparation of a cascade with one linkage key, the constraint pass, and the first-round count. A figure is V8's `used_heap_size` after two forced collections, less the same before the read, over the records. The rows with SSNs were measured on 2026-12-29 under Node v26.15.1, in the same way:
 
 | Input | Records | Bytes a record after the read | After the count |
 | --- | --- | --- | --- |
@@ -172,10 +172,10 @@ Measured 2026-12-23 in the development container (aarch64 Linux, 10 CPUs, 23 GB,
 | Two blank columns | 1,500,000 | 66.0 | 149.2 |
 | Two blank columns | 2,000,000 | 67.8 | 152.2 |
 | Two blank columns | 3,000,000 | 67.8 | 151.9 |
-| One column of distinct SSNs | 1,000,000 | 98.6 | 277.8 |
-| One column of distinct SSNs | 2,000,000 | 99.9 | 280.9 |
-| An id, an SSN, and a sex | 1,000,000 | 122.7 | 301.8 |
-| An id, an SSN, and a sex | 2,000,000 | 123.9 | 304.9 |
+| One column of distinct SSNs | 1,000,000 | 98.3 | 206.1 |
+| One column of distinct SSNs | 2,000,000 | 99.9 | 208.4 |
+| An id, an SSN, and a sex | 1,000,000 | 122.8 | 230.6 |
+| An id, an SSN, and a sex | 2,000,000 | 123.9 | 232.4 |
 
 - **The leanest shape is blank or one-character cells under one linkage key**, the fewest that terms can have. Every record keeps an object for its row and a place in the list of rows, and an exchange adds what it caches for the key. A blank or one-character cell adds nothing to that, since one such column and two keep the same. A longer value or another column of values adds to it.
 - **The figures are set just under the lowest rows**, to leave out the spare room of the lists that grow with the records. That the difference is spare room is read from the code, not measured.
