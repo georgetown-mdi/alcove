@@ -199,7 +199,7 @@ describe("what each answer says", () => {
     );
     expect(TERMS_UPDATE_NOT_MADE_TEXT["may-hold-another-file"]).toBe(
       "These steps may not show what alcove.yaml holds, so no update was " +
-        "made. Open it again first.",
+        'made. Choose "Go back to editing" to read it again.',
     );
   });
 });

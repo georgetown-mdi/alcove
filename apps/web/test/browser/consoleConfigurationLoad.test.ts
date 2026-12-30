@@ -2749,10 +2749,10 @@ describe("the open configuration over the files it is derived across", () => {
 
   const NOT_SAVED_OVER_UNCERTAIN_STEPS =
     "These steps may not show what alcove.yaml holds, so nothing was saved. " +
-    "Open it again first.";
+    'Choose "Go back to editing" to read it again.';
   const NOT_MADE_OVER_UNCERTAIN_STEPS =
     "These steps may not show what alcove.yaml holds, so no update was made. " +
-    "Open it again first.";
+    'Choose "Go back to editing" to read it again.';
 
   /** Enter a note in the webrtc configuration's other setting, which offers
    * its save. */
@@ -2837,6 +2837,35 @@ describe("the open configuration over the files it is derived across", () => {
     await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
   });
 
+  /** Expect the line on terms applied that the steps do not show to name the
+   * button that opens the file again, which stands on the page with it. */
+  async function expectAppliedNotShown(): Promise<void> {
+    const line = page.getByText(TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT);
+    await expect.element(line).toBeVisible();
+    await expect
+      .element(line)
+      .toMatchTextContent(`choose "${REOPEN_CONFIGURATION_LABEL}"`);
+    await expect.element(reopenButton()).toBeVisible();
+    await expect.element(reopenButton()).toBeEnabled();
+  }
+
+  test("an apply behind a stopped run whose read of the file is refused says the steps do not show the terms", async () => {
+    await updateTermsBehindStoppedRun();
+    const reads = configReads.length;
+    failingRead.on = true;
+    failingRead.answer = {
+      status: 400,
+      body: { error: "Set metadata[0].type to ssn." },
+    };
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    await expectAppliedNotShown();
+    expect(page.getByText(TERMS_APPLY_APPLIED_TEXT).query()).toBeNull();
+    expect(discardedJobs).toEqual([]);
+  });
+
   test("a read the stopped run drops after a lost read leaves a terms update held", async () => {
     await updateTermsBehindStoppedRun();
     const apply = page.getByRole("button", {
@@ -2858,9 +2887,7 @@ describe("the open configuration over the files it is derived across", () => {
 
     const reads = configReads.length;
     await apply.click();
-    await expect
-      .element(page.getByText(TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT))
-      .toBeInTheDocument();
+    await expectAppliedNotShown();
     await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
     await flushPendingUpdates();
     await make.click();
@@ -2887,9 +2914,7 @@ describe("the open configuration over the files it is derived across", () => {
       await page
         .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
         .click();
-      await expect
-        .element(page.getByText(TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT))
-        .toBeInTheDocument();
+      await expectAppliedNotShown();
       await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
       await flushPendingUpdates();
       failingRead.on = false;

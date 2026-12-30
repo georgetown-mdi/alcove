@@ -172,7 +172,7 @@ export const TERMS_UPDATE_NOT_MADE_TEXT = {
     "is now.",
   "may-hold-another-file":
     "These steps may not show what alcove.yaml holds, so no update was made. " +
-    "Open it again first.",
+    `Choose "${REOPEN_CONFIGURATION_LABEL}" to read it again.`,
   "exchange-running":
     "An exchange is using this folder's files. Make the update after it ends.",
   busy: "The console is still changing alcove.yaml. Try again in a moment.",
@@ -407,7 +407,7 @@ export const TERMS_APPLY_APPLIED_TEXT =
  * apply. */
 export const TERMS_APPLY_APPLIED_NOT_SHOWN_TEXT =
   "Your partner's terms were written to alcove.yaml. These steps do not show " +
-  "them until you open it again.";
+  `them until you choose "${REOPEN_CONFIGURATION_LABEL}".`;
 
 /** What it says where the file was not opened again, since the console did not
  * confirm another write of it. */

@@ -31,6 +31,7 @@ import type {
   ConfigurationSave,
   ConfigurationWrites,
 } from "./useConfigurationSave";
+import type { MountedConfigurationAnswer } from "@psi/jobClient/mountedConfigClient";
 import type { MountedConfigurationState } from "./mountedConfiguration";
 import type { OpenedTerms } from "./useOpenedTerms";
 
@@ -93,7 +94,7 @@ export function useTermsUpdate({
   /** Whether a configuration is open, or being read, now. */
   configurationOpenNow: () => boolean;
   /** Read the configuration again within the generation now. */
-  readConfiguration: () => Promise<unknown>;
+  readConfiguration: () => Promise<MountedConfigurationAnswer>;
   editedTermsCheck: () => (() => Promise<boolean>) | undefined;
   onSaveStarted: () => void;
 }): TermsUpdate {
@@ -344,11 +345,14 @@ export function useTermsUpdate({
       return;
     }
     const appliedGeneration = nextGeneration();
-    await readConfiguration();
+    const answer = await readConfiguration();
     setApplyOutcome({
       state: {
         status: "done",
-        outcome: { ...outcome, stepsBehindFile: writes.stepsBehindFile() },
+        outcome: {
+          ...outcome,
+          stepsBehindFile: answer.kind !== "opened" || writes.stepsBehindFile(),
+        },
       },
       generation: appliedGeneration,
     });
