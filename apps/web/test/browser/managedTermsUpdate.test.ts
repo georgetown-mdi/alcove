@@ -12,6 +12,7 @@ import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
+import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { runExchange } from "@alcove/exchange/exchange";
 
@@ -92,6 +93,7 @@ import { listenForStatus } from "./spokenStatus";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 const LINKAGE_COLUMNS = ["first_name", "last_name", "dob", "ssn"];
 
@@ -842,6 +844,7 @@ describe("applying a partner's terms update", () => {
   async function storedAgencyB(
     metadata: Metadata | "inferred" = inferMetadata(LINKAGE_COLUMNS, []),
     workingDirectoryHandle?: FileSystemDirectoryHandle,
+    standardization?: Standardization,
   ): Promise<RunnableManagedExchangeRecord> {
     const { linkageTerms } = await decodeTermsUpdate(
       CLI_TERMS_UPDATE,
@@ -862,6 +865,7 @@ describe("applying a partner's terms update", () => {
             "Agency B",
           ),
           ...(metadata !== "inferred" && { metadata }),
+          ...(standardization !== undefined && { standardization }),
           expectedPartnerDeduplicate: false,
         }),
         side: "acceptor",
@@ -1041,6 +1045,46 @@ describe("applying a partner's terms update", () => {
     expect(
       saved.standardization?.find(({ output }) => output === "phone")?.input,
     ).toBe("daytime");
+  });
+
+  test("a date column chosen for a field with cleaning of its own is saved under the format its dates are in, which the review names", async () => {
+    const { linkageTerms } = await decodeTermsUpdate(
+      CLI_TERMS_UPDATE,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const metadata = inferMetadata(LINKAGE_COLUMNS, []);
+    const directory = await folder(
+      "terms-update-date-format",
+      "first_name,last_name,ssn,phone_number,born\n" +
+        "Ada,Lovelace,123456781,,31/12/1965\n",
+    );
+    const record = await storedAgencyB(
+      metadata,
+      directory,
+      getDefaultStandardization(metadata, linkageTerms, {
+        dateInputFormat: "MM/DD/YYYY",
+      }),
+    );
+    renderSection(record);
+    await checkUpdate(await updateAddingPhone());
+    await userEvent.selectOptions(
+      page.getByRole("combobox", { name: "Date of birth" }),
+      "born",
+    );
+    await userEvent.selectOptions(phoneColumn(), "phone_number");
+    await expect
+      .element(page.getByText(/born will be read as DD\/MM\/YYYY/))
+      .toBeVisible();
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(
+      JSON.stringify(
+        saved.standardization?.find(({ input }) => input === "born"),
+      ),
+    ).toContain('"inputFormat":"DD/MM/YYYY"');
   });
 
   test("the review of the record identifier chosen says what a later file and the result file lose, and not that the file is the wrong one", async () => {

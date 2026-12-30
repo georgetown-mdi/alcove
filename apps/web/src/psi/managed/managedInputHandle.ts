@@ -50,6 +50,7 @@ import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { CSVParseRows } from "../workers/csvParseController";
 
 import type { ManagedInputHeader } from "./managedTermsColumns";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** The one name a run reads its input by, inside the exchange's working folder.
  * It is the name the command-line export's emitted command reads
@@ -378,14 +379,16 @@ const HEADER_READ_ROWS = 1000;
 /**
  * What a terms change reads of the input `source` names: the header, and the
  * date layout each column's values were read under in the first
- * {@link HEADER_READ_ROWS} rows. The rows are dropped once the layouts are
- * inferred. The file is read by `csvDelimiter`, as a run reads it.
+ * {@link HEADER_READ_ROWS} rows, on their own and by the date steps of
+ * `cleaning`, what the exchange states. The rows are dropped once the layouts
+ * are inferred. The file is read by `csvDelimiter`, as a run reads it.
  *
  * @throws {Error} where the file cannot be opened or read that far.
  */
 export async function readManagedInputHeader(
   source: ManagedInputSource,
   csvDelimiter?: string,
+  cleaning?: Standardization,
   permission: HandlePermissionQuery = browserHandlePermission,
 ): Promise<ManagedInputHeader> {
   const { columns, rows } = await loadCSVFirstRows(
@@ -393,8 +396,10 @@ export async function readManagedInputHeader(
     HEADER_READ_ROWS,
     csvDelimiter,
   );
-  return managedInputHeaderOf(columns, (_column, index) =>
-    rows.map((row) => row[index] ?? ""),
+  return managedInputHeaderOf(
+    columns,
+    (_column, index) => rows.map((row) => row[index] ?? ""),
+    cleaning,
   );
 }
 

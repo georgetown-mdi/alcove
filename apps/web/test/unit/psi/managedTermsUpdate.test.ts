@@ -631,6 +631,7 @@ describe("applying a partner's terms update", () => {
       decision: {
         write: { scope: "apply", partnerTerms: OWN_TERMS },
         exchangeFile: inviterRecord(OWN_TERMS).exchangeFile,
+        cleaningBefore: undefined,
         inputNeeded: false,
         missing: [],
         columnChoices: [],

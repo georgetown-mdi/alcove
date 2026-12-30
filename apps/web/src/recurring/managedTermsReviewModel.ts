@@ -18,11 +18,14 @@ import type {
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
+  ManagedChosenDateFormat,
+  ManagedOwnSideEffects,
+} from "@psi/managed/managedTermsColumns";
+import type {
   ManagedTermsDecision,
   ManagedTermsShortfall,
 } from "@psi/managed/managedTermsDecision";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ManagedOwnSideEffects } from "@psi/managed/managedTermsColumns";
 
 /** What frames the full new terms, which no invitation holds. */
 export const NEW_TERMS_FRAMING = {
@@ -70,6 +73,18 @@ export function termsFieldLabel(
   );
 }
 
+/** Under which layout a chosen column's dates are read, and why. */
+function chosenDateFormatNote({
+  column,
+  format,
+  replaced,
+}: ManagedChosenDateFormat): Displayable {
+  const read = displayText`Dates in your column ${sanitizeForDisplay(column)} will be read as ${sanitizeForDisplay(format)}`;
+  return replaced === undefined
+    ? displayText`${read}, the format your cleaning states. The column's values do not show one format for certain, so check that its dates are written that way.`
+    : displayText`${read}, the format they are written in, and not as ${sanitizeForDisplay(replaced)}, the format your cleaning stated.`;
+}
+
 /** What accepting does to this party's own side that neither the terms nor the
  * columns and cleaning listed under them show. */
 export function termsOwnSideNotes(
@@ -77,7 +92,9 @@ export function termsOwnSideNotes(
 ): Array<Displayable> {
   const { rowLabel, resultColumnsLost, resultColumnsGained } = effects;
   const named = (columns: ReadonlyArray<string>) =>
-    sanitizeForDisplay(columns.join(", "));
+    columns
+      .map((name) => sanitizeForDisplay(name))
+      .reduce((list, name) => displayText`${list}, ${name}`);
   const labelText = (label: string | undefined) =>
     label === undefined
       ? displayText`your own row number`
@@ -93,6 +110,7 @@ export function termsOwnSideNotes(
           displayText`Until now each run worked out your columns from your file. If you accept, your exchange keeps this file's list of columns. A column that only a later file has is not used, and is left out of your result file.`,
         ]
       : []),
+    ...new Set(effects.dateFormats.map(chosenDateFormatNote)),
     ...(effects.columnsNotScreenedBy.length > 0
       ? [
           displayText`Cleaning that counts how many people share a value, or that checks the last name, does not read these columns: ${named(effects.columnsNotScreenedBy)}.`,

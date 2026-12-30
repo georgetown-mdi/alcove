@@ -1,16 +1,22 @@
 import { describe, expect, test } from "vitest";
 
+import PSI from "@openmined/psi.js";
+
 import {
   disclosedColumnNames,
   inferMetadata,
 } from "@alcove/linkage-terms/metadata";
+import {
+  runExchange,
+  undeclaredColumnsForOwnResult,
+} from "@alcove/exchange/exchange";
 import { UsageError } from "@alcove/errors/errors";
 import { buildOutputTable } from "@alcove/exchange/payloadExchange";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
-import { undeclaredColumnsForOwnResult } from "@alcove/exchange/exchange";
 
 import {
   buildManagedExchangeRecord,
@@ -118,9 +124,14 @@ function over(
   columns: ReadonlyArray<string>,
   picks: ManagedTermsColumns["picks"] = [],
   values: Partial<Record<string, Array<string>>> = {},
+  cleaning?: ExchangeSpec["standardization"],
 ): ManagedTermsColumns {
   return {
-    header: managedInputHeaderOf(columns, (name) => values[name] ?? []),
+    header: managedInputHeaderOf(
+      columns,
+      (name) => values[name] ?? [],
+      cleaning,
+    ),
     picks,
   };
 }
@@ -410,6 +421,156 @@ describe("the cleaning a field had, once a column is chosen for it", () => {
   );
 });
 
+describe("the date layout of a kept entry, once a column is chosen for it", () => {
+  const dob = fieldOfType("date_of_birth");
+  const kept = (dateInputFormat: string) =>
+    getDefaultStandardization(OWN_METADATA, ownTerms, { dateInputFormat });
+  const onDatesAlone: ManagedTermsApplyWrite = {
+    scope: "apply",
+    partnerTerms: {
+      ...partnerBefore,
+      linkageKeys: [{ name: "birth", elements: [{ field: dob }] }],
+    },
+  };
+  const columns = FILE_COLUMNS.map((name) => (name === "dob" ? "born" : name));
+  const choosing = (
+    standardization: NonNullable<ExchangeSpec["standardization"]>,
+    born: Array<string>,
+  ) => {
+    const decision = decideManagedTermsChange(
+      recordHolding({ metadata: OWN_METADATA, standardization }),
+      onDatesAlone,
+      over(
+        columns,
+        [{ field: dob, column: "born" }],
+        { born },
+        standardization,
+      ),
+    );
+    expect(decision.acceptable).toBe(true);
+    return {
+      exchangeFile: decision.exchangeFile,
+      entry: decision.exchangeFile.standardization?.find(
+        ({ output }) => output === dob,
+      ),
+      notes: termsOwnSideNotes(decision.ownSideEffects!).join(" "),
+    };
+  };
+
+  test.each([
+    ["YYYY-MM-DD", ["1965-12-03", "1970-01-22"]],
+    ["DD/MM/YYYY", ["03/12/1965", "22/01/1970"]],
+    ["MMDDYYYY", ["12031965", "1221970"]],
+  ])(
+    "becomes the chosen column's, %s, the review says so, and a run matches on it",
+    async (format, born) => {
+      const { exchangeFile, entry, notes } = choosing(kept("MM/DD/YYYY"), born);
+      expect(entry).toEqual({
+        ...kept(format).find(({ output }) => output === dob),
+        input: "born",
+      });
+      expect(notes).toContain(
+        `Dates in your column born will be read as ${format}, the format they are written in, and not as MM/DD/YYYY`,
+      );
+
+      const people = (dates: Array<string>, column: string) =>
+        dates.map((date, index) => ({
+          first_name: "Ada",
+          last_name: "Lovelace",
+          ssn: `12345678${index + 1}`,
+          notes: "n",
+          daytime: "",
+          evening: "",
+          [column]: date,
+        }));
+      const own = prepareManagedRerunExchange(
+        exchangeFile,
+        people(born, "born"),
+        columns,
+      );
+      const partner = prepareManagedRerunExchange(
+        {
+          ...exchangeFile,
+          linkageTerms: (onDatesAlone as { partnerTerms: LinkageTerms })
+            .partnerTerms,
+          metadata: inferMetadata(LINKAGE_COLUMNS, []),
+          standardization: kept("YYYY-MM-DD"),
+          expectedPartnerDeduplicate: undefined,
+        },
+        people(["1965-12-03", "1970-12-02"], "dob"),
+        LINKAGE_COLUMNS,
+      );
+      // The second person's date is another one, so one pair matches.
+      const psiLibrary = await PSI();
+      const [partnerEnd, ownEnd] = createMessagePipe();
+      const [, result] = await Promise.all([
+        runExchange(partnerEnd, "initiator", partner, { psiLibrary }),
+        runExchange(ownEnd, "responder", own, { psiLibrary }),
+      ]);
+      expect(result.associationTable?.map((side) => [...side])).toEqual([
+        [0],
+        [0],
+      ]);
+    },
+  );
+
+  test.each([
+    ["fits another layout as well", "DD/MM/YYYY", ["03/12/1965", "04/11/1970"]],
+    ["fits another layout as well", "MM/DD/YYYY", ["03/12/1965", "04/11/1970"]],
+    ["fits none", "MM/DD/YYYY", ["3 Dec 1965", "4 Nov 1970"]],
+    ["holds no value", "MM/DD/YYYY", []],
+  ])(
+    "stays where the chosen column %s (%s), and the review names it",
+    (_, format, born) => {
+      const { entry, notes } = choosing(kept(format), born);
+      expect(entry).toEqual({
+        ...kept(format).find(({ output }) => output === dob),
+        input: "born",
+      });
+      expect(notes).toContain(
+        `Dates in your column born will be read as ${format}, the format your cleaning states.`,
+      );
+    },
+  );
+
+  test("stays unsaid where it is the one the column is written in, one Alcove does not infer included", () => {
+    for (const [format, born] of [
+      ["MM/DD/YYYY", ["12/31/1965"]],
+      ["DD/MM/YY", ["31/12/65", "05/12/65", "06/11/66"]],
+    ] as const) {
+      const { entry, notes } = choosing(kept(format), [...born]);
+      expect(entry?.steps).toEqual(
+        kept(format).find(({ output }) => output === dob)?.steps,
+      );
+      expect(notes).toBe("");
+    }
+  });
+
+  test("is the one its own steps read, and they are kept", () => {
+    const steps = [
+      {
+        function: "replace_regex" as const,
+        params: { pattern: "[.]", replacement: "/" },
+      },
+      {
+        function: "parse_date" as const,
+        params: { inputFormat: "MM/DD/YYYY", outputFormat: "YYYYMMDD" },
+      },
+    ];
+    const own = kept("MM/DD/YYYY").map((entry) =>
+      entry.output === dob ? { ...entry, steps } : entry,
+    );
+    expect(choosing(own, ["31.12.1965"]).entry?.steps).toEqual([
+      steps[0],
+      {
+        ...steps[1],
+        params: { ...steps[1].params, inputFormat: "DD/MM/YYYY" },
+      },
+    ]);
+    expect(choosing(own, ["12.31.1965"]).entry?.steps).toEqual(steps);
+  });
+});
+
 describe("a column chosen where the exchange declares none of its own", () => {
   const withRow = (columns: ReadonlyArray<string>) =>
     Object.fromEntries(
@@ -509,6 +670,37 @@ describe("a column chosen where the exchange declares none of its own", () => {
     ] as const;
     expect(decideManagedTermsChange(...change).acceptable).toBe(true);
     expect(notesOf(...change)).toMatch(/does not read these columns: given\./);
+  });
+});
+
+describe("the columns the review's notes name", () => {
+  test("hold a chosen column the screens pass over for an earlier one of its type", () => {
+    const given: LinkageField = { name: "given name", type: "first_name" };
+    const first = fieldOfType("first_name");
+    const cleaning = getDefaultStandardization(OWN_METADATA, ownTerms).map(
+      (entry) =>
+        entry.output === first ? { ...entry, input: "nickname" } : entry,
+    );
+    const decision = decideManagedTermsChange(
+      recordHolding({ standardization: cleaning }),
+      adding(given),
+      over([...LINKAGE_COLUMNS, "given"], [{ field: first, column: "given" }]),
+    );
+    expect(decision.matchedColumns.get(first)).toBe("given");
+    expect(decision.ownSideEffects?.columnsNotScreenedBy).toEqual(["given"]);
+  });
+
+  test("are all named, however long the list", () => {
+    const names = [`a${"b".repeat(200)}`, `c${"d".repeat(200)}`, "last one"];
+    const [note] = termsOwnSideNotes({
+      cleaningStored: false,
+      columnsStored: false,
+      dateFormats: [],
+      columnsNotScreenedBy: [],
+      resultColumnsLost: names,
+      resultColumnsGained: [],
+    });
+    expect(note).toContain(names.join(", "));
   });
 });
 

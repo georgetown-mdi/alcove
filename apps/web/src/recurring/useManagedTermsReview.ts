@@ -17,6 +17,7 @@ import type {
   ManagedTermsApplyWrite,
   ManagedTermsDecision,
 } from "@psi/managed/managedTermsDecision";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 
@@ -30,10 +31,14 @@ interface InputRead {
 
 async function readInput(
   source: ManagedInputSource,
-  delimiter: string | undefined,
+  { csvDelimiter, standardization }: ExchangeSpec,
 ): Promise<InputRead> {
   try {
-    const header = await readManagedInputHeader(source, delimiter);
+    const header = await readManagedInputHeader(
+      source,
+      csvDelimiter,
+      standardization,
+    );
     return header.columns.length > 0
       ? { source, header, failure: undefined }
       : {
@@ -89,7 +94,7 @@ export function useManagedTermsReview(
   record: ManagedExchangeRecord,
   write: ManagedTermsApplyWrite,
 ): ManagedTermsReview {
-  const delimiter = record.exchangeFile.csvDelimiter;
+  const { exchangeFile } = record;
   const directory = record.workingDirectoryHandle;
   const [picks, setPicks] = useState<ReadonlyArray<ManagedTermsColumnPick>>([]);
   const [folderRead, setFolderRead] = useState<InputRead>();
@@ -107,10 +112,10 @@ export function useManagedTermsReview(
     const started = latest.current;
     const read = await readInput(
       { kind: "folder", directory: folder, attendance: "unattended" },
-      delimiter,
+      exchangeFile,
     );
     if (started === latest.current) setFolderRead(read);
-  }, [folder, delimiter]);
+  }, [folder, exchangeFile]);
 
   useEffect(() => {
     if (folder === undefined) return;
@@ -141,7 +146,9 @@ export function useManagedTermsReview(
       !needed || reading || inFolder?.header !== undefined
         ? undefined
         : async (file) =>
-            setChosenRead(await readInput({ kind: "file", file }, delimiter)),
+            setChosenRead(
+              await readInput({ kind: "file", file }, exchangeFile),
+            ),
     chosenFailure: chosenRead?.failure,
     pick: (field, column) =>
       setPicks((current) => [
@@ -151,7 +158,7 @@ export function useManagedTermsReview(
     reread: async () => {
       await readFolder();
       if (chosenRead !== undefined)
-        setChosenRead(await readInput(chosenRead.source, delimiter));
+        setChosenRead(await readInput(chosenRead.source, exchangeFile));
     },
   };
 }

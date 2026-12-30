@@ -1,6 +1,12 @@
 import { dateOfBirthParseSteps } from "./builtInStandardization.ts";
+import { canonicalString } from "@alcove/document-schema/canonical";
 import { columnCells, type CSVRows } from "@alcove/csv/packedRows";
-import { compileSteps, runCompiledPipeline } from "./standardization.ts";
+import type { StandardizationStep } from "@alcove/linkage-terms/standardizationSchema";
+import {
+  compileSteps,
+  DEFAULT_DATE_INPUT_FORMAT,
+  runCompiledPipeline,
+} from "./standardization.ts";
 
 /**
  * Candidate date input formats tried by {@link inferDateFormat}, ordered from
@@ -32,24 +38,31 @@ export type CandidateDateFormat = (typeof CANDIDATE_DATE_FORMATS)[number];
  */
 export const INFER_DATE_SCAN_CAP = 1000;
 
-type CandidateParser = readonly [
-  CandidateDateFormat,
+type FormatParser<Format extends string> = readonly [
+  Format,
   (value: string) => boolean,
 ];
 
-let candidateParsers: ReadonlyArray<CandidateParser> | undefined;
+function formatParser<Format extends string>(
+  format: Format,
+  parsingSteps: StandardizationStep[],
+): FormatParser<Format> {
+  const steps = compileSteps(parsingSteps);
+  return [format, (value) => runCompiledPipeline(value, steps) !== null];
+}
+
+let candidateParsers:
+  ReadonlyArray<FormatParser<CandidateDateFormat>> | undefined;
 
 // Each candidate is tested with the parsing steps of the default
 // date_of_birth pipeline, not its screens: a placeholder or pre-1900 date still
 // shows which layout the column is written in.
-function getCandidateParsers(): ReadonlyArray<CandidateParser> {
-  candidateParsers ??= CANDIDATE_DATE_FORMATS.map((format) => {
-    const steps = compileSteps(dateOfBirthParseSteps(format));
-    return [
-      format,
-      (value: string) => runCompiledPipeline(value, steps) !== null,
-    ] as const;
-  });
+function getCandidateParsers(): ReadonlyArray<
+  FormatParser<CandidateDateFormat>
+> {
+  candidateParsers ??= CANDIDATE_DATE_FORMATS.map((format) =>
+    formatParser(format, dateOfBirthParseSteps(format)),
+  );
   return candidateParsers;
 }
 
@@ -78,7 +91,27 @@ export interface DateFormatInferrer {
 
 /** Start an incremental date-format inference; see {@link DateFormatInferrer}. */
 export function createDateFormatInferrer(): DateFormatInferrer {
-  const parsers = getCandidateParsers();
+  const scan = createFormatScan(getCandidateParsers());
+  return {
+    add: scan.add,
+    result() {
+      const { formats, scanned, parsed } = scan.result();
+      return formats.length === 0
+        ? { scanned, unparsed: scanned }
+        : { format: formats[0], scanned, unparsed: scanned - parsed };
+    },
+  };
+}
+
+/** Count the values each of `parsers` parses: `formats` are those that parse
+ * the most, in the order given, or none where that is not more than half of
+ * the values some format parses. */
+function createFormatScan<Format extends string>(
+  parsers: ReadonlyArray<FormatParser<Format>>,
+): {
+  add(value: string | undefined): boolean;
+  result(): { formats: Format[]; scanned: number; parsed: number };
+} {
   const counts = parsers.map(() => 0);
   let scanned = 0;
   let parsedByAny = 0;
@@ -99,17 +132,14 @@ export function createDateFormatInferrer(): DateFormatInferrer {
       return scanned < INFER_DATE_SCAN_CAP;
     },
     result() {
-      let best = 0;
-      counts.forEach((count, index) => {
-        if (count > counts[best]) best = index;
-      });
-      if (counts[best] * 2 <= parsedByAny)
-        return { scanned, unparsed: scanned };
-      return {
-        format: parsers[best][0],
-        scanned,
-        unparsed: scanned - counts[best],
-      };
+      const parsed = Math.max(...counts);
+      const formats =
+        parsed * 2 <= parsedByAny
+          ? []
+          : parsers.flatMap(([format], index) =>
+              counts[index] === parsed ? [format] : [],
+            );
+      return { formats, scanned, parsed };
     },
   };
 }
@@ -149,6 +179,84 @@ export function inferDateFormatWithCounts(
  */
 export function inferDateFormat(values: Iterable<string>): string | undefined {
   return inferDateFormatWithCounts(values).format;
+}
+
+/** The index of the step that reads a column's dates: the first `parse_date`,
+ * or -1. */
+function dateParsingStepIndex(
+  steps: ReadonlyArray<StandardizationStep>,
+): number {
+  return steps.findIndex((step) => step.function === "parse_date");
+}
+
+/**
+ * The layout the first `parse_date` step of `steps` reads a column's dates
+ * under, or `undefined` where no step parses a date.
+ */
+export function statedDateInputFormat(
+  steps: ReadonlyArray<StandardizationStep>,
+): string | undefined {
+  const step = steps.at(dateParsingStepIndex(steps));
+  if (step?.function !== "parse_date") return undefined;
+  const stated = step.params?.inputFormat;
+  return typeof stated === "string" ? stated : DEFAULT_DATE_INPUT_FORMAT;
+}
+
+/**
+ * `steps` with the first `parse_date` step reading `format`, and every other
+ * step as it was. Built-in parsing steps are replaced by the built-in ones for
+ * `format`, since those of `MMDDYYYY` also restore a leading zero.
+ */
+export function withDateInputFormat(
+  steps: ReadonlyArray<StandardizationStep>,
+  format: string,
+): StandardizationStep[] {
+  const index = dateParsingStepIndex(steps);
+  const stated = statedDateInputFormat(steps);
+  if (stated === undefined) return [...steps];
+  const parsing = steps.slice(0, index + 1);
+  const { params, ...step } = steps[index];
+  const builtIn =
+    canonicalString(parsing) === canonicalString(dateOfBirthParseSteps(stated));
+  return [
+    ...(builtIn
+      ? dateOfBirthParseSteps(format)
+      : [
+          ...parsing.slice(0, -1),
+          { ...step, params: { ...params, inputFormat: format } },
+        ]),
+    ...steps.slice(index + 1),
+  ];
+}
+
+/**
+ * The layouts under which `steps`, up to their first `parse_date`, parse the
+ * most of `values`: {@link CANDIDATE_DATE_FORMATS} in order, then the one
+ * `steps` state where it is not among them. Several where they parse equally
+ * many, and none where {@link inferDateFormatWithCounts} would infer none, or
+ * where no step parses a date or a step cannot be built. The scan is bounded
+ * as that one is.
+ */
+export function fittingDateInputFormats(
+  steps: ReadonlyArray<StandardizationStep>,
+  values: Iterable<string>,
+): string[] {
+  const stated = statedDateInputFormat(steps);
+  if (stated === undefined) return [];
+  const parsing = steps.slice(0, dateParsingStepIndex(steps) + 1);
+  let parsers: Array<FormatParser<string>>;
+  try {
+    parsers = [...new Set<string>([...CANDIDATE_DATE_FORMATS, stated])].map(
+      (format) => formatParser(format, withDateInputFormat(parsing, format)),
+    );
+  } catch {
+    return [];
+  }
+  const scan = createFormatScan(parsers);
+  for (const value of values) {
+    if (!scan.add(value)) break;
+  }
+  return scan.result().formats;
 }
 
 /**

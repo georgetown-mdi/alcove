@@ -36,6 +36,7 @@ import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedInputSource } from "./managedInputHandle";
 import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
+import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /** A terms change applied between runs, or by a run it cannot continue. */
 export type ManagedTermsApplyWrite = Exclude<
@@ -55,6 +56,9 @@ export interface ManagedTermsDecision {
   write: ManagedTermsApplyWrite;
   /** The document accepting the change stores. */
   exchangeFile: ExchangeSpec;
+  /** The cleaning the exchange states now, which the input file's dates were
+   * read by. */
+  cleaningBefore: Standardization | undefined;
   /** Whether the change cannot be decided on until the input file is read. */
   inputNeeded: boolean;
   /** The fields the file has no column for: each common ID, and one for every
@@ -121,12 +125,14 @@ export function decideManagedTermsChange(
   const { exchangeFile } = applyManagedExchangeTermsChange(record, decided);
   const { linkageTerms, metadata, standardization } = exchangeFile;
   assertTermsRunnable(linkageTerms, exchangeFile);
+  const cleaningBefore = before.standardization;
   const matching = changesMatching(before.linkageTerms, linkageTerms);
   if (columns === undefined) {
     const inputNeeded = matching || metadata === undefined;
     return {
       write: decided,
       exchangeFile,
+      cleaningBefore,
       inputNeeded,
       missing: [],
       columnChoices: [],
@@ -181,6 +187,7 @@ export function decideManagedTermsChange(
   return {
     write: decided,
     exchangeFile,
+    cleaningBefore,
     inputNeeded: false,
     missing,
     columnChoices: [...inFile].filter(
@@ -232,10 +239,13 @@ export function managedTermsShortfall(
 async function headerNow(
   source: ManagedInputSource | undefined,
   csvDelimiter: string | undefined,
+  cleaning: Standardization | undefined,
 ): Promise<{ header?: ManagedInputHeader; cause?: unknown }> {
   if (source === undefined) return {};
   try {
-    return { header: await readManagedInputHeader(source, csvDelimiter) };
+    return {
+      header: await readManagedInputHeader(source, csvDelimiter, cleaning),
+    };
   } catch (cause) {
     return { cause };
   }
@@ -269,6 +279,7 @@ export async function applyManagedTermsDecision(
     const { header, cause } = await headerNow(
       source,
       decision.exchangeFile.csvDelimiter,
+      decision.cleaningBefore,
     );
     if (header === undefined || !sameManagedInputHeader(header, columns.header))
       throw new ManagedTermsDecisionRefusedError("input-changed", { cause });
