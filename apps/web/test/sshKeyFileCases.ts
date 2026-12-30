@@ -127,6 +127,13 @@ export async function refusedKeyFiles(
     keygen: ["-Z", "chacha20-poly1305@openssh.com"],
   });
   const passphrase = KEY_FILE_PASSPHRASE;
+  // The file ends in its public point, and the changed one is off the curve.
+  const offCurve = await make({
+    kind: "ecdsa-p256",
+    openssl: [...pkcs8, "-nocrypt"],
+  });
+  const offCurveBytes = pemBytes(offCurve.text);
+  offCurveBytes[offCurveBytes.length - 1] ^= 1;
   return {
     "too-large": { text: plain.text.padStart(64 * 1024 + 1) },
     "not-a-key-file": { text: "last_name,first_name\nexample,person\n" },
@@ -144,6 +151,7 @@ export async function refusedKeyFiles(
     },
     "passphrase-needed": { text: encrypted.text },
     "passphrase-wrong": { text: encrypted.text, passphrase: "another one" },
+    "not-imported": { text: withPemBytes(offCurve.text, offCurveBytes) },
     damaged: { text: plain.text.slice(0, plain.text.length / 2) },
   };
 }

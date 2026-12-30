@@ -1,11 +1,15 @@
 import {
+  KEY_FILE_KINDS,
+  KeyFileSigningAlgorithm,
+  RSA_SHA256,
+} from "./keyFileKeyPair";
+import {
   SshAlgorithms,
   SshProtocolExtensionNames,
   SshSessionConfiguration,
 } from "./sshLibrary";
 import { EcdsaP256PublicKeyAlgorithm } from "./nonExtractableEcdsaKey";
 import { Ed25519PublicKeyAlgorithm } from "./ed25519PublicKeyAlgorithm";
-import { KeyFileSigningAlgorithm } from "./keyFileKeyPair";
 
 import type { SshAlgorithm } from "./sshLibrary";
 
@@ -55,10 +59,10 @@ export function createBrowserSshConfiguration(
       present(publicKey.ecdsaSha2Nistp384, "ecdsa-sha2-nistp384"),
       present(publicKey.ecdsaSha2Nistp521, "ecdsa-sha2-nistp521"),
       // Ahead of rsa-sha2-256: the library signs in with an RSA key under the
-      // first entry of its kind.
+      // first entry of its kind (signInWithRsaSha256).
       present(publicKey.rsaWithSha512, "rsa-sha2-512"),
+      present(publicKey.rsaWithSha256, "rsa-sha2-256"),
     ].map((algorithm) => new KeyFileSigningAlgorithm(algorithm)),
-    present(publicKey.rsaWithSha256, "rsa-sha2-256"),
   );
   config.encryptionAlgorithms.splice(
     0,
@@ -88,4 +92,21 @@ export function createBrowserSshConfiguration(
   );
   config.enableKeyExchangeGuess = false;
   return config;
+}
+
+/** Have `config`'s session sign in with an RSA key as rsa-sha2-256, by moving
+ * that entry just ahead of rsa-sha2-512. */
+export function signInWithRsaSha256(config: SshSessionConfiguration): void {
+  const { publicKeyAlgorithms } = config;
+  const indexOf = (name: string) =>
+    publicKeyAlgorithms.findIndex((algorithm) => algorithm?.name === name);
+  const [sha256] = publicKeyAlgorithms.splice(
+    indexOf(RSA_SHA256.signatureName),
+    1,
+  );
+  publicKeyAlgorithms.splice(
+    indexOf(KEY_FILE_KINDS.rsa.signatureName),
+    0,
+    sha256,
+  );
 }

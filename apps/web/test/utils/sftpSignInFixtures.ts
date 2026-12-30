@@ -1,5 +1,7 @@
 import {
+  KEY_FILE_KINDS,
   KeyFileKeyPair,
+  RSA_SHA256,
   sshPublicKeyBlob,
 } from "@psi/transport/browserSsh/keyFileKeyPair";
 import {
@@ -8,8 +10,10 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import {
   NonExtractableEcdsaP256KeyPair,
+  sshMpint,
   sshString,
 } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
+import { Buffer } from "@psi/transport/browserSsh/sshLibrary";
 
 import type { KeyFileKind } from "@psi/transport/browserSsh/keyFileKeyPair";
 
@@ -82,4 +86,31 @@ export async function openedKeyFile(
     key: new KeyFileKeyPair(kind, pair.privateKey, blob),
     publicKey: pair.publicKey,
   };
+}
+
+/** A person's own RSA key, as opening its key file gives it: imported once for
+ * each hash it signs with. */
+export async function openedRsaKeyFile(): Promise<KeyFileKeyPair> {
+  const { importParams } = KEY_FILE_KINDS.rsa;
+  const params: RsaHashedKeyGenParams = {
+    name: importParams.name,
+    hash: "SHA-512",
+    modulusLength: 2048,
+    publicExponent: new Uint8Array([1, 0, 1]),
+  };
+  const pair = await crypto.subtle.generateKey(params, true, [
+    "sign",
+    "verify",
+  ]);
+  const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
+  const { e, n } = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const imported = (params: { name: string; hash?: string }) =>
+    crypto.subtle.importKey("pkcs8", pkcs8, params, false, ["sign"]);
+  const number = (value = "") => sshMpint(Buffer.from(value, "base64"));
+  return new KeyFileKeyPair(
+    "rsa",
+    await imported(importParams),
+    sshPublicKeyBlob("rsa", number(e), number(n)),
+    await imported(RSA_SHA256.importParams),
+  );
 }

@@ -49,6 +49,7 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 
 import {
   openedKeyFile,
+  openedRsaKeyFile,
   storeBrowserMadeKey,
   storeSignIn,
   storedSignIn,
@@ -60,6 +61,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
+import type { KeyFileKeyPair } from "@psi/transport/browserSsh/keyFileKeyPair";
 import type { ManagedImportLiveCopyError } from "@psi/managed/managedExchangeImport";
 import type { ManagedSftpCredentialRead } from "@psi/managed/managedSftpCredential";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -202,6 +204,28 @@ describe("what this browser remembers for an exchange", () => {
     },
   );
 
+  test("is an RSA key's two imports, neither extractable, which sign once read back", async () => {
+    const record = await createManagedExchange(sftpExchange());
+    const key = await openedRsaKeyFile();
+    await rememberManagedSftpCredential(record, { key });
+
+    const { privateKey, rsaSha256Key } = (await storedSignIn(record.id)) as {
+      privateKey: CryptoKey;
+      rsaSha256Key: CryptoKey;
+    };
+    for (const stored of [privateKey, rsaSha256Key])
+      for (const format of ["pkcs8", "jwk"] as const)
+        await expect(
+          crypto.subtle.exportKey(format, stored),
+        ).rejects.toMatchObject({ name: "InvalidAccessError" });
+
+    const read = heldCredential(await readManagedSftpCredential(record));
+    const held = (await managedSshCredential(read)).key as KeyFileKeyPair;
+    const data = new TextEncoder().encode("session identifier");
+    for (const name of ["rsa-sha2-512", "rsa-sha2-256"])
+      expect(await held.sign(data, name)).toEqual(await key.sign(data, name));
+  });
+
   test("holds no more of the buffer behind the public key than the key", async () => {
     const record = await createManagedExchange(sftpExchange());
     const { key } = await openedKeyFile();
@@ -325,6 +349,28 @@ describe("a stored value no run can use", () => {
       },
     ]) {
       await storeSignIn(record.id, value);
+      expect((await readManagedSftpCredential(record)).kind).toBe("unusable");
+    }
+  });
+
+  test("an RSA key without its second import, or with an extractable one, reads as unusable", async () => {
+    const record = await savedAs(sftpExchange());
+    await rememberManagedSftpCredential(record, {
+      key: await openedRsaKeyFile(),
+    });
+    const stored = (await storedSignIn(record.id)) as Record<string, unknown>;
+    const { privateKey: extractable } = await crypto.subtle.generateKey(
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        hash: "SHA-256",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+      },
+      true,
+      ["sign", "verify"],
+    );
+    for (const rsaSha256Key of [undefined, "spoiled", extractable]) {
+      await storeSignIn(record.id, { ...stored, rsaSha256Key });
       expect((await readManagedSftpCredential(record)).kind).toBe("unusable");
     }
   });

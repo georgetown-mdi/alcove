@@ -31,6 +31,7 @@ import {
 import {
   KEY_FILE_KINDS,
   KeyFileKeyPair,
+  RSA_SHA256,
   keyFileKindWhere,
   sshPublicKeyBlob,
 } from "./keyFileKeyPair";
@@ -534,9 +535,9 @@ async function importPrivateKey(
   { kind, pkcs8 }: ParsedKey,
   extractable: boolean,
   signal: AbortSignal | undefined,
+  importParams = KEY_FILE_KINDS[kind].importParams,
 ): Promise<CryptoKey> {
   signal?.throwIfAborted();
-  const { importParams, sshName } = KEY_FILE_KINDS[kind];
   try {
     return await crypto.subtle.importKey(
       "pkcs8",
@@ -545,10 +546,14 @@ async function importPrivateKey(
       extractable,
       ["sign"],
     );
-  } catch (error) {
-    throw (error as Partial<DOMException>).name === "NotSupportedError"
-      ? new BrowserSshKeyFileError("unsupported-kind", sshName)
-      : damaged();
+  } catch (cause) {
+    throw (cause as Partial<DOMException>).name === "NotSupportedError"
+      ? new BrowserSshKeyFileError(
+          "unsupported-kind",
+          KEY_FILE_KINDS[kind].sshName,
+          { cause },
+        )
+      : new BrowserSshKeyFileError("not-imported", undefined, { cause });
   }
 }
 
@@ -636,6 +641,14 @@ export async function readSshKeyFile(
         parsed.kind,
         await importPrivateKey(parsed, false, signal),
         blob,
+        parsed.kind === "rsa"
+          ? await importPrivateKey(
+              parsed,
+              false,
+              signal,
+              RSA_SHA256.importParams,
+            )
+          : undefined,
       );
     } catch (error) {
       signal?.throwIfAborted();

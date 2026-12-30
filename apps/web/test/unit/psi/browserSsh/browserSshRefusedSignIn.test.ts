@@ -3,11 +3,6 @@ import { expect, test, vi } from "vitest";
 import { SshServerSession } from "@microsoft/dev-tunnels-ssh/sshServerSession";
 
 import {
-  BaseStream,
-  Buffer,
-  SshAlgorithms,
-} from "@psi/transport/browserSsh/sshLibrary";
-import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshPasswordRefusedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
@@ -17,9 +12,11 @@ import {
 } from "@psi/transport/browserSsh/browserSshClient";
 import { KeyFileKeyPair } from "@psi/transport/browserSsh/keyFileKeyPair";
 import { NonExtractableEcdsaP256KeyPair } from "@psi/transport/browserSsh/nonExtractableEcdsaKey";
+import { SshAlgorithms } from "@psi/transport/browserSsh/sshLibrary";
 import { createBrowserSshConfiguration } from "@psi/transport/browserSsh/sshSessionConfiguration";
 
 import { FakeRelaySocket } from "./fakeRelaySocket";
+import { FakeServerStream } from "./fakeServerStream";
 
 import type { BrowserSshCredential } from "@psi/transport/browserSsh/browserSshClient";
 
@@ -27,22 +24,6 @@ import type { BrowserSshCredential } from "@psi/transport/browserSsh/browserSshC
 vi.hoisted(() => {
   (globalThis as { self?: unknown }).self = globalThis;
 });
-
-/** The server's end of the connection, joined to the relay socket by the test. */
-class ServerStream extends BaseStream {
-  onWrite: (data: Buffer) => void = () => undefined;
-  push(data: Uint8Array): void {
-    this.onData(Buffer.from(data));
-  }
-  write(data: Buffer): Promise<void> {
-    this.onWrite(Buffer.from(data));
-    return Promise.resolve();
-  }
-  close(): Promise<void> {
-    this.disposed = true;
-    return Promise.resolve();
-  }
-}
 
 const afterRefusal = {
   "in the same task": (close: () => void) => close(),
@@ -58,7 +39,7 @@ async function refusedThenClosed(
   when: keyof typeof afterRefusal,
 ): Promise<{ error: unknown; closed: boolean }> {
   const socket = new FakeRelaySocket();
-  const stream = new ServerStream();
+  const stream = new FakeServerStream();
   const server = new SshServerSession(
     createBrowserSshConfiguration(
       credential.key === undefined ? "password" : "publickey",

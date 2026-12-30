@@ -34,9 +34,11 @@ import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
+  BrowserSshAuthenticationRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshSignInFailedError,
   BrowserSshSignInUnfinishedError,
+  RSA_SHA512_CHECK,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   CHANGE_SAVED_SERVER_REMEDY,
@@ -224,7 +226,10 @@ function signInFailedStep(failed: BrowserSshSignInFailedError): string {
   return (
     "Before the next run, give the right key or password under SFTP " +
     "sign-in (choose Replace if one is saved), or ask the server's " +
-    "administrator whether the account accepts it."
+    (failed instanceof BrowserSshAuthenticationRefusedError &&
+    failed.signedRsaSha512
+      ? `administrator to check that the account accepts it and ${RSA_SHA512_CHECK}.`
+      : "administrator whether the account accepts it.")
   );
 }
 
