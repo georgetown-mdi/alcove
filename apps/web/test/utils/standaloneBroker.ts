@@ -1,11 +1,10 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { spawn } from "node:child_process";
 
 import { READINESS_SEGMENT } from "@alcove/peerjs-broker/standaloneOptions";
 
-import { trackChild } from "./childProcess.ts";
+import { spawnRunnerBound } from "./runnerBoundProcess.ts";
 
 import type { ChildProcess } from "node:child_process";
 
@@ -121,7 +120,7 @@ export async function startStandaloneBroker(
   failurePrefix: string,
 ): Promise<StandaloneBroker> {
   const mountPath = "/api";
-  const child = spawn(
+  const { child, stop } = spawnRunnerBound(
     process.execPath,
     [
       tsxCli,
@@ -133,9 +132,8 @@ export async function startStandaloneBroker(
       "--host",
       "127.0.0.1",
     ],
-    { cwd: brokerRoot, stdio: ["ignore", "pipe", "pipe"] },
+    { cwd: brokerRoot },
   );
-  const stop = trackChild(child);
 
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => {

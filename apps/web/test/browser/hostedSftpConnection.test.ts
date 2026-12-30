@@ -6,6 +6,8 @@ import { page, userEvent } from "vitest/browser";
 
 import { createElement, useState } from "react";
 
+import { flushSync } from "react-dom";
+
 import { UsageError } from "@alcove/errors/errors";
 
 import "@mantine/core/styles.css";
@@ -338,11 +340,15 @@ describe("the first-use check of the server's key", () => {
     return confirmation.dialog;
   }
 
+  /** Mounts the harness before it returns, so `confirm` is this mount's. */
+  function mountHarness() {
+    flushSync(() => app.render(createElement(Harness)));
+  }
+
   async function trustThroughDialog(
     button: "Trust this key" | "Do not trust it",
   ) {
-    app.render(createElement(Harness));
-    await flushPendingUpdates();
+    mountHarness();
     const trust = establishBrowserHostKeyTrust(
       {
         channel: "sftp",
@@ -388,8 +394,7 @@ describe("the first-use check of the server's key", () => {
   test("wraps a fingerprint and a server name wider than the dialog", async () => {
     const fingerprint = `SHA256:${"W".repeat(200)}`;
     const host = `sftp-${"long".repeat(50)}.example.org`;
-    app.render(createElement(Harness));
-    await flushPendingUpdates();
+    mountHarness();
     const asked = confirm({ ...PRESENTED, fingerprint }, { host });
     const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
     for (const text of [fingerprint, host]) {
@@ -417,8 +422,7 @@ describe("the first-use check of the server's key", () => {
       fingerprint: "SHA256:8tX0b0Uq3sYw7hN2v1kQm5rLcZpG9dJfE4aRiOyTnWs",
       keyType: "ecdsa-sha2-nistp256",
     };
-    app.render(createElement(Harness));
-    await flushPendingUpdates();
+    mountHarness();
     const first = confirm(PRESENTED, SERVER);
     const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
     await expect.element(dialog).toMatchTextContent(PRESENTED.fingerprint);
@@ -430,8 +434,7 @@ describe("the first-use check of the server's key", () => {
   });
 
   test("answers no to an open question when the page holding it unmounts", async () => {
-    app.render(createElement(Harness));
-    await flushPendingUpdates();
+    mountHarness();
     const asked = confirm(PRESENTED, SERVER);
     await expect
       .element(page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE }))
