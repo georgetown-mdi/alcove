@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 
-import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
+import {
+  isSpreadsheetFileError,
+  isSpreadsheetNameError,
+} from "@alcove/csv/spreadsheetFile";
 
 import { managedNewFileColumns } from "@psi/managed/managedRecordTerms";
 import { readManagedInputColumns } from "@psi/managed/managedInputHandle";
@@ -20,8 +23,8 @@ export interface InputFileColumns {
   choose: ((file: File) => Promise<void>) | undefined;
   /** Whether the last chosen file could not be read. */
   chosenUnreadable: boolean;
-  /** What to say of the last chosen file, where it is a spreadsheet or a
-   * zip file. */
+  /** What to say of the last chosen file, where it was refused as a
+   * spreadsheet or a zip file. */
   chosenRefusal: string | undefined;
   /** Whether the names are a chosen file's, and the exchange declared all of
    * them when it was chosen. */
@@ -47,9 +50,10 @@ async function columnsOf(
     whenDiagnostic(() => console.error(error));
     return {
       columns: undefined,
-      refusal: isSpreadsheetFileError(error)
-        ? (error as Error).message
-        : undefined,
+      refusal:
+        isSpreadsheetFileError(error) || isSpreadsheetNameError(error)
+          ? (error as Error).message
+          : undefined,
     };
   }
 }

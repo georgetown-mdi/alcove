@@ -4,7 +4,7 @@ title: "Parsed-Input Bounds"
 
 # Parsed-input bounds
 
-This document specifies the application-layer bounds on the input Alcove parses, with their constant values and enforcement points: the count, length, width and depth bounds on partner-parsed collections and the JSON-decode chokepoint beneath them, the operator-local CSV-read single-line byte ceiling, the CSV header sanitation at ingestion, the linkage-terms name-class character rule, and the web linkage-terms import bounds.
+This document specifies the application-layer bounds on the input Alcove parses, with their constant values and enforcement points: the count, length, width and depth bounds on partner-parsed collections and the JSON-decode chokepoint beneath them, the operator-local CSV-read single-line byte ceiling, the CSV-read spreadsheet refusal, the CSV header sanitation at ingestion, the linkage-terms name-class character rule, and the web linkage-terms import bounds.
 It is the implementation-level complement to the **Channel security** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security), which covers what each control protects against and why the design is sufficient.
 It does not cover the memory bounds on what a transport reads (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md)), the regular-expression dialect a transform pattern runs under (see [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md)), the bounds on transform-parameter values (see [TRANSFORM_PARAMETER_BOUNDS.md](TRANSFORM_PARAMETER_BOUNDS.md)), or the display sanitization escape format (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format)).
 Intended readers are security auditors and implementors.
@@ -199,7 +199,7 @@ Unlike the partner-parsed bounds in this family, the ceiling is not gated on the
 
 ## CSV-read spreadsheet refusal
 
-Every streamed CSV read refuses a source whose first bytes are a spreadsheet's, before any of its text reaches the parser (`SpreadsheetFileError`, `packages/csv/src/spreadsheetFile.ts`):
+Every streamed CSV read refuses a source whose first bytes are a spreadsheet's, before any of its text reaches the parser (`packages/csv/src/spreadsheetFile.ts`):
 
 - `50 4B 03 04`, a zip: `.xlsx`, `.xlsm`, `.xlsb`, `.ods`, and `.numbers` files, and any other zip.
 - `D0 CF 11 E0 A1 B1 1A E1`, an OLE compound file: `.xls`, and a password-protected `.xlsx`.
@@ -207,7 +207,7 @@ Every streamed CSV read refuses a source whose first bytes are a spreadsheet's, 
 A browser `File` is also refused unread where its name ends `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`, or `.numbers`, in any case of letters.
 A Node stream is refused by its bytes alone.
 
-The message says "a spreadsheet or a zip file" for the zip signature where neither a `File`'s name nor a file stream's path ends as above, and "a spreadsheet" otherwise.
+A refusal by bytes says "a spreadsheet or a zip file" (`SpreadsheetFileError`); a refusal by name says "a spreadsheet" (`SpreadsheetNameError`).
 
 This is a message for the operator about their own file, not a control against an adversary.
 

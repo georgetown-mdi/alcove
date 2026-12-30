@@ -21,6 +21,10 @@ import {
   toRetainedResult,
   verifyExchangeRecord,
 } from "@alcove/records/recordVerification";
+import {
+  isSpreadsheetFileError,
+  isSpreadsheetNameError,
+} from "@alcove/csv/spreadsheetFile";
 import { MAX_AGREED_TERMS_FILE_BYTES } from "@alcove/records/agreedTerms";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -180,6 +184,10 @@ interface ParsedSignedRecordState {
 const AGREED_TERMS_LABEL = "Agreed terms";
 const INPUT_CSV_LABEL = "Your input CSV";
 const RESULT_CSV_LABEL = "Your result CSV";
+// Verifying needs each file as the run had it, so no conversion is offered.
+const NOT_A_CSV_TEXT =
+  "Your input CSV or your result CSV is not a CSV file. Choose each one " +
+  "exactly as the run used or wrote it.";
 const SIGNED_RECEIPT_LABEL = "Signed receipt";
 
 const RECORD_REFUSED_TITLE = "This record could not be used";
@@ -877,7 +885,11 @@ export function VerifyReceiptScreen() {
       if (verdictGeneration.isCurrent(token)) {
         setVerdict(undefined);
         setSignedVerdict(undefined);
-        setVerifyError(sanitizeErrorForDisplay(error));
+        setVerifyError(
+          isSpreadsheetFileError(error) || isSpreadsheetNameError(error)
+            ? NOT_A_CSV_TEXT
+            : sanitizeErrorForDisplay(error),
+        );
       }
     } finally {
       setVerifying(false);

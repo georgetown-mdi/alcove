@@ -85,7 +85,6 @@ export type JobInputProfileResult =
 const PROFILE_ERROR_CODES: ReadonlyArray<JobInputProfileErrorCode> = [
   "too_large",
   "spreadsheet",
-  "spreadsheet_or_zip",
   "not_a_csv",
   "parse_failed",
 ];

@@ -9,7 +9,7 @@ import {
 } from "./csvDelimiter.ts";
 import { decodedCSVTextSource } from "./internal/csvTextSource.ts";
 import {
-  SpreadsheetFileError,
+  SpreadsheetNameError,
   isSpreadsheetFileName,
 } from "./spreadsheetFile.ts";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
@@ -226,7 +226,7 @@ function openCSVSource(
 } {
   const { name } = file as { name?: unknown };
   if (typeof name === "string" && isSpreadsheetFileName(name))
-    throw new SpreadsheetFileError();
+    throw new SpreadsheetNameError();
   const source = file as StreamSource;
   const detachGuard = guardStreamLineByteCeiling(source, byteCeiling);
   const text = decodedCSVTextSource(file);

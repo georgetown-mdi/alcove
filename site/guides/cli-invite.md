@@ -14,7 +14,7 @@ Write the agreed terms into a configuration, create the invitation from it, and 
 
 ### 1. Make a folder for this partner
 
-Make one folder for this exchange, put your input file in it as `input.csv`, and run every command below from that folder. From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. It will hold the configuration (`alcove.yaml`), the key file (`.alcove.key`) and each run's results.
+Make one folder for this exchange, put your input file in it as `input.csv`, and run every command below from that folder. It will hold the configuration (`alcove.yaml`), the key file (`.alcove.key`) and each run's results. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 
 > [!WARNING]
 > Keep this folder between runs, and run the exchange from one machine only. The key file changes after every run; if it is lost or a stale copy runs, both of you must start over with a new invitation.

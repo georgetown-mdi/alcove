@@ -17,12 +17,15 @@ import {
   formatWaitDuration,
 } from "@alcove/failure-causes/failureCause";
 import {
+  SPREADSHEET_FILE_STEP,
+  SPREADSHEET_OR_ZIP_FILE_STEP,
+} from "@alcove/csv/spreadsheetFile";
+import {
   TERMS_DIFFER,
   TERMS_DIFFER_PLAN,
 } from "@alcove/failure-causes/termsDifference";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { SPREADSHEET_FILE_STEP } from "@alcove/csv/spreadsheetFile";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 
@@ -342,14 +345,24 @@ export function oversizedInputText(): ManagedFailureText {
   };
 }
 
-/** The input file is a spreadsheet, by its name or its first bytes, or where
- * `orZip`, starts as a zip file does under another name. */
-export function spreadsheetInputText(orZip: boolean): ManagedFailureText {
+/** The input file is not a CSV: refused `byName` as a spreadsheet, or else by
+ * its first bytes. `inFolder` says the run read it from the exchange's folder,
+ * not from a file chosen for the run. */
+export function spreadsheetInputText({
+  byName,
+  inFolder,
+}: {
+  byName: boolean;
+  inFolder: boolean;
+}): ManagedFailureText {
+  const put = inFolder
+    ? `Put the CSV in this exchange's folder as ${MANAGED_INPUT_FILE_NAME}.`
+    : "Choose the CSV file again.";
   return {
-    cause: orZip
-      ? "Your input file is a spreadsheet or a zip file, not a CSV."
-      : "Your input file is a spreadsheet, not a CSV.",
-    step: SPREADSHEET_FILE_STEP,
+    cause: byName
+      ? "Your input file is a spreadsheet, not a CSV."
+      : "Your input file is a spreadsheet or a zip file, not a CSV.",
+    step: `${byName ? SPREADSHEET_FILE_STEP : SPREADSHEET_OR_ZIP_FILE_STEP} ${put}`,
     sent: "nothing-left",
     tag: "spreadsheet",
   };
@@ -790,7 +803,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       return {
         cause: "The input file could not be read.",
         step:
-          "Check that a CSV file is in place " +
+          "Check that a CSV file, not a spreadsheet, is in place " +
           `(${MANAGED_INPUT_FILE_NAME} in this exchange's folder, where it ` +
           "has one) and that this app can still open the folder.",
       };

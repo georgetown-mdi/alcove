@@ -38,7 +38,8 @@ const TIERS: Record<
   input: [
     FIX_HERE,
     ["failed", "missed"],
-    "The input file could not be read. Check that a CSV file is in place " +
+    "The input file could not be read. Check that a CSV file, not a " +
+      "spreadsheet, is in place " +
       "(input.csv in this exchange's folder, where it has one) and that " +
       "this app can still open the folder. " +
       "Later runs stop the same way until this is fixed.",

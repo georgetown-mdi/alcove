@@ -29,7 +29,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import {
   isSpreadsheetFileError,
-  isSpreadsheetOrZipFileError,
+  isSpreadsheetNameError,
 } from "@alcove/csv/spreadsheetFile";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
@@ -101,6 +101,7 @@ import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
 import { recordedPartnerCertificateTrust } from "@psi/managed/managedRecordPartnerCertificate";
 import { serverRefusalRetriedNote } from "@psi/transport/serverRefusalRetry";
+import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
 import { unusablePartnerDataRun } from "@psi/managed/managedRecordLastRun";
 
 import {
@@ -333,7 +334,10 @@ const SFTP_MISSED_FAILURE: ManagedRunFailure = {
  * scheduled run only queries, so its step names no prompt. The file and folder
  * names are the operator's own.
  */
-function liveInputText(error: unknown): ManagedFailureText | undefined {
+function liveInputText(
+  error: unknown,
+  inFolder: boolean,
+): ManagedFailureText | undefined {
   if (
     !(error instanceof ManagedInputError) ||
     error.rejection.reason !== "acquire"
@@ -354,8 +358,9 @@ function liveInputText(error: unknown): ManagedFailureText | undefined {
         };
   if (cause instanceof ManagedInputFileTooLargeError)
     return oversizedInputText();
-  if (isSpreadsheetFileError(cause))
-    return spreadsheetInputText(isSpreadsheetOrZipFileError(cause));
+  const byName = isSpreadsheetNameError(cause);
+  if (byName || isSpreadsheetFileError(cause))
+    return spreadsheetInputText({ byName, inFolder });
   if (!(cause instanceof ManagedInputFileMissingError)) return undefined;
   const { fileName, folderName } = cause;
   return {
@@ -842,7 +847,10 @@ function classifyLaunchState(
     case "custody-unreadable":
       return failureState(benign, NOT_RUNNABLE_TEXT);
     case "input": {
-      const text = liveInputText(error);
+      const text = liveInputText(
+        error,
+        storedWorkingDirectoryUsable(records.atLaunch.workingDirectoryHandle),
+      );
       return text === undefined ? recorded(benign) : failureState(benign, text);
     }
     case "terms-shortfall":

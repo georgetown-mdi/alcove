@@ -680,6 +680,39 @@ describe("verify receipt screen", { timeout: 40_000 }, () => {
     ).toHaveLength(0);
   });
 
+  test.each([
+    ["by its name", () => csvFile("input.xlsx", INPUT_CSV)],
+    ["by its first bytes", () => csvFile("input.csv", "PK\u0003\u0004\n")],
+  ])(
+    "a file refused as a spreadsheet %s is not answered with advice to re-save it",
+    async (_how, refused) => {
+      const { record, keys } = await buildFixture();
+      await mountVerifyScreen();
+      await uploadAt(0, jsonFile("rec.json", serializeExchangeRecord(record)));
+      await uploadAt(
+        1,
+        jsonFile("rec.keys.json", serializeVerificationKeys(keys)),
+      );
+      await clickSettled(
+        page.getByRole("button", {
+          name: "Re-supply your files to open the commitments",
+        }),
+      );
+      await uploadAt(3, refused());
+      await uploadAt(4, csvFile("result.csv", RESULT_CSV));
+      await clickSettled(
+        page.getByRole("button", { name: "Verify with these files" }),
+      );
+      await expect
+        .poll(() => document.activeElement?.textContent)
+        .toContain(
+          "Your input CSV or your result CSV is not a CSV file. Choose each " +
+            "one exactly as the run used or wrote it.",
+        );
+      expect(document.body.textContent).not.toContain("Save As");
+    },
+  );
+
   test("a second run with the same inputs says the signed verdict again", async () => {
     await verifyRecordAndSignedRecord();
     const region = page.getByTestId("signed-verdict-announcement").element();

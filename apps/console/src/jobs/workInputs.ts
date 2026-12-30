@@ -9,16 +9,12 @@ import {
   readRowColumn,
   streamCSVRows,
 } from "@alcove/csv/file";
-import {
-  isSpreadsheetFileError,
-  isSpreadsheetFileName,
-  isSpreadsheetOrZipFileError,
-} from "@alcove/csv/spreadsheetFile";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { createDateFormatInferrer } from "@alcove/standardization/date";
 import { createFieldCoverageAccumulator } from "@alcove/standardization/fieldCoverage";
 import { isProtocolGrammarName } from "@alcove/file-sync/fileSyncNames";
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import {
@@ -281,8 +277,6 @@ export function isSeparateInputDir(
  * fault embedding the mounted path, or a parser error holding cell bytes) is
  * never exposed. A ceiling trip is the one distinguishable non-generic case. */
 function csvReadFault(error: unknown): JobInputProfileError {
-  if (isSpreadsheetOrZipFileError(error))
-    return new JobInputProfileError("spreadsheet_or_zip");
   if (isSpreadsheetFileError(error))
     return new JobInputProfileError("spreadsheet");
   return new JobInputProfileError(
@@ -354,8 +348,6 @@ export async function profileJobInput(
     credentialPaths,
     workingFolder,
   );
-  if (isSpreadsheetFileName(name))
-    throw new JobInputProfileError("spreadsheet");
   const stream = fs.createReadStream(filePath);
   const samples = new Map<string, Array<string>>();
   const dateInferrers = new Map<string, DateFormatInferrer>();

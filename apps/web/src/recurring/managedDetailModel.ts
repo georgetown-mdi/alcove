@@ -618,7 +618,9 @@ const FAILURE_KIND_LABELS: Record<
   transport: "the connection failed",
   storage: "the new secret could not be saved in this browser",
   "custody-unreadable": "part of this exchange's stored copy could not be read",
-  input: "your input file could not be used",
+  input:
+    "your input file could not be used; check that it is a CSV file, not a " +
+    "spreadsheet",
   "terms-shortfall": "your input file does not cover every agreed key",
   "matching-column-blank": BLANK_COLUMN_UNNAMED_CLAUSE,
   "partner-set-too-large": "your partner's set is too large for this browser",

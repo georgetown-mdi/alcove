@@ -14,9 +14,8 @@ import {
 import { IconAlertCircle } from "@tabler/icons-react";
 
 import {
-  SPREADSHEET_FILE_FINDING,
-  SPREADSHEET_FILE_STEP,
   SPREADSHEET_OR_ZIP_FILE_FINDING,
+  SPREADSHEET_OR_ZIP_FILE_STEP,
 } from "@alcove/csv/spreadsheetFile";
 import { formatCount } from "@alcove/failure-causes/formatCount";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -70,12 +69,8 @@ const PROFILE_UNAVAILABLE_COPY: Record<
     body: "It has a header, field, or line beyond the size this can read. Check that it is a normal CSV, then try another.",
   },
   spreadsheet: {
-    title: SPREADSHEET_FILE_FINDING,
-    body: SPREADSHEET_FILE_STEP,
-  },
-  spreadsheet_or_zip: {
     title: SPREADSHEET_OR_ZIP_FILE_FINDING,
-    body: SPREADSHEET_FILE_STEP,
+    body: SPREADSHEET_OR_ZIP_FILE_STEP,
   },
   not_a_csv: {
     title: "This does not look like a CSV",
