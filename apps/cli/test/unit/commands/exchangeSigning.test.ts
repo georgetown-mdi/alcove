@@ -229,10 +229,10 @@ test.skipIf(process.platform === "win32")(
   "the exchange path reads an identity on a read-only directory and writes nothing",
   async () => {
     // The custody property CLI.md, EXCHANGE_REFERENCE.md, SECURITY_DESIGN.md, and
-    // RUNNING_THE_CONTAINER.md all publish, and the whole reason the identity gets a mount of
-    // its own: an exchange reads the file and writes neither it, its directory,
-    // nor anything beside it. record verify's half of the same claim is pinned in
-    // verifyReceipt.test.ts; this is the exchange half.
+    // RUNNING_THE_CONTAINER.md all publish, and the whole reason the identity
+    // gets a mount of its own: an exchange reads the file and writes neither it,
+    // its directory, nor anything beside it. record verify's half of the same
+    // claim is pinned in verifyReceipt.test.ts; this is the exchange half.
     const mount = fs.mkdtempSync(path.join(dir, "mount-"));
     const identityPath = path.join(mount, "alcove-signing-identity.json");
     saveSigningIdentity(identityPath, identity, { exclusive: true });

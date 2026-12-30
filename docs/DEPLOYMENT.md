@@ -6,7 +6,7 @@ title: "Alcove Deployment"
 
 This document is for system administrators and IT staff who run a service of their own for Alcove exchanges. It covers the deployment and operation of the supporting services those exchanges use and how large an exchange each approach can run.
 
-The network links each role opens are in [Network and firewall requirements](NETWORK_REQUIREMENTS.md). Docker deployment of the CLI, with [restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access), Kubernetes and Helm, is in [Running the container](RUNNING_THE_CONTAINER.md). The project's own hosted deployment, with the headers and caching its static build needs, is in [infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment). This document does not cover the communication protocol those services support (see [COMMUNICATION.md](COMMUNICATION.md)) or the CLI commands used against them (see [CLI.md](CLI.md)).
+The network links each role opens are in [Network and firewall requirements](NETWORK_REQUIREMENTS.md). Docker deployment of the CLI, with [restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access), Kubernetes and Helm, is in [Running the container](RUNNING_THE_CONTAINER.md). The project's own hosted deployment is in [infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment), and what a copy of the web app needs from its host is in [Hosting a copy of the web app](#hosting-a-copy-of-the-web-app). This document does not cover the communication protocol those services support (see [COMMUNICATION.md](COMMUNICATION.md)) or the CLI commands used against them (see [CLI.md](CLI.md)).
 
 ## How large an exchange can be
 
@@ -146,6 +146,26 @@ The browser signs in one of two ways, so the account must accept the one each ru
 - **A dropped session ends the exchange.** A browser party opens one SSH session and keeps it for the whole exchange. It does not open a new one if that session drops. A server that closes every session after a fixed time shorter than the exchange ends that party's run. So does a restart of the relay. The browser still sends the idle heartbeat ([An idle timeout is already handled](#an-idle-timeout-is-already-handled)). The settings [`max_reconnect_attempts`](EXCHANGE_REFERENCE.md#setting-max_reconnect_attempts) and [`connection_per_poll`](EXCHANGE_REFERENCE.md#sftp-only-options) have no effect on a browser party.
 - **The server sees the relay's address.** Source-based controls on the server act on the relay host as a whole, as [the relay section](#websocket-to-tcp-proxy) says.
 - **The invitation sets the file handling.** A browser party that accepts an invitation runs in one directory or two, and keeps the files or deletes them as read, as the invitation says. On an object-store front-end that needs retain mode ([Object-store and managed SFTP front-ends](#object-store-and-managed-sftp-front-ends)), a browser party that invites turns on **Keep every exchange file** when creating the invitation.
+
+## Hosting a copy of the web app
+
+An agency deploying the web application itself serves the same static build from a host of its own and owns every setting of that host. The build names its coordination server when it is built ([Coordination server](#coordination-server)).
+
+The build writes a `_headers` file, which Cloudflare Pages reads, with four security headers under `/*` and `Cache-Control: public, max-age=31536000, immutable` under `/assets/*`. On another host, set the same headers and rule in its own configuration. The console server applies the same headers to every response it returns.
+
+| Header | Effect |
+| ------ | ------ |
+| `Referrer-Policy: no-referrer` | Keeps the invitation token out of the `Referer` header on older clients; the token rides in the URL fragment |
+| `X-Frame-Options: DENY` and Content-Security-Policy `frame-ancestors 'none'` | Deny framing, for legacy and modern clients |
+| Content-Security-Policy `script-src`, `object-src 'none'` and `base-uri 'none'` | Run only the app's own scripts and its one inline script, load no plugin content, and allow no `<base>` element; why `script-src` admits `'wasm-unsafe-eval'`: [SECURITY_DESIGN.md](SECURITY_DESIGN.md#the-shipped-script-policy) |
+| `X-Content-Type-Options: nosniff` | Stops MIME-sniffing away from a declared `Content-Type` |
+
+`Strict-Transport-Security` is not among them.
+
+A host other than Pages must also answer as Pages does where a path names no file as written:
+
+- **A page's address gets a document.** An extensionless path the build has a `.html` file for, such as `/accept` for `accept.html`, is served that file, and any other unmatched path, such as `/saved/<id>`, is served the root `index.html` with status 200. The build writes no `_redirects` and no `404.html` at the site's root, which leaves Pages doing this ([No catch-all rewrite](notes/hosted-static-build.md#no-catch-all-rewrite)).
+- **A missing `/assets/` file gets status 404 and `Cache-Control: no-store`,** not the `/assets/*` rule's one-year lifetime; the build's `assets/404.html` is the page to send. No cache keeps that answer, so a file asked for during a deploy, before it is in place, is served once it is there ([A missing asset is a 404](notes/hosted-static-build.md#a-missing-asset-is-a-404)). A root document answered there with a long lifetime can be kept under the file's address, and the page that needs the file then stays blank.
 
 ## Coordination server
 

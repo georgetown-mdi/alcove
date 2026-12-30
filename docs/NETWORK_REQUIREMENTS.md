@@ -10,7 +10,24 @@ Every link an Alcove deployment opens, by role. "Out" means the named party open
 
 Not documented for any role: the ports and transports of a direct (non-relayed) WebRTC path between the two parties, and whether a WebRTC exchange works on an IPv6-only network. What works behind an explicit HTTP proxy, or with only TCP 443 out, is in [Behind an HTTP proxy, or with only TCP 443 out](#behind-an-http-proxy-or-with-only-tcp-443-out). How a coordination-server certificate failure is reported when the connection went through a proxy is in [CLI.md](CLI.md#when-a-webrtc-exchange-does-not-connect).
 
-To hold the container's outbound traffic to these endpoints, see [Restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access). What to set on a network that intercepts TLS is in [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect).
+To restrict the container's outbound traffic for an SFTP or shared-folder exchange, see [Restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access); no tested allowlist for a WebRTC exchange is documented. What to set on a network that intercepts TLS is in [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect).
+
+## Installing and updating
+
+Getting Alcove, a newer release of it, or the means to check one opens these, all out on TCP 443.
+
+| Endpoint | Protocol and default port | Direction | What crosses it | Where configured |
+| -------- | ------------------------- | --------- | --------------- | ---------------- |
+| Docker Hub: `registry-1.docker.io`, `auth.docker.io`, `production.cloudfront.docker.com` | HTTPS, TCP 443 | Out | The container image, which the Windows setup scripts ask for here first, and the Helm chart | [Install and run](../site/guides/cli-install.md#install), [Installing with Helm](RUNNING_THE_CONTAINER.md#installing-with-helm) |
+| GitHub Container Registry: `ghcr.io`, `pkg-containers.githubusercontent.com` | HTTPS, TCP 443 | Out | The same image and chart, in place of Docker Hub | [Install and run](../site/guides/cli-install.md#install); for the setup scripts, `ALCOVE_IMAGE_REGISTRY` ([The image download is refused](../support/windows-network-filedrop/troubleshooting.md#the-image-download-is-refused)) |
+| GitHub: `github.com` | HTTPS, TCP 443 | Out | The native Windows installer, the Windows setup scripts, the release's other files, and the source for a tag check | [Installing on Windows without a container](NATIVE_INSTALL.md#for-your-account), [Get it and run it](../support/windows-network-filedrop/README.md#get-it-and-run-it), [Source integrity](VERIFYING_A_RELEASE.md#source-integrity) |
+| GitHub's API: `api.github.com` | HTTPS, TCP 443 | Out | The attestation `gh attestation verify` checks, and the maintainers' signing keys | [Build provenance](VERIFYING_A_RELEASE.md#build-provenance), [Source integrity](VERIFYING_A_RELEASE.md#source-integrity) |
+| Sigstore: `tuf-repo-cdn.sigstore.dev` | HTTPS, TCP 443 | Out | The trust root Cosign checks signatures against, unless `--trusted-root` names a file that holds it | [Verifying without internet access](VERIFYING_A_RELEASE.md#verifying-without-internet-access) |
+| The tools' own downloads: `www.docker.com`, `cli.github.com` | HTTPS, TCP 443 | Out | Docker Desktop and the GitHub CLI | [Install and run](../site/guides/cli-install.md#install), [Check the installer](NATIVE_INSTALL.md#check-the-installer) |
+
+The registries and GitHub send downloads on to further hosts of their own, listed in their own documents, so also allow a host your firewall or proxy log shows as refused. No host is listed here for Docker Engine, Podman, Cosign, or the Windows Subsystem for Linux that Docker Desktop asks to install.
+
+A machine without internet access can be given the files another way: [Verifying without internet access](VERIFYING_A_RELEASE.md#verifying-without-internet-access) says how to carry an image to it and check it there, though not how to load it into Docker, and the Windows setup scripts [do not use an image loaded from a file](../support/windows-network-filedrop/troubleshooting.md#an-image-file-from-your-partner-does-not-replace-the-download).
 
 ## CLI over SFTP
 

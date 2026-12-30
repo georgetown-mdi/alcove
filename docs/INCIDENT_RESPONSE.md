@@ -185,7 +185,7 @@ Open a draft GitHub security advisory from the repository's Security tab at the 
 
 ### Stop or roll back the pages
 
-The pages are rolled back, not stopped: no deploy path takes a Pages project offline, and the OpenTofu root refuses to remove one (`prevent_destroy`, [infra/hosted/README.md](../infra/hosted/README.md#what-it-describes)).
+The pages are rolled back, not stopped: no deploy path takes a Pages project offline, and the OpenTofu root refuses to remove one (`prevent_destroy`, [infra/hosted/README.md](../infra/hosted/README.md#what-this-root-declares)).
 
 After a deploy-token incident, rotate the token first ([Rotate a leaked credential](#rotate-a-leaked-credential)), then roll back and delete deployments as below.
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Applies the Kubernetes manifests docs/RUNNING_THE_CONTAINER.md hands the
-// operator to a
-// kind cluster and runs three exchanges and `alcove doctor mount` through them,
-// under the Pod Security "restricted" profile: once as the image's own user
-// (no runAsUser) and once as a random uid with gid 0, the way OpenShift's
-// restricted-v2 SCC starts a pod. Every pod, the fixtures' included, takes the
-// doc's hardened settings (hardeningGaps) and its emptyDir scratch volumes.
+// operator to a kind cluster and runs three exchanges and `alcove doctor mount`
+// through them, under the Pod Security "restricted" profile: once as the
+// image's own user (no runAsUser) and once as a random uid with gid 0, the way
+// OpenShift's restricted-v2 SCC starts a pod. Every pod, the fixtures'
+// included, takes the doc's hardened settings (hardeningGaps) and its emptyDir
+// scratch volumes.
 // Then the same two identities install the Helm chart in charts/alcove, run
 // three exchanges through it, and upgrade, uninstall and reinstall it around
 // the key claim (runChartPass), and read the mode the CLI reports for a
@@ -336,10 +336,9 @@ export function identityModeWarned(log) {
 
 /**
  * The failures in what the CLI reported reading the signing identity: from a
- * Secret mounted directly at defaultMode 0600,
- * docs/RUNNING_THE_CONTAINER.md states the
- * fsGroup ownership pass leaves it at 0640, which the CLI warns about; from
- * the chart's owner-only copy it must not warn.
+ * Secret mounted directly at defaultMode 0600, docs/RUNNING_THE_CONTAINER.md
+ * states the fsGroup ownership pass leaves it at 0640, which the CLI warns
+ * about; from the chart's owner-only copy it must not warn.
  */
 export function signingIdentityFailures({ direct, chart }) {
   const failures = [];
@@ -1031,10 +1030,10 @@ export function chartValues(image, operatorConfig, identity) {
 
 /**
  * One pass of the chart under one pod identity, in the order
- * docs/RUNNING_THE_CONTAINER.md
- * gives the operator: install, provision by upgrade, upgrade back to the
- * schedule. Then: an upgrade after a rotation leaves the key file as it was,
- * and `helm uninstall` leaves its claim, which a reinstall takes back.
+ * docs/RUNNING_THE_CONTAINER.md gives the operator: install, provision by
+ * upgrade, upgrade back to the schedule. Then: an upgrade after a rotation
+ * leaves the key file as it was, and `helm uninstall` leaves its claim, which a
+ * reinstall takes back.
  */
 async function runChartPass(kubectl, helm, image, pass) {
   const { namespace, identity, node } = pass;

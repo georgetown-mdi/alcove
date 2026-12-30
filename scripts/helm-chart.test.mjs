@@ -19,8 +19,9 @@ import { exampleManifests } from "./kubernetes-example-check.mjs";
 import { startRegistry } from "./lib/ociRegistry.mjs";
 
 // The Helm chart in charts/alcove against the manifests
-// docs/RUNNING_THE_CONTAINER.md prints: its defaults, given the values that fill the doc's placeholders,
-// render the doc's objects field for field, labels and annotations aside.
+// docs/RUNNING_THE_CONTAINER.md prints: its defaults, given the values that fill
+// the doc's placeholders, render the doc's objects field for field, labels and
+// annotations aside.
 //
 // It needs `helm`. Without it every rendering leg is skipped and says so --
 // the skip reporter names it -- rather than passing; static_checks.yaml
