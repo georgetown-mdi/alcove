@@ -92,9 +92,10 @@ jobs:
       # This scope diverges from the push filter in pages_deploy.yaml on test
       # sources: it uses the broad apps/web/** and packages/** globs so a
       # test-only PR (deleting or weakening assertions, or changing vitest
-      # config) still runs the full suite, including the library tests on the
-      # `exchange package`, `library packages` and `library corpus` legs, while the deploy filter omits the
+      # config) still runs the suite legs, while the deploy filter omits the
       # test/** trees. The two lists cannot be one because of that difference.
+      # The library legs narrow to what the change reaches (docs/TESTING.md,
+      # What a pull request runs of the library).
       #
       # packages/** is one glob so that a new library package is in scope
       # without an edit here. Of the rest: the web dev loop and suites run the

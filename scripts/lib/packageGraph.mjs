@@ -40,8 +40,10 @@ export function workspacePackages(root) {
  * The workspaces consuming each workspace package, by directory: those whose
  * `depends` reach it, directly or through another, and those whose
  * `developmentDepends` name it or one of these. A development dependency is
- * followed no further: a package's tests use it, and nothing that consumes the
- * package does.
+ * followed no further, so a package reached only through another's
+ * `src/testing` module, which can import one, is left out.
+ * scripts/lib/affectedLibraries.test.mjs refuses such an import by a library
+ * package's tests; no test covers the apps.
  */
 export function consumersOf(packages) {
   const byName = new Map(packages.map((pkg) => [pkg.name, pkg.dir]));
