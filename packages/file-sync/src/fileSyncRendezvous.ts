@@ -72,6 +72,7 @@ import {
 } from "./internal/fileSyncConstants.ts";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
+import { isMessageOf } from "./internal/interruptedRun.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
 import {
   getUpToNamedCount,
@@ -930,6 +931,10 @@ export interface RendezvousDeps {
     picked: { name: string; count: number } | undefined,
   ) => void;
   youngestOfSeveral: () => { name: string; count: number } | undefined;
+  // The partner whose run this one stopped in delete mode before the
+  // rendezvous, until forgotten at the first sign of a new run under its id.
+  stoppedPartnerId: () => string | undefined;
+  forgetStoppedPartner: () => void;
   resetSessionState: () => void;
   clearAbortMarker: () => void;
   writeAck: (dir: string, originalName: string) => Promise<string>;
@@ -1431,6 +1436,9 @@ export class FileSyncRendezvous {
       helloTempFiles.forEach((file) => ignored.add(file.name));
     }
 
+    const stoppedPartnerMessages = this.takeStoppedPartnerMessages(files);
+    stoppedPartnerMessages.forEach((file) => ignored.add(file.name));
+
     // All three classifications exclude `ignored`, kept symmetric with the two
     // filters below so a future `ignored` entry that could pass isPeerHelloName
     // is not silently reclassified.
@@ -1657,6 +1665,10 @@ export class FileSyncRendezvous {
       }
     }
 
+    await this.deleteStoppedPartnerMessages(
+      inboundPath,
+      stoppedPartnerMessages,
+    );
     await this.sweepOrphanedTemps(inboundPath, orphanedTempFiles, "");
     await this.sweepOrphanedTemps(
       outboundPath,
@@ -1781,6 +1793,51 @@ export class FileSyncRendezvous {
       unansweredHello,
       windowMs,
     };
+  }
+
+  // The messages in `files` of the partner whose run this one stopped before the
+  // rendezvous (docs/spec/FILE_SYNC_RUN.md, Clearing an interrupted run). A
+  // fixed peer_id returns under the same id, so a hello or joining sentinel of
+  // it ends this for the connection: a message is then a run's to read.
+  private takeStoppedPartnerMessages(files: FileInfo[]): FileInfo[] {
+    const { deps } = this;
+    const id = deps.stoppedPartnerId();
+    if (id === undefined) return [];
+    if (
+      files.some(
+        ({ name }) =>
+          peerIdFromControlName(name, "hello") === id ||
+          peerIdFromControlName(name, "joining") === id,
+      )
+    ) {
+      deps.forgetStoppedPartner();
+      return [];
+    }
+    return files.filter(({ name }) => isMessageOf(name, id));
+  }
+
+  // The folder's writer decides how many there are, so none is started once the
+  // run is closing or its wait for a partner is over. One that is left is
+  // deleted at the next listing.
+  private async deleteStoppedPartnerMessages(
+    inboundPath: string,
+    messages: FileInfo[],
+  ): Promise<void> {
+    const { deps } = this;
+    for (const { name } of messages) {
+      if (
+        deps.signal().aborted ||
+        Date.now() > deps.options().timeToLive!.getTime()
+      )
+        return;
+      deps
+        .log()
+        .debug(
+          `[${deps.id()}] deleting ${redactAndSanitizeForDisplay(name)}, ` +
+            "written by the partner whose run this one ended",
+        );
+      await deps.client().safeDelete(joinFileSyncPath(inboundPath, name));
+    }
   }
 
   // Deletes the orphaned temps the entry scan recognized, once entry is
@@ -2142,6 +2199,10 @@ export class FileSyncRendezvous {
         if (!fileNames.includes(fileName))
           deps.responsibleFiles.delete(fileName);
       });
+    await this.deleteStoppedPartnerMessages(
+      state.scope.inboundPath,
+      this.takeStoppedPartnerMessages(currentFiles),
+    );
     // In a shared directory a partner hello with this run's exact name cannot
     // be told from its own, so only a split scope counts that name.
     if (state.ignoredOwnPatternHello === undefined) {

@@ -491,6 +491,9 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   private startupIgnoredFiles = new Set<string>();
   private entryPeerHello: string | undefined;
   private youngestOfSeveral: { name: string; count: number } | undefined;
+  // The partner clearInterruptedRun stopped in delete mode, whose messages the
+  // rendezvous deletes until a hello or joining sentinel of that id appears.
+  private stoppedPartnerId: string | undefined;
   // The most recent `error` emitted with no listener, held for the next
   // receive (see emit).
   private bufferedError: unknown;
@@ -675,6 +678,10 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
         this.youngestOfSeveral = picked;
       },
       youngestOfSeveral: () => this.youngestOfSeveral,
+      stoppedPartnerId: () => this.stoppedPartnerId,
+      forgetStoppedPartner: () => {
+        this.stoppedPartnerId = undefined;
+      },
       resetSessionState: () => this.resetSessionState(),
       clearAbortMarker: () => this.abortMarker.clear(),
       writeAck: (dir, originalName) => this.writeAck(dir, originalName),
@@ -1330,6 +1337,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     this.config = undefined;
     this.versionsSelected = undefined;
     this.partnerStepWaitMs = undefined;
+    this.stoppedPartnerId = undefined;
     // Here, not in resetSessionState(), which resets only per-session send
     // state.
     this.abortMarker.clear();
@@ -1411,7 +1419,10 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
         wait: (ms) => this.wait(ms),
       },
       run,
-    );
+    ).then(({ outcome, stoppedPartnerId }) => {
+      this.stoppedPartnerId = stoppedPartnerId;
+      return outcome;
+    });
     // close() waits for this as it does for a rendezvous in flight.
     this.rendezvousInFlight = clearing.then(
       () => {},

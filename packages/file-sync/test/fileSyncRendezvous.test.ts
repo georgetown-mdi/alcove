@@ -864,6 +864,8 @@ function makeParty(
     },
     setYoungestOfSeveral: () => {},
     youngestOfSeveral: () => undefined,
+    stoppedPartnerId: () => undefined,
+    forgetStoppedPartner: () => {},
     resetSessionState: () => {
       state.resetCount += 1;
     },
