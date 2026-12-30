@@ -166,7 +166,7 @@ A kept record stays until a later run has cleared it and takes its place. A clea
 
 These keep the report they had:
 
-- The inviting side: the web app's inviter, and an online `alcove invite`. An `alcove exchange` from a key file does not know which side it is on over SFTP, so it gives the accepting side's report on either.
+- The inviting side: the web app's inviter, and an online `alcove invite`. An `alcove exchange` does not know which side it is on over SFTP, whether its shared secret is in a key file or a Vault `key_store`, so it gives the accepting side's report on either.
 - A check that fails on the partner's own side, and every other channel. A copy of the secret that is behind has a report of its own.
 - A run in the console, which says not to retry, although the line the CLI logs for the same run says to run again: the CLI's `error` event names only the cause, `partner-not-verified` ([CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)).
 - A partner past its key exchange. The web app reports the refused unencrypted message as a failed partner check and asks for a new invitation, although the clearing side waits on the same one.
