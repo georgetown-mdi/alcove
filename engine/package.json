@@ -24,9 +24,7 @@
     "npm": ">=11.16.0"
   },
   "scripts": {
-    "build": "npm run build:psi",
-    "build:psi": "bash private_set_intersection/javascript/scripts/build-psi-wasm.sh && npm run build:copy",
-    "build:copy": "bash private_set_intersection/javascript/scripts/build-copy.sh",
+    "build": "bash private_set_intersection/javascript/scripts/build-psi-wasm.sh",
     "postbuild": "node private_set_intersection/javascript/version.mjs",
     "prerollup": "bash private_set_intersection/javascript/scripts/prerollup.sh",
     "rollup": "NODE_OPTIONS=--max_old_space_size=16384 rollup -c",
@@ -34,7 +32,7 @@
     "prepublishOnly": "echo 'Please run \"npm run publish\" instead' && exit 1",
     "publish:test": "npm --dry-run publish --access=public private_set_intersection/javascript/dist/openmined-psi.js-*.tgz",
     "publish": "npm publish --access=public private_set_intersection/javascript/dist/openmined-psi.js-*.tgz",
-    "clean": "bazel clean --expunge && rm -rf private_set_intersection/javascript/bin/* && rm -rf private_set_intersection/javascript/tsc-out/* && rm -rf private_set_intersection/javascript/dist/*",
+    "clean": "rm -rf build-native build-wasm && bazel clean --expunge && rm -rf private_set_intersection/javascript/bin/* && rm -rf private_set_intersection/javascript/tsc-out/* && rm -rf private_set_intersection/javascript/dist/*",
     "compile": "tsc",
     "format": "prettier --write private_set_intersection/javascript/src",
     "test": "jest private_set_intersection/javascript/src/",

@@ -26,9 +26,9 @@ to both unless it says otherwise.
   libraries it needs, baked into the image at `/ms-playwright`
   (`PLAYWRIGHT_BROWSERS_PATH`) from the playwright version `package-lock.json`
   pins. See [Playwright and the baked browser](#playwright-and-the-baked-browser).
-- **The PSI engine's build toolchain**: bazelisk (installed as `bazel`), a Java
-  runtime, clang-format 20, and the emsdk toolchain archive, at CI's versions, so
-  `engine/` builds and tests in the container. See
+- **The PSI engine's build toolchain**: CMake, bazelisk (installed as `bazel`), a
+  Java runtime, clang-format 20, and the emsdk toolchain archive, so `engine/`
+  builds and tests in the container. See
   [Building the engine](#building-the-engine).
 - An **egress firewall** (`init-firewall.sh`) and a loopback CONNECT proxy
   (`init-egress-proxy.sh`), both applied on start; every `ssh` connection goes
@@ -503,13 +503,18 @@ the commands `.github/workflows/psi_engine.yaml` runs
 work, because apt runs over plain HTTP and neither egress lane admits port 80,
 so nothing can be installed in a started container.
 
-**In the image**, at CI's versions:
+CI builds and tests the engine with CMake, and builds the tarball it releases with
+Bazel, so the container carries both.
 
+**In the image**:
+
+- **CMake** (`cmake`), whatever version Debian bookworm carries (3.25.1), which is
+  the oldest `engine/CMakeLists.txt` accepts.
 - **bazelisk 1.28.1**, installed as `bazel` and as `bazelisk` in
   `/usr/local/bin`, from the GitHub release, its sha256 pinned in the
   Dockerfile. It runs the Bazel release `engine/.bazelversion` names.
-  `engine/package.json` also installs its own bazelisk, which the npm scripts
-  call.
+  `engine/package.json` also installs its own bazelisk, which `npm run clean`
+  calls.
 - **A Java runtime** (`default-jre-headless`): the WebAssembly link runs the
   closure compiler's Java build on linux-arm64.
 - **clang-format 20**, the major CI's lint runs. Debian bookworm carries only 14,
@@ -524,11 +529,17 @@ so nothing can be installed in a started container.
   as Bazel's `--distdir`, which Bazel reads ahead of `engine/.bazelrc`, so CI
   and the engine's files are unchanged. Bazel takes the archive by the URL's
   file name and checks it against the sha256 the emsdk module declares, so the
-  build fetches nothing for it.
+  build fetches nothing for it. The CMake build finds the same archive through a
+  link in `/usr/local/share/alcove-engine-tools`, the folder `ENGINE_TOOLS` names:
+  `engine/tools/fetch-toolchain.sh` checks the archive against its own pinned
+  sha256 and unpacks it there on the first WebAssembly build.
 
 **On the egress lane.** Bazel fetches module metadata, its own release, source
 archives and the emsdk toolchain. GitHub, the npm registry and `nodejs.org`
-answer on the IP allowlist, direct. Two hosts need the proxy lane, and are on
+answer on the IP allowlist, direct. The CMake build fetches its sources from GitHub
+and the npm registry alone. `ziglang.org`, which `fetch-toolchain.sh zig` downloads
+from, is not admitted, so the Linux prebuilds' compiler is CI's. For Bazel, two
+hosts need the proxy lane, and are on
 `.devcontainer/egress-allowlist`:
 
 | Host | What Bazel fetches from it |
@@ -555,8 +566,11 @@ Frictions:
 
 - **The first build is long and large.** On linux-arm64 in a container capped at
   four CPUs and 10 GB, with `--jobs=4`, the cold C++ tests took about 5 minutes,
-  the WebAssembly build 10, and the native addon 5. An earlier measurement of the
-  same build put peak memory at 3.6 to 5.2 GB.
+  the WebAssembly build 10, and the native addon 5 with Bazel. An earlier
+  measurement of the same build put peak memory at 3.6 to 5.2 GB. With CMake at
+  four jobs, the native addon and the C++ tests took about 2 minutes and the
+  first WebAssembly build, which unpacks Emscripten and builds its system
+  libraries, 6 and a half.
 - **Bazel's caches live in the container's own layer** (`~/.cache`), so a
   rebuilt container fetches and compiles again.
 - **`engine/node_modules` is in the bind-mounted workspace**, so an `npm ci`
@@ -566,9 +580,10 @@ Frictions:
   rebuild.** The baked archive serves one emsdk version, so the Dockerfile's
   `EMSDK_VERSION`, `EMSDK_COMMIT`, `EMSDK_RELEASE_HASH` and two sha256 values move
   in the same pull request, from that version's entry in `bazel/revisions.bzl` at
-  the emsdk commit `engine/MODULE.bazel` pins. `scripts/emsdk-pin.test.mjs` fails
-  until the version and commit agree. Until the container is rebuilt, a
-  WebAssembly build fails at the firewall when Bazel tries to fetch the new
+  the emsdk commit `engine/MODULE.bazel` pins, as do the values in
+  `engine/tools/fetch-toolchain.sh`. `scripts/emsdk-pin.test.mjs` fails until they
+  agree. Until the container is rebuilt, a
+  WebAssembly build fails at the firewall when it tries to fetch the new
   archive from `storage.googleapis.com`.
 - **A WebAssembly or native build that fetches a new host fails** at the lane's
   403 until the host is on the allowlist and the image is rebuilt, the same as

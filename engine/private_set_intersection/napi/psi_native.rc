@@ -3,7 +3,7 @@
 // NOTICE, for the Alcove project's own work; FileDescription and Comments name
 // the library it is based on. psi_engine_build.yaml compiles this file, passes
 // it to the addon's link, and writes psi_native_version.h from the version in
-// engine/package.json.
+// engine/package.json; tools/addon.cmake does the same in the CMake build.
 #include <winver.h>
 #include "psi_native_version.h"
 

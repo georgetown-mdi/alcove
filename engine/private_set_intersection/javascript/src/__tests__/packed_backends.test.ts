@@ -19,15 +19,12 @@ import psi from 'psi_wasm_node'
 
 // The typed packed API on both backends: the WebAssembly module against the
 // P-384 known answers, and the native addon against the module, byte for
-// byte. The addon is PSI_NATIVE_ADDON, else the Bazel output of
-// //private_set_intersection/napi:addon; without one the native half is
-// skipped, unless PSI_REQUIRE_NATIVE is set, when it fails.
+// byte. The addon is PSI_NATIVE_ADDON, else the one CMake builds in
+// engine/build-native; without one the native half is skipped, unless
+// PSI_REQUIRE_NATIVE is set, when it fails.
 const nativeAddonPath =
   process.env.PSI_NATIVE_ADDON ??
-  path.resolve(
-    __dirname,
-    '../../../../bazel-bin/private_set_intersection/napi/psi_native.node'
-  )
+  path.resolve(__dirname, '../../../../build-native/psi_native.node')
 const nativeEnabled =
   fs.existsSync(nativeAddonPath) || !!process.env.PSI_REQUIRE_NATIVE
 const withNative = nativeEnabled ? test : test.skip
