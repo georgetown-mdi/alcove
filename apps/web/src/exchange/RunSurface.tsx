@@ -67,11 +67,13 @@ export const BROWSER_RUN_KEEP_OPEN_BODY =
  * The keep-open callout body while the inviter's browser waits for the
  * partner: the deadline the wait actually runs to, once it is listening, and
  * what closing or reloading the tab does to the invitation. `resumable` is
- * whether a reload offers the invitation back.
+ * whether a reload offers the invitation back, and `asksPassword` whether it
+ * then asks for the SFTP password as well as the file.
  */
 export function browserListeningBody(
   listeningUntil: Date | undefined,
   resumable: boolean,
+  asksPassword = false,
 ): string {
   const wait =
     listeningUntil === undefined
@@ -79,8 +81,9 @@ export function browserListeningBody(
       : `This page waits until ${timeOfDayLabel(listeningUntil)} for your ` +
         "partner to connect.";
   const leave = resumable
-    ? "Closing the tab cancels the invitation; if you reload, choose your " +
-      "file again to keep waiting."
+    ? "Closing the tab cancels the invitation; if you reload, " +
+      (asksPassword ? "enter your SFTP password and " : "") +
+      "choose your file again to keep waiting."
     : "Closing the tab cancels the invitation; reloading starts over.";
   return `${wait} ${leave}`;
 }

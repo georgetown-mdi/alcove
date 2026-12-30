@@ -35,6 +35,13 @@ export const CHANGE_SFTP_CONNECTION_INVITER_BODY =
   "stops working, and you go back to Review & create with your choices " +
   "kept. Send your partner the new invitation.";
 
+/** {@link CHANGE_SFTP_CONNECTION_INVITER_BODY} for a run waiting again after a
+ * reload, which kept none of the steps. */
+export const CHANGE_SFTP_CONNECTION_RESUMED_BODY =
+  "Changing the SFTP connection replaces this invitation: its link " +
+  "stops working, and you go back to the first step to set up the exchange " +
+  "again. Send your partner the new invitation.";
+
 /**
  * The inviter's run section in the web app: {@link InviterExchangeSection} with
  * the run this browser conducts, the message and relay check beside its
@@ -96,7 +103,11 @@ export function WebInviterExchangeSection({
       runNotice={serverRefusalNotice}
       keepOpen={[
         waiting
-          ? browserListeningBody(listeningUntil, resumableAfterReload)
+          ? browserListeningBody(
+              listeningUntil,
+              resumableAfterReload,
+              runSecret?.kind === "sftp-password",
+            )
           : BROWSER_RUN_KEEP_OPEN_BODY,
       ]}
       failureLead={
@@ -125,7 +136,11 @@ export function WebInviterExchangeSection({
       failureEnd={
         connectionCanResolve && (
           <>
-            <p>{CHANGE_SFTP_CONNECTION_INVITER_BODY}</p>
+            <p>
+              {resumed === true
+                ? CHANGE_SFTP_CONNECTION_RESUMED_BODY
+                : CHANGE_SFTP_CONNECTION_INVITER_BODY}
+            </p>
             <FailureRecoveryButton
               label={CHANGE_SFTP_CONNECTION_LABEL}
               onAct={section.onStartOver}

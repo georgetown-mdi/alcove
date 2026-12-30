@@ -139,6 +139,8 @@ A `peer_id` with no field writes the same hello name on every run, so a schedule
 
 **Limit -- an ack from any writer.** A hello counts as answered when an ack of it under any non-empty id is listed, so a party that can write to the folder can make a waiting partner's hello read as answered at entry, and the run ignores it and waits out its peer timeout. Write access to the folder already lets a party stop an exchange by removing its files.
 
+A run that knows the id of its own interrupted run answers that run's hello itself, so the scan ignores it at any age ([Clearing an interrupted run](FILE_SYNC_RUN.md#clearing-an-interrupted-run)).
+
 ## Per-run peer id
 
 A `peer_id` may hold fields filled in each time the connection opens, giving each run its own id for a transfer system that never passes a file name twice (operator reference: [EXCHANGE_REFERENCE.md](../EXCHANGE_REFERENCE.md#fields-in-peer_id)). The grammar and expansion are `packages/connection-settings/src/peerIdTemplate.ts`. A `peer_id` with no `%` is used as written, exactly as without this section.

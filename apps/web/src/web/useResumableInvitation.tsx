@@ -8,6 +8,8 @@ import {
   usePendingInvitationRecord,
 } from "@exchange/pendingInvitation";
 
+import { useHostedSftpRun } from "@exchange/hostedSftpRun";
+
 import {
   ResumeInvitationDropped,
   ResumeInvitationElsewhere,
@@ -59,6 +61,12 @@ export function useResumableInvitation({
   // The API token of the TURN key a kept invitation names, typed again: the
   // kept entry holds the key id alone.
   const [resumeTurnToken, setResumeTurnToken] = useState("");
+  // The sign-in of a kept SFTP invitation: the kept entry holds no password.
+  const hostedSftp = useHostedSftpRun();
+  const dropSecrets = () => {
+    setResumeTurnToken("");
+    hostedSftp.setPassword("");
+  };
   useEffect(() => {
     if (!offered) return;
     let cancelled = false;
@@ -84,7 +92,7 @@ export function useResumableInvitation({
     setPending(undefined);
     setPendingElsewhere(false);
     setPendingDropped(false);
-    setResumeTurnToken("");
+    dropSecrets();
   }, [invitation]);
   usePendingInvitationRecord(record);
 
@@ -100,13 +108,16 @@ export function useResumableInvitation({
               pending={pending}
               turnToken={resumeTurnToken}
               onTurnTokenChange={setResumeTurnToken}
-              onResume={(resumedOne, signer) =>
-                setResumed({ invitation: resumedOne, pending, signer })
-              }
+              sftpPassword={hostedSftp.password}
+              onSftpPasswordChange={hostedSftp.setPassword}
+              onResume={(resumedOne, signer) => {
+                hostedSftp.commit(pending.hostedSftp);
+                setResumed({ invitation: resumedOne, pending, signer });
+              }}
               onDiscard={() => {
                 clearPendingInvitation();
                 setPending(undefined);
-                setResumeTurnToken("");
+                dropSecrets();
                 setDiscarded(true);
               }}
             />
@@ -131,11 +142,13 @@ export function useResumableInvitation({
           {...(resumed.signer !== undefined ? { signer: resumed.signer } : {})}
           turnToken={resumeTurnToken}
           onTurnTokenChange={setResumeTurnToken}
+          {...(resumed.pending.hostedSftp !== undefined ? { hostedSftp } : {})}
           onLeave={() => {
             clearPendingInvitation();
             setPending(undefined);
             setResumed(undefined);
-            setResumeTurnToken("");
+            hostedSftp.commit(undefined);
+            dropSecrets();
           }}
         />
       ),

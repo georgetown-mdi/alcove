@@ -21,6 +21,7 @@ import {
 } from "@alcove/file-sync/fileSyncNames";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import { KEY_EXCHANGE_ABORT } from "@alcove/connection/keyExchangeAbort";
 import { deriveAbortToken } from "@alcove/session/auth";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
@@ -73,7 +74,55 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   /** Called before the wait when the run ignores a file of the partner's for
    * its age and has no other to meet. */
   onPartnerFileTooOld?: () => void;
+  /** Where the page keeps its run, so that what one left when a reload or a
+   * lost connection cut it is cleared before the next meets the partner. */
+  runRecord?: SftpRunRecord;
+  /** Called where the interrupted run had met the partner, whose own run was
+   * therefore ended. */
+  onPartnerRunEnded?: () => void;
 };
+
+/** What a page keeps of its SFTP run, for the next one on the same
+ * invitation. */
+export interface SftpRunRecord {
+  /** The last run on the invitation that may have left files on the server, or
+   * a partner waiting for it: its id, and that of the partner it met. */
+  interrupted: () => { id: string; partnerId?: string } | undefined;
+  /** Takes a run's id before it writes its first file. */
+  began: (id: string) => void;
+  partnerMet: (id: string, partnerId: string) => void;
+  /** Takes the id of a run whose close found nothing left to clear. */
+  nothingLeft: (id: string) => void;
+  /** Takes a promise that settles once a connection opened on the record has
+   * closed, whose close may still write and drop the record. */
+  opened: (closed: Promise<void>) => void;
+  /** Settles once every connection opened on the record has closed. */
+  earlierClosed: () => Promise<void>;
+}
+
+/** A connection whose `closed` settles once its close has: the message bridge
+ * can start a second close beside the first, and the later to end counts. */
+class RunFileSyncConnection extends FileSyncConnection {
+  readonly closed: Promise<void>;
+  private settleClosed: () => void = () => {};
+  private closesUnderWay = 0;
+
+  constructor(...args: ConstructorParameters<typeof FileSyncConnection>) {
+    super(...args);
+    this.closed = new Promise((resolve) => {
+      this.settleClosed = resolve;
+    });
+  }
+
+  override async close(): Promise<void> {
+    this.closesUnderWay++;
+    try {
+      await super.close();
+    } finally {
+      if (--this.closesUnderWay === 0) this.settleClosed();
+    }
+  }
+}
 
 function partnerRole(role: HandshakeRole): HandshakeRole {
   return role === "initiator" ? "responder" : "initiator";
@@ -138,17 +187,29 @@ function folderErrorFor(
 export async function openSftpRunConnection(
   options: SftpRunConnectionOptions,
 ): Promise<RunConnection> {
-  const { connection, signal, meetYoungestPartnerHello, onPartnerFileTooOld } =
-    options;
+  const {
+    connection,
+    signal,
+    meetYoungestPartnerHello,
+    onPartnerFileTooOld,
+    runRecord,
+    onPartnerRunEnded,
+  } = options;
   signal.throwIfAborted();
   const transport = transportFor(options);
-  const fileSync = new FileSyncConnection(transport, {
+  const fileSync: RunFileSyncConnection = new RunFileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,
     ...(meetYoungestPartnerHello !== undefined && { meetYoungestPartnerHello }),
     ...(onPartnerFileTooOld !== undefined && {
       onPartnerHelloTooOld: onPartnerFileTooOld,
     }),
+    ...(runRecord !== undefined && {
+      onPartnerMet: (partnerId) => runRecord.partnerMet(fileSync.id, partnerId),
+      onNothingLeftToClear: () => runRecord.nothingLeft(fileSync.id),
+    }),
   });
+
+  runRecord?.opened(fileSync.closed);
 
   let abandoning: Promise<void> | undefined;
   // close() ends the transport only once the connect has succeeded, so a
@@ -167,6 +228,16 @@ export async function openSftpRunConnection(
   signal.addEventListener("abort", onAbort, { once: true });
   try {
     await fileSync.open(connection);
+    const interrupted = runRecord?.interrupted();
+    if (interrupted !== undefined) {
+      const outcome = await fileSync.clearInterruptedRun({
+        ...interrupted,
+        stopMessage: KEY_EXCHANGE_ABORT,
+      });
+      signal.throwIfAborted();
+      if (outcome === "partner-stopped") onPartnerRunEnded?.();
+    }
+    runRecord?.began(fileSync.id);
     await fileSync.synchronize();
     signal.throwIfAborted();
     const handshakeRole = fileSync.handshakeRole;

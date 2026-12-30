@@ -159,8 +159,8 @@ Where the exchange uses a WebSocket relay, **Check relays** shows whether each W
 The page waits for your partner, 10 minutes with **Live, in this browser** and up to 1 hour with **Over SFTP, in this browser**, and shows the time it stops, as "This page waits until 10:24 AM for your partner to connect".
 If your partner has not connected by then, the page shows **Your partner did not connect**. Agree on a time, then choose **Keep waiting** to listen again.
 Once the invitation has expired, choose **Start over with a fresh invitation** and send the new one.
-If you reload the page with **Live, in this browser**, it shows **Your invitation is still open**: choose **Choose file again** and pick the same file to keep waiting.
-With **Over SFTP, in this browser**, a reload ends the wait, and the page does not offer the invitation again: create a new one and send it.
+If you reload the page, it shows **Your invitation is still open**: choose **Choose file again** and pick the same file to keep waiting.
+With **Over SFTP, in this browser**, enter your SFTP password first; the page does not keep it. If your partner had already started, the page tells you to ask them to start again with the same invitation, even if their app says to get a new one.
 
 The exchange starts when your partner chooses **Start exchange**.
 

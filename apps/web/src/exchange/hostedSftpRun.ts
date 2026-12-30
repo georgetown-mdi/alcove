@@ -10,11 +10,15 @@ import { useState } from "react";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 
-import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
+import {
+  PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_RUN_NOTICE,
+} from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
 import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
+import { untilAborted } from "@psi/untilAborted";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
@@ -26,6 +30,7 @@ import type { ReactElement } from "react";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
+import type { SftpRunRecord } from "@psi/transport/sftpRunConnection";
 
 /** What a confirmed server key is kept for. */
 export interface ConfirmedHostKeyScope {
@@ -148,13 +153,8 @@ export type CommittedHostedSftp = Pick<
   "connection" | "relayUrl"
 >;
 
-/**
- * A page's hosted SFTP run: the password typed for it, this browser's SFTP
- * relay setting, and what the run was started on. The password is kept only
- * in this state and dropped when the run ends, so a retry asks for it again;
- * the run reads it each time it starts.
- */
-export function useHostedSftpRun(): {
+/** What {@link useHostedSftpRun} holds of a page's hosted SFTP run. */
+export interface HostedSftpRunState {
   password: string;
   setPassword: (password: string) => void;
   /** This browser's own SFTP relay setting, followed as the page changes it. */
@@ -170,7 +170,15 @@ export function useHostedSftpRun(): {
   signedIn: SFTPConnectionConfig | undefined;
   hostKeyDialog: ReactElement;
   serverRefusalNotice: ReactElement;
-} {
+}
+
+/**
+ * A page's hosted SFTP run: the password typed for it, this browser's SFTP
+ * relay setting, and what the run was started on. The password is kept only
+ * in this state and dropped when the run ends, so a retry asks for it again;
+ * the run reads it each time it starts.
+ */
+export function useHostedSftpRun(): HostedSftpRunState {
   const [password, setPassword] = useState("");
   const [ownRelay, setOwnRelay] = useState(readSftpRelaySetting);
   const [committed, setCommitted] = useState<CommittedHostedSftp>();
@@ -215,6 +223,8 @@ export interface HostedSftpRunOptions {
   /** This run accepts the invitation, so it meets the inviter's waiting file
    * however old it is. */
   accepting?: boolean;
+  /** Where the page keeps this run, so that a reload can wait again. */
+  runRecord?: SftpRunRecord;
 }
 
 /**
@@ -224,7 +234,9 @@ export interface HostedSftpRunOptions {
  * meet the partner in the exchange's folders. The wait for the partner ends at
  * the file-sync peer wait or the invitation's expiry, whichever is first. A
  * server that refuses the relay's connection at either dial is tried again
- * (`serverRefusalRetry`). The SSH client loads here, on the first SFTP run.
+ * (`serverRefusalRetry`). With a `runRecord`, it first waits for the close of
+ * the run before it, which shows its failure while its close still writes to
+ * the folder. The SSH client loads here, on the first SFTP run.
  *
  * @throws {InvitationExpiresBeforeSignInError} in place of a dial that would
  *   start at or after the invitation's expiry.
@@ -232,8 +244,16 @@ export interface HostedSftpRunOptions {
 export async function openHostedSftpRun(
   hosted: HostedSftpRun,
   invitation: { basis: object; expires: string | undefined },
-  { signal, onRunNotice, onWaitUntil, accepting }: HostedSftpRunOptions,
+  {
+    signal,
+    onRunNotice,
+    onWaitUntil,
+    accepting,
+    runRecord,
+  }: HostedSftpRunOptions,
 ): Promise<RunConnection> {
+  if (runRecord !== undefined)
+    await untilAborted(runRecord.earlierClosed(), signal);
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("@psi/transport/sftpRunConnection");
   const endpoint = { relayUrl: hosted.relayUrl, password: hosted.password };
@@ -287,6 +307,8 @@ export async function openHostedSftpRun(
       signal,
       meetYoungestPartnerHello: accepting === true,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
+      ...(runRecord !== undefined && { runRecord }),
+      onPartnerRunEnded: () => onRunNotice(PARTNER_RUN_ENDED_RUN_NOTICE),
     });
   });
   hosted.onSignedIn?.(connection);

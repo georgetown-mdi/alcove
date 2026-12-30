@@ -4,7 +4,7 @@ title: "File-sync phases, timing and errors"
 
 # File-sync phases, timing and errors
 
-This document specifies how a run of the file-sync transport goes: the phases and the directory contents legal in each, the session lifetime across an idle boundary, the poll interval and step pace, the error taxonomy, the SFTP rename retry, writing without renaming, the wait through a partner's PSI step, and the sender-side attribution of peer silence.
+This document specifies how a run of the file-sync transport goes: the phases and the directory contents legal in each, the session lifetime across an idle boundary, the clearing of an interrupted run, the poll interval and step pace, the error taxonomy, the SFTP rename retry, writing without renaming, the wait through a partner's PSI step, and the sender-side attribution of peer silence.
 It is part of the file-sync transport state model. The filename grammar, the five enforcement sites that a site number here refers to, the invariants and the preconditions are in [FILE_SYNC.md](FILE_SYNC.md). It does not cover the modes the two parties choose (see [FILE_SYNC_MODES.md](FILE_SYNC_MODES.md)) or the memory bounds of a round (see [FILE_SYNC_MEMORY.md](FILE_SYNC_MEMORY.md)).
 Intended readers are developers and designers.
 
@@ -133,6 +133,58 @@ A run that read its partner's abort marker does not drain either: the token show
 `close()` ends the transport last, after `cleanup()`. That wait is bounded on the same terms as the drain and for the same reason, by `CONNECTION_CLOSE_TIMEOUT_MS` (30s) applied as `min(CONNECTION_CLOSE_TIMEOUT_MS, inactivity_timeout_ms)`, internal-only rather than a config setting. It bounds `@alcove/file-sync`'s **wait** for a transport it does not own, not the connection itself -- abandoning the wait closes nothing -- so a transport holding a session is obliged to bound its own close and close from its own side (`FileTransportClient.end`); the SFTP channel's forced close is specified in [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-connections-terminal-close). A rejection is logged at debug and teardown proceeds, so a transport that cannot finish closing never changes what the run produced or reported.
 
 Above those waits sits the run's own teardown ceiling, **3 min** on both file-based channels: the point at which a finished CLI run stops waiting for its transport to close, whatever is still running beneath. It is above the rendezvous settle (30 s), the drain (60 s), and the transport close (30 s) together, with the SFTP adapter's own client-close, forced-close and deferred-cleanup drains smaller again, so reaching it means a close overran every bound beneath it. Reaching it stops the wait and reports it on the operator log, and changes no exit code; where that close sits against the run's terminal event, and the budget within which the process then returns, are in [CLI_EVENTS.md](CLI_EVENTS.md#terminal-event-guarantees) and [WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#budgets).
+
+## Clearing an interrupted run
+
+A process that ends without `close()`, or whose session is lost for good before `close()` can delete, leaves its files in the directory, and a partner that met it goes on waiting for it. A run that knows the id of this party's interrupted run can clear both before its own rendezvous: `FileSyncConnection.clearInterruptedRun` ([interruptedRun.ts](../../packages/file-sync/src/internal/interruptedRun.ts)), called between `open()` and `synchronize()`. The hosted inviter calls it where it runs an SFTP invitation again, on the same page or after a reload, and still holds a record of the last run; no other run does.
+
+**When a run is recorded.** The record is the run's id, taken before its first write, and the partner's, taken as the rendezvous commits it (`onPartnerMet`). `close()` decides whether it is dropped (`onNothingLeftToClear`), whatever ended the run:
+
+| ending | record |
+| --- | --- |
+| `close()` lists the outbound directory after its deletions, as after any failure or a stop by the operator over a working session. No file the run named is there, its abort marker excepted, and no partner is left untold: the run met none, this run's abort or abort marker was written, the partner's marker was verified, or no message of the partner's is there | dropped |
+| delete mode, partner met, none of those | kept |
+| the session is lost, the listing fails or passes its bound (30 s, or `inactivity_timeout_ms` if shorter), or a file of the run's is still listed | kept |
+| the rendezvous does not settle within its bound, or a send or a write has not settled when `close()` comes to list | kept |
+| retain mode, partner met: the files stay by design, so the partner decides. This run's abort or abort marker was written, or the partner's marker was verified | dropped |
+| retain mode, partner met, none of those | kept |
+| the page closes or reloads before `close()` ends | kept |
+
+A partner left untold shows in delete mode only by a message that this run did not read. One that has written none goes on waiting for the run that ended, and waits out its `inactivity_timeout_ms`.
+
+A failed run's page offers **Try again** while `close()` can still be deleting, so the next run on the invitation waits for that `close()` to settle before it opens a session or reads the record. The wait can be cancelled as any wait of the run can. A reload has no `close()` to wait for.
+
+A kept record stays until a later run has cleared it and takes its place. A clearing that fails, one that cannot delete a file of the interrupted run's or that outlasts its bound included, ends the new run and keeps the record.
+
+**Whose files.** Clearing reads the names in the directory and acts only on files named by the interrupted run's id, and on the hello and messages of one other party, its messages being those named by its id and then only digits, or a timestamp, `<NNN>` and digits. That party is the recorded partner. With no partner recorded it is, in retain mode, the writer of the hello's acknowledgment. In delete mode it is the other id of a lock that names the interrupted run, and with no such lock, the only other party whose hello or joining sentinel stands in the directory. That last party is taken as the partner without proof: a partner that joined has deleted the interrupted run's hello and left only its own, which names no other party, so a stranger's hello standing alone reads the same, and once something deletes the stop message the stranger's messages are deleted as the partner's.
+
+**How long.** The bound is `TERMINAL_FRAME_DRAIN_TIMEOUT_MS` (60 s), or `inactivity_timeout_ms` if shorter, for the whole clearing in retain mode, and twice that in delete mode. Every file operation is checked against it before it starts, however many files the directory holds: one that would start later is refused and the clearing fails, with an error that says to try again and, if it recurs, to remove the files the earlier run left. An operation under way when the bound passes is let finish, up to the transport's own limit for one operation, and where it was the write of a temporary file, one deletion of that file follows. A wait on the partner that reaches its end is not a failure.
+
+**The stop message.** A partner is ended by a stop message: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
+
+**Delete mode.**
+
+1. The interrupted run's hello alone, with no partner's id known: the hello is deleted. A partner that joined since the listing has deleted it, and step 2 applies where its id is now known. With no file of the interrupted run's and no partner's id, nothing is written.
+2. Otherwise this party's unread messages are deleted and the stop message is written as `<id>-<bytes>.json`. The run waits for the partner to delete it until half of the clearing's bound has passed.
+3. The interrupted run's remaining files, the stop message among them, are deleted.
+4. Where the stop message was read, that partner's messages are deleted unread, since the partner writes its own abort, and closes, only once the message before is consumed. This ends when that partner's files are gone, or at the clearing's bound; it is skipped where the partner's id is not known. A hello first listed after the stop message was read is a new run's and is left.
+
+**Retain mode.** Nothing is deleted.
+
+1. A hello nobody answered is acknowledged under its own writer's id, so it counts as [answered](FILE_SYNC_MODES.md#reusing-a-retain-mode-directory) and every later scan ignores it.
+2. For an answered one, the partner's hello is acknowledged if it was not, and the stop message takes the interrupted run's next `<NNN>`. The run then acknowledges each message of the partner's until the partner has acknowledged the stop message and at least one message of the partner's is acknowledged, or the clearing's bound passes. The partner's abort is gated on the acknowledgment of the message before it: without that, its run waits out its `inactivity_timeout_ms`.
+
+The interrupted run was in lock rendezvous where it deleted files; lockless rendezvous without retain mode is refused.
+
+**Stated limits.** A partner that does not list the directory while the clearing waits for it does not read the stop message in delete mode, and waits out its own `inactivity_timeout_ms`; in retain mode the message stays for it. A partner run started while the stop message is in the directory is refused at entry in delete mode. Where the interrupted run's partner has already ended, the new run waits that wait out before it listens. A process interrupted again while clearing leaves its stop message, which the next clearing deletes in delete mode; in retain mode that clearing writes another, and waits out the bound where the partner has already stopped. That wait also follows a retain-mode run that the partner's key exchange abort ended, since `close()` does not know of it.
+
+In delete mode the partner's id can be unknown: the run was cut before it committed the rendezvous, and the directory holds no lock of its or the hellos of several writers. Clearing then deletes nothing of anyone else's. A partner whose abort waits on its unread message waits out its `inactivity_timeout_ms`, and the new run is refused at entry while that message is there. Where the interrupted run's hello also stands alone, the partner is not told at all.
+
+A partner counts as told once this run's abort or abort marker is written, whether or not it was read. In delete mode, a partner that has stopped reading the directory by then leaves its last message there, and the next run is refused at entry while that message is there.
+
+A temporary file (`temp-<uuid>.tmp`) that a lost session left names no run, so clearing leaves it; no run reads one. A record is gone with the entry that holds it: after the operator discards or replaces the invitation, or it expires, files that a lost session left stay, and a run on a new invitation in the same directory can meet the old hello.
+
+**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an invitation over SFTP offered back after a reload"); the page's record, `apps/web/test/unit/psi/browserSsh/sftpRunConnectionInterruptedRun.test.ts`; the wait for an earlier `close()`, `apps/web/test/unit/exchange/hostedSftpRunRetry.test.ts`.
 
 ## Session lifetime across an idle boundary
 

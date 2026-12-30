@@ -30,16 +30,24 @@ import {
   PENDING_INVITATION_DROPPED_KEY,
   PENDING_INVITATION_STORAGE_KEY,
 } from "./pendingInvitationKey";
+import {
+  hostedSftpOfKept,
+  sftpFieldsToKeep,
+  storedSftpOf,
+} from "./pendingInvitationSftp";
 import { fileReadFailureMessage } from "./fileReadFailure";
 
 import type {
   Metadata,
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
+import type { StoredSftp, StoredSftpRun } from "./pendingInvitationSftp";
+import type { CommittedHostedSftp } from "./hostedSftpRun";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RunFailure } from "./runFailure";
 import type { RunOutputs } from "@psi/runOutputs";
+import type { SftpRunRecord } from "@psi/transport/sftpRunConnection";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
 /**
@@ -48,8 +56,9 @@ import type { Standardization } from "@alcove/linkage-terms/standardizationSchem
  * invitation (and with it the shared secret) and this party's own settings for
  * the run, never a row of the file: a resume reads the file again. Of the
  * signing identity a run signs with, it keeps the certificate's fingerprint
- * alone, never key material. Every read re-validates it, and removes an entry
- * that is malformed or expired.
+ * alone, never key material, and of an SFTP run's sign-in the username, never
+ * the password or the server key confirmed at the run. Every read re-validates
+ * it, and removes an entry that is malformed or expired.
  */
 
 const log = getLogger("pendingInvitation");
@@ -74,6 +83,9 @@ export interface PendingInvitation {
   /** The fingerprint of the browser signing identity the run signs its
    * receipt with; absent for a run that signs none. */
   signingFingerprint?: string;
+  /** What the run connects with where the invitation is over SFTP; the
+   * password is typed again. */
+  hostedSftp?: CommittedHostedSftp;
 }
 
 /** This party's own settings a kept invitation is written with. */
@@ -83,6 +95,8 @@ export interface PendingInvitationContext {
   csvDelimiter?: string;
   /** See {@link PendingInvitation.signingFingerprint}. */
   signingFingerprint?: string;
+  /** What an SFTP run started on; undefined for a run over WebRTC. */
+  hostedSftp?: CommittedHostedSftp;
 }
 
 interface StoredRecord {
@@ -103,6 +117,7 @@ interface StoredRecord {
   ownRelay?: OwnRelay;
   defaultRelayOn?: true;
   signingFingerprint?: string;
+  sftp?: StoredSftp;
 }
 
 function storage(): Storage | undefined {
@@ -157,6 +172,9 @@ export function writePendingInvitation(
     ...(context.signingFingerprint !== undefined
       ? { signingFingerprint: context.signingFingerprint }
       : {}),
+    ...(context.hostedSftp !== undefined
+      ? { sftp: sftpToWrite(invitation.encoded, context.hostedSftp) }
+      : {}),
   };
   try {
     storage()?.setItem(STORAGE_KEY, JSON.stringify(record));
@@ -168,6 +186,90 @@ export function writePendingInvitation(
   // The result is not needed: no other tab holds a fresh invitation's claim,
   // and a resumed one's is already this tab's.
   void claimPendingInvitation(invitation.encoded);
+}
+
+/** An invitation waited on again is written over its own entry, whose last run
+ * is still to be cleared from the server. */
+function sftpToWrite(
+  encoded: string,
+  hostedSftp: CommittedHostedSftp,
+): StoredSftp {
+  const run = lastSftpRun(encoded);
+  return {
+    ...sftpFieldsToKeep(hostedSftp.connection),
+    ...(run !== undefined ? { run } : {}),
+  };
+}
+
+/** The stored entry as it stands and its SFTP fields, where it keeps
+ * `encoded` and those fields read. */
+function keptSftpEntry(
+  encoded: string,
+): { entry: Record<string, unknown>; sftp: StoredSftp } | undefined {
+  try {
+    const raw = storage()?.getItem(STORAGE_KEY) ?? null;
+    if (raw === null) return undefined;
+    const entry = parseBoundedJson(raw) as Record<string, unknown> | null;
+    if (entry?.encoded !== encoded) return undefined;
+    const sftp = storedSftpOf(entry.sftp);
+    return sftp === undefined ? undefined : { entry, sftp };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The SFTP runs of this page that may have left something on the server, by
+ * encoded invitation: what the next run clears where storage refused the
+ * entry. */
+const runsOfThisPage = new Map<string, StoredSftpRun>();
+
+/** The close of the last SFTP connection this page opened on an invitation,
+ * by encoded invitation, until it settles. */
+const closesOfThisPage = new Map<string, Promise<void>>();
+
+function lastSftpRun(encoded: string): StoredSftpRun | undefined {
+  return runsOfThisPage.get(encoded) ?? keptSftpEntry(encoded)?.sftp.run;
+}
+
+function keepSftpRun(encoded: string, run: StoredSftpRun | undefined): void {
+  if (run === undefined) runsOfThisPage.delete(encoded);
+  else runsOfThisPage.set(encoded, run);
+  const kept = keptSftpEntry(encoded);
+  if (kept === undefined) return;
+  const { run: _earlier, ...fields } = kept.sftp;
+  const sftp: StoredSftp = { ...fields, ...(run !== undefined ? { run } : {}) };
+  try {
+    storage()?.setItem(STORAGE_KEY, JSON.stringify({ ...kept.entry, sftp }));
+  } catch (error) {
+    whenDiagnostic(() => log.warn("pending invitation write failed:", error));
+  }
+}
+
+/**
+ * The record of the last SFTP run on the invitation `encoded`, held in this
+ * page and in the invitation's kept entry, so that the next run, on this page
+ * or after a reload, can clear what it left on the server. A run is dropped
+ * only once its own close found nothing left to clear; whatever else ended it,
+ * it stays until a later run takes its place, having cleared it. The page also
+ * holds the close under way, which a next run waits for.
+ */
+export function keptSftpRunRecord(encoded: string): SftpRunRecord {
+  return {
+    interrupted: () => lastSftpRun(encoded),
+    began: (id) => keepSftpRun(encoded, { id }),
+    partnerMet: (id, partnerId) => keepSftpRun(encoded, { id, partnerId }),
+    nothingLeft: (id) => {
+      if (lastSftpRun(encoded)?.id === id) keepSftpRun(encoded, undefined);
+    },
+    opened: (closed) => {
+      closesOfThisPage.set(encoded, closed);
+      void closed.then(() => {
+        if (closesOfThisPage.get(encoded) === closed)
+          closesOfThisPage.delete(encoded);
+      });
+    },
+    earlierClosed: () => closesOfThisPage.get(encoded) ?? Promise.resolve(),
+  };
 }
 
 /** Remove the kept invitation, best-effort, and give up this tab's claim on
@@ -313,6 +415,7 @@ const STORED_MEMBERS: ReadonlySet<string> = new Set(
     ownRelay: true,
     defaultRelayOn: true,
     signingFingerprint: true,
+    sftp: true,
   } satisfies Record<keyof StoredRecord, true>),
 );
 
@@ -377,8 +480,9 @@ function ownDeepLink(encoded: string): string | undefined {
  * by being the one this page builds, the name by a terms party identity, the
  * file name by 255 code points, the column names by the header line the CSV
  * read accepts, each allowed relay by core's entry rule, and the signing
- * fingerprint by core's fingerprint form. An own relay whose url the
- * Connection settings refuse is {@link RELAY_URL_REFUSED}.
+ * fingerprint by core's fingerprint form. The SFTP fields are read here and
+ * checked against the invitation in {@link pendingInvitationOf}. An own relay
+ * whose url the Connection settings refuse is {@link RELAY_URL_REFUSED}.
  */
 function storedRecordOf(
   value: unknown,
@@ -429,6 +533,11 @@ function storedRecordOf(
       !FINGERPRINT_REGEX.test(signingFingerprint))
   )
     return undefined;
+  let sftp: StoredSftp | undefined;
+  if (fields.sftp !== undefined) {
+    sftp = storedSftpOf(fields.sftp);
+    if (sftp === undefined) return undefined;
+  }
   let ownRelay: OwnRelay | undefined;
   if (fields.ownRelay !== undefined) {
     const parsed = OwnRelaySchema.safeParse(fields.ownRelay);
@@ -477,6 +586,7 @@ function storedRecordOf(
     ...(ownRelay !== undefined ? { ownRelay } : {}),
     ...(fields.defaultRelayOn === true ? { defaultRelayOn: true } : {}),
     ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
+    ...(sftp !== undefined ? { sftp } : {}),
   };
 }
 
@@ -555,6 +665,17 @@ async function pendingInvitationOf(
   const { expires } = token;
   if (expires === undefined || !invitationUsable(expires, now))
     return undefined;
+  // The page runs an invitation over WebRTC or over SFTP, and only the second
+  // has a sign-in to keep.
+  const hostedSftp =
+    stored.sftp === undefined
+      ? undefined
+      : hostedSftpOfKept(stored.sftp, token);
+  if (
+    hostedSftp === undefined &&
+    (stored.sftp !== undefined || token.connectionEndpoint?.channel === "sftp")
+  )
+    return undefined;
   return {
     invitation: {
       encoded: stored.encoded,
@@ -594,6 +715,7 @@ async function pendingInvitationOf(
     ...(stored.signingFingerprint !== undefined
       ? { signingFingerprint: stored.signingFingerprint }
       : {}),
+    ...(hostedSftp !== undefined ? { hostedSftp } : {}),
   };
 }
 

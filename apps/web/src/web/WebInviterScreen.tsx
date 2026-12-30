@@ -509,9 +509,8 @@ export function WebInviterScreen() {
     );
   }
 
-  // A WebRTC invitation alone: a hosted SFTP run's password is not kept, so a
-  // reload has nothing to sign in with.
-  const keepsPendingInvitation = transport === "browser" && !demoActive;
+  const keepsPendingInvitation =
+    (transport === "browser" || hostedSftpOffered) && !demoActive;
   const signingFingerprint =
     transport === "browser"
       ? browserSigningFingerprint(browserSigning)
@@ -526,6 +525,9 @@ export function WebInviterScreen() {
         fileName: acquired?.fileName ?? "",
         ...(csvDelimiter !== undefined ? { csvDelimiter } : {}),
         ...(signingFingerprint !== undefined ? { signingFingerprint } : {}),
+        ...(transport === "sftp" && hostedSftpRun !== undefined
+          ? { hostedSftp: hostedSftpRun }
+          : {}),
       },
       outputs,
       failure,

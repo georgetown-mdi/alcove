@@ -51,6 +51,13 @@ import {
   type PartnerWait,
 } from "./fileSyncMessageLoop.ts";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
+import {
+  clearInterruptedRun,
+  isMessageOf,
+  isRunFile,
+  type InterruptedRun,
+  type InterruptedRunOutcome,
+} from "./internal/interruptedRun.ts";
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
 import {
@@ -216,6 +223,13 @@ interface Options {
   // Called at start-up, before the wait, when the run ignores an unanswered
   // partner hello for its age and has no other to meet.
   onPartnerHelloTooOld?: () => void;
+  // Called with the partner's id as the rendezvous commits it, which is before
+  // a waiting party deletes the partner's hello.
+  onPartnerMet?: (partnerId: string) => void;
+  // Called by close() where it found nothing of this run's for a later run of
+  // this party's to clear (clearInterruptedRun). Not called where it cannot
+  // tell, as after a lost session.
+  onNothingLeftToClear?: () => void;
   // CLI-only and never persisted (--sweep-exchange-files): absent from
   // FileSyncOptions and its schema, so it reaches here only through the
   // constructor. See
@@ -454,6 +468,9 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   // mid-rendezvous cannot wipe a concurrent close()'s abort.
   private abortController = new AbortController();
   private responsibleFiles: Set<string>;
+  // Counted for close(), which cannot tell what one of either may still leave.
+  private sendsUnderWay = 0;
+  private writesUnderWay = 0;
   // The rendezvous synchronize() started, which close() lets settle before
   // cleanup() so a write it has in flight lands tracked.
   private rendezvousInFlight: Promise<void> | undefined;
@@ -646,6 +663,7 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       setPeerId: (peerId, helloNames) => {
         this.peerId = peerId;
         this.helloNames = helloNames;
+        if (peerId !== undefined) this.options.onPartnerMet?.(peerId);
       },
       setHandshakeRole: (role) => {
         this.handshakeRole = role;
@@ -790,6 +808,13 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   // docs/spec/TRANSPORT_LIVENESS.md#whole-exchange-budget.
   private boundTransport(raw: FileTransportClient): FileTransportClient {
     const budgetMs = (): number => this.inactivityBudgetMs();
+    // Until the operation settles, which can be after its budget gave it up.
+    const writing = <T>(op: Promise<T>): Promise<T> => {
+      this.writesUnderWay++;
+      const settled = () => void this.writesUnderWay--;
+      op.then(settled, settled);
+      return op;
+    };
     const bound = <T>(
       op: Promise<T>,
       operation: string,
@@ -833,17 +858,20 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
       get: (path, options) =>
         bound(raw.get(path, options), `file read of ${path}`),
       put: (src, dest, options) =>
-        bound(raw.put(src, dest, options), `file write to ${dest}`),
+        bound(writing(raw.put(src, dest, options)), `file write to ${dest}`),
       delete: (path) => bound(raw.delete(path), `delete of ${path}`),
       // Each path gets its own cause link, so one cannot forge the label that
       // introduces the other.
       rename: (fromPath, toPath) =>
-        bound(raw.rename(fromPath, toPath), "rename", [
+        bound(writing(raw.rename(fromPath, toPath)), "rename", [
           `rename source: ${fromPath}`,
           `rename destination: ${toPath}`,
         ]),
       createExclusive: (path) =>
-        bound(raw.createExclusive(path), `exclusive create of ${path}`),
+        bound(
+          writing(raw.createExclusive(path)),
+          `exclusive create of ${path}`,
+        ),
       exists: (path) => bound(raw.exists(path), `existence check of ${path}`),
       safeDelete: (path) =>
         withTransportBudgetVoid(raw.safeDelete(path), budgetMs()),
@@ -1059,6 +1087,40 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     );
   }
 
+  // Whether close() knows that no later run has anything of this one's to
+  // clear: a file of this run's, or a partner it met that nobody told. Retain
+  // mode keeps the files of a run that met its partner, and no later run minds
+  // them. Elsewhere a listing decides, since safeDelete reports nothing, and a
+  // write still under way could follow that. A partner nobody told shows there
+  // by a message this run did not read, which the next would be refused over.
+  private async nothingLeftToClear(): Promise<boolean> {
+    if (this.options.onNothingLeftToClear === undefined) return false;
+    const { peerId } = this;
+    const partnerKnows =
+      this.wroteAbortFrame ||
+      this.abortMarker.written ||
+      this.abortMarker.peerMarkerVerified;
+    if (this.options.retainFiles && peerId !== undefined) return partnerKnows;
+    if (this.sendsUnderWay > 0 || this.writesUnderWay > 0) return false;
+    const path = this.outboundPath!;
+    const ms = Math.min(CONNECTION_CLOSE_TIMEOUT_MS, this.inactivityBudgetMs());
+    try {
+      const files = await withTransportBudget(
+        this.client.list(path),
+        ms,
+        () =>
+          new TransportOperationStalledError("the listing at close stalled"),
+      );
+      return !files.some(
+        ({ name }) =>
+          isRunFile(name, this.id) ||
+          (peerId !== undefined && !partnerKnows && isMessageOf(name, peerId)),
+      );
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Arms the abort marker once after the handshake, with the token this party
    * writes into `<myId>-abort-<n>.json` and the token a `<peerId>-abort-<n>.json` must
@@ -1136,11 +1198,18 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
 
     // After the abort, which stops the rendezvous at its next step, and before
     // cleanup(), so a write that lands now is tracked and swept.
-    if (this.rendezvousInFlight !== undefined)
+    let rendezvousSettled = true;
+    if (this.rendezvousInFlight !== undefined) {
+      rendezvousSettled = false;
       await withTransportBudgetVoid(
-        this.rendezvousInFlight.catch(() => {}),
+        this.rendezvousInFlight
+          .catch(() => {})
+          .then(() => {
+            rendezvousSettled = true;
+          }),
         Math.min(RENDEZVOUS_SETTLE_TIMEOUT_MS, this.inactivityBudgetMs()),
       );
+    }
 
     if (this.path !== undefined) {
       // Re-establish a session released for the idle gap before the drain clock
@@ -1239,6 +1308,8 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
             `${redactAndSanitizeForDisplay(errorMessage(err))}`,
         );
       }
+      if (rendezvousSettled && (await this.nothingLeftToClear()))
+        this.options.onNothingLeftToClear?.();
     }
 
     if (this.connected) {
@@ -1307,6 +1378,48 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
     return this.versionsSelected;
   }
 
+  /**
+   * Clears from the folder what a run of this party's left when it ended
+   * without {@link close}, and ends the run of a partner bound to it. Called
+   * between {@link open} and {@link synchronize}. It waits up to
+   * {@link TERMINAL_FRAME_DRAIN_TIMEOUT_MS} for such a partner to read the stop
+   * message, and in delete mode as long again for its files to go. See
+   * docs/spec/FILE_SYNC_RUN.md#clearing-an-interrupted-run.
+   */
+  async clearInterruptedRun(
+    run: InterruptedRun,
+  ): Promise<InterruptedRunOutcome> {
+    if (!this.connected || this.path === undefined)
+      throw new InternalConsistencyError("not connected");
+    if (this.peerId) throw new InternalConsistencyError("already synchronized");
+    if (this.options.locklessRendezvous && !this.options.retainFiles)
+      throw new InternalConsistencyError(
+        "an interrupted run is cleared in lock rendezvous or retain mode only",
+      );
+    const clearing = clearInterruptedRun(
+      {
+        client: this.client,
+        inboundPath: this.path,
+        outboundPath: this.outbound ?? this.path,
+        options: this.options,
+        partnerReadMs: Math.min(
+          TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
+          this.inactivityBudgetMs(),
+        ),
+        log: this.log,
+        signal: this.abortController.signal,
+        wait: (ms) => this.wait(ms),
+      },
+      run,
+    );
+    // close() waits for this as it does for a rendezvous in flight.
+    this.rendezvousInFlight = clearing.then(
+      () => {},
+      () => {},
+    );
+    return clearing;
+  }
+
   // The entry guards for synchronize(); returns the directory scope the
   // rendezvous runs in.
   private validateSynchronizeEntry(): RendezvousScope {
@@ -1366,6 +1479,15 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    * and is not emitted on `error` (see {@link synchronize}).
    */
   async send(data: unknown): Promise<void> {
+    this.sendsUnderWay++;
+    try {
+      await this.sendOne(data);
+    } finally {
+      this.sendsUnderWay--;
+    }
+  }
+
+  private async sendOne(data: unknown): Promise<void> {
     if (!isRunEndFrame(data)) return this.messageLoop.send(data);
     const sending = this.messageLoop.send(data).then(() => {
       this.wroteAbortFrame = true;

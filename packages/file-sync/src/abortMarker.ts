@@ -203,6 +203,11 @@ export class AbortMarkerSubsystem {
     return this.selfAbortToken !== undefined;
   }
 
+  // Whether this party's marker is in the folder for the partner to read.
+  get written(): boolean {
+    return this.abortMarkerWritten;
+  }
+
   // The gate the idempotent second/third close() reads to re-enter as a no-op.
   get decisionResolved(): boolean {
     return this.abortDecisionResolved;
