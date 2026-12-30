@@ -6,7 +6,7 @@ last_reviewed: "2026-12-29"
 
 # Alcove compliance: security controls
 
-This page is for a security assessor or a procurement officer. It holds the control mapping, the hosted services' authorization status, the supply chain, and the facts for an export review. It is one of the four pages of [Alcove compliance](COMPLIANCE.md), and "this document" means all four. That page's opening says what they are not, and what they leave to your agency and its counsel.
+This page is for a security assessor or a procurement officer. It holds the control mapping, the hosted services' authorization status, the supply chain, and the facts for an export review. It is one of the four pages of [Alcove compliance](COMPLIANCE.md), and "this document" means all four. It is not a certification or an attestation of compliance with any framework, and how a law or a standard applies is for your agency and its counsel.
 
 ## NIST SP 800-53
 

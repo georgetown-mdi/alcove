@@ -6,7 +6,7 @@ last_reviewed: "2026-12-29"
 
 # Alcove compliance: privacy laws
 
-This page is for a privacy officer or counsel. It holds HIPAA, FERPA, CJIS, IRS Publication 1075, state and local laws, and the privacy review. It is one of the four pages of [Alcove compliance](COMPLIANCE.md), and "this document" means all four. That page's opening says what they are not, and what they leave to your agency and its counsel.
+This page is for a privacy officer or counsel. It holds HIPAA, FERPA, CJIS, IRS Publication 1075, state and local laws, and the privacy review. It is one of the four pages of [Alcove compliance](COMPLIANCE.md), and "this document" means all four. It is not a certification or an attestation of compliance with any framework, and how a law or a standard applies is for your agency and its counsel.
 
 ## Sector-specific framings
 

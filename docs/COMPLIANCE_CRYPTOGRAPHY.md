@@ -6,7 +6,7 @@ last_reviewed: "2026-12-29"
 
 # Alcove compliance: cryptography
 
-This page is for a security assessor or an authorizing official. It holds the FIPS 140 position, the post-quantum plan, and the algorithm inventory. It is one of the four pages of [Alcove compliance](COMPLIANCE.md), and "this document" means all four. That page's opening says what they are not, and what they leave to your agency and its counsel.
+This page is for a security assessor or an authorizing official. It holds the FIPS 140 position, the post-quantum plan, and the algorithm inventory. It is one of the four pages of [Alcove compliance](COMPLIANCE.md), and "this document" means all four. It is not a certification or an attestation of compliance with any framework, and how a law or a standard applies is for your agency and its counsel.
 
 ## FIPS 140
 

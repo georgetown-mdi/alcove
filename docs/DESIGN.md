@@ -113,4 +113,4 @@ Agencies evaluating Alcove for operational use are responsible for their own ris
 - [COMMUNICATION.md](COMMUNICATION.md) - communication channels and supporting services
 - [CLI.md](CLI.md) - full CLI command reference and configuration guide
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - complete exchange reference
-- [COMPLIANCE.md](COMPLIANCE.md) - regulatory framings, data classification, and compliance considerations
+- [COMPLIANCE.md](COMPLIANCE.md) - data classification, and where each compliance question is answered
