@@ -931,9 +931,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
             recurs: false,
           }
         : {
-            cause:
-              `${TERMS_DIFFER}, and theirs were declined, so this exchange ` +
-              "is unchanged.",
+            cause: `${TERMS_DIFFER}, and this run did not take theirs on.`,
             step:
               `${TERMS_DIFFER_PLAN} To apply theirs, run it again and accept ` +
               `them. ${SEND_YOUR_TERMS_STEP}`,

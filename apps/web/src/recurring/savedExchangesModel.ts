@@ -261,7 +261,7 @@ function tierStatus(
     case "terms-change":
       return termsProposalStored
         ? `Your partner's terms and yours differ (${at}); review theirs on the exchange's page`
-        : `Your partner's terms and yours differ (${at}); you declined theirs, run again to review them`;
+        : `Your partner's terms and yours differ (${at}); run again to review theirs`;
     case "partner-set-too-large":
       return `Last run stopped: your partner's set is too large for this browser (${at}); use the command-line application`;
     case "partner-refused-set":

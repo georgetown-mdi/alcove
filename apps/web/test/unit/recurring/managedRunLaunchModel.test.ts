@@ -3143,19 +3143,19 @@ describe("managedRunFailureFromRecord: a partner terms change the run did not ta
     },
   };
 
-  test("with a proposal stored, the alert points at applying it and offers no retry", () => {
+  test("with a proposal stored, the alert points at reviewing it and offers no retry", () => {
     const failure = managedRunFailureFromRecord(terms, stored, NOW);
     expect(failure?.message).toMatch(/Review theirs on this exchange's page/);
     expect(failure?.recovery).toBe("none");
   });
 
-  test("with none stored, the alert says their terms were declined and names no Apply control", () => {
+  test("with none stored, the alert says to run again, never that they were declined, and names no Apply control", () => {
     const failure = managedRunFailureFromRecord(terms, undefined, NOW);
     expect(failure?.title).toBe("The run could not be completed");
     expect(failure?.message).toMatch(
-      /theirs were declined, .* To apply theirs, run it again and accept them\. To have your partner apply yours, choose Make a terms update/,
+      /this run did not take theirs on\. .* To apply theirs, run it again and accept them\. To have your partner apply yours, choose Make a terms update/,
     );
-    expect(failure?.message).not.toMatch(/Review theirs/);
+    expect(failure?.message).not.toMatch(/Review theirs|declined/);
     expect(failure?.recovery).toBe("retry");
   });
 });

@@ -285,8 +285,8 @@ export const TERMS_UPDATE_NOT_APPLIED_TEXT = {
     "which column is missing.",
   "input-changed":
     "Your input file could not be read again, or its columns or date format " +
-    `changed while you reviewed this update. ${NOTHING_CHANGED} Check the ` +
-    "file. This page says above whether your columns cover the new terms.",
+    `changed while you reviewed this update. ${NOTHING_CHANGED} If this ` +
+    "page asks for the file, choose it. Then review the change again.",
 } as const satisfies Record<ManagedTermsUpdateApplyRefusal, string>;
 
 /** Why a terms update a newer Alcove made was not applied, and the remedy. */

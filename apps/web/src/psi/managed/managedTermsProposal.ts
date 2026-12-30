@@ -205,6 +205,13 @@ export const TERMS_CHANGE_NOT_SUPPLIED_REASON =
   "file, so the run stopped before any linkage key or payload was sent; open " +
   "this exchange to see what theirs need";
 
+/** Why a run did not take on its partner's terms: the stored exchange changed
+ * after its operator was asked, so what they accepted was not saved. */
+export const TERMS_CHANGE_NOT_SAVED_REASON =
+  "this exchange changed after you were asked about your partner's linkage " +
+  "terms, so theirs were not saved and the run stopped before any linkage key " +
+  "or payload was sent; open this exchange to review theirs";
+
 /** What a refusal adds when the change could not be kept for the
  * next visit. */
 export const TERMS_CHANGE_NOT_KEPT_REASON =
@@ -267,7 +274,8 @@ export interface ManagedTermsRunInput {
  * ({@link ManagedRunRecordExpectation}): a terms write the operator made
  * during the run is kept, the take-on then writes nothing and the run goes
  * on, and a take-on that lands moves `expected` to the terms it stored. One the
- * run stops for is also written only as it was weighed.
+ * run stops for is also written only as it was weighed, and where it is not
+ * written it is kept and refused as a blocked one is.
  */
 export function managedTermsChangeHandler(
   expected: ManagedRunRecordExpectation,
@@ -277,6 +285,26 @@ export function managedTermsChangeHandler(
   inputOf: () => ManagedTermsRunInput | undefined = () => undefined,
 ): (change: TermsChange) => Promise<void> {
   const { id } = expected;
+  /** Keep `change`; what the store refused it with, where it did. */
+  const keep = (change: TermsChange): Promise<unknown> =>
+    keepManagedTermsProposal(id, change, now()).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+  const refusal = (
+    { delta }: TermsChange,
+    reason: string,
+    keepFailure: unknown,
+  ): TermsChangeRefusedError =>
+    new TermsChangeRefusedError(
+      keepFailure === undefined
+        ? reason
+        : `${reason}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
+            (keepFailure instanceof Error
+              ? keepFailure.message
+              : String(keepFailure)),
+      delta,
+    );
   return async (change) => {
     const input = decideTermsChange === undefined ? undefined : inputOf();
     let write = managedTermsChangeWrite(change);
@@ -293,24 +321,9 @@ export function managedTermsChangeHandler(
       const reason = blocked
         ? TERMS_CHANGE_NOT_SUPPLIED_REASON
         : TERMS_CHANGE_UNATTENDED_REASON;
-      const keepFailure = await keepManagedTermsProposal(
-        id,
-        change,
-        now(),
-      ).then(
-        () => undefined,
-        (error: unknown) => error,
-      );
+      const keepFailure = await keep(change);
       await decideTermsChange?.(change, weighed, keepFailure === undefined);
-      throw new TermsChangeRefusedError(
-        keepFailure === undefined
-          ? reason
-          : `${reason}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
-              (keepFailure instanceof Error
-                ? keepFailure.message
-                : String(keepFailure)),
-        change.delta,
-      );
+      throw refusal(change, reason, keepFailure);
     }
     if (!(await decideTermsChange(change, weighed, false)))
       throw new TermsChangeRefusedError(
@@ -322,7 +335,10 @@ export function managedTermsChangeHandler(
       write,
       weighed?.decision?.exchangeFile,
     );
-    if (written === undefined) return;
+    if (written === undefined) {
+      if (write.scope === "run") return;
+      throw refusal(change, TERMS_CHANGE_NOT_SAVED_REASON, await keep(change));
+    }
     expected.linkageTerms = written.exchangeFile.linkageTerms;
     onTakenOn();
     // A change an earlier run kept is answered by this one.

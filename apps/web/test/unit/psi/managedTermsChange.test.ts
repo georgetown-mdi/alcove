@@ -24,6 +24,7 @@ import {
   ManagedTermsChangeTakenOnError,
   TERMS_CHANGE_DECLINED_REASON,
   TERMS_CHANGE_NOT_KEPT_REASON,
+  TERMS_CHANGE_NOT_SAVED_REASON,
   TERMS_CHANGE_NOT_SUPPLIED_REASON,
   TERMS_CHANGE_UNATTENDED_REASON,
   applyManagedTermsProposal,
@@ -516,6 +517,41 @@ describe("the run's answer to a partner terms change", () => {
     expect(keep).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["kept", undefined, TERMS_CHANGE_NOT_SAVED_REASON],
+    [
+      "refused naming the store failure where it cannot be kept",
+      new Error("the quota is exhausted"),
+      `${TERMS_CHANGE_NOT_SAVED_REASON}; ${TERMS_CHANGE_NOT_KEPT_REASON}: ` +
+        "the quota is exhausted",
+    ],
+  ])(
+    "attended, an accepted change the run stops for that is not written is %s, never declined",
+    async (_, keepFailure, reason) => {
+      persist.mockResolvedValueOnce(undefined);
+      if (keepFailure !== undefined) keep.mockRejectedValueOnce(keepFailure);
+      const record = acceptorRecord();
+      const change = changeFor(record, false);
+      const at = new Date("2026-09-29T02:00:00.000Z");
+      const takenOn = vi.fn();
+      const refused = await managedTermsChangeHandler(
+        expectation(),
+        () => Promise.resolve(true),
+        takenOn,
+        () => at,
+        () => ({ record, header: headerOver(record, LINKAGE_COLUMNS) }),
+      )(change).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(TermsChangeRefusedError);
+      expect((refused as Error).message).toBe(reason);
+      expect(keep).toHaveBeenCalledExactlyOnceWith(
+        "id",
+        managedTermsProposalFor(change, at),
+      );
+      expect(takenOn).not.toHaveBeenCalled();
+      expect(clear).not.toHaveBeenCalled();
+    },
+  );
+
   test("attended, a change the run stops for is kept and refused where its input is not at hand", async () => {
     const ask = vi.fn(() => Promise.resolve(true));
     await expect(
@@ -548,6 +584,7 @@ describe("the run's answer to a partner terms change", () => {
     ).resolves.toBeUndefined();
 
     expect(takenOn).not.toHaveBeenCalled();
+    expect(keep).not.toHaveBeenCalled();
     expect(clear).not.toHaveBeenCalled();
     expect(expected.linkageTerms).toBe(before);
   });

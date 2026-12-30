@@ -887,9 +887,9 @@ describe("betweenVisitNotice: a partner terms change the run did not take on", (
     );
   });
 
-  test("with none stored, says their terms were declined and names no apply control", () => {
+  test("with none stored, says to run it again, never that they were declined", () => {
     expect(notice(undefined)?.kind).toBe("terms-change");
-    expect(notice(undefined)?.body).toContain("theirs were declined");
+    expect(notice(undefined)?.body).not.toContain("declined");
     expect(notice(undefined)?.body).toContain(
       "run it again to accept their terms",
     );

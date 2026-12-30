@@ -95,8 +95,8 @@ export function termsProposalFailureText(error: unknown): string {
     return error.refusal === "input-changed"
       ? "Your input file could not be read again, or its columns or date " +
           "format changed while you reviewed these terms, so the exchange " +
-          "was not changed. Check the file. This page says above whether " +
-          "your columns cover the new terms."
+          "was not changed. If this page asks for the file, choose it. Then " +
+          "review the change again."
       : "Your input file does not cover these terms, so the exchange was " +
           "not changed. Reload the page to see which column is missing.";
   if (error instanceof ManagedExchangeTermsNotShownError)

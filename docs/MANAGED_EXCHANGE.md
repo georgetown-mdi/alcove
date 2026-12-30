@@ -2038,6 +2038,9 @@ change](CLI.md#when-your-partners-terms-change)).
   promptly. Where your input file does not cover the new terms, there is nothing
   to accept: the page keeps your partner's terms as a scheduled run does, before
   it asks, and the question says why, with **Stop this run** as its one button.
+  Where the exchange itself changed while a question that stops the run was
+  open, **Accept** saves nothing, and the page keeps your partner's terms for
+  you to review.
 - **A scheduled run** stops before any linkage key or payload moves, keeps your
   partner's terms beside the exchange in this browser, and notifies you if
   notifications are on.

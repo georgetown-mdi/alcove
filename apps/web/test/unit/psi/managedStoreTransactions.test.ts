@@ -58,6 +58,7 @@ import {
 import {
   applyManagedTermsProposal,
   declineManagedTermsProposal,
+  managedTermsChangeHandler,
 } from "@psi/managed/managedTermsProposal";
 import {
   buildManagedDeposit,
@@ -102,7 +103,9 @@ import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedLocalSta
 import { applyManagedExchangeTermsChange } from "@psi/managed/managedRecordTerms";
 import { dateTimeLabel } from "@psi/formatting";
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
+import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
 import {
@@ -124,6 +127,7 @@ import type {
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 /**
  * The transaction mechanics every managed and psi/ store function shares --
@@ -1194,6 +1198,53 @@ describe("the secret refusals are made inside the transaction, in their order", 
     const stored = await persistManagedRunTermsChange(expected, write, shown);
     expect(stored?.exchangeFile).toEqual(shown);
     expect(storedRecord(record.id)).toEqual(stored);
+  });
+
+  test("a change accepted after the stored columns moved is kept, and the page says to review it", async () => {
+    const record = await createRunnable();
+    const change = {
+      delta: { otherTerms: ["linkageFields"] },
+      partnerTerms: linkageTerms,
+      adoptedTerms: linkageTerms,
+      continuable: false,
+    } as unknown as TermsChange;
+    const moved = {
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        metadata: inferMetadata(["first_name"], []),
+      },
+    };
+    const refused = await managedTermsChangeHandler(
+      { id: record.id, linkageTerms: record.exchangeFile.linkageTerms },
+      async () => {
+        await putManagedExchange(moved);
+        return true;
+      },
+      undefined,
+      () => new Date(AT),
+      () => ({
+        record,
+        header: { columns: ["first_name", "last_name", "dob", "ssn"] },
+      }),
+    )(change).catch((error: unknown) => error);
+
+    const lastRun = rerunFailureLastRun(refused, Date.parse(AT), false, true);
+    expect(lastRun?.failureKind).toBe("terms-change");
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      moved.exchangeFile,
+    );
+    const local = await getManagedLocalState(record.id);
+    expect(local?.termsProposal?.proposedAt).toBe(AT);
+    const shown = managedRunFailureFromRecord(
+      { ...record, lastRun },
+      local,
+      Date.parse(AT),
+    );
+    expect(shown?.message).toMatch(
+      /this run did not take theirs on\. .*Review theirs on this exchange's page/,
+    );
+    expect(shown?.message).not.toMatch(/declined/);
   });
 
   test("a kept proposal is applied or declined only while it is the one stored, a newer one kept during the file read included", async () => {
