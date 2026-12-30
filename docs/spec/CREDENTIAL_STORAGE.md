@@ -1277,7 +1277,9 @@ retry, and a saved SFTP exchange's page offers it for its runs
   `rsa-sha2-256` refuses it, and the refusal's message names `rsa-sha2-512` for
   the server's administrator to check. The server's `server-sig-algs` list
   (RFC 8308) does not show this case: OpenSSH 9.2p1 limited to `rsa-sha2-256`
-  still lists both (driven on 2026-12-30).
+  still lists both (driven on 2026-12-30). A server that closes the connection
+  instead of answering gives the message for a sign-in that did not finish, which
+  does not name the algorithm.
 - **Protected files.** An OpenSSH file under `bcrypt` with AES-CTR, AES-CBC or
   AES-GCM; a PKCS#8 file under PBES2 with PBKDF2 (HMAC with SHA-1, SHA-256,
   SHA-384 or SHA-512) and AES-CBC; and an older PEM file under AES-CBC, whose
@@ -1310,7 +1312,9 @@ retry, and a saved SFTP exchange's page offers it for its runs
 - **The public key is compared.** The public half is derived from the private
   one and compared with every copy of the public key the file states; an RSA key's
   numbers are checked against one another. A file that disagrees with itself is
-  damaged, as is one whose key block has bytes or elements left over. A PKCS#8
+  refused: as a key the browser refused to import where the import refuses it,
+  and as a damaged file otherwise. One whose key block has bytes or elements left
+  over is damaged. A PKCS#8
   file's attributes are allowed and not read, and neither is text outside the
   first private key block. Stated limit: an ECDSA or Ed25519 file outside
   OpenSSH's format may state no public key, which leaves nothing to compare.

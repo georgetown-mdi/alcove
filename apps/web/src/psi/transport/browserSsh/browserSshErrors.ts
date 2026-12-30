@@ -437,7 +437,8 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
     "The passphrase does not open this key file. Check it and enter it again.",
   "not-imported": () =>
     "This browser could not use the key in this file, which may be damaged. " +
-    "Try another browser, or ask whoever gave you the file.",
+    "Ask whoever gave you the file for another copy, or try another " +
+    "browser.",
   damaged: () =>
     "This key file is damaged or incomplete. Choose another copy of it.",
 };

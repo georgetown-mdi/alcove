@@ -215,7 +215,7 @@ describe("refusals", () => {
         "too-many-rounds": "Ask whoever gave you the file for one",
         "passphrase-needed": "choose Open key file",
         "passphrase-wrong": "enter it again",
-        "not-imported": "Try another browser, or ask whoever gave you the file",
+        "not-imported": "Ask whoever gave you the file for another copy",
         damaged: "another copy",
       };
       const refused = await refusedKeyFiles(makeSshKeyFile);
@@ -239,7 +239,8 @@ describe("refusals", () => {
       expect(error.refusal).toBe("not-imported");
       expect(error.message).toBe(
         "This browser could not use the key in this file, which may be " +
-          "damaged. Try another browser, or ask whoever gave you the file.",
+          "damaged. Ask whoever gave you the file for another copy, or try " +
+          "another browser.",
       );
       expect(error.cause).toBe(cause);
     },

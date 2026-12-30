@@ -192,10 +192,8 @@ sign-in** on the exchange's page.
 - **What is saved.** Of a private key file, the key alone, in a form the browser
   does not let any page export; the file and its passphrase are not saved. A
   password is saved as it is, and anyone who can open this browser profile can
-  read it, so a private key file is safer. Someone who can read the profile's
-  files on disk can copy a saved key too: Chromium and Firefox write it there
-  unencrypted. A scan did not find it in WebKit. These were measured in
-  Playwright's builds of the browsers, not in Safari itself.
+  read it, so a private key file is safer. Someone who can copy the profile's
+  files from the disk may be able to read a saved key too.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
   does an import that changes the server, its port, the username or the SFTP
