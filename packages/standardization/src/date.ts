@@ -230,33 +230,33 @@ export function withDateInputFormat(
 }
 
 /**
- * The layout for the first `parse_date` of `steps` to read `values` under: the
- * one it states where that parses as many of them as any other, else the first
- * of {@link CANDIDATE_DATE_FORMATS} that parses the most, each tried behind the
- * steps before it. `undefined` where {@link inferDateFormatWithCounts} would
- * infer none, no step parses a date, or a step cannot be built. The scan is
- * bounded as that one is.
+ * The layouts under which the first `parse_date` of `steps` parses the most of
+ * `values`, each tried behind the steps before it: the one it states first,
+ * then {@link CANDIDATE_DATE_FORMATS}, then `others`. None where
+ * {@link inferDateFormatWithCounts} would infer none, no step parses a date, or
+ * a step cannot be built. The scan is bounded as that one is.
  */
-export function bestDateInputFormat(
+export function bestDateInputFormats(
   steps: ReadonlyArray<StandardizationStep>,
   values: Iterable<string>,
-): string | undefined {
+  others: ReadonlyArray<string> = [],
+): string[] {
   const stated = statedDateInputFormat(steps);
-  if (stated === undefined) return undefined;
+  if (stated === undefined) return [];
   const parsing = steps.slice(0, dateParsingStepIndex(steps) + 1);
   let parsers: Array<FormatParser<string>>;
   try {
-    parsers = [...new Set<string>([stated, ...CANDIDATE_DATE_FORMATS])].map(
+    parsers = [...new Set([stated, ...CANDIDATE_DATE_FORMATS, ...others])].map(
       (format) => formatParser(format, withDateInputFormat(parsing, format)),
     );
   } catch {
-    return undefined;
+    return [];
   }
   const scan = createFormatScan(parsers);
   for (const value of values) {
     if (!scan.add(value)) break;
   }
-  return scan.result().formats.at(0);
+  return scan.result().formats;
 }
 
 /**

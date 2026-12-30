@@ -1993,14 +1993,16 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   - **Your cleaning steps** follow the change: the steps of a field your partner
     dropped go, and, where the exchange states its cleaning, a new field gets
     the built-in steps, with the date format your file uses. A field that had
-    steps keeps them on the column you choose for it.
+    steps keeps them on the column you choose for it, except that its date
+    format changes where another one reads more of that column's values.
   - **What else changes on your side** is said above the new terms before you
     accept: that the exchange keeps the cleaning or the columns each run used to
     take from your file, that your result file starts with another column or
     holds other columns of yours, or that cleaning which counts how many people
     share a value, or checks the last name, does not read a column now matched
     on. The format of a date column is a guess from its values: the page names
-    it, and you check that your file writes its dates that way.
+    it, and you check that your file writes its dates that way, and rewrite them
+    if not.
   - **Nothing is saved** where your file's columns or date formats, or the
     exchange itself, changed between the review and **Accept**. The page says
     which, and you check again.

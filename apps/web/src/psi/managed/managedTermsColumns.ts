@@ -12,7 +12,7 @@ import {
   linkageKeyFieldNames,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
-  bestDateInputFormat,
+  bestDateInputFormats,
   inferDateFormat,
   statedDateInputFormat,
   withDateInputFormat,
@@ -52,16 +52,17 @@ export interface ManagedInputHeader {
    * were read under, by column name. */
   dateInputFormats: ReadonlyMap<string, string>;
   /** For each cleaning entry the exchange states that parses a date, the
-   * layout its own steps read each column under best. A column none fits is
+   * layouts its own steps read each column under best. A column none fits is
    * left out. */
   statedDateFormats: ReadonlyArray<ManagedStatedDateFormat>;
 }
 
-/** The layout the date steps stated for `field` read `column` under best. */
+/** The layouts the date steps stated for `field` read `column` under best, the
+ * stated one first. */
 export interface ManagedStatedDateFormat {
   field: string;
   column: string;
-  format: string;
+  formats: ReadonlyArray<string>;
 }
 
 /** A column this party chose for a field its file otherwise cannot supply. */
@@ -92,14 +93,18 @@ export function managedInputHeaderOf(
   valuesOf: (column: string, index: number) => Iterable<string>,
   cleaning?: Standardization,
 ): ManagedInputHeader {
+  const stated = (cleaning ?? []).flatMap(
+    ({ steps }) => statedDateInputFormat(steps ?? []) ?? [],
+  );
   return {
     statedDateFormats: (cleaning ?? []).flatMap(({ output, steps }) =>
       columns.flatMap((column, index): Array<ManagedStatedDateFormat> => {
-        const format = bestDateInputFormat(
+        const formats = bestDateInputFormats(
           steps ?? [],
           valuesOf(column, index),
+          stated,
         );
-        return format === undefined ? [] : [{ field: output, column, format }];
+        return formats.length === 0 ? [] : [{ field: output, column, formats }];
       }),
     ),
     columns,
@@ -244,11 +249,19 @@ function ownColumnsWith(
       return { metadata, standardization: undefined };
   }
   const resolved = metadata ?? metadataBinding(own, terms, header, picked);
+  // The entries whose column is settled, which give its date layout to others.
+  const settled = (kept ?? []).filter(({ output }) => !picked.has(output));
   const stated = (kept ?? []).map((entry) => {
     const column = picked.get(entry.output);
-    return column === undefined
-      ? entry
-      : cleaningMovedTo(entry, column, header);
+    if (column === undefined) return entry;
+    const moved = cleaningMovedTo(
+      entry,
+      column,
+      header,
+      dateFormatOn(settled, column),
+    );
+    settled.push(moved);
+    return moved;
   });
   const cleaned = new Set(stated.map(({ output }) => output));
   const typeBefore = new Map(
@@ -270,22 +283,45 @@ function ownColumnsWith(
     const column = resolved.find(({ name }) => name === input);
     return column === undefined
       ? []
-      : [builtInCleaningOf(terms, field, column, header)];
+      : [
+          builtInCleaningOf(
+            terms,
+            field,
+            column,
+            dateFormatOn(settled, column.name) ??
+              header.dateInputFormats.get(column.name),
+          ),
+        ];
   });
   return { metadata, standardization: [...stated, ...added] };
 }
 
+/** The layout the first date entry of `cleaning` on `column` states. */
+function dateFormatOn(
+  cleaning: Standardization,
+  column: string,
+): string | undefined {
+  return cleaning
+    .filter(({ input }) => input === column)
+    .flatMap(({ steps }) => statedDateInputFormat(steps ?? []) ?? [])
+    .at(0);
+}
+
 /** `entry` reading `column` instead of its own. Its date layout describes a
- * column and not the field, so it becomes the one that reads `column` best. */
+ * column and not the field, so it becomes the one that reads `column` best:
+ * `inUse`, which another entry reads it under, where none reads it better. */
 function cleaningMovedTo(
   entry: StandardizationTransformation,
   column: string,
   header: ManagedInputHeader,
+  inUse: string | undefined,
 ): StandardizationTransformation {
   const steps = entry.steps ?? [];
-  const format = header.statedDateFormats.find(
+  const best = header.statedDateFormats.find(
     (read) => read.field === entry.output && read.column === column,
-  )?.format;
+  )?.formats;
+  const format =
+    inUse !== undefined && (best?.includes(inUse) ?? true) ? inUse : best?.[0];
   return {
     ...entry,
     input: column,
@@ -343,15 +379,15 @@ function keptCleaning(
   );
 }
 
-/** The built-in cleaning of `field` read from `column`, or an entry that only
- * binds the two where the field's type has none. */
+/** The built-in cleaning of `field` read from `column`, its dates under
+ * `dateInputFormat`, or an entry that only binds the two where the field's type
+ * has none. */
 function builtInCleaningOf(
   terms: LinkageTerms,
   field: LinkageField,
   column: ColumnMetadata,
-  header: ManagedInputHeader,
+  dateInputFormat: string | undefined,
 ): StandardizationTransformation {
-  const dateInputFormat = header.dateInputFormats.get(column.name);
   // Over the one field and the one column, so neither a second common ID nor
   // an earlier column of the type decides what the entry reads.
   const cleaning = getDefaultStandardization(

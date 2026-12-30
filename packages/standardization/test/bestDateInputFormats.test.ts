@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
-  bestDateInputFormat,
+  bestDateInputFormats,
   CANDIDATE_DATE_FORMATS,
   inferDateFormat,
   statedDateInputFormat,
@@ -11,7 +11,7 @@ import { dateOfBirthSteps } from "../src/builtInStandardization.ts";
 
 const SCREENED = dateOfBirthSteps("MM/DD/YYYY");
 
-test("under the built-in steps, it is the inferred layout", () => {
+test("under the built-in steps, the first is the inferred layout", () => {
   for (const values of [
     ["12/31/1965"],
     ["1965-12-31", "", "n/a"],
@@ -20,10 +20,12 @@ test("under the built-in steps, it is the inferred layout", () => {
     ["31/12/1965", "12/31/1965"],
     [],
   ])
-    expect(bestDateInputFormat(SCREENED, values)).toBe(inferDateFormat(values));
+    expect(bestDateInputFormats(SCREENED, values).at(0)).toBe(
+      inferDateFormat(values),
+    );
 });
 
-test("the stated layout is taken where it parses as many values as any other, a candidate or not", () => {
+test("the stated layout comes first where it parses as many values as any other, a candidate or not", () => {
   expect(CANDIDATE_DATE_FORMATS).not.toContain("DD.MM.YYYY");
   for (const [stated, value, best] of [
     ["DD/MM/YYYY", "01/02/1965", "DD/MM/YYYY"],
@@ -31,7 +33,19 @@ test("the stated layout is taken where it parses as many values as any other, a 
     ["DD.MM.YYYY", "31.12.1965", "DD.MM.YYYY"],
     ["DD.MM.YYYY", "12/31/1965", "MM/DD/YYYY"],
   ])
-    expect(bestDateInputFormat(dateOfBirthSteps(stated), [value])).toBe(best);
+    expect(bestDateInputFormats(dateOfBirthSteps(stated), [value]).at(0)).toBe(
+      best,
+    );
+});
+
+test("every layout that parses as many is given, one passed in included", () => {
+  expect(bestDateInputFormats(SCREENED, ["01/02/1965"])).toEqual([
+    "MM/DD/YYYY",
+    "DD/MM/YYYY",
+  ]);
+  expect(
+    bestDateInputFormats(SCREENED, ["31.12.1965"], ["DD.MM.YYYY"]),
+  ).toEqual(["DD.MM.YYYY"]);
 });
 
 test("there is none for steps with no date to parse, or one that cannot be built", () => {
@@ -42,7 +56,7 @@ test("there is none for steps with no date to parse, or one that cannot be built
       { function: "parse_date" as const },
     ],
   ])
-    expect(bestDateInputFormat(steps, ["12/31/1965"])).toBeUndefined();
+    expect(bestDateInputFormats(steps, ["12/31/1965"])).toEqual([]);
 });
 
 test("a layout is changed in the first parse_date alone, and the built-in padding with it", () => {

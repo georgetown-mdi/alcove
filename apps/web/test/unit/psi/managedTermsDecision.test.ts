@@ -17,6 +17,7 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { statedDateInputFormat } from "@alcove/standardization/date";
 
 import {
   buildManagedExchangeRecord,
@@ -562,6 +563,115 @@ describe("the date layout of a kept entry, once a column is chosen for it", () =
       "Dates in your column born will be read as DD/MM/YYYY. Check that your file writes them that way, and rewrite them if not.",
     );
     expect(notes(columns, [])).toBe("");
+  });
+
+  /** The formats the entries on "born" get, and the notes, where `fields` have
+   * cleaning in the formats given, `settled` on "born" and others on a column
+   * the file lacks, and "added" is new on "born". */
+  const sharing = (
+    fields: Record<string, string>,
+    settled: ReadonlyArray<string>,
+    born: Array<string>,
+  ) => {
+    const typed = (name: string): LinkageField => ({
+      name,
+      type: "date_of_birth",
+    });
+    const names = Object.keys(fields);
+    const standardization = names.flatMap((name) =>
+      getDefaultStandardization(
+        OWN_METADATA,
+        { ...ownTerms, linkageFields: [typed(name)] },
+        { dateInputFormat: fields[name] },
+      ).map((entry) => ({
+        ...entry,
+        input: settled.includes(name) ? "born" : "dob",
+      })),
+    );
+    const record = recordHolding({ metadata: OWN_METADATA, standardization });
+    record.exchangeFile.linkageTerms = {
+      ...record.exchangeFile.linkageTerms,
+      linkageFields: [
+        ...record.exchangeFile.linkageTerms.linkageFields,
+        ...names.map(typed),
+      ],
+    };
+    const { exchangeFile, ownSideEffects } = decideManagedTermsChange(
+      record,
+      adding(...[...names, "added"].map(typed)),
+      over(
+        columns,
+        [...names, "added"].map((field) => ({ field, column: "born" })),
+        { born },
+        standardization,
+      ),
+    );
+    return {
+      formats: Object.fromEntries(
+        (exchangeFile.standardization ?? [])
+          .filter(({ input, output }) => input === "born" && output !== dob)
+          .map(({ output, steps }) => [
+            output,
+            statedDateInputFormat(steps ?? []),
+          ]),
+      ),
+      notes: termsOwnSideNotes(ownSideEffects!).filter((note) =>
+        note.startsWith("Dates in"),
+      ),
+    };
+  };
+  const READS_DAY_FIRST =
+    "Dates in your column born will be read as DD/MM/YYYY. Check that your file writes them that way, and rewrite them if not.";
+
+  test.each([
+    ["a new field and a kept entry", { a: "DD/MM/YYYY" }, ["a"], BOTH],
+    [
+      "a moved entry and one already there, listed after it",
+      { b: "MM/DD/YYYY", a: "DD/MM/YYYY" },
+      ["a"],
+      BOTH,
+    ],
+    [
+      "two moved entries",
+      { a: "DD/MM/YYYY", b: "MM/DD/YYYY", c: "YYYY-MM-DD" },
+      [],
+      BOTH,
+    ],
+    [
+      "entries on a column with no value to read",
+      { a: "DD/MM/YYYY", b: "MM/DD/YYYY" },
+      ["a"],
+      [],
+    ],
+  ])("is one for %s on one column", (_, fields, settled, born) => {
+    const { formats, notes } = sharing(fields, settled, born);
+    expect(formats).toEqual(
+      Object.fromEntries(
+        [...Object.keys(fields), "added"].map((name) => [name, "DD/MM/YYYY"]),
+      ),
+    );
+    expect(notes).toEqual([READS_DAY_FIRST]);
+  });
+
+  test("is not that of an entry already on the column where another reads more", () => {
+    expect(
+      sharing({ a: "DD/MM/YYYY", b: "YYYY-MM-DD" }, ["a"], ["12/31/1965"])
+        .formats,
+    ).toMatchObject({ a: "DD/MM/YYYY", b: "MM/DD/YYYY" });
+  });
+
+  test("stays for two kept entries on one column that differ, and only the new field's is named", () => {
+    const { formats, notes } = sharing(
+      { a: "DD/MM/YYYY", b: "MM/DD/YYYY" },
+      ["a", "b"],
+      BOTH,
+    );
+    expect(formats).toEqual({
+      a: "DD/MM/YYYY",
+      b: "MM/DD/YYYY",
+      added: "DD/MM/YYYY",
+    });
+    expect(notes).toEqual([READS_DAY_FIRST]);
   });
 
   test("is the one its own steps read, and they are kept", () => {
