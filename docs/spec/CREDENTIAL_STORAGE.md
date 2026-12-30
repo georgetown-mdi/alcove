@@ -1284,8 +1284,9 @@ seeded damages a kind, each copy of the public key changed, bytes and elements
 left over in each format, a refusal by WebCrypto at each call a read makes,
 signatures checked by `node:crypto`, no message
 quoting a damaged file, and, after a read of each format accepted or refused, no
-run of the file, its private numbers, the passphrase or a derived key in any
-buffer the read copied, filled or exchanged with the platform);
+run of the file (but its public key and its format's fixed bytes), its private
+numbers, the passphrase or a derived key in any buffer the read copied, filled
+or exchanged with the platform);
 `bcryptPbkdf.test.ts` beside it (the derivation against the `bcrypt-pbkdf`
 package, and MD5 against `node:crypto`); `apps/web/test/browser/sshKeyFile.test.ts`
 (each format, cipher and derivation read in Chromium, a sign-in to OpenSSH's sshd
