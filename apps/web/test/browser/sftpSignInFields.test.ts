@@ -256,6 +256,7 @@ describe("a key file beside a retry", () => {
       );
     }
     app.render(createElement(AppPage, null, createElement(Retry)));
+    await expect.element(chooseButton()).toBeVisible();
     await choose("not a key", "clients.csv");
     const alerts = page.getByRole("alert");
     await expect
