@@ -89,7 +89,7 @@ npm ci && npm run build
 node build-wasm/packed_tests.js
 
 # A Linux addon for another machine, with zig's folder on PATH
-export PATH="$(bash tools/fetch-toolchain.sh zig):$PATH"
+zig=$(bash tools/fetch-toolchain.sh zig) && export PATH="$zig:$PATH"
 cmake -B build-zig --toolchain tools/zig.cmake -DZIG_TARGET=x86_64-linux-gnu.2.28 -DPSI_TESTS=OFF
 cmake --build build-zig -j 4
 ```

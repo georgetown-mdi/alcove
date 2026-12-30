@@ -39,6 +39,14 @@ if(APPLE)
   add_compile_options(-fstack-protector -D_FORTIFY_SOURCE=1
                       -fno-omit-frame-pointer)
   add_link_options(-Wl,-dead_strip)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DEFINED ZIG_TARGET)
+  # A build with this machine's compiler. tools/zig.cmake, which sets
+  # ZIG_TARGET, builds the shipped Linux addons without these. _FORTIFY_SOURCE
+  # needs an optimizing build.
+  add_compile_options(
+    -fstack-protector
+    $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-D_FORTIFY_SOURCE=1>)
+  add_link_options(-Wl,-z,relro,-z,now)
 elseif(MSVC)
   add_compile_definitions(NOMINMAX _WIN32_WINNT=0x0601)
   add_compile_options(/Gw)
