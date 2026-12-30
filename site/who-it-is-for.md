@@ -25,7 +25,7 @@ To run an exchange, [choose a guide](guides/index.md).
 
 ## What stays with your organization
 
-- Your organization runs the software and is the only controller of the data it processes.
+- Your organization runs the software and decides what data it processes.
 - The decision to disclose, its legal basis, the data sharing agreement, and the risk assessment stay with your organization.
   Alcove runs the exchange the two parties set up and does not decide whether a disclosure is lawful.
 

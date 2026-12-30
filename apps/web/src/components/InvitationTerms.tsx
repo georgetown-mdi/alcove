@@ -1009,8 +1009,9 @@ export function InvitationTerms({
           </Text>
           {partnerReceivesResult ? (
             // The partner DOES receive: the disclosure itself. A "Yes" has no
-            // false-guarantee risk, so it stays a plain disclosure, but a brief pointer marks that once the result is out, the
-            // agreement -- not this tool -- governs its use.
+            // false-guarantee risk, so it stays a plain disclosure, but a brief
+            // pointer marks that once the result is out, the agreement -- not
+            // this tool -- governs its use.
             <Text size="xs" c="dimmed">
               {CONSENT_FACTS.partnerReceivesResult.note}
             </Text>

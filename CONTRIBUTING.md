@@ -368,7 +368,7 @@ Per-dependency licenses for the npm tree are recorded in the CycloneDX SBOM atta
 
 ## Export Control
 
-Alcove's source is public, and every cryptographic primitive and protocol it uses is adopted by a standards body or published. An agency's export review relies on both facts ([docs/COMPLIANCE.md](docs/COMPLIANCE.md#export-control-ear)), and adding a primitive that is neither would change the second, so a new primitive goes into the [algorithm inventory](docs/COMPLIANCE.md#cryptographic-algorithm-inventory) with its standard.
+Alcove's source is public, and every cryptographic primitive and protocol it uses is adopted by a standards body or published. [docs/COMPLIANCE.md](docs/COMPLIANCE.md#export-control-ear) states both facts for an agency's export review. Adding a primitive that is neither would make the second false, so a new primitive goes into the [algorithm inventory](docs/COMPLIANCE.md#cryptographic-algorithm-inventory) with its standard.
 
 ## Reporting Security Issues
 

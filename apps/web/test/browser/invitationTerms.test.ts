@@ -1099,7 +1099,7 @@ describe("InvitationTerms: result sharing is stated from the viewer's perspectiv
     // matter of trusting the partner -- so its "No" has the enforced caveat.
     expect(app.container.textContent).toContain("You are sent no result");
     // The partner receives here (Yes): no non-receipt caveat, but the partner "Yes"
-    // is the accountable disclosure, so it has the brief governance pointer.
+    // is the disclosure itself, so it has the brief governance pointer.
     expect(app.container.textContent).not.toContain(
       "Alcove cannot stop your partner from receiving the result",
     );
@@ -1198,7 +1198,7 @@ describe("InvitationTerms: result sharing is stated from the viewer's perspectiv
   test("a symmetric both-receive exchange marks only the partner's disclosure", async () => {
     // Both parties receive: no withholding, so no non-receipt caveat renders.
     // The viewer's own "Yes" (receiving your own result) stays unqualified; the partner's "Yes" has the brief governance pointer,
-    // since it is the accountable disclosure of your result to them.
+    // since it is the disclosure of your result to them.
     await renderOutput({ expectsOutput: true, shareWithPartner: true });
     await expect.element(page.getByText("Result sharing")).toBeInTheDocument();
     expect(app.container.textContent).toContain(

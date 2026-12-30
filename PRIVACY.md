@@ -118,7 +118,7 @@ What the web application keeps in browser storage is under [Hosted web applicati
 
 ## Requests from data subjects
 
-The project holds no personal data and cannot respond to access, correction, or deletion requests. Direct them to the agency that operates the deployment, which is the controller of the data it processed.
+The project holds no personal data and cannot respond to access, correction, or deletion requests. Direct them to the agency that operates the deployment, which decides what data it processes.
 
 ## Reporting a privacy concern
 
