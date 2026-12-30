@@ -13,7 +13,7 @@ import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/signing/signingIdentity";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {

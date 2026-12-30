@@ -337,7 +337,7 @@ test("certificate mode with no pin resolves as a first contact", async () => {
 // The loaded certificate is bound to "Party A" throughout; only the terms
 // identity handed to the resolver varies. A diverging run cannot leave both
 // parties holding a verifiable receipt on either handshake role -- driven end
-// to end in packages/core/test/records/signedReceiptEndToEnd.test.ts -- so this
+// to end in packages/exchange/test/signedReceiptEndToEnd.test.ts -- so this
 // boundary refuses it before any credential, terms, or data are sent.
 
 /** A certificate-mode block over the identity saved for this test. */
@@ -548,7 +548,7 @@ test("resolves when the loaded identity matches the run's terms identity", async
 
 test("resolves when the run has no terms identity", async () => {
   // Nothing to diverge from. A certificate-mode run that names no party is
-  // unrunnable for its own reason and is refused ahead of this boundary, by core's
+  // unrunnable for its own reason and is refused ahead of this boundary, by @alcove/exchange's
   // assertCertificateModeNamesLocalParty inside prepareForExchange -- so this
   // branch must not restate that refusal in a second spelling.
   const config = certificateModeOver(path.join(dir, "signing-identity.json"));

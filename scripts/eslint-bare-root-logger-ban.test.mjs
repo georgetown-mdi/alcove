@@ -81,7 +81,7 @@ const WEB_TEST = resolve(
   repoRoot,
   "apps/web/test/unit/psi/managedRunDriver.test.ts",
 );
-const CORE_SRC = resolve(repoRoot, "packages/core/src/exchange.ts");
+const CORE_SRC = resolve(repoRoot, "packages/exchange/src/exchange.ts");
 const CLI_SRC = resolve(repoRoot, "apps/cli/src/commands/exchange.ts");
 
 /** The paths the root-logger bans cover, all of which keep loglevel's named

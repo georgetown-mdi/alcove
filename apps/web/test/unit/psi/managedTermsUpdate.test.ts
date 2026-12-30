@@ -6,7 +6,7 @@ import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdateFor,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import {
   disclosedColumnNames,
   inferMetadata,
@@ -15,7 +15,7 @@ import { PLACEHOLDER_IDENTITY } from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import { managedExchangeLockName } from "@psi/managed/managedExchangeLock";
 
@@ -75,7 +75,7 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FormatVersionPolicy } from "@alcove/document-schema/formatVersion";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedTermsChangeWrite } from "@psi/managed/managedRecordTerms";

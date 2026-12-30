@@ -16,12 +16,12 @@ import {
   UNRECOGNIZED_TRANSFORM_NOTE,
   ACCEPTOR_DEDUPLICATE_CONTROL_FACTS,
   SELF_AUTHORED_EXCHANGE_FACTS,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/declaredNameBound";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageKeysAtPrecisionFloor,
@@ -34,7 +34,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { hostileVariants } from "@alcove/core/testing/consent/displayEscapingFixtures";
+import { hostileVariants } from "@alcove/consent/testing/displayEscapingFixtures";
 import {
   BEL,
   ESC,
@@ -45,12 +45,12 @@ import {
   CONSENT_PROBE_TERMS,
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+} from "@alcove/consent/testing/linkageTermConsentCoverage";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type {
   LinkageKey,
   LinkageStrategy,
@@ -58,7 +58,7 @@ import type {
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ConsentFact } from "@alcove/core/consent/consentFacts";
+import type { ConsentFact } from "@alcove/consent/consentFacts";
 
 import { ALLOWED_RELAYS_SCOPE } from "../../src/allowedRelays";
 import { decodeAndValidateInvitation } from "../../src/invitationDecode";
@@ -1438,7 +1438,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     // is put in retain mode by its shape (a split pair cannot be configured
     // without it), so a prompt gated on the declaration alone would take consent to
     // a permanent transcript in silence. Both the seeding and this line read
-    // core's endpointRequiresRetainedFiles, so the endpoint that seeds the mode is
+    // @alcove/exchange-file's endpointRequiresRetainedFiles, so the endpoint that seeds the mode is
     // the endpoint that states it.
     const log = getLogger("accept-display-retain-endpoint-test");
     log.setLevel("silent");

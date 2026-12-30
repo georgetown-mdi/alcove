@@ -23,7 +23,7 @@ import {
 } from "@exchange/RunSurface";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 import { TRUST_PRESENTED_FINGERPRINT_LABEL } from "@console/partnerCertificateRefusal";
 import { dateTimeLabel } from "@psi/formatting";
 

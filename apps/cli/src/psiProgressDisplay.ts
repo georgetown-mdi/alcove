@@ -1,6 +1,6 @@
 // What the operator sees while the PSI phase masks or matches a whole set: a
 // live line on the terminal stating the step in flight and about how long it
-// has left (core's stepProgressText), and one line per completed operation
+// has left (@alcove/exchange's stepProgressText), and one line per completed operation
 // with its rate. Fed by core's onPsiProgress reports (RunExchangeOptions),
 // wired in protocol.ts.
 //
@@ -31,7 +31,7 @@ import {
   withStepReport,
   type ShownStepProgress,
   type StepReports,
-} from "@alcove/core/exchange/stepTimeLeft";
+} from "@alcove/exchange/stepTimeLeft";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 import {
   type PsiOperation,

@@ -9,14 +9,14 @@ import fs from "node:fs";
 
 import { anchoredPath, besideFile } from "@alcove/cli-contract/config-paths";
 import { safeParseConnectionRelayUrls } from "@alcove/connection-settings/connection";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { UsageError } from "@alcove/errors/errors";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";

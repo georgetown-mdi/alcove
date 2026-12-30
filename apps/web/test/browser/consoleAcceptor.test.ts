@@ -13,7 +13,7 @@ import {
   decodeInvitation,
   encodeInvitation,
   endpointRequiresRetainedFiles,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -60,7 +60,7 @@ import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
-import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+import { PARTNER_SIGNS } from "@alcove/consent/partnerSigns";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { heldInvitationFragment } from "@exchange/invitationFile";
@@ -112,7 +112,7 @@ import type {
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

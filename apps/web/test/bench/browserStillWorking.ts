@@ -11,7 +11,7 @@ import {
 } from "@alcove/connection/frameSize";
 import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { STILL_WORKING_INTERVAL_MS } from "@alcove/core/exchange/stillWorking";
+import { STILL_WORKING_INTERVAL_MS } from "@alcove/exchange/stillWorking";
 import { chromium } from "playwright";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 

@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import YAML from "yaml";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {

@@ -1,4 +1,4 @@
-import type { SettingForm } from "@alcove/core/config/settingKinds";
+import type { SettingForm } from "@alcove/exchange-file/settingKinds";
 
 import type { OpenedChannel } from "./disclosedConfiguration.ts";
 

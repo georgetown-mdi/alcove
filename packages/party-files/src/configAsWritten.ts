@@ -1,6 +1,6 @@
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { classifyFailure } from "@alcove/core/failureClass";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { classifyFailure } from "@alcove/connection/failureClass";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { describeYamlSyntaxPosition } from "@alcove/document-schema/sensitiveFile";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";

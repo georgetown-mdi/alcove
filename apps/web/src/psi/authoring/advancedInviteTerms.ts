@@ -22,7 +22,7 @@ import type {
   Metadata,
   OwnColumnSelection,
 } from "@alcove/linkage-terms/metadata";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { LinkageKeyFitness } from "@alcove/standardization/linkageSatisfiability";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 
@@ -291,7 +291,7 @@ export function buildAdvancedTerms(
   // Author terms.payload.send from the columns the draft metadata discloses, via the
   // shared payloadSendForMetadata derivation the quick path also uses (so the two
   // cannot drift). The send equals the disclosed set by construction, so it never
-  // trips core's assertPayloadSendDisclosed. Emitted regardless of output direction so
+  // trips @alcove/exchange's assertPayloadSendDisclosed. Emitted regardless of output direction so
   // the preview states accurately what transmits; the incoherent "send while only I
   // receive" case is blocked by validateAdvancedInvite, not by silently dropping the
   // still-transmitted columns from the declaration. A held document's

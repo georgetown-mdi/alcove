@@ -7,7 +7,7 @@ import { InternalConsistencyError } from "@alcove/errors/errors";
 // engines built from one key the same way. A request holds its points in
 // input order, and a response its points in the request's order, so the
 // chunk results concatenate; a setup is sorted once over the whole set.
-// test/psi/psiEngineChunkIdentity.test.ts pins the identity on every backend
+// test/psiEngineChunkIdentity.test.ts pins the identity on every backend
 // the platform has.
 
 /** A contiguous slice of a value or element list, covered by one chunk. */

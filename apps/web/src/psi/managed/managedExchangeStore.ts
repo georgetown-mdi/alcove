@@ -87,8 +87,8 @@ import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 

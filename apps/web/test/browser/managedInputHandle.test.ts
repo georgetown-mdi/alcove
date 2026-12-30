@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -38,9 +38,9 @@ import type {
   HandlePermissionQuery,
   HandlePermissionState,
 } from "@psi/managed/managedInputHandle";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The platform half of the working folder's input read, exercised against real
 // Chromium: reading the one conventioned name from a FileSystemDirectoryHandle

@@ -15,7 +15,7 @@ import {
   inferMetadataForEveryColumn,
   linkageDateOfBirthColumn,
 } from "@alcove/linkage-terms/metadata";
-import { INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
 import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 import { referencedLinkageFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 

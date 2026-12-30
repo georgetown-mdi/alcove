@@ -18,7 +18,7 @@ import { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import {
   MAX_SIGNALING_FRAME_BYTES,
@@ -52,7 +52,7 @@ import type { ForwardedMessage } from "../devServer/websocketRelay.js";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "@psi/transport/waitForPeerClose";
 import type { PeerOptions } from "peerjs";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { WebSocketRelayConnectionOptions } from "@psi/transport/websocketRelayConnection";

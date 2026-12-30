@@ -6,7 +6,7 @@ describe("the CLI's copy of the stress memory gate", () => {
     const read = (relative: string) =>
       readFileSync(new URL(relative, import.meta.url), "utf8");
     expect(read("../stress/stressMemory.ts")).toBe(
-      read("../../../../packages/core/test/stress/stressMemory.ts"),
+      read("../../../../packages/testkit/src/stressMemory.ts"),
     );
   });
 });

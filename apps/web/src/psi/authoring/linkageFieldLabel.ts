@@ -1,7 +1,7 @@
 import {
   fieldLabelsByName,
   nameRepeatsCommonIdLabel,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { SEMANTIC_TYPE_LABELS } from "../metadataEditing";

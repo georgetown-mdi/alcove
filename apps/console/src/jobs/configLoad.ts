@@ -48,7 +48,7 @@ import {
   exchangeFileRefusedAsNewer,
   possiblyNewerSettingIssues,
   safeParseExchangeSpec,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import {
   SensitiveYamlParseError,
   describeYamlSyntaxPosition,
@@ -60,7 +60,7 @@ import {
   refusedDocumentFields,
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
-} from "@alcove/core/config/exchangeDocumentRefusal";
+} from "@alcove/exchange-file/exchangeDocumentRefusal";
 import {
   readConfigAsWritten,
   takeInjectedAuth,
@@ -119,7 +119,7 @@ import type {
 } from "@alcove/console-job-api/disclosedConfiguration";
 import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";

@@ -50,8 +50,9 @@ const fault = vi.hoisted(() => ({
   targetIdentity: undefined as string | undefined,
 }));
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { ConnectionError } = await vi.importActual<
     typeof import("@alcove/errors/errors")
   >("@alcove/errors/errors");

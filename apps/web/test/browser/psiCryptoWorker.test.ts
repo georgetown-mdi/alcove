@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import {
   classifyFailure,
   isPartnerProtocolRefusal,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";

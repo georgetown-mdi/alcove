@@ -22,11 +22,11 @@ import { recentRunsOf } from "./managedRecordLastRun";
 
 import type { ColumnMetadata, Metadata } from "@alcove/linkage-terms/metadata";
 import type { DisclosureChoice } from "../metadataEditing";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-import type { TermsUpdate } from "@alcove/core/config/termsUpdate";
+import type { TermsUpdate } from "@alcove/exchange-file/termsUpdate";
 
 /**
  * Record the `payload.receive` a run filled from the partner's declared send
@@ -65,7 +65,7 @@ export function applyManagedExchangePayloadReceiveFill(
  * change", and `alcove terms apply`):
  *
  * - `run`: an attended run took the change on at the terms exchange and
- *   continues under `adoptedTerms` (core's `TermsChange.adoptedTerms`), whose
+ *   continues under `adoptedTerms` (@alcove/exchange's `TermsChange.adoptedTerms`), whose
  *   `payload.receive` follows the partner's send set; the `deduplicate` this
  *   party holds the partner to is left as it was, since the change is not to
  *   it.

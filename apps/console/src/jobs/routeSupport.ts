@@ -1,4 +1,4 @@
-import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core/config/invitation";
+import { MAX_RAW_INVITATION_LENGTH } from "@alcove/exchange-file/invitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

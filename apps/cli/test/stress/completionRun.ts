@@ -66,7 +66,7 @@ const LAUNCHER = (process.env.ALCOVE_STRESS_COMPLETION_LAUNCHER ?? "")
   .filter((arg) => arg !== "");
 /**
  * The memory the host-memory gate compares a run's need against. The CLI's
- * test tsconfig cannot import packages/core/test/stress/stressMemory.ts
+ * test tsconfig cannot import packages/testkit/src/stressMemory.ts
  * (rootDir), so ./stressMemory.ts is a copy that a unit test holds identical.
  */
 export const hostMemory = stressMemory;

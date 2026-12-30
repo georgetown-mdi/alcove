@@ -13,8 +13,8 @@ import "@mantine/core/styles.css";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { releasableTermsRotation } from "@alcove/core/protocolSetup";
-import { runExchange } from "@alcove/core/exchange";
+import { releasableTermsRotation } from "@alcove/exchange/protocolSetup";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import {
   clearManagedExchanges,
@@ -48,7 +48,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import type * as ManagedRunDriverModule from "@psi/managed/managedRunDriver";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * A recurring exchange whose tab closes once its payload has left, in real

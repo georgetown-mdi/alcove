@@ -28,7 +28,7 @@ import type {
 import type {
   PartnerDeduplicateChange,
   PayloadColumnsChange,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ZodType } from "zod";
 
@@ -60,7 +60,7 @@ export type ManagedStoredColumnsChange = PayloadColumnsChange;
  * The partner terms change an unattended run refused, kept for the operator's
  * next visit to apply or decline: when the run met it, the partner's terms as
  * they crossed the wire, and how they differ from the stored exchange's
- * (core's `TermsDelta`, each part present where core states it). It holds the
+ * (@alcove/exchange's `TermsDelta`, each part present where core states it). It holds the
  * partner's column names and diagnostics raw, as the run received them; the
  * run surface escapes them where it shows them. A local sibling rather than a
  * record field: it is this device's pending decision, not a term of the

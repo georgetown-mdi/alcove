@@ -20,7 +20,7 @@ import { ConfigurationRewriteButton } from "./ConfigurationRewriteButton";
 import { configurationNotSavedLine } from "./mountedConfiguration";
 
 import type { ConfigurationRewrites } from "./ConfigurationRewriteButton";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 
 import type {
   PartnerCertificateTrustEnding,

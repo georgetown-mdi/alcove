@@ -13,14 +13,14 @@ import {
   assessLinkageSatisfiability,
   validateStandardizationAgainstTerms,
 } from "@alcove/standardization/linkageSatisfiability";
-import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
-import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
+import { assertPayloadSendDisclosed } from "@alcove/exchange/payloadExchange";
 import { canonicalString } from "@alcove/document-schema/canonical";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   addKey,

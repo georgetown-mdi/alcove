@@ -21,7 +21,7 @@ import { UsageError } from "@alcove/errors/errors";
 import {
   compareTerms,
   payloadWithoutColumnDescriptions,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import {
   MAX_NESTING_DEPTH,
   NestingDepthExceededError,
@@ -540,7 +540,7 @@ function payloadSendStep(
  * here though core cross-checks names only, which only refuses a reuse the
  * operator can still make onto a fresh config.
  *
- * Two payload lists are left out where only one side states them and core's
+ * Two payload lists are left out where only one side states them and @alcove/exchange's
  * {@link compareTerms} takes the pair, since a completed run fills the
  * inviter's `receive`, or the acceptor's, and leaves the other party's `send`
  * unset: an unset existing `send`, stated from `metadata` as a run states it,

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { startCli } from "../../cliProcess";

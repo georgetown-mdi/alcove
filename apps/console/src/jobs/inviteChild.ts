@@ -6,8 +6,8 @@
  * Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Invite invocation".
  */
 
-import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/core/config/invitation";
-import { isBareFolderName } from "@alcove/core/config/folderName";
+import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/exchange-file/invitation";
+import { isBareFolderName } from "@alcove/exchange-file/folderName";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 

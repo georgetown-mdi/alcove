@@ -6,9 +6,9 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MockInstance } from "vitest";
 import YAML from "yaml";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Payload } from "@alcove/linkage-terms/linkageTermsSchema";
 

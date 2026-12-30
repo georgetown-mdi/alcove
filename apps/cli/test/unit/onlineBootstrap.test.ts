@@ -7,20 +7,20 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
-import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
+import { endpointFromConnection } from "@alcove/exchange-file/endpointProducer";
 import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   safeParseConnectionConfig,
   SHARED_SECRET_REGEX,
   generateSharedSecret,
 } from "@alcove/connection-settings/connection";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,
 } from "@alcove/linkage-terms/metadata";
 import { DEFAULT_FILEDROP_POLLING_FREQUENCY_MS } from "@alcove/connection-settings/waitDefaults";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
   ConnectionError,
@@ -38,7 +38,7 @@ import {
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { redactUrlCredentials } from "@alcove/connection-settings/urlComponents";
 import { CsvRowParseError, CSV_LINE_BYTE_CEILING } from "@alcove/csv/file";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 import { INFER_DATE_SCAN_CAP } from "@alcove/standardization/date";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import type {
@@ -47,7 +47,7 @@ import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 
 import { saveConfig } from "../../src/config";
 import {
@@ -90,7 +90,7 @@ import { loadInputRows, warnSanitizedColumns } from "../../src/inputRows";
 import {
   invitationRequiresRetainedFiles,
   withInvitationRetainMode,
-} from "@alcove/core/config/invitationFileHandling";
+} from "@alcove/exchange-file/invitationFileHandling";
 import {
   applyEndpointSplitDirectories,
   connectionFromEndpoint,

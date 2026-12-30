@@ -8,7 +8,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
@@ -16,7 +16,7 @@ import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 
 import { createAppMount } from "./renderApp";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The acceptor's invitation arrives in the URL fragment. Once the screen has

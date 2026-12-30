@@ -1,6 +1,6 @@
 import type { CheckWarning } from "@alcove/cli-contract";
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { parseUsableExchangeSpec } from "@alcove/exchange-file/unusableSettings";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -12,8 +12,8 @@ import type {
   ConnectionConfig,
   FileSyncOptions,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { shownPath } from "@alcove/party-files/commandLine";

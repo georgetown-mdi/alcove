@@ -215,8 +215,8 @@ const NESTED_PAST_SRC_SPECIFIERS = [
 // core itself.
 const ACCEPTED = [
   ["src/psi", PSI, "@alcove/csv/file"],
-  ["src/psi", PSI, "@alcove/core/exchange"],
-  ["src/psi", PSI, "@alcove/core/exchange/failureRecords"],
+  ["src/psi", PSI, "@alcove/exchange/exchange"],
+  ["src/psi", PSI, "@alcove/exchange/failureRecords"],
   ["src/psi", PSI, "@utils/clientConfig"],
   ["src/psi", PSI, "@components/ColumnName"],
   ["src/psi", PSI, "./runOutputs"],

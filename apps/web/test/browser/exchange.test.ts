@@ -20,14 +20,14 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/core/consent/consentFacts";
+import { COUNT_ONLY_DISCLOSURE_STATEMENT } from "@alcove/consent/consentFacts";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { SAMPLE_INVITER_FILE_NAME } from "@alcove/sample-data/sampleData";
 import { assertTransformsCompile } from "@alcove/standardization/linkageSatisfiability";
-import { decodeInvitation } from "@alcove/core/config/invitation";
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { STEP_STATE_KEY } from "@exchange/stepHistory";
 
@@ -92,7 +92,7 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // The hosted build's instructions link, written out so a changed target fails.
 const INSTRUCTIONS_HOME_URL = "https://alcoveproject.org/instructions";

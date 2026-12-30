@@ -1,10 +1,10 @@
 import { createReadStream } from "node:fs";
 
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { loadCSVFile } from "@alcove/csv/file";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
@@ -25,7 +25,10 @@ import { prepareAcceptorExchange } from "@web/acceptorExchange";
 
 import { HarnessFileDropClient } from "./fileDropTransport";
 
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { CSVRow } from "@alcove/csv/file";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";

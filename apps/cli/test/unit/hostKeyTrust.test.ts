@@ -22,7 +22,7 @@ import {
   COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/core/config/invitation";
+import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/exchange-file/invitation";
 import { keyTypeFromBlob } from "@alcove/file-sync/sshHostKey";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";

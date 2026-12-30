@@ -4,8 +4,8 @@ import {
   MAX_RAW_INVITATION_LENGTH,
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
-import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
+} from "@alcove/exchange-file/invitation";
+import { DEMO_SITE_ORIGIN } from "@alcove/exchange-file/demoSiteLink";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 

@@ -15,15 +15,15 @@
 import {
   UnusableInvitationError,
   refuseUnusableInvitation,
-} from "@alcove/core/config/unusableInvitation";
+} from "@alcove/exchange-file/unusableInvitation";
 import {
   decodeInvitation,
   readInvitationText,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { describeDecodeError } from "@alcove/untrusted-text/describeDecodeError";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
+import { isDemoSiteLinkOrigin } from "@alcove/exchange-file/demoSiteLink";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { defaultRelayBuild } from "@utils/clientConfig";
@@ -62,7 +62,7 @@ import type {
   PartnerSigningChange,
 } from "./managedReinviteAccept";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { ManagedExchangeLockOptions } from "./managedExchangeLock";
 
 const log = getLogger("managedReinviteAcceptDriver");

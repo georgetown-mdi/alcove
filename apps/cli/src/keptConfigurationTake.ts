@@ -18,7 +18,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { rotatedKeyExpires } from "@alcove/session/keyFile";
 import { markStatesItsOwnNextStep, UsageError } from "@alcove/errors/errors";
-import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
+import { compareTerms } from "@alcove/exchange/linkageTermsNegotiation";
 import {
   deriveHistoryVerifier,
   pruneRotationHistory,
@@ -33,11 +33,11 @@ import type {
   ConnectionConfig,
   RelayLocator,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { compatibilityMessage } from "@alcove/linkage-terms/compatibilityMessage";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

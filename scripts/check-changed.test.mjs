@@ -980,7 +980,7 @@ describe("the facts read from this repository", () => {
     expect(real.read(importer)).toContain("@alcove/session/keyFile");
     for (const [path, own] of [
       ["packages/session/src/keyFile.ts", "packages/session"],
-      ["packages/core/src/testing/minimalExchange.ts", "packages/core"],
+      ["packages/exchange/src/testing/minimalExchange.ts", "packages/core"],
     ]) {
       const { run } = planChecks({ paths: [path] }, real).tests;
       expect(

@@ -31,10 +31,10 @@ import {
 import {
   termsDifferenceRefusedBy,
   termsRefusalUnsentColumns,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
-import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
+import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 
 import {
@@ -191,7 +191,7 @@ import type {
   BlankMatchingColumn,
   FailureCause,
 } from "@alcove/failure-causes/failureCause";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 
 import type {
   JobInputSource,

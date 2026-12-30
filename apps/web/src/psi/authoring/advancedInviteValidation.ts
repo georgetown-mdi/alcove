@@ -35,7 +35,7 @@ import {
   descriptorFor,
   isStepValid,
 } from "@alcove/standardization/standardizationStepParams";
-import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
 import { UsageError } from "@alcove/errors/errors";
 import { fieldSourceColumnTypes } from "@alcove/standardization/standardization";
 import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";

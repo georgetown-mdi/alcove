@@ -21,7 +21,7 @@ import {
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
-import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
+import { reconcileHostKeyFingerprints } from "@alcove/exchange/hostKeyReconciliation";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { stringify as stringifyYaml } from "yaml";
 

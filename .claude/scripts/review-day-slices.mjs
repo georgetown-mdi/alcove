@@ -104,7 +104,7 @@ const BOUNDARIES = [
       "packages/psi/src/",
       "packages/session/src/",
       "packages/core/src/exchange/",
-      "packages/core/src/exchange.ts",
+      "packages/exchange/src/exchange.ts",
       "packages/core/src/consent/",
       "packages/large-collections/src/shardedMap.ts",
       "apps/cli/src/protocol.ts",

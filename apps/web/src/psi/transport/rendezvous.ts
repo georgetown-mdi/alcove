@@ -44,7 +44,7 @@ import { turnIceServer } from "./turnIceServer";
 import type { DataConnection, PeerOptions } from "peerjs";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { MintedTurnServer } from "@alcove/relay/turnProvider";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 import type { WebRtcPathFailure } from "./relayFallback";
 
 const log = getLogger("rendezvous");

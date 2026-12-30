@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import { page } from "vitest/browser";

@@ -11,7 +11,7 @@ import {
 import {
   existingSigningKeyAdvice,
   PARTNER_SIGNS,
-} from "@alcove/core/consent/partnerSigns";
+} from "@alcove/consent/partnerSigns";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -21,7 +21,7 @@ import {
   redactAndSanitizeForDisplay,
   sanitizeErrorForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { SigningConfig } from "@alcove/signing/signing";
 import type {
   CertificateBody,

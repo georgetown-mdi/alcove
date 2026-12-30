@@ -4,7 +4,7 @@
  * (docs/spec/MANAGED_EXCHANGE_RUNS.md, "A refused terms change").
  */
 
-import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
+import { TermsChangeRefusedError } from "@alcove/exchange/protocolSetup";
 
 import {
   clearManagedExchangeTermsProposal,
@@ -21,8 +21,8 @@ import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
 import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { ManagedTermsProposal } from "./managedLocalStateShape";
-import type { TermsChange } from "@alcove/core/protocolSetup";
-import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
+import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
  * A run whose operator took on partner terms that it could not

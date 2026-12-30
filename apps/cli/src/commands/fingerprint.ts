@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { FINGERPRINT_OUTPUT_VERSION } from "@alcove/cli-contract";
 import type { FingerprintOutput } from "@alcove/cli-contract";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/signing/mlDsa87";
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import {
   computeCertificateFingerprint,
   isDualCertificate,

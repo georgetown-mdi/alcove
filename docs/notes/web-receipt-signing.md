@@ -12,8 +12,8 @@ The normative rows are in [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-
 See [docs/notes/README.md](README.md)._
 
 At `256e68cf8` the web app signed nothing.
-Its exchanges pass no signing identity to core (`packages/core/src/exchange.ts:1286-1295`, and the `runExchange` call at `apps/web/src/psi/exchangeLifecycle.ts:593`, which passes no signer, session key or pin).
-A CLI or console party that signs stops at the terms exchange against a web partner, with a remedy the web partner cannot follow (`packages/core/src/exchange/signingChecks.ts:266-273`).
+Its exchanges pass no signing identity to core (`packages/exchange/src/exchange.ts:1286-1295`, and the `runExchange` call at `apps/web/src/psi/exchangeLifecycle.ts:593`, which passes no signer, session key or pin).
+A CLI or console party that signs stops at the terms exchange against a web partner, with a remedy the web partner cannot follow (`packages/exchange/src/signingChecks.ts:266-273`).
 
 The work is in four stages: this model, a core signer over a key handle, the browser identity and its controls, and the saved-exchange format.
 This note decides what the later three build on.

@@ -31,17 +31,17 @@ import {
   buildOutputTable,
   preparePayload,
   toCommittedPayload,
-} from "@alcove/core/payloadExchange";
+} from "@alcove/exchange/payloadExchange";
 import {
   parseExchangeRecord,
   buildExchangeRecord,
 } from "@alcove/records/exchangeRecord";
 import { toRetainedResult } from "@alcove/records/recordVerification";
-import { matchedPairCount } from "@alcove/core/exchange";
+import { matchedPairCount } from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { CSVRow } from "@alcove/csv/file";
-import type { PartnerPayload } from "@alcove/core/payloadExchange";
+import type { PartnerPayload } from "@alcove/exchange/payloadExchange";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import { recordFilePathIn, writeExchangeRecord } from "../../../src/recordFile";

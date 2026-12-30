@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { divergentPartnerCertificateMessage } from "@alcove/core/exchange/signingChecks";
+import { divergentPartnerCertificateMessage } from "@alcove/exchange/signingChecks";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -54,7 +54,7 @@ vi.mock("@psi/transport/rendezvous", async () =>
 
 // Core attaches the two fingerprints to the refusal it raises at the terms
 // exchange; the stubbed run's refusal is marked here instead.
-vi.mock("@alcove/core/exchange/signingChecks", async (importOriginal) => {
+vi.mock("@alcove/exchange/signingChecks", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
@@ -73,7 +73,7 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const { ReceiptVerificationError } = await import("@alcove/errors/errors");
   const {
     divergentPartnerCertificateMessage: coreDivergentPartnerCertificateMessage,
-  } = await import("@alcove/core/exchange/signingChecks");
+  } = await import("@alcove/exchange/signingChecks");
   const store = await import("@psi/managed/managedExchangeStore");
   return {
     ...actual,

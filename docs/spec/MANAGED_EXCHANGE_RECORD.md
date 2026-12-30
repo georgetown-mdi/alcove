@@ -90,12 +90,12 @@ Stated limit: browser storage is per origin, so a record saved at an origin
 that later redirects elsewhere stays with that origin, and a recurring exchange
 comes across only as a backup taken there before the redirect.
 
-The record schema reads a stored STUN or TURN entry listing several urls separated by commas, in `exchangeFile` and in `ownRelay`, as those urls ([A relay entry listing several urls](EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)). A list holding a url that is not valid, or naming a url past its bound, is kept exactly as stored rather than refusing the record (`StoredRecordExchangeSpecSchema` in `packages/core/src/config/exchangeSpec.ts`, `StoredOwnRelaySchema` in `apps/web/src/psi/transport/ownRelaySetting.ts`):
+The record schema reads a stored STUN or TURN entry listing several urls separated by commas, in `exchangeFile` and in `ownRelay`, as those urls ([A relay entry listing several urls](EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)). A list holding a url that is not valid, or naming a url past its bound, is kept exactly as stored rather than refusing the record (`StoredRecordExchangeSpecSchema` in `packages/exchange-file/src/exchangeSpec.ts`, `StoredOwnRelaySchema` in `apps/web/src/psi/transport/ownRelaySetting.ts`):
 
 - **Runs are held.** Such a url, and a url of `ownRelay` or of the exchange file's own `stun` or `turn` list that [the schema takes and no run can use](EXCHANGE_FILE.md#settings-no-run-can-use), such as one whose port is not from 1 to 65535, holds the runs as [a setting no run can use](#a-setting-no-run-can-use).
 - **What the exchange shows.** The setting and the url's place in it, and the fix for that setting. A url of `ownRelay` names its Connection settings field and line; saving a corrected list lifts the hold, with the secret and the partner pin unchanged. A url of the exchange file's own `stun` or `turn` list is replaced only by setting the exchange up again, and one of `connection.invitationRelay` only by accepting a new invitation from the partner.
 - **New values are refused.** A record built from a command-line import or an accepted invitation, and an `ownRelay` a Connection settings save writes, are read under the refusing schemas, so no new value holding such a url is written. A save also refuses a url no run can use.
-- **A backup keeps it.** A held record is backed up, and a restore reads the lists as the stored record is read (`parseStoredExchangeSpec` in `packages/core/src/config/exchangeSpec.ts`), so the restored exchange is held the same way, whether it is installed as a new record (`createManagedExchangeFromBackup` in `apps/web/src/psi/managed/managedExchangeStore.ts`) or replaces a stored one. The exchange file's own `stun` and `turn` lists are restored as stored, valid or not, where no `turn` entry states a credential or a relay provider; a run in the browser reads neither list. A list with a url a credential may be written in is [not backed up](#what-no-backup-is-made-of). A `websocket` url that is not valid, and a list of `ownRelay` or `connection.invitationRelay` past its length or count bound, is refused at restore, as the record schema refuses it; the refusal names the setting, never its value, and says to correct it in the backup file or set the exchange up again (`importFailureReason` in `apps/web/src/recurring/managedImportFailure.ts`).
+- **A backup keeps it.** A held record is backed up, and a restore reads the lists as the stored record is read (`parseStoredExchangeSpec` in `packages/exchange-file/src/exchangeSpec.ts`), so the restored exchange is held the same way, whether it is installed as a new record (`createManagedExchangeFromBackup` in `apps/web/src/psi/managed/managedExchangeStore.ts`) or replaces a stored one. The exchange file's own `stun` and `turn` lists are restored as stored, valid or not, where no `turn` entry states a credential or a relay provider; a run in the browser reads neither list. A list with a url a credential may be written in is [not backed up](#what-no-backup-is-made-of). A `websocket` url that is not valid, and a list of `ownRelay` or `connection.invitationRelay` past its length or count bound, is refused at restore, as the record schema refuses it; the refusal names the setting, never its value, and says to correct it in the backup file or set the exchange up again (`importFailureReason` in `apps/web/src/recurring/managedImportFailure.ts`).
 - **No command-line export.** A record a relay url holds is not exported for the command line (`refuseManagedRelayUrlHold` in `apps/web/src/psi/managed/managedExchangeRecord.ts`), which refuses a configuration holding one.
 
 The nine bookkeeping fields, `schedule`, `lastRun`, `recentRuns`,
@@ -496,12 +496,12 @@ file-sync channels (a webrtc exchange is coordinated live, not from a
 downloadable file), so core holds the composer's webrtc arm as three distinct
 pieces. They are a credential-free `WebRTCExchangeLocator` type
 (`host`/`port`/`path` and a url-only `relay`); a `webrtc` arm in `connectionFromLocator`, the
-locator-to-connection expansion in `packages/core/src/config/exchangeFile.ts`;
+locator-to-connection expansion in `packages/exchange-file/src/exchangeFile.ts`;
 and the composition guarantee extending to the nested `server` object's two
 credential fields (`server.username` and the PeerJS `server.key`), which the
 flat file-sync locators never had to exclude. The webrtc locator is the
 invitation's endpoint schema (`WebRTCEndpointSchema`,
-`packages/core/src/config/invitation.ts`), which is already credential-free by
+`packages/exchange-file/src/invitation.ts`), which is already credential-free by
 schema, so there is one locator source of truth rather than two, and the
 locator-to-connection expansion validates through it -- rejecting any field
 outside the allowlist rather than letting the non-strict webrtc connection

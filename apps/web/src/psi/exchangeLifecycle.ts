@@ -9,13 +9,13 @@ import {
 import {
   classifyFailure,
   isTrustBoundaryFailure,
-} from "@alcove/core/failureClass";
-import { breaksRoleTieOnIdentity } from "@alcove/core/protocolSetup";
-import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
-import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
+} from "@alcove/connection/failureClass";
+import { breaksRoleTieOnIdentity } from "@alcove/exchange/protocolSetup";
+import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import { exchangeRecordFromFailure } from "@alcove/exchange/failureRecords";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { runExchange } from "@alcove/core/exchange";
-import { settledPartnerWait } from "@alcove/core/exchange/stepTimeLeft";
+import { runExchange } from "@alcove/exchange/exchange";
+import { settledPartnerWait } from "@alcove/exchange/stepTimeLeft";
 
 import {
   PARTNER_ML_DSA_87_NOT_CHECKED_RUN_NOTICE,
@@ -35,7 +35,10 @@ import type { PeerCloseOutcome } from "./transport/waitForPeerClose";
 import type { RunConnection } from "./transport/runConnection";
 import type { WebRtcPathHooks } from "./transport/relayFallback";
 
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { ProcessState, PsiProgress } from "@alcove/psi/participant";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
@@ -44,7 +47,7 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SignedRunReceipt } from "./signedRunReceipt";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
@@ -99,7 +102,7 @@ export const CLOSE_OUTCOME_WARNINGS: Record<
   "run-aborted": FINAL_FRAME_UNCONFIRMED_LINK_LOST_WARNING,
 };
 
-/** A single rendered stage in the progress UI (a superset of core's
+/** A single rendered stage in the progress UI (a superset of @alcove/exchange's
  * `ExchangeStageDefinition`, adding the UI {@link ProcessState}). */
 export interface StageDefinition {
   id: string;

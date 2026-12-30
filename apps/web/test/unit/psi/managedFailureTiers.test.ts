@@ -5,7 +5,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { describe, expect, test, vi } from "vitest";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 

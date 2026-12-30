@@ -6,7 +6,7 @@ import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdateFor,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import { SPREADSHEET_OR_ZIP_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";

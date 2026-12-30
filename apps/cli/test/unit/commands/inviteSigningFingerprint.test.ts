@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";

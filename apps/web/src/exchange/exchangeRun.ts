@@ -1,7 +1,7 @@
 import {
   CONFIRMING_PROTOCOL_STAGE_ID,
   describeExchangeStages,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   KEY_STAGE_ID,
   PARTNER_REACHED_TEXT,
@@ -10,7 +10,7 @@ import {
   shownStepProgressText,
   stepProgressText,
   withStepReport,
-} from "@alcove/core/exchange/stepTimeLeft";
+} from "@alcove/exchange/stepTimeLeft";
 import {
   SINGLE_PASS_END_MARKER,
   SINGLE_PASS_STAGE_IDS,
@@ -23,8 +23,8 @@ import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import type {
   ShownStepProgress,
   StepReports,
-} from "@alcove/core/exchange/stepTimeLeft";
-import type { PreparedExchange } from "@alcove/core/exchange";
+} from "@alcove/exchange/stepTimeLeft";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SinglePassStageId } from "@alcove/psi/singlePassLink";

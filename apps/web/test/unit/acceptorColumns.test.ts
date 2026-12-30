@@ -7,8 +7,8 @@ import {
 import {
   assertDisclosedNamesCarriable,
   assertPayloadSendDisclosed,
-} from "@alcove/core/payloadExchange";
-import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/core/consent/declaredNameBound";
+} from "@alcove/exchange/payloadExchange";
+import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/consent/declaredNameBound";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { runPipeline } from "@alcove/standardization/standardization";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";

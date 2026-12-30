@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
-} from "@alcove/core/testing/minimalExchange";
+} from "@alcove/exchange/testing/minimalExchange";
 import { ProcessState } from "@alcove/psi/participant";
 
 import {
@@ -38,7 +38,7 @@ import type {
   ServerJobZeroSetupDriverConfig,
 } from "@psi/jobClient/serverJobExchangeDriver";
 import type { ObjectUrls, RunOutputs } from "@psi/runOutputs";
-import type { ExchangeResult } from "@alcove/core/exchange";
+import type { ExchangeResult } from "@alcove/exchange/exchange";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { RelayEvent } from "@alcove/console-job-api/relayEvent";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";

@@ -12,7 +12,7 @@ import {
 import {
   isPartnerProtocolRefusal,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { noCommonVersionMessage } from "@alcove/connection/versionHello";
 

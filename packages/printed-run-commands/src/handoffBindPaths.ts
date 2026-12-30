@@ -15,7 +15,7 @@ import {
 
 import { CONSOLE_MOUNT_POINTS } from "./containerMountPoints.ts";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import type {
   CredentialFileField,

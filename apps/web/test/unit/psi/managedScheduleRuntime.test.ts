@@ -11,7 +11,7 @@ import {
   generateSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/signing/signingIdentity";
-import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
+import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";

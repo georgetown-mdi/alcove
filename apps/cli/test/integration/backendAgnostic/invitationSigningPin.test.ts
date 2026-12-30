@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import YAML from "yaml";
 
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -39,7 +39,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const cliEntry = path.join(here, "../../../src/index.ts");
 const beta2Fixtures = path.join(
   here,
-  "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2",
+  "../../../../../packages/testkit/shipped/v0.9.0-beta.2",
 );
 
 const CSV_HEADER = "ssn,last_name,first_name,date_of_birth";

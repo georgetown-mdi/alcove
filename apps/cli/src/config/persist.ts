@@ -10,7 +10,7 @@ import type {
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { SigningConfig } from "@alcove/signing/signing";
-import { removeUnsetPayloadReceiveNote } from "@alcove/core/config/exchangeDocument";
+import { removeUnsetPayloadReceiveNote } from "@alcove/exchange-file/exchangeDocument";
 import { payloadReceiveFillsOnFirstRun } from "@alcove/linkage-terms/recurringTerms";
 import { partnerPinIsPresent } from "@alcove/signing/signing";
 import { OperatorConfigError, UsageError } from "@alcove/errors/errors";
@@ -490,7 +490,7 @@ export function replacedPayloadSendWarning(
  * existing `alcove.yaml`: the consent commitment to the `deduplicate` the
  * accepted invitation declared for the inviting party's own side, which a
  * later `alcove exchange` holds the partner's presented value to
- * ({@link assertPresentedDeduplicateMatchesInvitation} in core), refusing a
+ * ({@link assertPresentedDeduplicateMatchesInvitation} in @alcove/exchange), refusing a
  * contradiction before any key or payload moves.
  *
  * Written by both accept-reuse paths (offline, and the online hook's reuse

@@ -27,7 +27,7 @@ import { runResultsFileName } from "@psi/parkedResults";
 import { writeResultsToWorkingDirectory } from "@psi/managed/managedWorkingDirectory";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The platform half of the working-folder grant, exercised against real Chromium:
 // a directory handle held on the record across a fresh read of the store (which

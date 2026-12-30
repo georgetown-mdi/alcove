@@ -1,14 +1,14 @@
 import {
   ExchangeSpecSchema,
   atLowestExchangeFileVersion,
-} from "@alcove/core/config/exchangeSpec";
-import { mintExchangeSpec } from "@alcove/core/config/exchangeFile";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+} from "@alcove/exchange-file/exchangeSpec";
+import { mintExchangeSpec } from "@alcove/exchange-file/exchangeFile";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 
-import type { ExchangeFileInput } from "@alcove/core/config/exchangeFile";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeFileInput } from "@alcove/exchange-file/exchangeFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
@@ -207,7 +207,7 @@ export type AcceptedConnection =
     };
 
 /** The spec `connection` and the intent's own blocks compose, validated
- * through core's {@link ExchangeSpecSchema}. */
+ * through @alcove/exchange-file's {@link ExchangeSpecSchema}. */
 function assembledConfigSpec(
   intent: Exclude<JobExchangeIntent, JobAcceptanceIntent>,
   connection: ExchangeSpec["connection"],

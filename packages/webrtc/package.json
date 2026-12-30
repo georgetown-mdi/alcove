@@ -25,5 +25,11 @@
     "@alcove/untrusted-text": "file:../../packages/untrusted-text",
     "peerjs-js-binarypack": "^2.1.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/exchange-file": "file:../../packages/exchange-file",
+    "@alcove/psi": "file:../../packages/psi",
+    "@alcove/session": "file:../../packages/session",
+    "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.8.tgz"
   }
 }

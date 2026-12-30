@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { TARGETS } from "../packages/core/test/fuzz/targets.ts";
+import { TARGETS } from "../packages/psi/test/fuzz/targets.ts";
 import { importClosure, packageSources } from "./check-changed.mjs";
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 

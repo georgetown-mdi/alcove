@@ -2,7 +2,7 @@ import { managedRecordFixture } from "./managedRecordFixture";
 
 import { SFTP_RECORD_FIELDS } from "./sftpNoShow";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** The parts of a record a setting no run can use may be in. */

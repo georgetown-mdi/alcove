@@ -18,11 +18,11 @@ import {
   listSigningIdentities,
 } from "@psi/signingIdentityStore";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
-import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+import { PARTNER_SIGNS } from "@alcove/consent/partnerSigns";
 import { TURN_KEY_UNFINISHED_TEXT } from "@web/TurnProviderFields";
 import { TURN_PROVIDER_KEY_ID_LABEL } from "@psi/transport/providerTurn";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";

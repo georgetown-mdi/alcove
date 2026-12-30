@@ -47,7 +47,7 @@ import type { LoadedAuthoringState } from "./loadedConfig";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { SftpConnectionFormValues } from "./sftpConnectionForm";
 import type { SharedSigningKeysAnswer } from "@psi/jobClient/signingIdentityClient";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * The console's offer to open the command-line configuration sitting in its

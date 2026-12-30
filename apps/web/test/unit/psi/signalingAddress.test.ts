@@ -5,7 +5,7 @@ import { default as EventEmitter } from "eventemitter3";
 import {
   MAX_ENDPOINT_HOST_LENGTH,
   decodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { SIGNALING_SCHEME_MISMATCH } from "@utils/signalingScheme";
@@ -34,7 +34,7 @@ import { listenAsInviter } from "../../../src/psi/transport/rendezvous.js";
 import type Peer from "peerjs";
 import type { PeerOptions } from "peerjs";
 import type { SignalingServerSetting } from "@utils/clientConfig";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 const setting = vi.hoisted(() => ({
   current: undefined as SignalingServerSetting | undefined,

@@ -17,7 +17,7 @@ import type {
   FileDropEndpoint,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { AcceptKitEndpoint } from "./acceptKit";
 import type { CommittedHostedSftp } from "./hostedSftpRun";
 import type { HostedSftpConnectionValues } from "./hostedSftpConnection";

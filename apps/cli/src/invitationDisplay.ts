@@ -15,17 +15,17 @@ import {
   ONE_FIELD_KEY_COPY,
   PROPOSED_NOT_APPLIED_NOTES,
   UNRECOGNIZED_TRANSFORM_NOTE,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
+} from "@alcove/consent/declaredNameBound";
 import {
   LEGAL_AGREEMENT_FIELD_NOT_STATED,
   matchedFieldEntry,
   matchedFieldsWithColumns,
   summarizeInvitation,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
@@ -42,7 +42,7 @@ import {
 } from "./allowedRelays";
 import { linkageStrategyNote } from "./linkageStrategyNote";
 import { partnerCommandBlock } from "./partnerCommandLines";
-import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
+import type { EndpointDirectories } from "@alcove/exchange-file/invitationFileHandling";
 import { logFileSeparateFromStderr } from "./util/logging";
 import { writePromptLine } from "./util/prompt";
 
@@ -53,11 +53,11 @@ import type {
   KeptSettingDifference,
 } from "./keptConfigurationTake";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ConsentFactId } from "@alcove/core/consent/consentFacts";
+import type { ConsentFactId } from "@alcove/consent/consentFacts";
 import type {
   InvitationKeySummary,
   InvitationSummary,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 

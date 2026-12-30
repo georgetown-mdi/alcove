@@ -5,12 +5,12 @@ import {
 import {
   TermsChangeRefusedError,
   exchangeTerms,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import { runKex, supportedVersions } from "@alcove/session/kex";
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
-import { buildOutputTable } from "@alcove/core/payloadExchange";
+import { buildOutputTable } from "@alcove/exchange/payloadExchange";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 
 import {

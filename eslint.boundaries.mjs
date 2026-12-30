@@ -192,7 +192,7 @@ export const STRING_BOUND_CHAIN_REACH = 8;
 // ceiling admits a value of astral characters those predicates refuse -- the
 // shared check that counts code units is `maxCodeUnits`
 // (packages/document-schema/src/maxCodeUnits.ts), and
-// packages/core/test/config/lengthBoundUnitParity.test.ts drives the schema
+// packages/exchange/test/lengthBoundUnitParity.test.ts drives the schema
 // bounds and the predicates against one corpus. A `.min(1)` floor is exempt
 // because a string holds at least one code unit exactly when it holds at least
 // one code point, and a `.min(0)` floor refuses nothing.

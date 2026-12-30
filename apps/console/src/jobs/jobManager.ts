@@ -8,11 +8,11 @@ import {
   isErrorEventPartnerCertificate,
 } from "@alcove/cli-contract";
 import { configSettings } from "@alcove/party-files/configSettings";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isBareFolderName } from "@alcove/core/config/folderName";
+import { isBareFolderName } from "@alcove/exchange-file/folderName";
 import { normalizeCsvDelimiter } from "@alcove/csv/csvDelimiter";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
@@ -272,7 +272,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeRecordOutcome } from "@alcove/records/exchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";

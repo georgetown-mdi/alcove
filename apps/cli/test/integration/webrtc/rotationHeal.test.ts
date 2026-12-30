@@ -14,7 +14,7 @@ import {
 import logLibrary from "loglevel";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
 import { setDiagnosticSink, setLogLevel } from "@alcove/untrusted-text/logger";
@@ -38,7 +38,7 @@ import type { EventStreamEmitter } from "../../../src/eventStream";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { RefusingStunServer } from "./refusingStunServer";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import { fileKeyStore, type KeyStore } from "../../../src/keyStore";
 
 /**

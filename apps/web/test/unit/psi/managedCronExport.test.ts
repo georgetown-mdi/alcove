@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import {
   generateSharedSecret,
   hasMintedTurnEntry,
@@ -14,9 +14,9 @@ import {
 } from "@alcove/relay/relayCredential";
 import { KeyFileSchema } from "@alcove/session/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import { ZodError } from "zod";
 
@@ -52,13 +52,13 @@ import { readManagedCommandLinePair } from "@psi/managed/managedCommandLineImpor
 import type {
   ExchangeLocator,
   WebRTCExchangeLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import type {
   ManagedExchangeSide,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { DefaultRelayBuild } from "@utils/clientConfig";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";

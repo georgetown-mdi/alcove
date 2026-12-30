@@ -3,16 +3,16 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import {
   CONSENT_FACTS,
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
-} from "@alcove/core/consent/consentFacts";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+} from "@alcove/consent/consentFacts";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { buildCli } from "../../../src/cliParser";

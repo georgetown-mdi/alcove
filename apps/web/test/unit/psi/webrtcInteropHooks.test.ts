@@ -15,13 +15,13 @@ import { useWebAcceptorExchange } from "../../../src/web/useWebAcceptorExchange.
 import { useWebInviterExchange } from "../../../src/web/useWebInviterExchange.js";
 import { waitForIncomingConnection } from "../../../src/psi/transport/waitForConnection.js";
 
-import type * as ExchangeModule from "@alcove/core/exchange";
-import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
+import type * as ExchangeModule from "@alcove/exchange/exchange";
+import type * as FirstRoundCapacityModule from "@alcove/exchange/firstRoundCapacity";
 import type * as PsiBackendModule from "@alcove/psi/psiBackend";
 import type {
   InvitationToken,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { AcceptorLaunch } from "../../../src/exchange/useAcceptorExchange.js";
 import type { DataConnection } from "peerjs";
 import type { GeneratedInvitation } from "../../../src/psi/invitation.js";
@@ -30,7 +30,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { PsiBackendSelection } from "@alcove/psi/psiBackend";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { RunFailure } from "../../../src/exchange/runFailure.js";
@@ -165,7 +165,7 @@ vi.mock("@alcove/psi/psiBackend", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importOriginal) => {
+vi.mock("@alcove/exchange/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
   const { StandardizedDataset } =
     await import("@alcove/standardization/standardization");
@@ -197,7 +197,7 @@ vi.mock("@alcove/core/exchange", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importOriginal) => {
   const actual = await importOriginal<typeof FirstRoundCapacityModule>();
   return {
     ...actual,

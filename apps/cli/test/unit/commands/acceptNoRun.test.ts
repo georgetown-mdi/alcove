@@ -8,8 +8,8 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { KeyFileSchema } from "@alcove/session/keyFile";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
@@ -26,7 +26,7 @@ import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import {
   loadSigningIdentity,
   saveSigningIdentity,

@@ -4,11 +4,11 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
-import { DEMO_SITE_ORIGIN } from "@alcove/core/config/demoSiteLink";
+import { DEMO_SITE_ORIGIN } from "@alcove/exchange-file/demoSiteLink";
 import {
   encodeInvitation,
   MAX_RAW_INVITATION_LENGTH,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { UsageError } from "@alcove/errors/errors";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -16,7 +16,7 @@ import type {
   ConnectionEndpoint,
   InvitationToken,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
 import {
   INVITATION_REVIEW_OUTPUT_VERSION,
@@ -568,7 +568,7 @@ describe("accept --review-only: a refused invitation", () => {
   });
 });
 
-/** A text core's readInvitationText refuses, by the reader's refusal and the
+/** A text @alcove/exchange-file's readInvitationText refuses, by the reader's refusal and the
  * reason the review line gives it. */
 const READER_REFUSED_TEXTS: Array<{
   refusal: keyof typeof INVITATION_TEXT_REFUSAL_TEXT;

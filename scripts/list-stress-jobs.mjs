@@ -14,7 +14,7 @@
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { WALLS_OPERATIONS } from "../packages/core/test/stress/psiRoundWalls.operations.ts";
+import { WALLS_OPERATIONS } from "../packages/psi/test/stress/psiRoundWalls.operations.ts";
 
 // The weekly limits, in minutes, from the slowest hosted runner seen on the
 // P-384 suite. On 2026-12-22 psiChunkPolicy, which puts 196,608 elements

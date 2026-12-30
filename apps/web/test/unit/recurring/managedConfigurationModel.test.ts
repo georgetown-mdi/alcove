@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -19,8 +19,8 @@ import {
 import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
 import { showsReceiptSetting } from "@recurring/managedReceiptSettingModel";
 
-import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeLocator } from "@alcove/exchange-file/exchangeFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 

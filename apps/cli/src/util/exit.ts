@@ -31,7 +31,7 @@ import {
   classifyFailure,
   firstLinkBehindTransportWraps,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { ISSUES_URL } from "@alcove/errors/projectLinks";
 import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
 import { getLogger } from "@alcove/untrusted-text/logger";
@@ -47,7 +47,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";
 import type { OlderVersionSide } from "@alcove/errors/errors";
-import type { FailureClass } from "@alcove/core/failureClass";
+import type { FailureClass } from "@alcove/connection/failureClass";
 
 import {
   configLeftWithoutKeyOf,

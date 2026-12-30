@@ -3,12 +3,12 @@
 // The checks over a kept configuration are accept's own, passed in by its
 // handler.
 
-import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
+import { isDemoSiteLinkOrigin } from "@alcove/exchange-file/demoSiteLink";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type {
   LinkageField,
   LinkageKey,
@@ -17,7 +17,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { INVITATION_REVIEW_OUTPUT_VERSION } from "@alcove/cli-contract";
-import { everyRunRefusals } from "@alcove/core/linkageTermsNegotiation";
+import { everyRunRefusals } from "@alcove/exchange/linkageTermsNegotiation";
 import { providerTurnEntryToMint } from "@alcove/relay/turnProvider";
 import {
   selectRunRelay,

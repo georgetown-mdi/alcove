@@ -13,7 +13,7 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 /** What a driver hands over beside a run's outputs: the in-browser driver the

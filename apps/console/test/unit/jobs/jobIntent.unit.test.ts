@@ -18,7 +18,7 @@ import { MAX_TIMER_MS } from "@alcove/connection-settings/promise";
 import { editSensitiveYamlDocument } from "@alcove/document-schema/sensitiveFile";
 import { parseSftpUrl } from "@alcove/connection-settings/sftpUrl";
 import { runPipeline } from "@alcove/standardization/standardization";
-import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { safeParseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { selectRunRelay } from "@alcove/relay/relayCredential";
 
 import {

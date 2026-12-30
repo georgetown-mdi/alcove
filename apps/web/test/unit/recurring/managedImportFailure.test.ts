@@ -51,7 +51,7 @@ import type {
 import type { ManagedStoredCopy } from "@psi/managed/managedPairRecognition";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /** A record built from `fields` and narrowed to the runnable shape: every fixture
  * here is built with a shared secret, and the export paths take the record type

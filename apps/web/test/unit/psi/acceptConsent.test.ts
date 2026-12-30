@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   TRANSFORM_FUNCTION_GLOSSARY,
   summarizeInvitation,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { STANDARDIZATION_FUNCTION_NAMES } from "@alcove/standardization/standardization";
@@ -19,7 +19,7 @@ import type {
   LinkageKeyElement,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 
 // Untrusted, inviter-crafted control characters JSX escaping does not
 // neutralize, built from escapes so the source contains no raw control bytes: an

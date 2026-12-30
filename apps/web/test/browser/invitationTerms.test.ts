@@ -19,7 +19,7 @@ import {
   builtInRuleChoiceStatement,
   describeDeduplicatePair,
   missingFieldConditionStatement,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,
@@ -33,7 +33,7 @@ import {
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
+} from "@alcove/consent/declaredNameBound";
 import {
   MAX_NAME_LENGTH,
   MAX_PAYLOAD_ENTRIES,
@@ -57,13 +57,13 @@ import {
   CONSENT_PROBE_TERMS,
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+} from "@alcove/consent/testing/linkageTermConsentCoverage";
 import {
   HOSTILE_IDENTITY,
   hostileSource,
   hostileTerms,
   hostileVariants,
-} from "@alcove/core/testing/consent/displayEscapingFixtures";
+} from "@alcove/consent/testing/displayEscapingFixtures";
 import { activate, control as namedControl } from "./keyboardOnly";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import {
@@ -81,7 +81,7 @@ import type {
   LinkageStrategy,
   LinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 
 // Terms with two linkage keys whose breadth differs -- an exact key and a
 // first-initial-truncated one -- plus a constrained field, payload columns, and a

@@ -8,7 +8,7 @@ import {
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
 import { operatorSuppliedText } from "@alcove/untrusted-text/operatorSuppliedText";
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 
 import {
   IDENTITY_NAME_ARGUMENT,

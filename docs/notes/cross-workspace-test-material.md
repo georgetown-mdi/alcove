@@ -143,7 +143,7 @@ turns on.
 compiler-API walks over declared type positions -- one behind the linkage-term
 consent classification, one behind the invitation summary's brand types -- sit
 in `packages/core/test` and share one helper,
-`packages/core/test/utils/declaredPositions.ts`. That helper imports
+`packages/consent/test/declaredPositions.ts`. That helper imports
 `typescript` freely: it is inside core's file list, and no consumer outside core
 imports it, so constraints 1 and 2 do not apply to it. The demand that would
 have paid for a cross-workspace home was satisfied by a same-workspace refactor.

@@ -2,10 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { assembleExchangeSpec } from "@alcove/exchange-file/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
 import {

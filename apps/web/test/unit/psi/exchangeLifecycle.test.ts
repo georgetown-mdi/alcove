@@ -18,14 +18,14 @@ import {
   signingKeyHandleFromIdentity,
 } from "@alcove/signing/signingIdentity";
 import { NEXT_SECRET_STORE_FAILED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
-import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
-import { exchangeRecordFromFailure } from "@alcove/core/exchange/failureRecords";
+import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import { exchangeRecordFromFailure } from "@alcove/exchange/failureRecords";
 import { failureCauseSentence } from "@alcove/failure-causes/failureCause";
 import { fakeRelaySockets } from "@alcove/relay/testing/fakeRelaySocket";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { packCloseSentinel } from "@alcove/webrtc/peerjsWire";
-import { runExchange } from "@alcove/core/exchange";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import { StandardizedDataset } from "@alcove/standardization/standardization";
@@ -73,14 +73,14 @@ import type {
   ExchangeResult,
   PreparedExchange,
   RunExchangeOptions,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PsiProgress } from "@alcove/psi/participant";
-import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { ResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 // runExchange, the open-handshake, and the authenticated key exchange are the
 // heavy operations the owner runs uniformly; mock them so the contract
@@ -105,7 +105,7 @@ const logCapture = vi.hoisted(() => ({
 // runExchange, which is mocked here.
 const attachedRecords = vi.hoisted(() => new WeakMap<object, unknown>());
 
-vi.mock("@alcove/core/exchange", async (importOriginal) => {
+vi.mock("@alcove/exchange/exchange", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
@@ -113,7 +113,7 @@ vi.mock("@alcove/core/exchange", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
+vi.mock("@alcove/exchange/failureRecords", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,

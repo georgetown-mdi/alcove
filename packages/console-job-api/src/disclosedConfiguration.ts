@@ -7,7 +7,7 @@ import type {
   RelayRegistrar,
   TurnProviderEntry,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { SigningConfig } from "@alcove/signing/signing";
 
 import type { JobSigningIdentityLocation } from "./intentSchemas.ts";

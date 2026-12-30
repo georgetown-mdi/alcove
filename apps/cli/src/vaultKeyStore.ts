@@ -10,7 +10,7 @@ import {
   DEFAULT_VAULT_KV_MOUNT,
   keyStoreLocation,
   type VaultKeyStoreConfig,
-} from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/keyStore";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   KEY_FORMAT_NEWER_FACT,

@@ -31,20 +31,20 @@ import {
   UNRECOGNIZED_TRANSFORM_NOTE,
   builtInRuleChoiceStatement,
   describeDeduplicatePair,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   LEGAL_AGREEMENT_FIELD_NOT_STATED,
   summarizeInvitation,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
+} from "@alcove/consent/declaredNameBound";
 import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { oneFieldTermsMark } from "@alcove/core/consent/oneFieldKey";
+import { oneFieldTermsMark } from "@alcove/consent/oneFieldKey";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 
 import { ColumnChips } from "@components/ColumnChips";
@@ -71,11 +71,11 @@ import type { ReactNode, Ref } from "react";
 import type {
   InvitationConditionLine,
   InvitationKeySummary,
-} from "@alcove/core/consent/invitationSummary";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+} from "@alcove/consent/invitationSummary";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { OneFieldKeyMark } from "@alcove/core/consent/oneFieldKey";
+import type { OneFieldKeyMark } from "@alcove/consent/oneFieldKey";
 
 function yesNo(value: boolean): string {
   return value ? "Yes" : "No";
@@ -88,7 +88,7 @@ export const LESS_CERTAIN_TERMS_LINE =
   "strategies to see which.";
 
 /** The mark under each one-field key in the opened key list. The consequence is
- * stated once, by core's `ONE_FIELD_KEY_COPY.termsLine` outside the list, so
+ * stated once, by @alcove/consent's `ONE_FIELD_KEY_COPY.termsLine` outside the list, so
  * each key states only the fact. Its own strings: `keyLine` also serves the key
  * editors and the CLI, which show it alone. */
 export const ONE_FIELD_KEY_MARK = {

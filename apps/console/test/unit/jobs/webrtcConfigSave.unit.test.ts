@@ -8,7 +8,7 @@ import { handBackSettings } from "@jobs/jobManager";
 import { jobConfigurationHandBackSchema } from "@alcove/console-job-api/intentSchemas";
 import { mountedConfigurationDocument } from "@jobs/configLoad";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { JobConfigurationHandBack } from "@alcove/console-job-api/intentSchemas";
 
 // The save of an opened webrtc configuration edits it: the own settings the

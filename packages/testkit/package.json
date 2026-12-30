@@ -24,6 +24,7 @@
     "./reviewedInvitation": "./src/reviewedInvitation.ts",
     "./scratchDirs": "./src/scratchDirs.ts",
     "./serviceArguments": "./src/serviceArguments.ts",
+    "./stressMemory": "./src/stressMemory.ts",
     "./waitFor": "./src/waitFor.ts"
   }
 }

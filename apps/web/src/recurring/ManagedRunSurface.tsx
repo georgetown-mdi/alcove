@@ -16,8 +16,8 @@ import {
 } from "@mantine/core";
 import { useNavigate } from "@tanstack/react-router";
 
-import { PARTNER_REACHED_TEXT } from "@alcove/core/exchange/stepTimeLeft";
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { PARTNER_REACHED_TEXT } from "@alcove/exchange/stepTimeLeft";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 
 import {
   useActionAfterNetworkCheck,

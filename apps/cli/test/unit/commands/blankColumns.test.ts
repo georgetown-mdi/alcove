@@ -9,7 +9,7 @@ import yargs from "yargs";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { MatchingColumnBlankError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { getLogger } from "@alcove/untrusted-text/logger";

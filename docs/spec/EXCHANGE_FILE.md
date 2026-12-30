@@ -32,17 +32,17 @@ auditors and implementors.
 A minted exchange file is an ordinary `alcove.yaml`. There is no web-specific
 format, no parallel schema, and no field a CLI-authored config could not also
 hold. The web mint layer (`mintExchangeFile` in
-`packages/core/src/config/exchangeFile.ts`) expands the credential-free locator
+`packages/exchange-file/src/exchangeFile.ts`) expands the credential-free locator
 into a connection block and serializes the parse result -- not the
 pre-validation input -- through the same `snakeizeKeys` + YAML `stringify`
 discipline `serializeExchangeDocument`
-(`packages/core/src/config/exchangeDocument.ts`) applies, the function the
+(`packages/exchange-file/src/exchangeDocument.ts`) applies, the function the
 CLI's `saveConfig` (`apps/cli/src/config.ts`) calls to write its output.
 
 Assembly and validation are one function below the mint, `assembleExchangeSpec`
 in the same module: it builds the exchange from the camelCase parts, attaching
 each optional key only where the caller supplied a value, and returns what
-`ExchangeSpecSchema` (`packages/core/src/config/exchangeSpec.ts`) -- the schema
+`ExchangeSpecSchema` (`packages/exchange-file/src/exchangeSpec.ts`) -- the schema
 both applications share -- parsed rather than what it was handed. That single
 assembly rule, and not the mint, is what more than one artifact rests on: the
 web app's managed-record composer (`apps/web/src/psi/managed/managedRecordBuild.ts`)
@@ -76,7 +76,7 @@ below.
   in `alcove.yaml` and no mint path has a value for. So a minted file that omits
   the block has no secret and no place to put one, and leaves the max-age
   policy to whoever runs it. This mirrors `serializeExchangeDocument`
-  (`packages/core/src/config/exchangeDocument.ts`), which strips
+  (`packages/exchange-file/src/exchangeDocument.ts`), which strips
   `shared_secret` and `expires` from any `authentication` block a caller
   leaves populated -- and leaves `token_max_age_days` standing, the same as
   when `saveConfig` (`apps/cli/src/config.ts`) calls it to write its output;
@@ -93,7 +93,7 @@ below.
 - **The SFTP placeholder username.** Where the composing party gave no
   `username`, a minted SFTP connection has the shared placeholder constant
   `PLACEHOLDER_SSH_USERNAME` = `REPLACE_WITH_SSH_USERNAME`
-  (`packages/core/src/config/endpointProducer.ts`). The placeholder is
+  (`packages/exchange-file/src/endpointProducer.ts`). The placeholder is
   not a valid credential: `alcove exchange` refuses a configuration that still
   holds any `REPLACE_WITH_` value before it connects, naming the field. For
   the username, whether the file or `--server-username` holds the placeholder,
@@ -145,7 +145,7 @@ A command that writes a path given on the command line into the file (`pathToSav
 
 ## The `server.provision` block
 
-`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/core/src/config/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
+`connection.server.provision` states an HTTPS endpoint a run calls before it connects to its server. It is a sub-object of `connection.server` on the `sftp` and `webrtc` channels; a `filedrop` connection has no primary server and no block (`serverProvisionOf`, `packages/exchange-file/src/serverProvision.ts`). The field table is [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning), and the request and its answers are [Server-provisioning endpoint call](SFTP_CONNECTION.md#server-provisioning-endpoint-call).
 
 A `bearer` or `password` in the block's `auth` may be an `@path` reference, resolved as [Local paths the file names](#local-paths-the-file-names) sets out.
 
@@ -257,7 +257,7 @@ kept as written and never compared
 It is optional in a hand-authored file, where its
 absence means 1, and every file Alcove writes states it. This build reads
 versions 1, 2, 3, 4 and 5 (`EXCHANGE_FILE_VERSION_POLICY`,
-`packages/core/src/config/exchangeSpec.ts`).
+`packages/exchange-file/src/exchangeSpec.ts`).
 
 The format's version table (`FormatVersionPolicy`,
 `packages/document-schema/src/formatVersion.ts`) lists each field a version after
@@ -321,7 +321,7 @@ that file at the key.
 ### What a written file targets
 
 Every writer of the file writes it at the lowest version its content needs
-(`atLowestExchangeFileVersion`, `packages/core/src/config/exchangeSpec.ts`).
+(`atLowestExchangeFileVersion`, `packages/exchange-file/src/exchangeSpec.ts`).
 The writers are the web application's minting, `alcove init`, the
 configuration `alcove invite` and `alcove accept` save, the console's run
 configuration and export, and the web application's command-line and backup
@@ -450,9 +450,9 @@ release shipped, or a page production served
 
 - **Backward.** A change to either file's schema or to a reader of it keeps
   every file a served build wrote readable, with the meaning it had there.
-  `packages/core/test/config/shippedStoredFormats.test.ts` reads both files as
+  `packages/session/test/shippedStoredFormats.test.ts` reads both files as
   each shipped image's CLI wrote them, from the release's directory under
-  `packages/core/test/config/fixtures/shipped/`, and compares what it reads
+  `packages/testkit/shipped/`, and compares what it reads
   with the expected value beside each file. Each release adds its own, and the
   test fails for a release `CHANGELOG.md` names with no directory. It reads
   the files a production page wrote the same way, from a directory named for
@@ -546,7 +546,7 @@ The schema takes some values no run can use, or that a run would take and give
 every record no value or the same one. It takes them so that an exchange the web
 app saved or a backup already holding one still opens. A command
 that reads an `alcove.yaml` refuses them once the schema has taken the file
-(`unusableSettings`, `packages/core/src/config/unusableSettings.ts`), naming the
+(`unusableSettings`, `packages/exchange-file/src/unusableSettings.ts`), naming the
 setting and the form it takes, before it writes anything or connects to
 anything, except a `key_store` it reads first where a bullet below says so.
 
@@ -672,7 +672,7 @@ Limits:
 Two keys are not settings, but files written while they were hold them:
 
 - `connection.options.unexpected_files`, on `sftp` and `filedrop`
-  (`withoutUnexpectedFiles`, `packages/core/src/config/exchangeSpec.ts`).
+  (`withoutUnexpectedFiles`, `packages/exchange-file/src/exchangeSpec.ts`).
 - `signing.partner_predecessor`, which a run of Alcove 0.9.0-beta.2 wrote beside
   the partner's pin (`withoutPartnerPredecessor`, in the same file). What a
   partner's new signing key takes is in
@@ -898,7 +898,7 @@ managed run fills it.
 An explicit `receive: []` states "receive nothing" and is not filled. A
 document CLI writes for an exchange with the list unset says, where the key
 would go, that the first run fills it (`annotateUnsetPayloadReceive`,
-`packages/core/src/config/exchangeDocument.ts`), and the write that records the
+`packages/exchange-file/src/exchangeDocument.ts`), and the write that records the
 list removes that comment.
 
 ## Terms-binding consent
@@ -911,7 +911,7 @@ per-party and local -- never exchanged, cross-checked, or folded into the
 agreed-terms hash -- and it is enforced at run time rather than merely recorded.
 
 `runExchange` holds the value the partner presents at the terms exchange to it
-(`assertPresentedDeduplicateMatchesInvitation`, `packages/core/src/internal/exchange/termsRefusals.ts`)
+(`assertPresentedDeduplicateMatchesInvitation`, `packages/exchange/src/internal/termsRefusals.ts`)
 and aborts on a contradiction as an `InvitationTermDivergenceError` -- a
 `ConnectionError` of kind `protocol`, CLI exit 76 -- before any key or payload
 moves. The refusal is one-sided by construction: only the accepting party holds
@@ -949,7 +949,7 @@ accepted no declaration.
 
 ## Terms update
 
-A terms update is the artifact that changes an established partnership's linkage terms without a new invitation (`alcove terms update` mints it, `alcove terms apply` consumes it; operator behavior in [CLI.md](../CLI.md#changing-the-terms-of-an-established-partnership)). It is implemented in `packages/core/src/config/termsUpdate.ts`.
+A terms update is the artifact that changes an established partnership's linkage terms without a new invitation (`alcove terms update` mints it, `alcove terms apply` consumes it; operator behavior in [CLI.md](../CLI.md#changing-the-terms-of-an-established-partnership)). It is implemented in `packages/exchange-file/src/termsUpdate.ts`.
 
 ### Relation to the invitation token
 
@@ -1004,7 +1004,7 @@ Minting an update states `payload.send` on the rule an invitation minted from th
 ## Channel-binding semantics
 
 An invitation may bind a connection endpoint (the credential-free
-`ConnectionEndpoint` locator, `packages/core/src/config/invitation.ts`) so the
+`ConnectionEndpoint` locator, `packages/exchange-file/src/invitation.ts`) so the
 accepting party can reach the rendezvous without separate out-of-band setup. An
 endpoint names exactly one channel, and the accepting party's tool must be able
 to drive that channel. There is no cross-transport promise and no renegotiation:
@@ -1065,7 +1065,7 @@ file, and each party provisions its own `.alcove.key` from the code:
 
 - **The file has no secret.** As above, a minted file has no
   `authentication` block, and `serializeExchangeDocument`
-  (`packages/core/src/config/exchangeDocument.ts`) strips
+  (`packages/exchange-file/src/exchangeDocument.ts`) strips
   `shared_secret`/`expires` regardless, whether the caller is `saveConfig`
   (`apps/cli/src/config.ts`) or another writer. The 256-bit setup secret an
   invitation holds

@@ -6,7 +6,7 @@ import {
   DEMO_SITE_ORIGIN,
   REDIRECTED_DEMO_SITE_ORIGIN,
   isDemoSiteLinkOrigin,
-} from "@alcove/core/config/demoSiteLink";
+} from "@alcove/exchange-file/demoSiteLink";
 import {
   INVITATION_LIFETIME_SECONDS,
   MAX_INVITATION_LIFETIME_SECONDS,
@@ -14,7 +14,7 @@ import {
   decodeInvitation,
   encodeInvitation,
   readInvitationText,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import {
   disclosedColumnNames,
   inferMetadata,
@@ -22,13 +22,13 @@ import {
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_RELAY_LOCATOR_URLS } from "@alcove/connection-settings/connection";
-import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
+import { assertPayloadSendDisclosed } from "@alcove/exchange/payloadExchange";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { runEnrollsAtInvitationRegistrar } from "@alcove/relay/relayCredential";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   ACCEPT_ROUTE_PATH,

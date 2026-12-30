@@ -21,7 +21,7 @@ import type {
   ReviewedRunRelay,
   ReviewedSettingToChange,
 } from "@alcove/cli-contract";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { RelayLocator } from "@alcove/connection-settings/connection";
 
 import type { AcceptedInvitationTerms } from "./acceptInvitation";

@@ -7,7 +7,7 @@ import {
   serializeSigningIdentity,
   signingKeyHandleFromIdentity,
 } from "@alcove/signing/signingIdentity";
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";

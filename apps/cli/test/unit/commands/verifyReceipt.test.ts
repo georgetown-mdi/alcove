@@ -123,7 +123,7 @@ vi.mock("node:v8", async (importActual) => {
 /** A signing key file v0.9.0-beta.2 wrote, stating the certificate it replaced. */
 const UPGRADED_KEY_FILE = fileURLToPath(
   new URL(
-    "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/upgraded.signing-key.json",
+    "../../../../../packages/testkit/shipped/v0.9.0-beta.2/upgraded.signing-key.json",
     import.meta.url,
   ),
 );

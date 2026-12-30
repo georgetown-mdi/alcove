@@ -1,8 +1,8 @@
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
+import { termsDeltaSections } from "@alcove/exchange/termsDeltaDisplay";
 
-import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
+import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /** One labelled part of a difference in the terms, ready to render. */
 export interface TermsChangeViewSection {

@@ -30,7 +30,7 @@ import {
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   divergentPartnerCertificate,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
@@ -38,14 +38,14 @@ import {
 import {
   TermsChangeRefusedError,
   termsDifferenceRefusedBy,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import {
   classifyFailure,
   isPartnerProtocolRefusal,
   isPartnerStopAtMatchingStart,
   isShardStalled,
   isTrustBoundaryFailure,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";

@@ -4,14 +4,14 @@
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 
 import type { HandshakeSecretKind } from "@alcove/session/auth";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   PartnerDeduplicateChange,
   PayloadColumnsChange,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { DisplaySpan } from "@alcove/untrusted-text/operatorSuppliedText";

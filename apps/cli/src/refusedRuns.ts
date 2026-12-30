@@ -9,7 +9,7 @@ import { refusedTermsRemedy } from "@alcove/failure-causes/checkProblem";
 import {
   adoptedTermsRefusals,
   everyRunRefusals,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -17,7 +17,7 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ReviewedRefusedRuns } from "@alcove/cli-contract";
-import type { TermsDifferenceKind } from "@alcove/core/linkageTermsNegotiation";
+import type { TermsDifferenceKind } from "@alcove/exchange/linkageTermsNegotiation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { shownPath } from "@alcove/party-files/commandLine";
 

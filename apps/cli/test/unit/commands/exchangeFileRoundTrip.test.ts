@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { mintExchangeFile } from "@alcove/exchange-file/exchangeFile";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { loadConfig } from "../../../src/config/exchangeConfig";

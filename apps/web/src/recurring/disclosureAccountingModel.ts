@@ -27,8 +27,8 @@ import {
   displayText,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
-import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/consent/invitationSummary";
+import { displayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import { recordFileStamp } from "@alcove/records/recordFileStamp";
 
 import { dateTimeLabel } from "@psi/formatting";

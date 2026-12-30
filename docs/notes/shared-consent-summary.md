@@ -376,7 +376,7 @@ the account is three facts, not one sentence with a qualifier:
 
 Which of the two renders is not a judgment either surface makes. Core resolves
 the combination once (`withholdsAcceptorAssociationTable`,
-`consent/invitationSummary.ts`), asking the run's own predicate for the verdict
+`packages/consent/src/invitationSummary.ts`), asking the run's own predicate for the verdict
 rather than reading the rule a second time, and each surface selects the fact
 from the resolved flag the summary carries -- the same shape the fan-out pair
 takes. A second reading is exactly what would let one surface promise a

@@ -21,7 +21,7 @@ It points at the spec for the rules themselves rather than restating them.
 ## How the inputs were driven
 
 Every driven figure below comes from real exchanges between two in-process parties:
-`prepareForExchange` and `runExchange` (`packages/core/src/exchange.ts`) over `createMessagePipe` (`packages/connection/src/messageConnection.ts`),
+`prepareForExchange` and `runExchange` (`packages/exchange/src/exchange.ts`) over `createMessagePipe` (`packages/connection/src/messageConnection.ts`),
 the path the suites under `packages/core/test/` drive.
 Where a section says a claim was read from code or is pinned by a suite, it was not driven here.
 Both parties expect output and, except where section 5 adds a row, hold equal declared counts,
@@ -36,7 +36,7 @@ Every one of the 42 (configuration, initiator) cells gave a single outcome in 20
 none of the sources below is random, and each is a function of the role or of the row order.
 Measured 2026-11-04 on a 10-core `aarch64` development container under Node 26, WebAssembly backend.
 The measurement scripts are not kept;
-[`packages/core/test/roleSwapDeterminism.test.ts`](../../packages/core/test/roleSwapDeterminism.test.ts) pins the properties found to hold.
+[`packages/exchange/test/roleSwapDeterminism.test.ts`](../../packages/exchange/test/roleSwapDeterminism.test.ts) pins the properties found to hold.
 
 ## 1. The canonical order's tie-break
 
@@ -110,7 +110,7 @@ The realistic trigger is a party's own duplicate of one person entered with a on
 Both parties place a `swap` key's pair in sorted order ([Where the expansion runs](../spec/FAN_OUT_MATCHING.md#where-the-expansion-runs-after-the-element-transform-into-the-cross-product)), so the key expands on neither.
 X's two rows in the `swap` row above build one value, which the uniqueness rule drops in both roles:
 no pair in both roles under both strategies, and count 0 in both roles under `psi-c`,
-as [`roleSwapDeterminism.test.ts`](../../packages/core/test/roleSwapDeterminism.test.ts) pins.
+as [`roleSwapDeterminism.test.ts`](../../packages/exchange/test/roleSwapDeterminism.test.ts) pins.
 The same file pins the `transpositions` case of the limit, which stays.
 
 **Deterministic rule.**
@@ -170,7 +170,7 @@ These figures are from the 2026-11-04 build, which had no check on the sender.
 Check the shape in both roles: the sending party applies the receiver's check to each value it builds for a date element, and gives the receiver's refusal
 ([Which party expands](../spec/FAN_OUT_MATCHING.md#which-party-expands-full-variant-and-deletion-neighbourhood-expansions); `checksInputWithoutExpanding`, `packages/linkage-terms/src/fuzzyComparisons.ts`).
 The driven input above is refused in both roles, under both strategies,
-as [`roleSwapDeterminism.test.ts`](../../packages/core/test/roleSwapDeterminism.test.ts) pins.
+as [`roleSwapDeterminism.test.ts`](../../packages/exchange/test/roleSwapDeterminism.test.ts) pins.
 - Where: as each round's values are built, not in a pass over every row before the rounds.
   A cascade round after the first reads only the rows still unmatched, and the receiver checks only those;
   a sender checking every row up front would refuse a run the receiver role completes, which is the role dependence the rule removes.
@@ -190,7 +190,7 @@ Sources 1 to 4 are differences between the two role assignments.
 They become run-to-run differences when the assignment moves between runs over the same records, which three things do:
 
 - **A count change.**
-  With both parties expecting output, the smaller declared count receives (`resolveRole` and `pickRole`, `packages/core/src/protocolSetup.ts`; [Role resolution](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization)).
+  With both parties expecting output, the smaller declared count receives (`resolveRole` and `pickRole`, `packages/exchange/src/protocolSetup.ts`; [Role resolution](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization)).
   Driven: adding a fourth row, `Xray`, which matches nothing, to party A in the cycle input above made A the sender in 20 of 20 runs whichever party initiated,
   and all three of the cycle's pairs moved.
   A recurring exchange whose counts cross therefore changes the pairs of records that did not change.
@@ -220,9 +220,9 @@ It costs nothing and removes the file-sync timing dependence; a count change sti
 **The narrow rule, built on the names.**
 At equal declared counts on file-sync and SFTP, the party whose `identity` sorts first becomes the receiver, whichever party arrives first;
 where either name is absent or the two are equal, the tie goes to the initiator as before
-([Role resolution and work minimization](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization); `breaksRoleTieOnIdentity` and `resolveRole`, `packages/core/src/protocolSetup.ts`).
+([Role resolution and work minimization](../spec/TERMS_EXCHANGE.md#role-resolution-and-work-minimization); `breaksRoleTieOnIdentity` and `resolveRole`, `packages/exchange/src/protocolSetup.ts`).
 WebRTC keeps the initiator's tie, which the invitation already fixes.
-[`roleTieIdentity.test.ts`](../../packages/core/test/roleTieIdentity.test.ts) drives the cycle input above in each arrival order and gets one receiver and one table.
+[`roleTieIdentity.test.ts`](../../packages/exchange/test/roleTieIdentity.test.ts) drives the cycle input above in each arrival order and gets one receiver and one table.
 - Why the names rather than a hash of each terms document: the two documents are identical where both parties run one configuration,
   and a hash over the whole document would let a responder's taken-on document vary with arrival order.
   The `identity` is the field that makes two parties' terms differ: it is per-party, never compared between them,
@@ -274,7 +274,7 @@ Each of these was driven or is pinned by a suite, and none changed a table or a 
 - **Sharding.**
   A round split across one, two, three or five engines puts one engine's bytes on the wire and computes the same table ([`shardedPsiEngine.test.ts`](../../packages/psi/test/shardedPsiEngine.test.ts)).
 - **Chunking and pacing.**
-  A chunked round reproduces the single call byte for byte ([`psiEngineChunkIdentity.test.ts`](../../packages/core/test/psi/psiEngineChunkIdentity.test.ts)),
+  A chunked round reproduces the single call byte for byte ([`psiEngineChunkIdentity.test.ts`](../../packages/psi/test/psiEngineChunkIdentity.test.ts)),
   and the paced sweep resolves a round as the unpaced one does ([`roundPacing.test.ts`](../../packages/psi/test/roundPacing.test.ts)).
 - **Map iteration.**
   JavaScript `Map` and `Set` iterate in insertion order, which follows row order, so they add no dependence beyond source 1's and source 6's;

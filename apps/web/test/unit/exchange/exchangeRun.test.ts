@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
 import { ProcessState } from "@alcove/psi/participant";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
   BEFORE_START_STAGE_ID,
@@ -34,7 +34,7 @@ import { WAITING_STAGE_ID } from "@psi/waitingStage";
 
 import type { PsiOperation, PsiProgress } from "@alcove/psi/participant";
 import type { ExchangeRun } from "@exchange/exchangeRun";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // stagesFor and describeExchangeStages beneath it read only the linkage terms
 // off the prepared exchange, so a terms-only stand-in exercises the real

@@ -1,7 +1,7 @@
 import { Checkbox, Stack, Text } from "@mantine/core";
 import { useEffect, useRef, useState } from "react";
 
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import styles from "@styles/app.module.css";
 
 import {

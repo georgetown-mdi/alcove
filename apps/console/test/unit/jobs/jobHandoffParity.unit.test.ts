@@ -2,8 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import { parse as parseYaml } from "yaml";
 
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import {
   HANDOFF_CREDENTIAL_PATH_PLACEHOLDER,
@@ -494,7 +494,7 @@ describe("every authorable option graduates into the hand-off", () => {
 describe("the composed config stays one format with one validator", () => {
   test("the document parses through the same core entry point the CLI loads with", () => {
     // `loadConfig` (apps/cli/src/commands/exchange.ts) parses the operator's
-    // alcove.yaml through core's parseExchangeSpec and nothing else, so a
+    // alcove.yaml through @alcove/exchange-file's parseExchangeSpec and nothing else, so a
     // document that survives this parse is one the CLI loads.
     expect(() =>
       parseExchangeSpec(parseYaml(maximalExchangeYaml())),

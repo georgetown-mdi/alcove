@@ -1,8 +1,8 @@
 import {
   countIsPartnerReported,
   undeclaredColumnsForOwnResult,
-} from "@alcove/core/exchange";
-import { buildOutputTableRows } from "@alcove/core/payloadExchange";
+} from "@alcove/exchange/exchange";
+import { buildOutputTableRows } from "@alcove/exchange/payloadExchange";
 import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
 import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
@@ -10,10 +10,13 @@ import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
 import { exchangeRecordFiles } from "./exchangeRecordFiles";
 
 import type { ExchangeOutputs, RecordDownloads } from "./exchangeLifecycle";
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { JobExchangeRecordOffer } from "./jobClient/jobExchangeRecord";
-import type { OutputTableRows } from "@alcove/core/payloadExchange";
+import type { OutputTableRows } from "@alcove/exchange/payloadExchange";
 import type { SignedRunReceipt } from "./signedRunReceipt";
 
 /** The console run's downloadable artifacts: the lifecycle's outputs widened with

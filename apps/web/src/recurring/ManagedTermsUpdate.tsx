@@ -12,7 +12,7 @@ import {
 
 import { UsageError } from "@alcove/errors/errors";
 import { isDisclosedToPartner } from "@alcove/linkage-terms/metadata";
-import { termsDeltaIsEmpty } from "@alcove/core/linkageTermsNegotiation";
+import { termsDeltaIsEmpty } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   MAKE_TERMS_UPDATE_LABEL,

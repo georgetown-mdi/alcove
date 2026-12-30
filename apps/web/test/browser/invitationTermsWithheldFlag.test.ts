@@ -6,7 +6,7 @@ import { page } from "vitest/browser";
 
 import { createElement } from "react";
 
-import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
+import { CONSENT_FACTS } from "@alcove/consent/consentFacts";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { InvitationTerms } from "@components/InvitationTerms";
@@ -15,9 +15,9 @@ import { createAppMount } from "./renderApp";
 
 import type { ReactNode } from "react";
 
-import type * as InvitationSummaryModule from "@alcove/core/consent/invitationSummary";
+import type * as InvitationSummaryModule from "@alcove/consent/invitationSummary";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The two withholding flags the mocked summarizer answers with, read fresh on
@@ -32,7 +32,7 @@ const forced = vi.hoisted(() => ({
 // contradicts those terms can only reach the screen by answering for the
 // summarizer. Every other export passes through, so the fixtures and the
 // asserted copy stay core's own.
-vi.mock("@alcove/core/consent/invitationSummary", async (importOriginal) => {
+vi.mock("@alcove/consent/invitationSummary", async (importOriginal) => {
   const actual = await importOriginal<typeof InvitationSummaryModule>();
   return {
     ...actual,
@@ -150,7 +150,7 @@ describe("InvitationTerms: the deduplicate variant's one input", () => {
     // protocol rule until that rule grows a condition -- shows the other
     // sentence and fails.
     const core = await vi.importActual<typeof InvitationSummaryModule>(
-      "@alcove/core/consent/invitationSummary",
+      "@alcove/consent/invitationSummary",
     );
 
     // Non-vacuity: each fixture contradicts the flag it renders under, so
@@ -205,7 +205,7 @@ describe("InvitationTerms: the own-membership variant's one input", () => {
     // derive, so a screen re-deriving the verdict from the strategy and the
     // payload declaration shows the other sentence and fails.
     const core = await vi.importActual<typeof InvitationSummaryModule>(
-      "@alcove/core/consent/invitationSummary",
+      "@alcove/consent/invitationSummary",
     );
 
     // Non-vacuity: each fixture contradicts the flag it renders under, so

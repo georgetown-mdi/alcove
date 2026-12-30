@@ -14,7 +14,7 @@ import {
 
 import { hostedSftpPasted } from "@exchange/hostedSftpConnection";
 
-import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
+import type { EndpointDirectories } from "@alcove/exchange-file/invitationFileHandling";
 
 import type {
   HostedSftpConnectionErrors,

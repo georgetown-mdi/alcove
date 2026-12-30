@@ -14,7 +14,7 @@ import "@mantine/core/styles.css";
 import {
   CONSENT_FACTS,
   describeDeduplicatePair,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -28,11 +28,11 @@ import {
   RoundSetLimitError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -109,10 +109,10 @@ import {
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
 import type { ComponentProps } from "react";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // Capture what the router boundary was navigated to, so the lobby paste test
 // can assert the target and hash.

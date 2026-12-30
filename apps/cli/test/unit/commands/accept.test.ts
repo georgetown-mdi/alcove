@@ -20,13 +20,13 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
-} from "@alcove/core/config/connectionGuidance";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/connectionGuidance";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   encodeInvitation,
   MAX_ENDPOINT_HOST_LENGTH,
   MAX_RAW_INVITATION_LENGTH,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { serializeKeyFile } from "@alcove/session/keyFile";
 import {
   disclosedColumnNames,
@@ -66,7 +66,7 @@ import type {
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";

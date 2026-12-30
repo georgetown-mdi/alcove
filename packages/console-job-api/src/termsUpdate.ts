@@ -9,7 +9,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
+import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/exchange-file/termsUpdate";
 import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { isAdmissibleInputName } from "./workInputName.ts";
@@ -17,7 +17,7 @@ import { isAdmissibleInputName } from "./workInputName.ts";
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose.ts";
 

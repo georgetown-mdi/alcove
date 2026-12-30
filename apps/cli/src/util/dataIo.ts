@@ -368,7 +368,7 @@ async function writeResultToStdout(
  * most sensitive artifact the tool produces -- is created owner-only (see
  * {@link createOwnerOnlyWriteStream}).
  *
- * `headers` and `rows` arrive as RFC 4180 FIELDS, not as raw values: core's
+ * `headers` and `rows` arrive as RFC 4180 FIELDS, not as raw values: @alcove/exchange's
  * `buildOutputTable` quotes any cell containing `delimiter`, a double quote,
  * CR or LF and doubles that cell's embedded quotes. The file branch and a
  * piped or redirected stdout join the fields with `delimiter` and escape

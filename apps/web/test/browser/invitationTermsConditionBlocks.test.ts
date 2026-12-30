@@ -6,7 +6,7 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { missingFieldConditionStatement } from "@alcove/core/consent/consentFacts";
+import { missingFieldConditionStatement } from "@alcove/consent/consentFacts";
 
 import { InvitationTerms } from "@components/InvitationTerms";
 

@@ -83,7 +83,7 @@ The key establishment was then built to an approved scheme ([The build, 2026-10-
   SP 800-57 section 8.1.5.2.3 says keying material from a key agreement "shall not be used to protect and send information" until its assurances, key confirmation among them, have been obtained, and the responder, sending message 2, has not yet confirmed the initiator.
 - **`N_R` is sent after key confirmation, in terms message 2.**
   The responder holds key confirmation once message 3's tag verifies, so that is the first point at which it may send keying material under the session key.
-  It draws `N_R` only once it has read terms message 1 and agreed on the terms, and sends it wrapped, as one field of terms message 2, its reply in the terms exchange every run makes after the handshake (`exchangeTerms` in `packages/core/src/protocolSetup.ts`; [TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
+  It draws `N_R` only once it has read terms message 1 and agreed on the terms, and sends it wrapped, as one field of terms message 2, its reply in the terms exchange every run makes after the handshake (`exchangeTerms` in `packages/exchange/src/protocolSetup.ts`; [TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
   The initiator already waits for that message before it sends terms message 3, so the design adds no message and no round trip.
   Terms message 2 is a frame the AEAD layer opens, under the responder-to-initiator key and its sequence number, so a frame replayed from another run, reflected, or reordered fails there ([CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#associated-data-is-not-bound)).
 - **The field's rules.** On an authenticated run the field is required on a `proceed`: a `proceed` without a readable `N_R` ends the run on the initiator, as an omitted record count does.
@@ -254,7 +254,7 @@ By fact 4 the frame that drops it proves the responder stored the next secret, s
 It outlives its run only where the run ended between the initiator's store and the responder's first frame after terms message 3, or where its removal failed.
 The first is `proceed`'s transit, the responder's rotation write, and one frame back.
 That is exactly the window a one-sided rotation comes from.
-That a completed run in each exchange mode sends such a frame is tested in both PSI roles (`packages/core/test/initiatorDropsPreviousSecret.test.ts`).
+That a completed run in each exchange mode sends such a frame is tested in both PSI roles (`packages/exchange/test/initiatorDropsPreviousSecret.test.ts`).
 The cost is one more durable write per run on the initiator: an atomic key-file write on the command line, and in the browser a strict-durability record write of its own ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering)).
 
 Why the rules are these:

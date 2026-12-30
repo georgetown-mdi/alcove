@@ -6,7 +6,7 @@
 import { InvitationFileError, NoSignalingAddressError } from "@psi/invitation";
 import { overlongColumnsAlert, unnameableColumnsAlert } from "@psi/columnNames";
 import { ConsoleInvitationMintError } from "@psi/jobClient/consoleInvitationClient";
-import { UnusableInvitationError } from "@alcove/core/config/unusableInvitation";
+import { UnusableInvitationError } from "@alcove/exchange-file/unusableInvitation";
 import { consoleInvitationMintAlert } from "@console/consoleInvitationModel";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { transformRefusalIn } from "@alcove/standardization/linkageSatisfiability";

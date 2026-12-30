@@ -4,7 +4,7 @@ import {
   INVITATION_NEWER_REMEDY,
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { KeyFoldCollisionError } from "@alcove/document-schema/camelizeKeys";
 import { UsageError } from "@alcove/errors/errors";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildOutputTable } from "@alcove/core/payloadExchange";
+import { buildOutputTable } from "@alcove/exchange/payloadExchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {

@@ -3,7 +3,7 @@ import {
   InvitationDecodeError,
   isInvitationTranscriptionFault,
   isNewerInvitationVersionError,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import {
   KeyFoldCollisionError,
   NestingDepthExceededError,

@@ -138,7 +138,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "partner's disclosed column list, which never becomes local metadata.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertCertificateModePinsPartner",
     raises: "OperatorConfigError",
     interpolates: [],
@@ -146,7 +146,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "fixed prose about this party's own signing block; no value is quoted.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertCertificateModeNamesLocalParty",
     raises: "OperatorConfigError",
     interpolates: [],
@@ -154,7 +154,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "fixed prose about this party's own terms identity; no value is quoted.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertPartnerReadsLocalCertificate",
     raises: "OperatorConfigError",
     interpolates: [],
@@ -163,7 +163,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "quoted.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertLocalCertificateAuthorizesAgreedIdentity",
     raises: "OperatorConfigError",
     interpolates: ["agreedIdentity", "unstatable"],
@@ -176,7 +176,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "at all.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertLocalCertificateAuthorizesAgreedIdentity",
     raises: "OperatorConfigError",
     interpolates: ["agreedIdentity", "certificate.identity"],
@@ -191,7 +191,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "so the value is local on the accept path too.",
   },
   {
-    file: "packages/core/src/exchange.ts",
+    file: "packages/exchange/src/exchange.ts",
     anchor: "prepareForExchange",
     raises: "OperatorConfigError",
     interpolates: ["failureCauseSentence(cause)"],
@@ -208,7 +208,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "cause would not inherit this reasoning.",
   },
   {
-    file: "packages/core/src/exchange.ts",
+    file: "packages/exchange/src/exchange.ts",
     anchor: "runExchange",
     raises: "OperatorConfigError",
     interpolates: ["countOnlyStandardizationFanOutMessage()"],
@@ -219,7 +219,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "declares a fan-out), never partner-authored text.",
   },
   {
-    file: "packages/core/src/exchange.ts",
+    file: "packages/exchange/src/exchange.ts",
     anchor: "assertTermsPassPartnerParse",
     raises: "OperatorConfigError",
     interpolates: ["reason", "valueClause"],

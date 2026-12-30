@@ -11,7 +11,7 @@ import { layOutValueLineBreaks } from "@exchange/RunSurface";
 // How a terms-exchange abort reads once a seat has laid it out. The abort packs
 // the partner's reasons several to a cause link, separated by a break of its
 // own (`errorWithPartnerCauseLinks` in packages/untrusted-text/src/partnerOriginText.ts,
-// whose budgets and ceiling packages/core/test/partnerAbortLinkBudget.test.ts
+// whose budgets and ceiling packages/exchange/test/partnerAbortLinkBudget.test.ts
 // pins); the seat lays the rendered chain out on the breaks a VALUE holds, and
 // those are the two different breaks that meet on this route.
 //
@@ -20,7 +20,7 @@ import { layOutValueLineBreaks } from "@exchange/RunSurface";
 // its marker.
 
 /** The first-party sentence and label the abort composes, as
- * `packages/core/src/protocolSetup.ts` writes them. */
+ * `packages/exchange/src/protocolSetup.ts` writes them. */
 const ABORT_MESSAGE = "Your partner stopped the exchange at the linkage terms";
 const ABORT_LABEL = "reason your partner gave: ";
 

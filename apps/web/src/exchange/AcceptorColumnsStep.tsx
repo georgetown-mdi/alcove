@@ -21,8 +21,8 @@ import {
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
-import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/declaredNameBound";
+import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/consent/consentFacts";
 
 import {
   AFTER_OTHER_LINES_MS,

@@ -1,6 +1,6 @@
 import { Stack, Text } from "@mantine/core";
 
-import { acceptorDirectories } from "@alcove/core/config/invitationFileHandling";
+import { acceptorDirectories } from "@alcove/exchange-file/invitationFileHandling";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { hostedSftpConnectionErrors } from "@exchange/hostedSftpConnection";
@@ -12,7 +12,7 @@ import type {
   SftpRelayForExchange,
   SftpRelayRead,
 } from "@psi/transport/sftpRelaySetting";
-import type { SFTPEndpoint } from "@alcove/core/config/invitation";
+import type { SFTPEndpoint } from "@alcove/exchange-file/invitation";
 
 import type {
   HostedSftpConnectionErrors,

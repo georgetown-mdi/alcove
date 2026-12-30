@@ -94,7 +94,7 @@ function localIndices(n: number): Array<number> {
 }
 
 /** The payload frame, one row of disclosed columns per matched record
- * (packages/core/src/payloadExchange.ts, `preparePayload`). */
+ * (packages/exchange/src/payloadExchange.ts, `preparePayload`). */
 function payloadFrame(n: number): {
   hasData: boolean;
   columns: Array<string>;

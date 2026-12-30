@@ -32,7 +32,7 @@ import {
 
 import type { CSVRow } from "@alcove/csv/file";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 // Where the authoring control's choice lands once it leaves the editor: the four
 // artifacts an authored exchange produces, and the read-back a recurring run

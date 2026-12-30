@@ -36,7 +36,7 @@ import { ownColumnsActionable } from "@psi/ownColumnsModel";
 import { retentionNoteValue } from "@exchange/manageOfferModel";
 
 import type { CsvDelimiterChoice } from "@components/csvDelimiterChoice";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeLastRun } from "@psi/managed/managedExchangeRecord";
 import type { ManagedExchangeLocalEdits } from "@psi/managed/managedRecordLocalEdits";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";

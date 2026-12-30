@@ -2,7 +2,7 @@ import { useEffect, useReducer, useState } from "react";
 
 import { Group, Text } from "@mantine/core";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import {
   checkInviterSettings,
@@ -166,7 +166,7 @@ import type { PageMint } from "@exchange/keptConfigurationSettingsModel";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
 
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * The console's create screen: {@link InviterSteps} with the steps of an

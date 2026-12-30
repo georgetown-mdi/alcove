@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 
 import { RENDEZVOUS_ROLES } from "@alcove/relay-protocol/rendezvousRoles";
 import { deriveRendezvousPeerId } from "@alcove/webrtc/rendezvous";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 
 import { prepareAcceptedInvitation } from "@psi/acceptInvitation";
 
@@ -14,7 +14,7 @@ import vectorsRaw from "../../../../packages/testkit/vectors/webrtc-interop-vect
 import type {
   InvitationToken,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
 /**

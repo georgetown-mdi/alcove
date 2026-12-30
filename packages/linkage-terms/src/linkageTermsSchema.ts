@@ -132,7 +132,7 @@ const UNSTATABLE_IDENTITY_REASONS: Record<IdentityRule, string> = {
 /**
  * Why no terms document may state `identity` as a party name, as a clause, or
  * undefined when one may. The one answer the CLI's certificate-divergence
- * warning and core's `assertLocalCertificateAuthorizesAgreedIdentity` read:
+ * warning and @alcove/exchange's `assertLocalCertificateAuthorizesAgreedIdentity` read:
  * where there is a reason, a config edit cannot reconcile the label and a
  * re-key is the remedy. The clause names the class, never the label.
  */

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { describe, expect, test } from "vitest";
 import { CSV_DELIMITER_DETECT } from "@alcove/csv/csvDelimiter";
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
@@ -18,7 +18,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 import { rotationHistoryPruneFixtures } from "@alcove/session/testing/rotationHistoryPruneFixtures";
-import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
+import { termsAsTheRunStatedThem } from "@alcove/exchange/payloadExchange";
 
 import { DEFAULT_RELAY_REFUSAL_CAUSES } from "@psi/transport/defaultRelayRefusal";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
@@ -116,7 +116,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ManagedExchangeScheduleAdvance } from "@psi/managed/managedRecordSchedule";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 const TEST_RETIRED = { verifier: "A".repeat(43), at: 0 };
 
@@ -588,7 +588,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
       const wrote = JSON.parse(
         readFileSync(
           new URL(
-            "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/moved-pin.saved-exchange.json",
+            "../../../../../packages/testkit/shipped/v0.9.0-beta.2/moved-pin.saved-exchange.json",
             import.meta.url,
           ),
           "utf8",

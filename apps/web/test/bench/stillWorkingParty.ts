@@ -1,7 +1,7 @@
 import {
   isStillWorkingFrame,
   stillWorkingLayer,
-} from "@alcove/core/exchange/stillWorking";
+} from "@alcove/exchange/stillWorking";
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 

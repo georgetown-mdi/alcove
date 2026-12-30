@@ -7,7 +7,7 @@ import {
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
@@ -106,7 +106,7 @@ describe("the console's copy states the cause and a step the operator holds", ()
 
   test("it states that none of the operator's data was sent", () => {
     // Every one of the five fires at the terms exchange, before a linkage key
-    // or a payload row moves (packages/core/src/exchange/signingChecks.ts, the
+    // or a payload row moves (packages/exchange/src/signingChecks.ts, the
     // terms-time pin resolution).
     for (const [kind, message] of REFUSALS)
       expect(

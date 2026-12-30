@@ -13,7 +13,7 @@ import {
 } from "vitest";
 import YAML from "yaml";
 
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 import {
   ALLOW_MISSING_PREREQUISITES_ENV,

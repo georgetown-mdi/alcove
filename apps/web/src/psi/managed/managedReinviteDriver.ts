@@ -16,7 +16,7 @@
  * the replaced secret's ({@link registerReinvitedManagedRelayKey}).
  */
 
-import { encodeUsableInvitation } from "@alcove/core/config/unusableInvitation";
+import { encodeUsableInvitation } from "@alcove/exchange-file/unusableInvitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { defaultRelayInUse } from "../transport/defaultRelay";

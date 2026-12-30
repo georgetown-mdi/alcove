@@ -43,7 +43,7 @@ import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 function runnableRecord(sharedSecret: string): RunnableManagedExchangeRecord {
   return runnableManagedExchangeOrRefuse(

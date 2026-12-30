@@ -28,10 +28,10 @@ export const MAX_JOB_STATUS_RESPONSE_BYTES = 16 * 1024;
 export const MAX_CLI_MESSAGE_RESPONSE_BYTES = 128 * 1024;
 
 /**
- * The cap on `POST /api/jobs/invitation`'s answer: a token within core's
+ * The cap on `POST /api/jobs/invitation`'s answer: a token within @alcove/exchange-file's
  * `MAX_ENCODED_INVITATION_LENGTH` (64 Ki characters), or a refusal holding the
  * CLI's message. `POST /api/jobs/config/terms-update` answers under it too:
- * core's `MAX_ENCODED_TERMS_UPDATE_LENGTH` is the same bound, and the CLI's
+ * @alcove/exchange-file's `MAX_ENCODED_TERMS_UPDATE_LENGTH` is the same bound, and the CLI's
  * warning can stand beside a made update.
  */
 export const MAX_INVITATION_MINT_RESPONSE_BYTES =

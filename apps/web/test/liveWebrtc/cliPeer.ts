@@ -13,7 +13,7 @@ import {
   deriveRelayExchangeId,
   deriveRelayKey,
 } from "@alcove/relay/relayCredential";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import {
   cliEntry,

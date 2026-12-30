@@ -28,7 +28,7 @@ import type {
 } from "@alcove/connection-settings/connection";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { RelayCredential } from "@alcove/relay/relayCredential";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 

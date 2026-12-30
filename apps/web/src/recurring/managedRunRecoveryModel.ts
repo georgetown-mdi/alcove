@@ -12,7 +12,7 @@ import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
 import type { ManagedStandingConditionView } from "./managedStandingConditionModel";
-import type { UnusableSettingKind } from "@alcove/core/config/unusableInvitation";
+import type { UnusableSettingKind } from "@alcove/exchange-file/unusableInvitation";
 
 /**
  * The managed run surface's failure recovery: the confirmation gate a live failure

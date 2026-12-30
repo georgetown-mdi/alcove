@@ -173,7 +173,7 @@ export type PsiProgressState = "started" | "progress" | "finished" | "failed";
  * is a count or a duration -- how many elements the operation covers and how
  * long it ran -- never a value from either party's data. Only the whole
  * percent of an operation's elements processed goes on the wire, in the
- * still-working frames (`exchange/stillWorking.ts`).
+ * still-working frames (`@alcove/exchange/stillWorking`).
  */
 export interface PsiProgress {
   operation: PsiOperation;

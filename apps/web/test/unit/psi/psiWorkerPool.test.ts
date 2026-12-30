@@ -4,7 +4,7 @@ import {
   InternalConsistencyError,
   PartnerProtocolRefusalError,
 } from "@alcove/errors/errors";
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import PSI from "@openmined/psi.js";
 import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";

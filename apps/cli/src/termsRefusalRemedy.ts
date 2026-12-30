@@ -1,5 +1,5 @@
 // The next step the CLI states beneath a refusal over a difference in the
-// linkage terms (core's `termsDifferenceRefusedBy`), by the kind of run: a run from a configuration and key file, which settles
+// linkage terms (@alcove/exchange's `termsDifferenceRefusedBy`), by the kind of run: a run from a configuration and key file, which settles
 // terms through `alcove terms update` and `alcove terms apply`; an online
 // invite or accept, which writes its configuration and key file only once the
 // terms are agreed on, so a fresh invitation sets it up again; or a quick
@@ -17,7 +17,7 @@ import {
   termsDifferenceLocalKeys,
   termsDifferenceRefusedBy,
   termsRefusalUnsentColumns,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import {
   markOwnValues,
@@ -28,7 +28,7 @@ import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErro
 import { shownPath } from "@alcove/party-files/commandLine";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 import { partnerCommandBlock } from "./partnerCommandLines";
 import type { TermsStanding } from "./termsStanding";

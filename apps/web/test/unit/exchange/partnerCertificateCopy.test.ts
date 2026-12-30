@@ -10,12 +10,12 @@ import {
   PeerAbortError,
   ReceiptVerificationError,
 } from "@alcove/errors/errors";
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
 import { failureFor } from "@exchange/runFailure";
 import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";
 
-import type { PartnerCertificateRefusalKind } from "@alcove/core/exchange/signingChecks";
+import type { PartnerCertificateRefusalKind } from "@alcove/exchange/signingChecks";
 
 // What an exchange run in this browser says when a signing certificate stops
 // it at the terms exchange: a partner's refusal of this side's certificate,

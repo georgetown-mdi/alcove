@@ -36,10 +36,10 @@ import {
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import { RETRY_SECRET_DESCRIPTION } from "@web/useRunSecretRetry";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { CHANGE_CONNECTION_SETTINGS_LABEL } from "@exchange/webFailureRemedy";
 import { CLOUDFLARE_RELAY_NOT_CHECKED } from "@exchange/exchangeRelayCheckModel";

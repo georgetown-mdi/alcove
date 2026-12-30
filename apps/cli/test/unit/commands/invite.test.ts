@@ -11,8 +11,8 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import {
   CONNECTION_BLOCK_DOC_URL,
   CONNECTION_BLOCK_NOTICE,
-} from "@alcove/core/config/connectionGuidance";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/connectionGuidance";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   disclosedColumnNames,

@@ -20,9 +20,10 @@
   "dependencies": {
     "@alcove/cli-contract": "file:../../packages/cli-contract",
     "@alcove/connection-settings": "file:../../packages/connection-settings",
-    "@alcove/core": "file:../../packages/core",
     "@alcove/csv": "file:../../packages/csv",
     "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/exchange": "file:../../packages/exchange",
+    "@alcove/exchange-file": "file:../../packages/exchange-file",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
     "@alcove/printed-run-commands": "file:../../packages/printed-run-commands",
     "@alcove/relay": "file:../../packages/relay",

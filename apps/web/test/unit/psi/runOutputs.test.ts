@@ -12,11 +12,14 @@ import {
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
-} from "@alcove/core/testing/minimalExchange";
+} from "@alcove/exchange/testing/minimalExchange";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
 
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { AgreedTerms } from "@alcove/records/agreedTerms";
 import type { DualSignedRecord } from "@alcove/records/signedReceipt";
 import type { ObjectUrls } from "@psi/runOutputs";

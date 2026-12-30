@@ -2,7 +2,7 @@
  * What holds a saved exchange's runs, scheduled and attended alike: a setting
  * no run can use. A relay url is read by {@link managedRelayUrlHold}, and every
  * other setting by the rule the command line refuses an `alcove.yaml` by
- * (@alcove/core's `unusableSettings`), over the parts of the document a run in
+ * (@alcove/@alcove/exchange-file's `unusableSettings`), over the parts of the document a run in
  * this browser reads. The hold is read from the stored values at each read and
  * never stored, so the write that corrects the value lifts it.
  *
@@ -11,7 +11,7 @@
  */
 
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
-import { unusableSettings } from "@alcove/core/config/unusableSettings";
+import { unusableSettings } from "@alcove/exchange-file/unusableSettings";
 
 import { managedRelayUrlHold } from "./managedExchangeRecord";
 
@@ -20,7 +20,7 @@ import type {
   ManagedExchangeSide,
   ManagedRelayUrlHold,
 } from "./managedExchangeRecord";
-import type { UnusableSetting } from "@alcove/core/config/unusableSettings";
+import type { UnusableSetting } from "@alcove/exchange-file/unusableSettings";
 
 /** A setting only the exchange's `alcove.yaml` can correct, since no page of
  * this app edits it. */

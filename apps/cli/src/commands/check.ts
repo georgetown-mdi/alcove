@@ -23,13 +23,13 @@ import {
   unusedCommonIdNote,
 } from "@alcove/standardization/standardization";
 import { DEFAULT_SERVER_CONNECT_TIMEOUT_MS } from "@alcove/connection-settings/connection";
-import { unusableSettings } from "@alcove/core/config/unusableSettings";
+import { unusableSettings } from "@alcove/exchange-file/unusableSettings";
 import { UsageError } from "@alcove/errors/errors";
 import { WebSocketRelayCloseCode } from "@alcove/relay-protocol/websocketRelayCloseCodes";
 import { reasonTermsCannotStateIdentity } from "@alcove/linkage-terms/linkageTermsSchema";
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
-import { classifyFailure } from "@alcove/core/failureClass";
+import { classifyFailure } from "@alcove/connection/failureClass";
 import {
   changeSettingStep,
   EXPIRED_KEY_STEP,
@@ -48,7 +48,7 @@ import { withTimeout } from "@alcove/connection-settings/promise";
 import { proxyFailureSteps } from "@alcove/connection-settings/environmentProxy";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { CertificateBody } from "@alcove/signing/signingIdentity";
 import {
   readConfigAsWritten,

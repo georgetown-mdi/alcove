@@ -19,7 +19,7 @@ import type {
   OpenedSftpServerChange,
 } from "@alcove/console-job-api/sftpConnection";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LoadedConfigurationResponse } from "./configLoad";
 import type { OwnServerSettings } from "./ownSettingsEdit";
 import type { SavedSftpConnection } from "@alcove/console-job-api/disclosedConfiguration";

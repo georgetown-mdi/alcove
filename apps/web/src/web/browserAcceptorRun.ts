@@ -1,5 +1,5 @@
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
@@ -27,7 +27,7 @@ import type { Acquire, GenerateOutput } from "@psi/exchangeLifecycle";
 import type { AcceptorLaunch } from "@exchange/useAcceptorExchange";
 import type { ExchangeDriver } from "@psi/exchangeDriver";
 import type { HostedSftpRun } from "@exchange/hostedSftpRun";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { OneOffTurnToken } from "@exchange/oneOffTurnKey";
 import type { RunOutputs } from "@psi/runOutputs";
 

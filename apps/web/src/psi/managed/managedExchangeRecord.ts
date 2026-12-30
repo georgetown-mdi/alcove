@@ -53,7 +53,7 @@ import { KEY_FILE_FIELD_SCHEMAS } from "@alcove/session/keyFile";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_REGISTRAR_RETRY_AFTER_SECONDS } from "@alcove/relay/relayRegistrarClient";
 import { ROTATION_HISTORY_MAX_ENTRIES } from "@alcove/session/rotationHistory";
-import { StoredRecordExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+import { StoredRecordExchangeSpecSchema } from "@alcove/exchange-file/exchangeSpec";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import { z } from "zod";
@@ -82,8 +82,8 @@ import type {
 } from "../transport/ownRelaySetting";
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { DefaultRelayRefusalCause } from "../transport/defaultRelayRefusal";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { KeyFile } from "@alcove/session/keyFile";
 import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";

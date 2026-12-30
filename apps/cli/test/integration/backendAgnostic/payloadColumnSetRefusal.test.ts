@@ -5,10 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { ConnectionError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import type { EventStreamEmitter } from "../../../src/eventStream";

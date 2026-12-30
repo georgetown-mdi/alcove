@@ -8,7 +8,7 @@ import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { descriptorFor } from "@alcove/standardization/standardizationStepParams";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { lastNameColumn } from "@alcove/standardization/personColumns";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { safeParseStandardization } from "@alcove/linkage-terms/standardizationSchema";
 import { stepCanEmptyRealizedValue } from "@alcove/standardization/linkageSatisfiability";
 

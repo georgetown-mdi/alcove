@@ -20,7 +20,7 @@ import {
 } from "@psi/sftpServerFields";
 import { acceptorHostedSftpValues } from "@web/AcceptorHostedSftpCard";
 
-import type { SFTPEndpoint } from "@alcove/core/config/invitation";
+import type { SFTPEndpoint } from "@alcove/exchange-file/invitation";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
 
 const FINGERPRINT = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";

@@ -34,7 +34,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 
 /** `imported`, a webrtc connection, with the stored allowed relays, an empty

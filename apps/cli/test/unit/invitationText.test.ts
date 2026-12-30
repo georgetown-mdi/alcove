@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";
 
@@ -15,7 +15,7 @@ import {
   LINK_TRANSCRIPTION_FAULT_TEXT,
 } from "../../src/invitationText";
 
-// The CLI reads an invitation argument or @-file through core's
+// The CLI reads an invitation argument or @-file through @alcove/exchange-file's
 // readInvitationText, as the web start page and the console's invitation
 // file route do; these drive decodeAndValidateInvitation on the texts an
 // invitation arrives in.

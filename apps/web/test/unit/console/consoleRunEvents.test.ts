@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
 import { ProcessState } from "@alcove/psi/participant";
 import { WARNING_SOURCES } from "@alcove/cli-contract";
 

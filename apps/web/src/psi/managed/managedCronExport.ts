@@ -9,7 +9,7 @@
  * the record and the default relay this build names.
  *
  * - It SPLITS the export artifact rather than serializing a second format.
- *   The config text is core's {@link serializeExchangeDocument}, the writer
+ *   The config text is @alcove/exchange-file's {@link serializeExchangeDocument}, the writer
  *   Alcove's own `saveConfig` uses, and the key fields are the artifact
  *   module's {@link keyFileFieldsFromRecord}: the CLI's own file shapes
  *   (docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Export artifact"). This adds only
@@ -86,10 +86,10 @@
  * and any `expires` ride the key file alone.
  */
 
-import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+import { ExchangeSpecSchema } from "@alcove/exchange-file/exchangeSpec";
 import { relayRegistrarLabel } from "@alcove/relay/relayRegistrarClient";
 import { selectRunRelay } from "@alcove/relay/relayCredential";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 import { serializeKeyFile } from "@alcove/session/keyFile";
 
 import {
@@ -141,7 +141,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type { DefaultRelayBuild } from "@utils/clientConfig";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { HandoffBindPath } from "@alcove/printed-run-commands/handoffBindPaths";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 

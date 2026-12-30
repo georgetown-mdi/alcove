@@ -22,7 +22,7 @@ import { captureStdio } from "../../loggingTestSupport";
 
 const FIXTURES = fileURLToPath(
   new URL(
-    "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/",
+    "../../../../../packages/testkit/shipped/v0.9.0-beta.2/",
     import.meta.url,
   ),
 );

@@ -13,7 +13,7 @@ import "@mantine/core/styles.css";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { MAX_AGE_LABEL } from "@psi/receiptsModel";

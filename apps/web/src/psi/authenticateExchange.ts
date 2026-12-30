@@ -8,7 +8,7 @@ import {
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { authenticateConnection } from "@alcove/session/auth";
 import { detectSupportedVersions } from "@alcove/session/kex";
-import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
+import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 
 import type { AuthResult, RotationState } from "@alcove/session/auth";
 import type { ConnectionErrorKind } from "@alcove/errors/errors";

@@ -11,7 +11,7 @@ import { createElement, useState } from "react";
 // below the viewport after the click, and the menu hides its detached dropdown.
 import "@mantine/core/styles.css";
 
-import { ONE_FIELD_KEY_COPY } from "@alcove/core/consent/consentFacts";
+import { ONE_FIELD_KEY_COPY } from "@alcove/consent/consentFacts";
 import { authoredLinkageFields } from "@alcove/standardization/builtInLinkageTerms";
 
 import {

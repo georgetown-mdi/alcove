@@ -77,7 +77,7 @@ vi.mock("../../src/connection/ssh2SftpAdapter", () => ({
 
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { runProtocol } from "../../src/protocol";
 import type { RunProtocolOptions } from "../../src/protocol";

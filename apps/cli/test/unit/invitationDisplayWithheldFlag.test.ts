@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The two withholding flags the mocked summarizer answers with, read fresh on
@@ -15,11 +15,9 @@ const forced = vi.hoisted(() => ({
 // contradicts that token's own terms can only reach the renderer by answering
 // for the summarizer. Every other export passes through, so the fixtures and
 // the asserted copy stay core's own.
-vi.mock("@alcove/core/consent/invitationSummary", async (importOriginal) => {
+vi.mock("@alcove/consent/invitationSummary", async (importOriginal) => {
   const actual =
-    await importOriginal<
-      typeof import("@alcove/core/consent/invitationSummary")
-    >();
+    await importOriginal<typeof import("@alcove/consent/invitationSummary")>();
   return {
     ...actual,
     summarizeInvitation: (token: InvitationToken) => ({
@@ -32,7 +30,7 @@ vi.mock("@alcove/core/consent/invitationSummary", async (importOriginal) => {
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
+import { CONSENT_FACTS } from "@alcove/consent/consentFacts";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import { displayInvitation } from "../../src/invitationDisplay";
@@ -118,8 +116,8 @@ describe("displayInvitation: the deduplicate variant's one input", () => {
     // faithful to the protocol rule until that rule grows a condition --
     // prints the other sentence and fails.
     const core = await vi.importActual<
-      typeof import("@alcove/core/consent/invitationSummary")
-    >("@alcove/core/consent/invitationSummary");
+      typeof import("@alcove/consent/invitationSummary")
+    >("@alcove/consent/invitationSummary");
 
     // Non-vacuity: each fixture contradicts the flag it is rendered under, so
     // neither case can pass by the two agreeing.
@@ -161,8 +159,8 @@ describe("displayInvitation: the own-membership variant's one input", () => {
     // re-deriving the verdict from the strategy and the payload declaration
     // prints the other sentence and fails.
     const core = await vi.importActual<
-      typeof import("@alcove/core/consent/invitationSummary")
-    >("@alcove/core/consent/invitationSummary");
+      typeof import("@alcove/consent/invitationSummary")
+    >("@alcove/consent/invitationSummary");
 
     // Non-vacuity: each fixture contradicts the flag it is rendered under, so
     // neither case can pass by the two agreeing.

@@ -8,7 +8,7 @@ import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { serializeKeyFile } from "@alcove/session/keyFile";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -16,16 +16,16 @@ import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdateFor,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import {
   TERMS_UPDATE_FILE_NAME_PATTERN,
   TERMS_UPDATE_OUTPUT_VERSION,
 } from "@alcove/cli-contract";
-import { PEM_MAPPING_KEY } from "@alcove/core/testing/pemMappingKey";
+import { PEM_MAPPING_KEY } from "@alcove/untrusted-text/testing/pemMappingKey";
 
 vi.mock("../../../src/util/prompt", async () => {
   const actual = await vi.importActual<

@@ -16,9 +16,9 @@ import {
   operatorSuppliedText,
   operatorUsageError,
 } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { SigningConfig } from "@alcove/signing/signing";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 import { shownPath } from "@alcove/party-files/commandLine";
 

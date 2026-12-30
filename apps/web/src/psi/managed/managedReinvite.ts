@@ -55,8 +55,8 @@ import {
   INVITATION_LIFETIME_SECONDS,
   assertInvitationLifetimeSeconds,
   invitationExpires,
-} from "@alcove/core/config/invitation";
-import { everyRunRefusals } from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange-file/invitation";
+import { everyRunRefusals } from "@alcove/exchange/linkageTermsNegotiation";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import {
@@ -82,7 +82,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
@@ -326,7 +326,7 @@ function reinviteSignalingEndpoint(
 interface ManagedReinviteSeams {
   /** Mint a fresh setup secret (@alcove/connection-settings's `generateSharedSecret`). */
   generateSecret: () => string;
-  /** Encode the token to the shareable string (core's `encodeInvitation`). */
+  /** Encode the token to the shareable string (@alcove/exchange-file's `encodeInvitation`). */
   encode: (token: InvitationToken) => Promise<string>;
   /** The instant the setup lifetime and the record's max-age stamp count from. */
   now: () => number;

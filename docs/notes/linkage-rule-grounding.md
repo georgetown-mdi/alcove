@@ -701,9 +701,9 @@ the field's triad. None has a pass-mark.
 
 ### The synthetic regression corpus
 
-`packages/core/test/corpus/linkageQualityCorpus.test.ts` runs the shipped default
+`packages/exchange/test/corpus/linkageQualityCorpus.test.ts` runs the shipped default
 terms end to end over a synthetic two-party corpus whose true pairs are known,
-built by `packages/core/test/utils/linkageQualityCorpus.ts`. It fails when a
+built by `packages/exchange/test/linkageQualityCorpus.ts`. It fails when a
 change to the default cleaning or the default key set moves the pairs the
 cascade claims. It is a regression guard, not band evidence and not a
 benchmark.

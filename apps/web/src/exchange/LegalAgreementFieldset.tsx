@@ -1,6 +1,6 @@
 import { Text } from "@mantine/core";
 
-import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/core/consent/invitationSummary";
+import { LEGAL_AGREEMENT_FIELD_NOT_STATED } from "@alcove/consent/invitationSummary";
 
 import styles from "@styles/app.module.css";
 

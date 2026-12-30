@@ -11,7 +11,7 @@ import {
 import { computeFieldCoverage } from "@alcove/standardization/fieldCoverage";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import {
   acceptorCleaningAttention,

@@ -14,7 +14,7 @@ Every change that adds or modifies a control specified here is subject to the ex
 ## Server-provisioning endpoint call
 
 `connection.server.provision` names an HTTP endpoint that wakes a primary server kept down between exchanges; see the [On-demand server provisioning](../EXCHANGE_REFERENCE.md#on-demand-server-provisioning) overview for the field table and which command calls it.
-This section specifies the wire contract `callProvisionEndpoint` implements (`packages/core/src/config/serverProvision.ts`).
+This section specifies the wire contract `callProvisionEndpoint` implements (`packages/exchange-file/src/serverProvision.ts`).
 
 **The request.**
 Each ask is one `POST` with an empty body to `https://host:port/path` (`DEFAULT_PROVISION_PORT` = 443 when `port` is unset), sending `Accept: application/json` and, when `auth` is set, an `Authorization` header -- `Bearer <token>` for a `bearer` credential, `Basic <base64(username:password)>` for a `username`/`password` pair.
@@ -431,7 +431,7 @@ The inviter can choose to keep the exchange files, which turns on retain mode, a
 Its endpoint names the inviter's own directory pair as the inviter set it, and its token declares `inviterRetainsFiles: true` in retain mode ([FILE_SYNC_MODES.md](FILE_SYNC_MODES.md#retain-mode-declaration-on-the-token)).
 It does not offer `lockless_rendezvous` on its own, a `peer_id` or `write_without_renaming`.
 A recurring exchange runs the file handling its document holds, on either side.
-The hosted acceptor refuses at decode, before the consent screen and before anything is dialed, an `sftp` invitation whose server is not named by a plain host, naming the SFTP server's address as the setting no exchange can use (`refuseUnusableInvitation`, `packages/core/src/config/unusableInvitation.ts`).
+The hosted acceptor refuses at decode, before the consent screen and before anything is dialed, an `sftp` invitation whose server is not named by a plain host, naming the SFTP server's address as the setting no exchange can use (`refuseUnusableInvitation`, `packages/exchange-file/src/unusableInvitation.ts`).
 
 A limit: a file name the server lists is used as the server gives it, joined to the folder, so a server that lists a name holding `/` can direct a read, rename, or delete outside the folder on that same server, whose files it already controls.
 

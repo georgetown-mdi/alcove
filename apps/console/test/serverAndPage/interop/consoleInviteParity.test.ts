@@ -7,9 +7,9 @@ import {
   parseSensitiveJson,
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { waitFor } from "@alcove/testkit/waitFor";
 
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";

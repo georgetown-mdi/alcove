@@ -40,7 +40,7 @@ import type {
   ManagedElsewhereChannel,
   ManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 /** How the operator is told which channel a configuration runs over: the plain
  * name, then the `channel` value as the file spells it. */

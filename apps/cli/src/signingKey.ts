@@ -14,7 +14,7 @@ import {
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 import { UsageError } from "@alcove/errors/errors";
 import { RUNTIME_ML_DSA_87_SUPPORT } from "@alcove/signing/mlDsa87";
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,

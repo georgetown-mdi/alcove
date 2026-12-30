@@ -5,11 +5,11 @@ import {
   inputFileNewColumns,
 } from "@recurring/managedTermsUpdateModel";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 // Only a run that gets past the terms check replaces the secret an update is
 // made under (docs/spec/SHARED_SECRET_ROTATION.md); a run the changed terms
-// stop stores nothing (packages/core/test/termsRotation.test.ts). The hint
+// stop stores nothing (packages/exchange/test/termsRotation.test.ts). The hint
 // beside a made update asks for a new one only after such a run.
 
 describe("the hint beside a made terms update", () => {

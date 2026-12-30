@@ -40,7 +40,7 @@ import {
 } from "@alcove/linkage-terms/metadata";
 import { DEFAULT_LINKAGE_RULE_SET } from "@alcove/standardization/builtInLinkageTerms";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
-import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
+import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   buildAdvancedInvite,

@@ -25,9 +25,9 @@
  * (./managedReinviteAcceptDriver.ts).
  */
 
-import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
-import { invitationRequiresRetainedFiles } from "@alcove/core/config/invitationFileHandling";
-import { isInvitationExpired } from "@alcove/core/config/invitation";
+import { compareTerms } from "@alcove/exchange/linkageTermsNegotiation";
+import { invitationRequiresRetainedFiles } from "@alcove/exchange-file/invitationFileHandling";
+import { isInvitationExpired } from "@alcove/exchange-file/invitation";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import { freshSetupSecretRotation } from "./managedReinvite";
@@ -37,7 +37,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { ManagedExchangeAcceptedReinviteRotation } from "./managedRecordReinvite";
 import type { ManagedReinviteCheckedTerms } from "./managedExchangeStore";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";

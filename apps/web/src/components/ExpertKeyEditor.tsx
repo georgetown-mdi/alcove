@@ -24,8 +24,8 @@ import {
 } from "@tabler/icons-react";
 import { useReducedMotion } from "@mantine/hooks";
 
-import { ONE_FIELD_KEY_COPY } from "@alcove/core/consent/consentFacts";
-import { linkageKeyOneFieldMark } from "@alcove/core/consent/oneFieldKey";
+import { ONE_FIELD_KEY_COPY } from "@alcove/consent/consentFacts";
+import { linkageKeyOneFieldMark } from "@alcove/consent/oneFieldKey";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {

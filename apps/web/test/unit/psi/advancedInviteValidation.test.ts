@@ -15,7 +15,7 @@ import {
 import { DEDUPLICATE_IMPLEMENTED_BY_STRATEGY } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { MAX_DISPLAYED_PARAMS } from "@alcove/linkage-terms/transformParamDisplay";
-import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
 import { StandardizedField } from "@alcove/standardization/standardization";
 import { isStepValid } from "@alcove/standardization/standardizationStepParams";
 

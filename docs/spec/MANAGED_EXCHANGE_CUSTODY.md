@@ -835,7 +835,7 @@ decision on a partner's changed terms. The three:
   unattended run refused, pending the operator's decision on this device rather
   than a term of the partnership: `proposedAt` (ISO 8601 UTC), `partnerTerms`
   (the partner's linkage terms as they crossed the wire, validated by `@alcove/linkage-terms`'s
-  `LinkageTermsSchema`), and `delta` (core's `TermsDelta`: `received`, `sent`,
+  `LinkageTermsSchema`), and `delta` (`@alcove/exchange`'s `TermsDelta`: `received`, `sent`,
   `partnerDeduplicate`, `partnerDeduplicateOn` and `otherTerms`, each of the
   first four present where core states it). It holds the partner's column names, descriptions, and
   diagnostics raw, as the run received them, and the run surface escapes them

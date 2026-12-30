@@ -22,10 +22,10 @@ import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   LESS_CERTAIN_KEY_COPY,
   ONE_FIELD_KEY_COPY,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import { LinkageStrategySchema } from "@alcove/linkage-terms/linkageTermsSchema";
-import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
-import { linkageKeyOneFieldMark } from "@alcove/core/consent/oneFieldKey";
+import { linkageKeyIsLessCertain } from "@alcove/consent/lessCertainKey";
+import { linkageKeyOneFieldMark } from "@alcove/consent/oneFieldKey";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 

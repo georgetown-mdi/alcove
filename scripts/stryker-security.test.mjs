@@ -69,8 +69,8 @@ describe("scoreOf", () => {
 });
 
 const CORE_SOURCES = {
-  strykerConfig: "packages/core/stryker.config.mjs",
-  vitestConfig: "packages/core/vitest.stryker.config.ts",
+  strykerConfig: "packages/session/stryker.config.mjs",
+  vitestConfig: "packages/session/vitest.stryker.config.ts",
 };
 
 describe("evaluateFloors", () => {
@@ -144,7 +144,7 @@ describe("evaluateFloors", () => {
     );
     expect(rows).toEqual([]);
     expect(failures).toEqual([
-      `${FILE}: the report carries no mutants for this file. It is listed in packages/core/stryker.config.mjs, so either it was renamed or moved without the configuration following, or Stryker could not mutate it.`,
+      `${FILE}: the report carries no mutants for this file. It is listed in packages/session/stryker.config.mjs, so either it was renamed or moved without the configuration following, or Stryker could not mutate it.`,
     ]);
   });
 
@@ -224,7 +224,7 @@ describe("evaluateFloors", () => {
     );
     expect(rows[0].verdict).toBe("ok");
     expect(failures).toEqual([
-      `${FILE}: 1 surviving mutant ran zero tests (line 42). Tests cover them, so the runner's per-mutant test selection executed nothing; check packages/core/vitest.stryker.config.ts and the Stryker vitest runner before reading this file's score.`,
+      `${FILE}: 1 surviving mutant ran zero tests (line 42). Tests cover them, so the runner's per-mutant test selection executed nothing; check packages/session/vitest.stryker.config.ts and the Stryker vitest runner before reading this file's score.`,
     ]);
   });
 

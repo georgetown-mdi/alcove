@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 
 import { describe, expect, test } from "vitest";
 
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import {
   INVITATION_FILE_ARGUMENT,

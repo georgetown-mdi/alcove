@@ -11,7 +11,7 @@ import {
 import {
   MAX_ENCODED_INVITATION_LENGTH,
   MAX_INVITATION_LIFETIME_SECONDS,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
 import {
   InvitationRefusedError,

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   assertPayloadSendDisclosed,
   preparePayload,
-} from "@alcove/core/payloadExchange";
+} from "@alcove/exchange/payloadExchange";
 import {
   inferMetadata,
   inferMetadataForEveryColumn,

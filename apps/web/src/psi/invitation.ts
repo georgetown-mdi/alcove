@@ -6,7 +6,7 @@ import {
   endpointRequiresRetainedFiles,
   invitationExpires,
   relayLocatorFromOwnRelay,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import {
   assertFanOutImplemented,
   assertStandardizationMatchesTerms,
@@ -17,13 +17,13 @@ import {
 import {
   assertInvitationTermsUsable,
   encodeUsableInvitation,
-} from "@alcove/core/config/unusableInvitation";
+} from "@alcove/exchange-file/unusableInvitation";
 import {
   inferMetadata,
   overlongDisclosedColumnPositions,
   termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
-import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
+import { assertPayloadSendDisclosed } from "@alcove/exchange/payloadExchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -51,7 +51,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type {
   Metadata,
   OwnColumnSelection,

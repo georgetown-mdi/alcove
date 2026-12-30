@@ -1,4 +1,4 @@
-import type { SFTPEndpoint } from "@alcove/core/config/invitation";
+import type { SFTPEndpoint } from "@alcove/exchange-file/invitation";
 import type { SftpConnectionProjection } from "@alcove/console-job-api/sftpConnection";
 
 /**

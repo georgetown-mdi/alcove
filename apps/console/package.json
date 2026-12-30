@@ -21,10 +21,10 @@
     "@alcove/connection": "file:../../packages/connection",
     "@alcove/connection-settings": "file:../../packages/connection-settings",
     "@alcove/console-job-api": "file:../../packages/console-job-api",
-    "@alcove/core": "file:../../packages/core",
     "@alcove/csv": "file:../../packages/csv",
     "@alcove/document-schema": "file:../../packages/document-schema",
     "@alcove/errors": "file:../../packages/errors",
+    "@alcove/exchange-file": "file:../../packages/exchange-file",
     "@alcove/failure-causes": "file:../../packages/failure-causes",
     "@alcove/file-sync": "file:../../packages/file-sync",
     "@alcove/linkage-terms": "file:../../packages/linkage-terms",
@@ -44,6 +44,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@alcove/exchange": "file:../../packages/exchange",
     "@alcove/psi": "file:../../packages/psi",
     "@alcove/testkit": "file:../../packages/testkit",
     "typescript": "^6.0.3",

@@ -14,10 +14,10 @@ import {
   CanonicalEncodingError,
   canonicalString,
 } from "@alcove/document-schema/canonical";
-import { partnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
+import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
-import type { PartnerBoundTerms } from "@alcove/core/linkageTermsNegotiation";
+import type { PartnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 
 /** Whether the terms of `record` state the columns this party receives. */
 function statesReceivedColumns(record: ManagedExchangeRecord): boolean {

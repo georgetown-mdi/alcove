@@ -94,8 +94,8 @@ import type {
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/linkageTermsNegotiation";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";

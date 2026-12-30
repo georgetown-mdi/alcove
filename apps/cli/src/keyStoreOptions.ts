@@ -8,7 +8,7 @@ import {
   DEFAULT_VAULT_KV_MOUNT,
   safeParseKeyStoreConfig,
   type KeyStoreConfig,
-} from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/keyStore";
 import { UsageError } from "@alcove/errors/errors";
 import {
   snakeizeKey,

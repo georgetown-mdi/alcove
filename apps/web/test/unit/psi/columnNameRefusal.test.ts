@@ -33,7 +33,7 @@ import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /**
  * The three whole-document points that refuse a document over one column name --

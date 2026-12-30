@@ -1230,7 +1230,7 @@ browser half unmeasured.
 `webrtc-interop-vectors.json` -- the CLI-to-web rendezvous, invitation, and
 handshake-role contract -- splits both ways:
 
-- `packages/core/test/config/webrtcInterop.test.ts` for what core alone owns.
+- `packages/webrtc/test/webrtcInterop.test.ts` for what core alone owns.
 - `apps/cli/test/unit/connection/webrtcInterop.test.ts` and
   `apps/cli/test/unit/connection/webrtcDispatch.test.ts` for the CLI's own
   constructions.
@@ -1364,7 +1364,7 @@ A nightly leg mutates four security-bearing files --
 `packages/session/src/encryptedMessageConnection.ts`, and
 `packages/connection/src/chunkedAead.ts` -- and runs against every mutant
 the unit tests of `packages/core` and of the packages that hold them that reach
-it (`include` in `packages/core/vitest.stryker.config.ts`). It measures something
+it (`include` in `packages/session/vitest.stryker.config.ts`). It measures something
 the coverage report above cannot: a line can be executed by a test that passes
 just as happily when the line's behavior is changed, and the mutation score
 counts only the mutants some test actually distinguishes. That is the gap it
@@ -1394,7 +1394,7 @@ checks out `staging` explicitly and uploads both as a run artifact.
 
 A test nested in a `describe` block kills mutants the same as one at the top
 level of its file. That takes a plugin in
-`packages/core/vitest.stryker.config.ts`: Stryker's vitest runner selects the
+`packages/session/vitest.stryker.config.ts`: Stryker's vitest runner selects the
 tests for each mutant by name, joining a `describe` title and a test title with
 a space, while Vitest 5 matches the name filter against the titles joined with
 ` > `. Without the plugin every nested test is filtered out of every mutant
@@ -1451,7 +1451,7 @@ list. The measured times and how the parts are cut are in
 
 ### The floors
 
-Each leg's configuration -- `packages/core/stryker.config.mjs`, and
+Each leg's configuration -- `packages/session/stryker.config.mjs`, and
 `apps/cli/stryker.config.mjs` for the accept command -- holds its corpus and
 each file's committed floor in one table, `scoreFloors`: the keys are the
 files to mutate, the values their minimum mutation score in whole percent. The

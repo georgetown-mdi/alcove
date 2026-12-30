@@ -45,7 +45,7 @@ import {
   normalizeCsvDelimiter,
 } from "@alcove/csv/csvDelimiter";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
-import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/core/config/invitation";
+import { MAX_INVITATION_LIFETIME_SECONDS } from "@alcove/exchange-file/invitation";
 import { MAX_SIGNALING_SERVER_URL_LENGTH } from "@alcove/webrtc/signalingDiscovery";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

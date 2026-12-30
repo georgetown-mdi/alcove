@@ -10,7 +10,7 @@ import {
   snakeizeKeys,
 } from "@alcove/document-schema/camelizeKeys";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { settingNames } from "@alcove/core/config/settingKinds";
+import { settingNames } from "@alcove/exchange-file/settingKinds";
 
 import {
   ConfigurationLoadRefusedError,
@@ -50,7 +50,7 @@ import {
   validWebrtcIntent,
 } from "../utils/jobFixtures";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 // The mount load's server half: what it reads, what it refuses, what it
 // discloses, and which settings it reports the page has no control for.
@@ -63,7 +63,7 @@ import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
 /** The alcove.yaml v0.9.0-beta.2 left after a partner's key was replaced. */
 const BETA_2_MOVED_PIN_FILE = path.resolve(
   import.meta.dirname,
-  "../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2",
+  "../../../../packages/testkit/shipped/v0.9.0-beta.2",
   "moved-pin-filedrop.alcove.yaml",
 );
 

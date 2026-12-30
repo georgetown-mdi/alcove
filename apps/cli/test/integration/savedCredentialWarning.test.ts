@@ -14,7 +14,7 @@ import {
 } from "vitest";
 import YAML from "yaml";
 
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 

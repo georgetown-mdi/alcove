@@ -11,7 +11,7 @@ import {
   DEFAULT_MAX_DISPLAY_LENGTH,
   DISPLAY_TRUNCATION_MARKER,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/core/config/invitation";
+import { MAX_ENDPOINT_PATH_LENGTH } from "@alcove/exchange-file/invitation";
 
 import { frameSizeExceededError } from "../../../src/connection/frameSizeGuard";
 import {

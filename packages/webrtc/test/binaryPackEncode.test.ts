@@ -23,7 +23,7 @@ import type { Packable, Unpackable } from "peerjs-js-binarypack";
 
 /** The frames whose size follows the matched-record count, built as their send
  * sites build them (packages/psi/src/cascadeLink.ts,
- * packages/psi/src/participant.ts, packages/core/src/payloadExchange.ts). */
+ * packages/psi/src/participant.ts, packages/exchange/src/payloadExchange.ts). */
 const RECORD_SCALING_FRAMES = [
   {
     name: "iteration map",

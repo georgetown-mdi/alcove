@@ -7,20 +7,20 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { KeyFileSchema, serializeKeyFile } from "@alcove/session/keyFile";
 import {
   DEDUPLICATE_ACCEPTOR_SETTABLE_SIDE_NOTE,
   DEDUPLICATE_ACCEPTOR_SIDE_NOTE,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import { UsageError } from "@alcove/errors/errors";
 import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { KeyFile } from "@alcove/session/keyFile";
 import type {
   ServerProvision,

@@ -120,7 +120,7 @@ The per-link cap is a second bound on the same output, independent of redaction,
 
 That per-link budget is **not** the per-value default.
 A cause-chain link is a composition -- first-party explanation and recovery text with fragments interpolated raw into it, by the [single-altitude assignment](DISPLAY_ESCAPE.md#display-sanitization-escape-format) -- where `DEFAULT_MAX_DISPLAY_LENGTH` (**256**) is sized for one value.
-So charging a whole link to it cuts the composition's own instruction with no fragment involved at all: the connection-endpoint locator rejection in `packages/core/src/config/invitation.ts` is 394 characters of fixed guidance before its prefix and its list of rejected keys.
+So charging a whole link to it cuts the composition's own instruction with no fragment involved at all: the connection-endpoint locator rejection in `packages/exchange-file/src/invitation.ts` is 394 characters of fixed guidance before its prefix and its list of rejected keys.
 `sanitizeErrorForDisplay` therefore caps each link at `COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH` (**1024**, `packages/untrusted-text/src/sanitizeForDisplay.ts`), sized to admit the longest fixed guidance Alcove composes into one message together with the bounded values that message names, and left well under the **4096** of `WARNING_MESSAGE_MAX_DISPLAY_LENGTH`, whose four re-escaped fragments crossing three boundaries are a larger shape.
 The whole rendered chain stays bounded without a separate total-length cap: at most `MAX_ERROR_CAUSE_DEPTH` (**8**) links at that budget each.
 The budget bounds what any single link can spend; whose bytes spend it is decided by the partition below, which is why a wider link is not a wider flood allowance.
@@ -285,7 +285,7 @@ Another case drives an ordinary refusal and fails if any part of it is cut at al
 
 The invitation consent summary has a static half of its own, over the display structs rather than over sink call sites.
 Both acceptance surfaces render that one summary - the web consent screen and the CLI accept prompt - so the half below covers each.
-`sanitizeForDisplay` returns a branded string type - `Displayable`, a `string` intersected with a phantom property keyed by a `unique symbol` private to `packages/untrusted-text/src/sanitizeForDisplay.ts` - and every field of the invitation display structs that a partner-controlled value can reach and that is rendered is declared as that brand instead of `string` (`packages/core/src/consent/invitationSummary.ts`).
+`sanitizeForDisplay` returns a branded string type - `Displayable`, a `string` intersected with a phantom property keyed by a `unique symbol` private to `packages/untrusted-text/src/sanitizeForDisplay.ts` - and every field of the invitation display structs that a partner-controlled value can reach and that is rendered is declared as that brand instead of `string` (`packages/consent/src/invitationSummary.ts`).
 The one partner-controlled field left unbranded is a linkage key's raw name, which is held only as a React list key and never rendered - a runtime claim checked by the render-side walks described below, not one this section asserts.
 Filling a branded field from an un-sanitized value is then a type error.
 The guarantee runs in that direction only: the brand rejects a plain `string` assigned into a field already declared as the brand, and nothing forces a newly added field to be declared that way, so a new field declared `string` and filled from a partner value still compiles.

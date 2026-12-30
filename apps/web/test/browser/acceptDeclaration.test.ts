@@ -20,7 +20,7 @@ import {
   MAX_PAYLOAD_ENTRIES,
   safeParseLinkageTerms,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/core/consent/declaredNameBound";
+import { MAX_DECLARED_NAMES_SHOWN } from "@alcove/consent/declaredNameBound";
 
 import {
   acceptorColumnsEditorState,

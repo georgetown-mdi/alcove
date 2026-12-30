@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
 import {
   KEY_CONDITION_CONTROL,

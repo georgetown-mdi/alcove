@@ -24,7 +24,7 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   renderedDisplayCost,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { assertLocalCertificateAuthorizesAgreedIdentity } from "@alcove/core/exchange/signingChecks";
+import { assertLocalCertificateAuthorizesAgreedIdentity } from "@alcove/exchange/signingChecks";
 import {
   messageWithOperatorText,
   operatorSuppliedText,

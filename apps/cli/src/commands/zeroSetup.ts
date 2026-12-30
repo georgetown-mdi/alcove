@@ -2,7 +2,7 @@ import type { Argv, Arguments } from "yargs";
 import fs from "node:fs";
 
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { assertDeduplicateImplemented } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -15,12 +15,12 @@ import {
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageStrategy } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ExchangeBootstrapResult,
   PreparedExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 
 import {
   announceRetainMode,

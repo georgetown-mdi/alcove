@@ -1,7 +1,7 @@
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 
 import {
   moveOutOfWorkingFolderStep,
@@ -12,7 +12,7 @@ import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 import type {
   DivergentPartnerCertificate,
   PartnerCertificateRefusalKind,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 import type {
   PartnerCertificateTrustEnding,
   PartnerCertificateTrustOutcome,

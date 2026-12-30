@@ -10,7 +10,7 @@ import {
 import {
   TermsChangeRefusedError,
   exchangeTerms,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -38,7 +38,7 @@ import { rotatingDataExchange } from "../utils/rotatingDataExchange";
 
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The re-run orchestration launched from a STORED record, against real Chromium
 // (real Web Locks and real IndexedDB), with the rendezvous/handshake/data-exchange

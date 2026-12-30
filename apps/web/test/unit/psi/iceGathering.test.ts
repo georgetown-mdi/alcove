@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { default as EventEmitter } from "eventemitter3";
 
 import { ConnectionError } from "@alcove/errors/errors";
-import { classifyFailure } from "@alcove/core/failureClass";
+import { classifyFailure } from "@alcove/connection/failureClass";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 

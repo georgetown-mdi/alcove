@@ -48,7 +48,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * reports, so one leg's reports never overwrite another's.
  */
 export const LEGS = {
-  core: { configPath: "packages/core/stryker.config.mjs", workSubdir: "" },
+  core: { configPath: "packages/session/stryker.config.mjs", workSubdir: "" },
   cli: { configPath: "apps/cli/stryker.config.mjs", workSubdir: "cli" },
 };
 

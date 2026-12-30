@@ -20,7 +20,7 @@ import {
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { verifyDualSignedRecord } from "@alcove/records/signedReceiptVerification";
 
@@ -800,7 +800,7 @@ describe("a v1 identity stored by an earlier build", () => {
 function upgradedKeyFile(): string {
   return readFileSync(
     new URL(
-      "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/upgraded.signing-key.json",
+      "../../../../../packages/testkit/shipped/v0.9.0-beta.2/upgraded.signing-key.json",
       import.meta.url,
     ),
     "utf8",

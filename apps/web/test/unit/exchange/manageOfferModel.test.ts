@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
+import { connectionFromLocator } from "@alcove/exchange-file/exchangeFile";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -34,7 +34,7 @@ import { rotationHistoryAfterRetiring } from "@psi/managed/managedRecordRotation
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 import type {
   ManageOfferAction,

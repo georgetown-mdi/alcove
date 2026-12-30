@@ -8,7 +8,7 @@ import {
   UsageError,
 } from "@alcove/errors/errors";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import PSI from "@openmined/psi.js";
 import { PSI_SET_TOO_LARGE_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
@@ -25,7 +25,7 @@ import { transportHolding } from "../../../utils/inMemorySftpTransport";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 // The most values a browser accepts in one PSI set, over SFTP: that its

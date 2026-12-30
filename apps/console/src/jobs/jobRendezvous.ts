@@ -15,7 +15,7 @@ import {
   parsePeerIdTemplate,
 } from "@alcove/connection-settings/peerIdTemplate";
 import { isPeerHelloName } from "@alcove/file-sync/fileSyncRendezvous";
-import { lastPathSegment } from "@alcove/core/config/folderName";
+import { lastPathSegment } from "@alcove/exchange-file/folderName";
 import { pathsResolveToSameDir } from "@alcove/connection-settings/pathCompare";
 
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";

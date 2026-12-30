@@ -6,7 +6,7 @@
 // to key-exchange handshake role and request-encryption flag. Nothing else
 // verifies that a CLI peer and a browser peer agree on those, so each app's own
 // construction is driven against this one file from that app's test surface
-// (packages/core/test/config/webrtcInterop.test.ts, apps/cli/test/unit/connection/webrtcInterop.test.ts,
+// (packages/webrtc/test/webrtcInterop.test.ts, apps/cli/test/unit/connection/webrtcInterop.test.ts,
 // apps/cli/test/unit/connection/webrtcDispatch.test.ts, apps/web/test/unit/psi/webrtcInterop.test.ts).
 //
 // Independence: the derivations below are written against Node's OpenSSL-backed
@@ -36,7 +36,7 @@ import { createHash, hkdfSync } from "node:crypto";
 const PEER_ID_INFO_PREFIX = "alcove-webrtc-peerid-v2:";
 const PEER_ID_BYTES = 16;
 
-// config/invitation.ts: base64url(JSON body) with a 4-byte truncated SHA-256
+// @alcove/exchange-file/invitation: base64url(JSON body) with a 4-byte truncated SHA-256
 // checksum appended, also base64url.
 const CHECKSUM_BYTES = 4;
 

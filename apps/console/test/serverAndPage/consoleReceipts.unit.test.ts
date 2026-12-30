@@ -14,7 +14,7 @@ import {
 } from "@alcove/signing/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
-import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { safeParseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import {
   HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,

@@ -11,7 +11,7 @@ import {
 } from "@alcove/failure-causes/failureCause";
 import { describe, expect, test, vi } from "vitest";
 import { LOCAL_FAULT_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
-import { OLDER_PARTNER_AT_MATCHING_MESSAGE } from "@alcove/core/exchange/stillWorking";
+import { OLDER_PARTNER_AT_MATCHING_MESSAGE } from "@alcove/exchange/stillWorking";
 import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
 import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
 

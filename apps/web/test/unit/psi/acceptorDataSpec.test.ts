@@ -7,8 +7,8 @@ import {
 import { assessLinkageSatisfiability } from "@alcove/standardization/linkageSatisfiability";
 import { computeTermsHash } from "@alcove/records/exchangeRecord";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   disclosedColumnNames,
@@ -18,7 +18,7 @@ import {
 } from "../../../src/psi/metadataEditing.js";
 import { acceptorExchangeDataSpec } from "../../../src/psi/acceptInvitation.js";
 
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 

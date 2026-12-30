@@ -1,7 +1,7 @@
 import {
   TERMS_UPDATE_NEWER_REMEDY,
   TermsUpdateRefusedError,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import {
   partnerCommandsSentence,
   partnerTermsApplyCommands,
@@ -21,7 +21,7 @@ import type {
   ManagedTermsUpdateReading,
   ManagedTermsUpdateRefusal,
 } from "@psi/managed/managedTermsUpdate";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 export const CHANGE_TERMS_TITLE = "Change terms";
 

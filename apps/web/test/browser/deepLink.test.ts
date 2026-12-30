@@ -14,7 +14,7 @@ import "@mantine/core/styles.css";
 import {
   encodeInvitation,
   readInvitationText,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
@@ -24,7 +24,7 @@ import { dialAsAcceptor } from "@psi/transport/rendezvous";
 import { createAppMount } from "./renderApp";
 import { lifecycleCalls } from "./moduleMocks";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // WebAcceptorScreen reads the token from window.location.hash and links home, so

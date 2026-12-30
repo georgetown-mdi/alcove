@@ -16,11 +16,11 @@ import {
 import YAML from "yaml";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type {
   ReleasableTermsRotation,
   TermsRotation,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import type {
   BuiltExchangeRecord,
   ExchangeRecord,
@@ -325,8 +325,9 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { deriveNextSecret } = await import("@alcove/session/nextSecret");
   // The real runExchange stores the next secret inside its terms exchange
   // through `options.rotation`; every implementation this mock takes makes that
@@ -397,9 +398,9 @@ vi.mock("@alcove/session/auth", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
+vi.mock("@alcove/exchange/failureRecords", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/exchange/failureRecords")>();
+    await importActual<typeof import("@alcove/exchange/failureRecords")>();
   return {
     ...actual,
     exchangeRecordFromFailure: vi.fn().mockReturnValue(undefined),
@@ -407,9 +408,9 @@ vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+vi.mock("@alcove/exchange/payloadExchange", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/payloadExchange")>();
+    await importActual<typeof import("@alcove/exchange/payloadExchange")>();
   return {
     ...actual,
     buildOutputTableRows: vi
@@ -418,11 +419,9 @@ vi.mock("@alcove/core/payloadExchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/exchange/firstRoundCapacity")
-    >();
+    await importActual<typeof import("@alcove/exchange/firstRoundCapacity")>();
   return {
     ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
@@ -523,12 +522,12 @@ import {
   runExchange,
   describeExchangeStages,
   prepareForExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "@alcove/core/exchange/failureRecords";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+} from "@alcove/exchange/failureRecords";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import {
   failureCauseError,
   failureCauseOf,
@@ -543,7 +542,7 @@ import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
-} from "@alcove/core/pairTableProjection";
+} from "@alcove/exchange/pairTableProjection";
 import {
   connectionLayer,
   isPartnerAbortFrame,
@@ -557,8 +556,8 @@ import {
 import {
   TERMS_CHANGE_NOT_ACCEPTED_REASON,
   exchangeTerms,
-} from "@alcove/core/protocolSetup";
-import { buildOutputTableRows } from "@alcove/core/payloadExchange";
+} from "@alcove/exchange/protocolSetup";
+import { buildOutputTableRows } from "@alcove/exchange/payloadExchange";
 import {
   parseAgreedTerms,
   AGREED_TERMS_VERSION,
@@ -586,7 +585,7 @@ import {
   MESSAGE_HEADER_BYTES,
   MESSAGE_TYPE_BINARY,
 } from "@alcove/connection/fileSyncFraming";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 import {
   operatorSuppliedSpans,
   type MessageWithOperatorText,
@@ -594,8 +593,8 @@ import {
 import { PROTOCOL_VERSION } from "@alcove/connection/versionHello";
 import { shellWord } from "@alcove/party-files/commandLine";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
-import type { PartnerPayload } from "@alcove/core/payloadExchange";
+import type { ResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import type { PartnerPayload } from "@alcove/exchange/payloadExchange";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 import {
   isNoHealSaveFailure,
@@ -2214,8 +2213,8 @@ test("a partner-shaped output-phase fault exits 76, not the local write-loss cod
   // category still covers it, since the exchange did complete and must not be
   // re-run.
   const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+    typeof import("@alcove/exchange/payloadExchange")
+  >("@alcove/exchange/payloadExchange");
   const payloadMissingAMatchedRow: PartnerPayload = {
     columns: ["dob"],
     rowIndices: [5],
@@ -2292,8 +2291,8 @@ test("a partner-shaped output-phase fault reports the post-exchange persistence 
   // never writes its configuration or key, and the partner may have saved
   // theirs, so the skipped step is named on fd 3 before the terminal error.
   const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+    typeof import("@alcove/exchange/payloadExchange")
+  >("@alcove/exchange/payloadExchange");
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
     coreBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
@@ -2465,8 +2464,8 @@ test("a result-delivery failure on a relay-registering run does not report a loc
   // skipped-persistence notice a failed result raises for a local write does
   // not apply to it; the exchange command registers on its failure path.
   const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+    typeof import("@alcove/exchange/payloadExchange")
+  >("@alcove/exchange/payloadExchange");
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
     coreBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
@@ -2545,8 +2544,8 @@ test("a partner payload missing a matched row still leaves the record and the re
   // so the disclosure happened; the partner payload then fails the real core
   // table build. The failure is raised only after both artifacts are on disk.
   const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+    typeof import("@alcove/exchange/payloadExchange")
+  >("@alcove/exchange/payloadExchange");
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
     coreBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
@@ -2614,8 +2613,8 @@ test("a single-pass run's stages event names every stage id it emits", async () 
   const {
     describeExchangeStages: actualDescribeExchangeStages,
     CONFIRMING_PROTOCOL_STAGE_ID,
-  } = await vi.importActual<typeof import("@alcove/core/exchange")>(
-    "@alcove/core/exchange",
+  } = await vi.importActual<typeof import("@alcove/exchange/exchange")>(
+    "@alcove/exchange/exchange",
   );
   const { SINGLE_PASS_END_MARKER, SINGLE_PASS_STAGE_IDS } =
     await vi.importActual<typeof import("@alcove/psi/singlePassLink")>(
@@ -2680,8 +2679,8 @@ test("a count-only run declaring single-pass lists the cascade's stages and no s
   // A count-only run takes the cascade's rounds whichever strategy its terms
   // name, so the stages event is core's list alone (describeExchangeStages).
   const { describeExchangeStages: actualDescribeExchangeStages } =
-    await vi.importActual<typeof import("@alcove/core/exchange")>(
-      "@alcove/core/exchange",
+    await vi.importActual<typeof import("@alcove/exchange/exchange")>(
+      "@alcove/exchange/exchange",
     );
   const { SINGLE_PASS_STAGE_IDS } = await vi.importActual<
     typeof import("@alcove/psi/singlePassLink")
@@ -12316,8 +12315,8 @@ const expectNoRetryOrStartOver = (rendered = "") => {
 
 const failToBuildResult = async () => {
   const { buildOutputTableRows: coreBuildOutputTable } = await vi.importActual<
-    typeof import("@alcove/core/payloadExchange")
-  >("@alcove/core/payloadExchange");
+    typeof import("@alcove/exchange/payloadExchange")
+  >("@alcove/exchange/payloadExchange");
   vi.mocked(buildOutputTableRows).mockImplementation(() =>
     coreBuildOutputTable([[0], [7]], [], [], {
       columns: ["dob"],
@@ -14344,7 +14343,7 @@ test("a host-key divergence under --event-stream emits a warning event and still
 }, 20_000);
 
 test("a terms-exchange warning under --event-stream reaches the fd-3 warning event", async () => {
-  // The partner-width notice (packages/core/src/protocolSetup.ts) is a
+  // The partner-width notice (packages/exchange/src/protocolSetup.ts) is a
   // terms-exchange warning, so it rides onWarning. An unattended run is the case
   // it exists for -- nobody is watching the terminal when a scheduled exchange
   // runs wider than the terms its operator agreed to -- so it has to land on the

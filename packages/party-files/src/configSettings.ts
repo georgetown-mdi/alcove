@@ -5,7 +5,7 @@ import type {
   ConfigShowSetting,
 } from "@alcove/cli-contract";
 import { turnEntryWrittenIndexes } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { payloadColumnWrittenIndexes } from "@alcove/linkage-terms/linkageTermsSchema";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";

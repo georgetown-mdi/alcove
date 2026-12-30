@@ -45,7 +45,7 @@ import {
 import { sentenceWithOwnValue } from "./ownValueSentence";
 import { parseSensitiveJson, type SensitiveFileLabel } from "./sensitiveFile";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { KeyFile } from "@alcove/session/keyFile";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";

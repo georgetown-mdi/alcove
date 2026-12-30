@@ -40,7 +40,7 @@ import {
   assessManagedInputColumns,
 } from "./managedInputGuard";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import type { CSVParseRows } from "../workers/csvParseController";
 

@@ -1,7 +1,7 @@
 // Stryker configuration for mutation testing the CLI's accept command against
 // the CLI unit tier: `npm run test:mutation:cli`, and nightly through
 // .github/workflows/nightly_mutation.yaml. scripts/stryker-security.mjs reads
-// both exports, as it does packages/core/stryker.config.mjs: `scoreFloors` is
+// both exports, as it does packages/session/stryker.config.mjs: `scoreFloors` is
 // the corpus and each file's committed floor, the default export the Stryker
 // configuration itself. The floor rules: docs/TESTING.md, The floors.
 //

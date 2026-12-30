@@ -1,9 +1,9 @@
 import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/linkage-terms/linkageTermsSchema";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { displayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
 import { commitAcceptance } from "@psi/acceptConsent";
 
@@ -31,7 +31,7 @@ import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMoun
 import { PARTNER_NAMED_KEYS_INFO } from "./ledgerHeadingInfo";
 import { partnerResultOf } from "./trustFooter";
 
-import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
+import type { InvitationSummary } from "@alcove/consent/invitationSummary";
 import type { LedgerOutcome } from "@psi/ledger";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PartnerResult } from "./trustFooter";
@@ -53,7 +53,7 @@ import type { RailFact, RailStepState } from "@psi/rail";
  * supplied".
  *
  * The send rows state what actually leaves this browser, which is governed by the
- * acceptor's OWN metadata ({@link disclosedColumnNames}, the set core's
+ * acceptor's OWN metadata ({@link disclosedColumnNames}, the set @alcove/exchange's
  * `preparePayload` transmits), never by the inviter's authored request. The
  * inviter's `payload.receive` mirrors only to a data-dictionary CLAIM on the
  * acceptor's `payload.send`, which core holds equal to the disclosed set (or the

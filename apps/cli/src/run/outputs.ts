@@ -4,13 +4,13 @@ import {
   runExchange,
   countIsPartnerReported,
   undeclaredColumnsForOwnResult,
-} from "@alcove/core/exchange";
-import { buildOutputTableRows } from "@alcove/core/payloadExchange";
+} from "@alcove/exchange/exchange";
+import { buildOutputTableRows } from "@alcove/exchange/payloadExchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { PreparedExchange } from "@alcove/core/exchange";
-import type { OutputTableRows } from "@alcove/core/payloadExchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { OutputTableRows } from "@alcove/exchange/payloadExchange";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 import type { RecordDelivery, ResultDelivery } from "../exchangeOutcome";

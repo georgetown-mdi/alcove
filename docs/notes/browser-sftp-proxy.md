@@ -117,7 +117,7 @@ Two kinds of content reach a proxy, and both are in that class:
   Any page in any browser that can reach the proxy can attempt one, and the same-origin policy does not block a cross-origin WebSocket (unverified here).
   Unbounded, a proxy inside an agency network lets any visited page reach hosts behind that network's firewall.
 - **The invitation's SFTP endpoint.**
-  An `sftp` invitation names a `host` and optional `port` chosen by the inviting partner (`SFTPEndpoint` in `packages/core/src/config/invitation.ts`), and may name the relay's url as `relayUrl`, so a browser party that dialed the partner's choices unchecked would let the partner choose where its traffic goes.
+  An `sftp` invitation names a `host` and optional `port` chosen by the inviting partner (`SFTPEndpoint` in `packages/exchange-file/src/invitation.ts`), and may name the relay's url as `relayUrl`, so a browser party that dialed the partner's choices unchecked would let the partner choose where its traffic goes.
 
 The bound, as built:
 
@@ -194,7 +194,7 @@ The CLI adapter's transport [memory](../spec/TRANSPORT_BOUNDS.md) and [liveness]
 [Host-key verification](../spec/SFTP_CONNECTION.md#sftp-host-key-verification) is scoped to the CLI `sftp` channel, so a browser path needs a client that exposes the raw host-key blob before authentication.
 `@alcove/file-sync`'s fingerprint computation and match run on WebCrypto (`packages/file-sync/src/sshHostKey.ts`), so the comparison can run in the tab, and the CLI's first-use prompt becomes a confirm step.
 With a raw relay the browser observes the real server's key, so cross-party host-key reconciliation works as on the CLI.
-With a terminating proxy the browser observes none and reconciles to no divergence (`packages/core/src/hostKeyReconciliation.ts`), losing the check that catches a one-sided interception.
+With a terminating proxy the browser observes none and reconciles to no divergence (`packages/exchange/src/hostKeyReconciliation.ts`), losing the check that catches a one-sided interception.
 
 ### Credentials
 

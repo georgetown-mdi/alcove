@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 
-import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { safeParseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   PEM_MAPPING_KEY,
   pemBodyPartsIn,
-} from "@alcove/core/testing/pemMappingKey";
+} from "@alcove/untrusted-text/testing/pemMappingKey";
 
 import {
   describeConfigSchemaError,

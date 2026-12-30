@@ -1,6 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
 import { undeclaredColumnNames } from "@alcove/linkage-terms/metadata";
 import {
   DEFAULT_LINKAGE_RULE_SET,

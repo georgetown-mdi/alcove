@@ -8,7 +8,7 @@
  * the failure left behind.
  */
 
-import { isPartnerNextSecretStoreFailure } from "@alcove/core/failureClass";
+import { isPartnerNextSecretStoreFailure } from "@alcove/connection/failureClass";
 
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 

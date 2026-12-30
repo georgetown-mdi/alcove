@@ -10,12 +10,12 @@ import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdateFor,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import { UsageError } from "@alcove/errors/errors";
 import { ZodError } from "zod";
-import { assertTermsRunnable } from "@alcove/core/exchange";
-import { compareTerms } from "@alcove/core/linkageTermsNegotiation";
-import { stripInvitationWhitespace } from "@alcove/core/config/invitation";
+import { assertTermsRunnable } from "@alcove/exchange/exchange";
+import { compareTerms } from "@alcove/exchange/linkageTermsNegotiation";
+import { stripInvitationWhitespace } from "@alcove/exchange-file/invitation";
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 
 import {
@@ -39,10 +39,10 @@ import type {
 import type {
   TermsUpdate,
   TermsUpdateCheck,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
+import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
  * Save the columns whose sending the operator changed, each sent or not,
@@ -96,7 +96,7 @@ export class ManagedTermsUpdateRefusedError extends Error {
  * The terms update this exchange's stored document makes: the same update
  * `alcove terms update` prints for a configuration holding the same terms and
  * metadata under the same shared secret, since both compose it through
- * core's `termsUpdateFor`. Refused as {@link managedTermsUpdateRefusal}
+ * @alcove/exchange-file's `termsUpdateFor`. Refused as {@link managedTermsUpdateRefusal}
  * decides at the time of the call.
  *
  * @throws {ManagedTermsUpdateRefusedError} where it is refused.

@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { besideFile } from "@alcove/cli-contract/config-paths";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { encodeTermsUpdate } from "@alcove/core/config/termsUpdate";
+import { encodeTermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import {
   OperatorConfigError,
   markStatesItsOwnNextStep,
@@ -21,17 +21,17 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
+import { termsDeltaSections } from "@alcove/exchange/termsDeltaDisplay";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { PayloadReceiveFillAnswer } from "@alcove/core/exchange";
+import type { PayloadReceiveFillAnswer } from "@alcove/exchange/exchange";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";

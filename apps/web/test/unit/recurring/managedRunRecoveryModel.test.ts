@@ -18,7 +18,7 @@ import {
 import {
   UnusableInvitationError,
   encodeUsableInvitation,
-} from "@alcove/core/config/unusableInvitation";
+} from "@alcove/exchange-file/unusableInvitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { termsChangeTakenOnFailure } from "@recurring/managedRunLaunchModel";
@@ -29,7 +29,7 @@ import type {
   ManagedRecoveryAction,
   ManagedRecoveryState,
 } from "@recurring/managedRunRecoveryModel";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "@recurring/managedRunLaunchModel";
 import type { ManagedStandingConditionView } from "@recurring/managedStandingConditionModel";

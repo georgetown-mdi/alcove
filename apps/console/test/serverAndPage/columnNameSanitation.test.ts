@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, test } from "vitest";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import { acquireManagedInput } from "@psi/managed/managedInputHandle";
 import { generateInvitation } from "@psi/invitation";

@@ -4,11 +4,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { PeerAbortError } from "@alcove/errors/errors";
 import { pathForSystem } from "@alcove/party-files/realPath";
-import type * as PayloadExchange from "@alcove/core/payloadExchange";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type * as PayloadExchange from "@alcove/exchange/payloadExchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import { configurationProblems } from "../../../src/commands/check";
 import { saveConfig } from "../../../src/config";
@@ -32,7 +32,7 @@ const partner = vi.hoisted(() => ({
   onPayloadPartRead: undefined as (() => Promise<void>) | undefined,
 }));
 
-vi.mock("@alcove/core/payloadExchange", async (importOriginal) => {
+vi.mock("@alcove/exchange/payloadExchange", async (importOriginal) => {
   const actual = await importOriginal<typeof PayloadExchange>();
   const exchangePayloads: typeof actual.exchangePayloads = (
     conn,

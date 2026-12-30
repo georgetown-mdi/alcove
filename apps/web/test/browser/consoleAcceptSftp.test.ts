@@ -12,7 +12,7 @@ import "@mantine/core/styles.css";
 import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
@@ -33,7 +33,7 @@ import { expectConsole } from "./expectedConsole";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The CONSOLE acceptor seat over SFTP: the operator authors the connection to the

@@ -22,12 +22,12 @@ import {
   isShardStalled,
   isTrustBoundaryFailure,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
-import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
 import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
@@ -118,7 +118,7 @@ import type {
   ManagedRunRecovery,
 } from "@psi/managed/managedFailureNotice";
 import type { BenignRerunOutcome } from "@psi/managed/managedRun";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import type { ManagedLocalState } from "@psi/managed/managedLocalState";

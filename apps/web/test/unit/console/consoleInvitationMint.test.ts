@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { joinRawErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";

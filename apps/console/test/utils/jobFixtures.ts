@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parse as parseYaml } from "yaml";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import {
   FINGERPRINT_OUTPUT_VERSION,
@@ -41,7 +41,7 @@ import type {
   JobZeroSetupFiledropIntent,
   JobZeroSetupSftpIntent,
 } from "@alcove/console-job-api/intentSchemas";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { JobManager } from "@jobs/jobManager";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

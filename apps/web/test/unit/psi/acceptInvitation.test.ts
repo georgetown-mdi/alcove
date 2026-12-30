@@ -4,12 +4,12 @@ import { ZodError } from "zod";
 import {
   prepareForExchange,
   resolveLinkageCardinality,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   acceptorDeduplicateRefusal,
@@ -23,7 +23,7 @@ import { selectExchangeDriver } from "../../../src/psi/exchangeDriverSelection.j
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { DeploymentProfile } from "@utils/clientConfig";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 

@@ -1184,7 +1184,7 @@ Other sessions shared the machine, so each figure holds only near the load it wa
 - Within an app, `vitest related` selected 59 of 241 cli test files (25 s against 79 s for the suite) and 154 of 437 web files (40 s against 218 s).
   A one-file web selection still took 28 s, the cost of loading the web config.
 - Following the whole import graph through a package's entry, core selects 241 of 241 cli files and 375 of 437 web files, and cli-contract 241 and 161.
-- Counting an index file as an import like any other, a change to core's `config/invitation.ts` and `main.ts` selects 181 cli, 175 web and 63 console tests beside core's 23 (2026-12-23), and leaving the index files out, core's 23 alone.
+- Counting an index file as an import like any other, a change to core's `packages/exchange-file/src/invitation.ts` and `main.ts` selects 181 cli, 175 web and 63 console tests beside core's 23 (2026-12-23), and leaving the index files out, core's 23 alone.
 - On changed files, prettier took about 1 s against 50 s for the tree, eslint 11 s cold against 58 s (2 s with a warm cache), and tsc 12 to 28 s cold against 55 s (16 s warm, incremental).
 - `psiEngineCountOnlyPermuted.test.ts` (38 s) dynamically imported `src/main`, so nearly every core change selected it.
   Its export-surface test is in a file of its own, so `related src/relayCheck.ts` selects 6 of 321 core files in 4.3 s.
@@ -1364,7 +1364,7 @@ The `typecheck` row is TypeScript 6. On 2026-12-29, over the same ten projects w
 | Type check, seconds | tsc 6.0.3, wall | tsc 6.0.3, CPU | tsc 7.1.2, wall | tsc 7.1.2, CPU |
 |---|---|---|---|---|
 | no cache | 245 to 355 | 271 to 311 | 18 to 42 | 81 to 95 |
-| cached, after a change to core's `config/invitation.ts` | 316 to 338 | 210 to 216 | 52 to 107 | 49 to 106 |
+| cached, after a change to core's `packages/exchange-file/src/invitation.ts` | 316 to 338 | 210 to 216 | 52 to 107 | 49 to 106 |
 
 The load average reached 67 on 10 CPUs during the second row.
 

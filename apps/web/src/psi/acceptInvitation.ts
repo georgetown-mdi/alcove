@@ -2,12 +2,12 @@ import { AcceptedTermsShapeError, UsageError } from "@alcove/errors/errors";
 import {
   decodeInvitation,
   isInvitationExpired,
-} from "@alcove/core/config/invitation";
-import { adoptedTermsRefusals } from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange-file/invitation";
+import { adoptedTermsRefusals } from "@alcove/exchange/linkageTermsNegotiation";
 import { countOnlyShapeViolation } from "@alcove/linkage-terms/linkageTermsPolicy";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
-import { refuseUnusableInvitation } from "@alcove/core/config/unusableInvitation";
-import { resolveLinkageCardinality } from "@alcove/core/exchange";
+import { refuseUnusableInvitation } from "@alcove/exchange-file/unusableInvitation";
+import { resolveLinkageCardinality } from "@alcove/exchange/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type {
@@ -22,8 +22,8 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+} from "@alcove/exchange-file/invitation";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";

@@ -24,6 +24,7 @@ import {
 import {
   createMessagePipe,
   type MessageConnection,
+  fromEventConnection,
 } from "@alcove/connection/messageConnection";
 import {
   connectionLayer,
@@ -34,6 +35,7 @@ import { isRunEndFrame } from "@alcove/connection/runEndFrame";
 
 import { deriveAeadKey, AEAD_CONTEXTS, type AeadContext } from "../src/auth.ts";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
+import { makeRendezvousPair } from "@alcove/file-sync/testing/fileSyncConnectionFixture";
 
 // The inbound frame-size bound, lowered for one describe block so a frame of
 // a few dozen bytes reaches it; every other test runs at the real bound.
@@ -1875,3 +1877,35 @@ test.each([
     expect(isRunEndFrame(envelope)).toBe(false);
   },
 );
+
+describe("over a file-sync connection", () => {
+  async function wrapFileSync() {
+    const { connA } = makeRendezvousPair(
+      "00000000-0000-4000-8000-000000000001",
+      {},
+      "ffffffff-ffff-4fff-bfff-ffffffffffff",
+      {},
+      { pollingFrequency: 37 },
+    );
+    const markLastSentUnread = vi.spyOn(connA, "markLastSentUnread");
+    const conn: MessageConnection = await EncryptedMessageConnection.create(
+      fromEventConnection(connA),
+      V1_KEYING,
+      "initiator",
+    );
+    return { conn, markLastSentUnread };
+  }
+
+  test("the transport's inbound poll interval is read through the wrapper", async () => {
+    const { conn } = await wrapFileSync();
+    expect(conn.inboundPollIntervalMs?.()).toBe(37);
+    await conn.close();
+  });
+
+  test("marking the last frame sent as unread reaches the transport", async () => {
+    const { conn, markLastSentUnread } = await wrapFileSync();
+    conn.markLastSentUnread?.();
+    expect(markLastSentUnread).toHaveBeenCalledOnce();
+    await conn.close();
+  });
+});

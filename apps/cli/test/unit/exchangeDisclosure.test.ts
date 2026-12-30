@@ -18,20 +18,23 @@ import {
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
   SELF_AUTHORED_EXCHANGE_FACTS,
-} from "@alcove/core/consent/consentFacts";
-import { resolveExchangeInputs } from "@alcove/core/exchange";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/consentFacts";
+import { resolveExchangeInputs } from "@alcove/exchange/exchange";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger, setDiagnosticSink } from "@alcove/untrusted-text/logger";
 import {
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+} from "@alcove/consent/testing/linkageTermConsentCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
-import type { ConsentFact } from "@alcove/core/consent/consentFacts";
+import type {
+  ExchangeDataSpec,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
+import type { ConsentFact } from "@alcove/consent/consentFacts";
 
 import { prepareDataset } from "../../src/commands/exchange";
 import {

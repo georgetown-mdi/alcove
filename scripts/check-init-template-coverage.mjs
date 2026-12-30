@@ -463,7 +463,7 @@ export async function renderTemplates() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { default: YAML } = await import("yaml");
   const { ExchangeSpecSchema } =
-    await import("@alcove/core/config/exchangeSpec");
+    await import("@alcove/exchange-file/exchangeSpec");
   const templates = await renderTemplates();
   const schema = schemaKeyPaths(ExchangeSpecSchema);
   const documented = new Set();

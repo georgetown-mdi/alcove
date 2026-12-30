@@ -5,7 +5,7 @@
  * The instant comparison is core's, shared with the invitation acceptors.
  */
 
-import { hasExpiryInstantPassed } from "@alcove/core/config/invitation";
+import { hasExpiryInstantPassed } from "@alcove/exchange-file/invitation";
 
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 

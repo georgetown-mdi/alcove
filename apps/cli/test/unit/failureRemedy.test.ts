@@ -39,7 +39,7 @@ import {
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
+import { resolvePartnerCertificateOrAbort } from "@alcove/exchange/signingChecks";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { localTimeText } from "@alcove/failure-causes/localTime";

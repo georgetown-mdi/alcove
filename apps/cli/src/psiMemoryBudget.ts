@@ -11,7 +11,7 @@ import {
   webRtcSinglePassHandOffBytes,
 } from "@alcove/connection/inboundFrameMemory";
 import { UsageError, markStatesItsOwnNextStep } from "@alcove/errors/errors";
-import { type SinglePassPartnerSize } from "@alcove/core/exchange";
+import { type SinglePassPartnerSize } from "@alcove/exchange/exchange";
 import {
   failureCauseSentence,
   markFailureCause,

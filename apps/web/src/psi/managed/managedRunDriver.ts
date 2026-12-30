@@ -3,7 +3,7 @@
  * platform boundary the pure orchestration in {@link ./managedRun.ts} gates,
  * out of the same building blocks the one-shot flows compose -- the
  * rendezvous, the peer message connection, the authenticated handshake,
- * core's `runExchange`, and the run-outputs builder -- with the durable
+ * @alcove/exchange's `runExchange`, and the run-outputs builder -- with the durable
  * rotation persist handed to core's terms exchange as its store, before any
  * payload round (the persist-before-success ordering {@link runManagedRerun}
  * inherits from {@link runManagedExchange}).
@@ -32,7 +32,7 @@ import {
   TermsChangeRefusedError,
   breaksRoleTieOnIdentity,
   releasableTermsRotation,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
   sanitizeForDisplay,
@@ -40,17 +40,17 @@ import {
 import {
   describeResolvedRunShape,
   projectPairTable,
-} from "@alcove/core/pairTableProjection";
+} from "@alcove/exchange/pairTableProjection";
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "@alcove/core/exchange/failureRecords";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+} from "@alcove/exchange/failureRecords";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
+import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { runExchange } from "@alcove/core/exchange";
+import { runExchange } from "@alcove/exchange/exchange";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
@@ -122,7 +122,7 @@ import type {
   ExchangeRecord,
 } from "@alcove/records/exchangeRecord";
 import type { DataConnection } from "peerjs";
-import type { ExchangeResult } from "@alcove/core/exchange";
+import type { ExchangeResult } from "@alcove/exchange/exchange";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -130,11 +130,11 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { NextSecretInputs } from "@alcove/session/nextSecret";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 import type { ObjectUrls, RunOutputs } from "../runOutputs";
 import type { PairTableFactors } from "../resultSizeProjection";

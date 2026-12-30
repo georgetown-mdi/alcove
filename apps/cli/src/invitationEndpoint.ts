@@ -4,12 +4,12 @@ import { safeParseConnectionConfig } from "@alcove/connection-settings/connectio
 import {
   PLACEHOLDER_SFTP_HOST,
   PLACEHOLDER_SSH_USERNAME,
-} from "@alcove/core/config/endpointProducer";
+} from "@alcove/exchange-file/endpointProducer";
 import {
   acceptorDirectories,
   invitationRetainModeApplies,
   RETAIN_MODE_OPTIONS,
-} from "@alcove/core/config/invitationFileHandling";
+} from "@alcove/exchange-file/invitationFileHandling";
 import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -24,8 +24,8 @@ import type {
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
-import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
+} from "@alcove/exchange-file/invitation";
+import type { EndpointDirectories } from "@alcove/exchange-file/invitationFileHandling";
 import type { FolderMissingCode } from "@alcove/failure-causes/failureCause";
 
 import { checkFiledropDirectory } from "./connection/localFSClient";

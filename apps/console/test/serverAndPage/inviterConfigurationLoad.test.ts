@@ -7,7 +7,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
   ExchangeSpecSchema,
   parseExchangeSpec,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import {
   assertFanOutImplemented,
   assertStandardizationMatchesTerms,
@@ -22,8 +22,8 @@ import {
 } from "@alcove/document-schema/camelizeKeys";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { termsUpdateFor } from "@alcove/core/config/termsUpdate";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { termsUpdateFor } from "@alcove/exchange-file/termsUpdate";
 
 import {
   CONNECTION_TUNING_DEFAULT,

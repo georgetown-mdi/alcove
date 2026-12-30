@@ -7,7 +7,7 @@ import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
 } from "@alcove/connection-settings/connection";
-import { provisionRequest } from "@alcove/core/config/serverProvision";
+import { provisionRequest } from "@alcove/exchange-file/serverProvision";
 import { isSftpPort } from "@alcove/connection-settings/sftpUrl";
 import {
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,

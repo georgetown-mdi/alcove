@@ -94,12 +94,12 @@ import {
   refusedDocumentFields,
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
-} from "@alcove/core/config/exchangeDocumentRefusal";
+} from "@alcove/exchange-file/exchangeDocumentRefusal";
 import {
   exchangeFileRefusedAsNewer,
   parseExchangeSpec,
   possiblyNewerSettingIssues,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
@@ -144,7 +144,7 @@ import type {
   ManagedSigningIdentityField,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { KeyFile } from "@alcove/session/keyFile";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";

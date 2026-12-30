@@ -12,7 +12,7 @@ import {
 import {
   decodeInvitation,
   INVITATION_LIFETIME_SECONDS,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
 // These tests write configurations and URLs naming folders this machine does
 // not have; missingFolders.test.ts drives the check itself.

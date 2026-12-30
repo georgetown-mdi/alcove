@@ -27,7 +27,7 @@ import { canReachServer } from "../utils/pspiFixtures.js";
 
 import type * as Rendezvous from "@psi/transport/rendezvous";
 import type { DataConnection, PeerOptions } from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * The connections a registered peer is offered past the one a run takes, in

@@ -5,7 +5,7 @@ import path from "node:path";
 import { UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { saveConfig } from "../../src/config";

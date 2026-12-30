@@ -9,12 +9,12 @@ import {
   quoteTermsValue,
 } from "@alcove/linkage-terms/compatibilityMessage";
 import { MAX_TIMEOUT_SECONDS } from "@alcove/connection-settings/connection";
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
 import {
   PEM_MAPPING_KEY,
   pemBodyPartsIn,
-} from "@alcove/core/testing/pemMappingKey";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+} from "@alcove/untrusted-text/testing/pemMappingKey";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   MAX_NAME_LENGTH,
   MAX_TEXT_LENGTH,
@@ -40,7 +40,7 @@ import {
   sanitizeForDisplay,
   controlCharacterMarker,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
 import {
   applyConnectionOverrides,
@@ -77,7 +77,7 @@ import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -3355,7 +3355,7 @@ test("a partner-chosen value cannot forge a conflict line's own structure", () =
 // literal and a single delimiter closes the run, so each run collapses to one
 // placeholder. Two renderings differing only in run bytes get the same
 // skeleton -- proof no value was shown to the operator as structure. Mirrors
-// core's own reader (`packages/core/test/utils/compatibilityMessageReader.ts`).
+// core's own reader (`packages/exchange/test/compatibilityMessageReader.ts`).
 function clauseSkeleton(line: string): string {
   let skeleton = "";
   let index = 0;

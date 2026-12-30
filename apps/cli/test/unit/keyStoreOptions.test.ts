@@ -10,7 +10,7 @@ import {
   DEFAULT_VAULT_KV_MOUNT,
   type KeyStoreConfig,
   KeyStoreConfigSchema,
-} from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/keyStore";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 
 import {

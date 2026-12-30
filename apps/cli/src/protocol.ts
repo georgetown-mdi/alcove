@@ -18,11 +18,11 @@ import {
   statesItsOwnNextStep,
   ReceiptVerificationError,
 } from "@alcove/errors/errors";
-import { describeExchangeStages, runExchange } from "@alcove/core/exchange";
+import { describeExchangeStages, runExchange } from "@alcove/exchange/exchange";
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "@alcove/core/exchange/failureRecords";
+} from "@alcove/exchange/failureRecords";
 import {
   annotate,
   annotationKey,
@@ -34,25 +34,25 @@ import {
   firstLinkBehindTransportWraps,
   isPartnerNextSecretStoreFailure,
   isTrustBoundaryFailure,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { describeKexSuite, detectSupportedVersions } from "@alcove/session/kex";
 import { partnerAbortedKeyExchange } from "@alcove/connection/keyExchangeAbort";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   describeResolvedMatching,
   describeResolvedRunShape,
-} from "@alcove/core/pairTableProjection";
+} from "@alcove/exchange/pairTableProjection";
 import { sendLocalFaultAbort } from "@alcove/connection/partnerAbortFrame";
 import {
   partnerStoppedAtTerms,
   releasableTermsRotation,
   breaksRoleTieOnIdentity,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import {
   SINGLE_PASS_END_MARKER,
   SINGLE_PASS_STAGE_IDS,
 } from "@alcove/psi/singlePassLink";
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 
 import { signingKeyHandleFromIdentity } from "@alcove/signing/signingIdentity";
 import {
@@ -86,13 +86,13 @@ import type {
   PreparedExchange,
   ExchangeBootstrapResult,
   ExchangeStageDefinition,
-} from "@alcove/core/exchange";
-import type { PartnerCertificatePinRecorder } from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/exchange";
+import type { PartnerCertificatePinRecorder } from "@alcove/exchange/signingChecks";
 import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   ReleasableTermsRotation,
   TermsChange,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import type {
   SigningIdentity,
   SigningKeyHandle,

@@ -17,7 +17,7 @@ import {
 } from "@alcove/testkit/cliParty";
 import { JOB_FILE_NAMES } from "@alcove/console-job-api/intentSchemas";
 import { JobManager } from "@jobs/jobManager";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 
 import { TEST_INVITE_INPUT_NAME, inviteInputDir } from "../utils/jobFixtures";

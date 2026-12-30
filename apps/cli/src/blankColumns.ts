@@ -1,5 +1,5 @@
 // What a command says of the columns the person allowed to be blank, and of
-// where to allow one that stopped the run (core's prepareForExchange refuses
+// where to allow one that stopped the run (@alcove/exchange's prepareForExchange refuses
 // it, before the run connects to anything the partner reads).
 
 import { UsageError } from "@alcove/errors/errors";

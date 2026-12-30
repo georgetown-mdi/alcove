@@ -7,7 +7,7 @@ import type {
   ServerProvision,
   TurnProviderEntry,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import {
   HOST_KEY_FINGERPRINT_REGEX,
   isTurnProviderEntry,

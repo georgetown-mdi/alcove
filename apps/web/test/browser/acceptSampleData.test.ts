@@ -10,10 +10,10 @@ import { createElement } from "react";
 // exchange browser suites' shared discipline).
 import "@mantine/core/styles.css";
 
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
   SAMPLE_INVITATIONS_STORAGE_KEY,
@@ -32,7 +32,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import { lifecycleCall, lifecycleCalls } from "./moduleMocks";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The acceptor's sample partner file: offered on the consent step only for an

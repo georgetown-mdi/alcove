@@ -40,8 +40,8 @@ import {
   COUNT_ONLY_DECLARED_STRATEGY_STATEMENT,
   LESS_CERTAIN_KEY_COPY,
   ONE_FIELD_KEY_COPY,
-} from "@alcove/core/consent/consentFacts";
-import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
+} from "@alcove/consent/consentFacts";
+import { linkageKeyIsLessCertain } from "@alcove/consent/lessCertainKey";
 
 import {
   LINKAGE_STRATEGY_OPTION_COPY,

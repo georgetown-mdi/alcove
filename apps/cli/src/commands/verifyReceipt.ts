@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { loadCSVFile } from "@alcove/csv/file";
-import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
+import { termsAsTheRunStatedThem } from "@alcove/exchange/payloadExchange";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import {
   MAX_AGREED_TERMS_FILE_BYTES,

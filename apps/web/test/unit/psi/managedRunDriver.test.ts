@@ -13,23 +13,23 @@ import {
 import {
   exchangeRecordFromFailure,
   exchangeRecordOwedButUnbuilt,
-} from "@alcove/core/exchange/failureRecords";
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/failureRecords";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { deriveRelayKey } from "@alcove/relay/relayCredential";
-import { describeResolvedRunShape } from "@alcove/core/pairTableProjection";
+import { describeResolvedRunShape } from "@alcove/exchange/pairTableProjection";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { runExchange } from "@alcove/core/exchange";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import {
   minimalExchangeResult,
   minimalPreparedExchange,
-} from "@alcove/core/testing/minimalExchange";
+} from "@alcove/exchange/testing/minimalExchange";
 import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import { AGREED_TERMS_VERSION } from "@alcove/records/agreedTerms";
 
@@ -127,9 +127,9 @@ import type { DataConnection } from "peerjs";
 import type Peer from "peerjs";
 
 import type * as BuiltInLinkageTermsModule from "@alcove/standardization/builtInLinkageTerms";
-import type * as ExchangeModule from "@alcove/core/exchange";
-import type * as FailureRecordsModule from "@alcove/core/exchange/failureRecords";
-import type * as FirstRoundCapacityModule from "@alcove/core/exchange/firstRoundCapacity";
+import type * as ExchangeModule from "@alcove/exchange/exchange";
+import type * as FailureRecordsModule from "@alcove/exchange/failureRecords";
+import type * as FirstRoundCapacityModule from "@alcove/exchange/firstRoundCapacity";
 import type * as ManagedRelayRegistration from "../../../src/psi/managed/managedRelayRegistration.js";
 import type * as PsiBackendModule from "@alcove/psi/psiBackend";
 import type * as WebSocketRelayTransport from "../../../src/psi/transport/websocketRelayConnection.js";
@@ -138,12 +138,12 @@ import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PsiBackendSelection } from "@alcove/psi/psiBackend";
-import type { ReleasableTermsRotation } from "@alcove/core/protocolSetup";
+import type { ReleasableTermsRotation } from "@alcove/exchange/protocolSetup";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
-import type { ResolvedRunShape } from "@alcove/core/pairTableProjection";
-import type { RunExchangeOptions } from "@alcove/core/exchange";
+import type { ResolvedRunShape } from "@alcove/exchange/pairTableProjection";
+import type { RunExchangeOptions } from "@alcove/exchange/exchange";
 
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type { PeerCloseOutcome } from "../../../src/psi/transport/waitForPeerClose.js";
@@ -357,7 +357,7 @@ vi.mock("@psi/runOutputs", () => ({
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importOriginal) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importOriginal) => {
   const actual = await importOriginal<typeof FirstRoundCapacityModule>();
   return {
     ...actual,
@@ -380,7 +380,7 @@ vi.mock("@alcove/psi/psiBackend", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importOriginal) => {
+vi.mock("@alcove/exchange/exchange", async (importOriginal) => {
   const actual = await importOriginal<typeof ExchangeModule>();
   const { getDefaultLinkageTerms: actualDefaultLinkageTerms } =
     await vi.importActual<typeof BuiltInLinkageTermsModule>(
@@ -399,7 +399,7 @@ vi.mock("@alcove/core/exchange", async (importOriginal) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importOriginal) => {
+vi.mock("@alcove/exchange/failureRecords", async (importOriginal) => {
   const actual = await importOriginal<typeof FailureRecordsModule>();
   return {
     ...actual,
@@ -2904,7 +2904,7 @@ describe("filing a stopped run's disclosure", () => {
   test("files one entry when the partner's payload arrived and the run refused it", async () => {
     // The third input into the record-owed region, past the two the cancel and the
     // drop reach: the partner's payload arrived and this party's consent check
-    // refused it (core's assertNoPayloadReceived, a protocol ConnectionError).
+    // refused it (@alcove/exchange's assertNoPayloadReceived, a protocol ConnectionError).
     // The record commits to what arrived before the refusal, so the entry is written
     // exactly once and holds those column names.
     const { mc } = makeParkedCloseMc();
@@ -3133,7 +3133,7 @@ describe("filing a stopped run's disclosure", () => {
     mockedRunExchange.mockRejectedValueOnce(failure);
     const { exchangeRecordFromFailure: realRecordFromFailure } =
       await vi.importActual<typeof FailureRecordsModule>(
-        "@alcove/core/exchange/failureRecords",
+        "@alcove/exchange/failureRecords",
       );
     mockedRecordFromFailure.mockImplementationOnce(realRecordFromFailure);
     const logged = vi.spyOn(log, "error").mockImplementation(() => {});
@@ -3690,7 +3690,7 @@ describe("a run of an exchange that signs its receipts", () => {
         JSON.parse(
           readFileSync(
             new URL(
-              "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/moved-pin.saved-exchange.json",
+              "../../../../../packages/testkit/shipped/v0.9.0-beta.2/moved-pin.saved-exchange.json",
               import.meta.url,
             ),
             "utf8",

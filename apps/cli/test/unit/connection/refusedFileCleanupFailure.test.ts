@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
 import { ConnectionError } from "@alcove/errors/errors";
-import { firstLinkBehindTransportWraps } from "@alcove/core/failureClass";
+import { firstLinkBehindTransportWraps } from "@alcove/connection/failureClass";
 import type {
   PutOptions,
   PutSource,

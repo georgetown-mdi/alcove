@@ -12,7 +12,7 @@ import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
+import { reconcileHostKeyFingerprints } from "@alcove/exchange/hostKeyReconciliation";
 
 import {
   createFetchJobApiClient,

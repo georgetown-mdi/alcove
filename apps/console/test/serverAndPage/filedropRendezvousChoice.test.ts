@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
 import {
   JOB_RENDEZVOUS_DIR_ENV,
@@ -22,7 +22,7 @@ import {
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { resolveJobRendezvousFolderName } from "@jobs/jobRendezvous";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 
 /** A schema-valid token to hang a minted endpoint off, so the endpoint is checked

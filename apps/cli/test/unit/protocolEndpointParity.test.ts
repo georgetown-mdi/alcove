@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { EndpointSourceConnectionConfig } from "@alcove/core/config/endpointProducer";
+import type { EndpointSourceConnectionConfig } from "@alcove/exchange-file/endpointProducer";
 
 import type { ProtocolConnectionConfig } from "../../src/protocol";
 

@@ -5,7 +5,7 @@ import {
   generateSigningIdentity,
 } from "@alcove/signing/signingIdentity";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
+import { resolvePartnerCertificateOrAbort } from "@alcove/exchange/signingChecks";
 
 import { isErrorEventPartnerCertificate } from "@alcove/cli-contract";
 

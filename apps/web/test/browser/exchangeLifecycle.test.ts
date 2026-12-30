@@ -5,7 +5,7 @@ import { beforeAll, expect, inject, test } from "vitest";
 import {
   CONFIRMING_PROTOCOL_STAGE_ID,
   prepareForExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   SHARED_SECRET_REGEX,
   generateSharedSecret,
@@ -32,7 +32,10 @@ import type {
   ExchangeOutputs,
   RunCompletion,
 } from "../../src/psi/exchangeLifecycle.js";
-import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeResult,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { DataConnection } from "peerjs";
 import type { PackedEngine } from "@openmined/psi.js/packed";
 import type Peer from "peerjs";

@@ -5,13 +5,13 @@ import {
   UsageError,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   classifyFailure,
   isTrustBoundaryFailure,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { onProxyNotice } from "@alcove/connection-settings/environmentProxy";
 import {
@@ -28,14 +28,14 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { HandshakeSecretKind } from "@alcove/session/auth";
-import type { ExchangeStageDefinition } from "@alcove/core/exchange";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
+import type { ExchangeStageDefinition } from "@alcove/exchange/exchange";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
 import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";

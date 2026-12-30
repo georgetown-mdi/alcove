@@ -4,7 +4,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   authoredLinkageFields,
   getDefaultLinkageTerms,

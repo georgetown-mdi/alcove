@@ -11,12 +11,12 @@ import { webRtcDialFrom } from "../../../src/run/prepare";
 import { withWebRTCPeerRole } from "../../../src/webrtcPeerRole";
 
 import type { RTCPeerConnection } from "werift";
-import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
+import { endpointFromConnection } from "@alcove/exchange-file/endpointProducer";
 import type { WebRTCConnectionConfig } from "@alcove/connection-settings/connection";
 import type {
   InvitationToken,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 
@@ -44,7 +44,7 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
  * which already drives a real handshake through `runProtocol`. The web app's
  * constructions are driven in apps/web/test/unit/psi/webrtcInterop.test.ts, and the
  * constructions core alone owns are pinned in
- * packages/core/test/config/webrtcInterop.test.ts.
+ * packages/webrtc/test/webrtcInterop.test.ts.
  */
 
 interface InteropVectors {

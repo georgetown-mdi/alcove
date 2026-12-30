@@ -546,7 +546,7 @@ describe("the relayed first-contact failure states no container path", () => {
       /alcove ((identity|signing) )?fingerprint/,
     );
     // The run stopped at or before the terms exchange, so no row of the
-    // operator's file moved (packages/core/src/exchange/signingChecks.ts, the
+    // operator's file moved (packages/exchange/src/signingChecks.ts, the
     // terms-time pin resolution).
     expect(PARTNER_PIN_UNRECORDABLE_FAILURE).toMatch(/sent none of your data/);
   });

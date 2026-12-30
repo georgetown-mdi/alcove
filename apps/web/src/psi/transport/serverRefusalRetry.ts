@@ -11,7 +11,7 @@ import {
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 import { causeChainSome } from "@alcove/errors/errors";
-import { hasExpiryInstantPassed } from "@alcove/core/config/invitation";
+import { hasExpiryInstantPassed } from "@alcove/exchange-file/invitation";
 
 import {
   BrowserSshConnectionsRefusedError,

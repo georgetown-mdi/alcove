@@ -5,7 +5,7 @@ import { parse as parseYaml } from "yaml";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import {
   EMPTY_SAVE_FIELDS,
@@ -34,7 +34,7 @@ import {
 
 import type { CSVRow } from "@alcove/csv/file";
 import type { GeneratedInvitation } from "@psi/invitation";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 // Where the matched-key choice lands once it leaves the editor: the artifacts an
 // authored exchange produces, the read-back a recurring run depends on, and the
