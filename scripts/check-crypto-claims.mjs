@@ -219,6 +219,12 @@ export const ENCRYPTING_MODULES = [
       "the AES-KW wrap of this party's rotation value, sent to the partner in a key-exchange or terms message",
   },
   {
+    file: "apps/web/src/psi/transport/browserSsh/keyFileCiphers.ts",
+    count: 1,
+    reason:
+      "one empty block in memory, the padding WebCrypto's AES-CBC needs to decrypt an OpenSSH key file",
+  },
+  {
     file: "support/fips-probe/engagement.mjs",
     count: 2,
     reason:

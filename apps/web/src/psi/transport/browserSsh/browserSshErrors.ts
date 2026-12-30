@@ -276,6 +276,125 @@ export class BrowserSshVerifyOnlyError extends Error {
   }
 }
 
+/** Why a private key file was not read. */
+export type BrowserSshKeyFileRefusal =
+  | "too-large"
+  | "not-a-key-file"
+  | "public-key-file"
+  | "putty-file"
+  | "unsupported-kind"
+  | "unsupported-cipher"
+  | "too-many-rounds"
+  | "passphrase-needed"
+  | "passphrase-wrong"
+  | "damaged";
+
+/**
+ * The names a refusal may give a key's kind or a file's protection, each with
+ * the identifiers files state it by: PEM labels, SSH names, and object
+ * identifiers. An identifier outside this table is never repeated, since damage
+ * can make one of the key's own bytes.
+ */
+const KEY_FILE_ALGORITHM_NAMES: Readonly<
+  Record<string, ReadonlyArray<string>>
+> = {
+  Ed25519: ["ssh-ed25519"],
+  RSA: ["ssh-rsa"],
+  "ECDSA P-256": ["ecdsa-sha2-nistp256"],
+  "ECDSA P-384": ["ecdsa-sha2-nistp384"],
+  "ECDSA P-521": ["ecdsa-sha2-nistp521"],
+  DSA: ["DSA", "ssh-dss", "1.2.840.10040.4.1"],
+  "RSA-PSS": ["1.2.840.113549.1.1.10"],
+  Ed448: ["ssh-ed448", "1.3.101.113"],
+  X25519: ["1.3.101.110"],
+  "ECDSA P-224": ["1.3.132.0.33"],
+  "ECDSA secp256k1": ["1.3.132.0.10"],
+  "ECDSA on a curve it does not name": ["unnamed curve"],
+  "Ed25519 on a security key": ["sk-ssh-ed25519@openssh.com"],
+  "ECDSA on a security key": ["sk-ecdsa-sha2-nistp256@openssh.com"],
+  "3DES": ["3des-cbc", "DES-EDE3-CBC", "1.2.840.113549.3.7"],
+  DES: ["DES-CBC", "1.3.14.3.2.7"],
+  "AES-192": [
+    ...["aes192-ctr", "aes192-cbc", "AES-192-CBC"],
+    "2.16.840.1.101.3.4.1.22",
+  ],
+  "ChaCha20-Poly1305": ["chacha20-poly1305@openssh.com"],
+  Blowfish: ["blowfish-cbc", "BF-CBC"],
+  "MD5 and DES": ["1.2.840.113549.1.5.3"],
+  "SHA-1 and DES": ["1.2.840.113549.1.5.10"],
+  "SHA-1 and 3DES": ["1.2.840.113549.1.12.1.3"],
+  "HMAC-SHA-224": ["1.2.840.113549.2.8"],
+  scrypt: ["1.3.6.1.4.1.11591.4.11"],
+};
+
+const REWRITE_KEY_FILE_STEP =
+  "Run ssh-keygen -p -f with the file's name to write it again in a form this " +
+  "browser can read, then choose it again.";
+
+const KEY_FILE_REFUSAL_WORDS: Readonly<
+  Record<BrowserSshKeyFileRefusal, (algorithm: string) => string>
+> = {
+  "too-large": () =>
+    "This file is too large to be an SSH private key file. Choose the private " +
+    "key file you sign in to the server with.",
+  "not-a-key-file": () =>
+    "This is not an SSH private key file. Choose the private key file you sign " +
+    "in to the server with.",
+  "public-key-file": () =>
+    "This is a public key file. Choose the private key file, which usually has " +
+    "the same name without .pub.",
+  "putty-file": () =>
+    "This is a PuTTY key file, which this browser cannot read. Open it in " +
+    "PuTTYgen, choose Export OpenSSH key from the Conversions menu, and choose " +
+    "the file that saves.",
+  "unsupported-kind": (algorithm) =>
+    `This file's key is of ${algorithm === "" ? "a kind" : `the kind ${algorithm}, which`} ` +
+    "this browser cannot sign in with. Choose the file of a key of another kind, such as RSA.",
+  "unsupported-cipher": (algorithm) =>
+    `This key file is protected with ${algorithm === "" ? "a cipher" : `${algorithm}, which`} ` +
+    `this browser cannot use. ${REWRITE_KEY_FILE_STEP}`,
+  "too-many-rounds": () =>
+    "Opening this key file with its passphrase would take this browser too " +
+    `long. ${REWRITE_KEY_FILE_STEP}`,
+  "passphrase-needed": () =>
+    "This key file needs its passphrase. Enter the passphrase and try again.",
+  "passphrase-wrong": () =>
+    "The passphrase does not open this key file. Check it and enter it again.",
+  damaged: () =>
+    "This key file is damaged or incomplete. Choose another copy of it.",
+};
+
+/**
+ * A private key file was refused before anything was sent. The message has
+ * nothing of the file or the passphrase: `algorithm` is a name of this module's
+ * own, empty where the file states an identifier it has none for.
+ */
+export class BrowserSshKeyFileError extends Error {
+  override readonly name = "BrowserSshKeyFileError";
+  readonly algorithm: string;
+  constructor(
+    refusal: "unsupported-kind" | "unsupported-cipher",
+    identifier: string,
+  );
+  constructor(
+    refusal: Exclude<
+      BrowserSshKeyFileRefusal,
+      "unsupported-kind" | "unsupported-cipher"
+    >,
+  );
+  constructor(
+    readonly refusal: BrowserSshKeyFileRefusal,
+    identifier = "",
+  ) {
+    const [algorithm = ""] =
+      Object.entries(KEY_FILE_ALGORITHM_NAMES).find(([, identifiers]) =>
+        identifiers.includes(identifier),
+      ) ?? [];
+    super(KEY_FILE_REFUSAL_WORDS[refusal](algorithm));
+    this.algorithm = algorithm;
+  }
+}
+
 const NEGOTIATION_FAILURE =
   /^Failed (\w+) negotiation: Server \((.*)\) Client \((.*)\)$/s;
 

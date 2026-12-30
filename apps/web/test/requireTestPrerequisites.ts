@@ -4,6 +4,7 @@ import {
 } from "@alcove/testkit/prerequisiteGate";
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 
+import { sshKeyFileToolsAvailable } from "./devServer/sshKeyFiles.ts";
 import { sshTargetAvailable } from "./devServer/sshTargetCommands.ts";
 
 export { ALLOW_MISSING_PREREQUISITES_ENV, prerequisitesAreRequired };
@@ -91,6 +92,13 @@ export function webTestPrerequisites(): Array<TestPrerequisite> {
       covers: "the browser SSH client cases against a real sshd",
       remedy:
         "OpenSSH's server (the `openssh-server` package); on Linux, also its privilege-separation directory (`sudo mkdir -p /run/sshd`)",
+    },
+    {
+      name: "SSH key file tools",
+      available: sshKeyFileToolsAvailable(),
+      covers: "the SSH key file cases",
+      remedy:
+        "OpenSSH's `ssh-keygen` (the `openssh-client` package) and OpenSSL's `openssl`; a LibreSSL build makes no Ed25519 key",
     },
   ];
 }

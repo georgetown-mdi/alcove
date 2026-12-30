@@ -5,6 +5,7 @@ import {
 } from "./sshLibrary";
 import { EcdsaP256PublicKeyAlgorithm } from "./nonExtractableEcdsaKey";
 import { Ed25519PublicKeyAlgorithm } from "./ed25519PublicKeyAlgorithm";
+import { KeyFileSigningAlgorithm } from "./keyFileKeyPair";
 
 import type { SshAlgorithm } from "./sshLibrary";
 
@@ -48,11 +49,15 @@ export function createBrowserSshConfiguration(
   config.publicKeyAlgorithms.splice(
     0,
     Infinity,
-    new Ed25519PublicKeyAlgorithm(),
-    new EcdsaP256PublicKeyAlgorithm(),
-    present(publicKey.ecdsaSha2Nistp384, "ecdsa-sha2-nistp384"),
-    present(publicKey.ecdsaSha2Nistp521, "ecdsa-sha2-nistp521"),
-    present(publicKey.rsaWithSha512, "rsa-sha2-512"),
+    ...[
+      new Ed25519PublicKeyAlgorithm(),
+      new EcdsaP256PublicKeyAlgorithm(),
+      present(publicKey.ecdsaSha2Nistp384, "ecdsa-sha2-nistp384"),
+      present(publicKey.ecdsaSha2Nistp521, "ecdsa-sha2-nistp521"),
+      // Ahead of rsa-sha2-256: the library signs in with an RSA key under the
+      // first entry of its kind.
+      present(publicKey.rsaWithSha512, "rsa-sha2-512"),
+    ].map((algorithm) => new KeyFileSigningAlgorithm(algorithm)),
     present(publicKey.rsaWithSha256, "rsa-sha2-256"),
   );
   config.encryptionAlgorithms.splice(

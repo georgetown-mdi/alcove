@@ -18,7 +18,8 @@ const UNCOMPRESSED_POINT_BYTES = 1 + 2 * COORDINATE_BYTES;
 const ECDSA_P256 = { name: "ECDSA", namedCurve: "P-256" } as const;
 const SIGN_PARAMS = { name: "ECDSA", hash: "SHA-256" } as const;
 
-function sshString(bytes: Uint8Array): Uint8Array {
+/** Bytes as an SSH `string`: their length, then them (RFC 4251, section 5). */
+export function sshString(bytes: Uint8Array): Uint8Array {
   const out = new Uint8Array(4 + bytes.length);
   new DataView(out.buffer).setUint32(0, bytes.length);
   out.set(bytes, 4);
@@ -29,11 +30,7 @@ function concat(parts: ReadonlyArray<Uint8Array>): Buffer {
   return Buffer.concat(parts.map((part) => Buffer.from(part)));
 }
 
-/**
- * An unsigned big-endian integer as an SSH `mpint` (RFC 4251, section 5).
- *
- * @internal exported for testing
- */
+/** An unsigned big-endian integer as an SSH `mpint` (RFC 4251, section 5). */
 export function sshMpint(unsigned: Uint8Array): Uint8Array {
   let start = 0;
   while (start < unsigned.length && unsigned[start] === 0) start += 1;

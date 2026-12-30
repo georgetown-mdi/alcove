@@ -19,6 +19,7 @@ import {
 import { SshRelayStream } from "./sshRelayStream";
 import { createBrowserSshConfiguration } from "./sshSessionConfiguration";
 
+import type { KeyFileKeyPair } from "./keyFileKeyPair";
 import type { NonExtractableEcdsaP256KeyPair } from "./nonExtractableEcdsaKey";
 import type { RelaySocket } from "./sshRelayStream";
 import type { SshChannel } from "./sshLibrary";
@@ -32,12 +33,16 @@ export interface BrowserSshHostKey {
 }
 
 /**
- * What the client signs in with: a non-extractable key, or a password typed at
+ * What the client signs in with: a non-extractable key, made by this browser or
+ * read from the person's own key file (./sshKeyFile.ts), or a password typed at
  * the run, which is held in memory for the transport's lifetime (one run) and
  * never written anywhere.
  */
 export type BrowserSshCredential =
-  | { key: NonExtractableEcdsaP256KeyPair; password?: undefined }
+  | {
+      key: NonExtractableEcdsaP256KeyPair | KeyFileKeyPair;
+      password?: undefined;
+    }
   | { password: string; key?: undefined };
 
 /** What {@link connectBrowserSsh} needs. */

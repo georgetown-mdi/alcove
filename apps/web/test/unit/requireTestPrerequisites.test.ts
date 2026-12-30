@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { loopbackTlsCert } from "@alcove/testkit/loopbackTlsCert";
 
+import { sshKeyFileToolsAvailable } from "../devServer/sshKeyFiles";
 import { sshTargetAvailable } from "../devServer/sshTargetCommands";
 
 import {
@@ -116,5 +117,13 @@ describe("webTestPrerequisites", () => {
     );
     expect(sshd).toBeDefined();
     expect(sshd?.available).toBe(sshTargetAvailable());
+  });
+
+  test("declares the tools the SSH key file cases skip on", () => {
+    const tools = webTestPrerequisites().find(
+      (prerequisite) => prerequisite.name === "SSH key file tools",
+    );
+    expect(tools).toBeDefined();
+    expect(tools?.available).toBe(sshKeyFileToolsAvailable());
   });
 });

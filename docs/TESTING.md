@@ -1045,7 +1045,9 @@ which Node cannot issue, so `@alcove/testkit/loopbackTlsCert` shells out to
 `openssl` and those legs skip where it cannot create one (no `openssl`, or a
 LibreSSL one that takes the flags differently). The browser SSH client cases
 need OpenSSH's `sshd` and skip where `findSshd` (`@alcove/testkit/nativeSshd`)
-finds none.
+finds none. The SSH key file cases (`sshKeyFile.test.ts`, in the unit and the
+browser suite) make their files with `ssh-keygen` and `openssl`
+(`apps/web/test/devServer/sshKeyFiles.ts`) and skip without either.
 
 `apps/web/test/requireTestPrerequisites.ts` declares each such prerequisite and
 decides what its absence costs, by where the run happens. On a workstation the
