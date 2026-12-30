@@ -62,25 +62,6 @@ const PBKDF2_HASHES: ReadonlyMap<string, string> = new Map([
   ["1.2.840.113549.2.10", "SHA-384"],
   ["1.2.840.113549.2.11", "SHA-512"],
 ]);
-/** Names for the protections a PKCS#8 file may have that are not read; any
- * other is named by its object identifier. */
-const UNSUPPORTED_NAMES: ReadonlyMap<string, string> = new Map([
-  ["1.2.840.113549.1.5.3", "MD5 and DES"],
-  ["1.2.840.113549.1.5.10", "SHA-1 and DES"],
-  ["1.2.840.113549.1.12.1.3", "SHA-1 and 3DES"],
-  ["1.2.840.113549.3.7", "3DES"],
-  ["1.2.840.113549.2.8", "HMAC-SHA-224"],
-  ["1.3.6.1.4.1.11591.4.11", "scrypt"],
-  ["2.16.840.1.101.3.4.1.22", "AES-192"],
-]);
-
-function unsupportedCipher(identifier: string): BrowserSshKeyFileError {
-  return new BrowserSshKeyFileError(
-    "unsupported-cipher",
-    UNSUPPORTED_NAMES.get(identifier) ?? identifier,
-  );
-}
-
 async function importAesKey(mode: AesMode, key: Bytes): Promise<CryptoKey> {
   return await crypto.subtle.importKey("raw", key, mode, false, [
     "encrypt",
@@ -95,6 +76,7 @@ export async function decryptOpenSshSection(
   key: Bytes,
   iv: Bytes,
   data: Bytes,
+  secrets: SecretBuffers,
 ): Promise<Bytes> {
   const aes = await importAesKey(mode, key);
   if (mode === "AES-CTR")
@@ -116,7 +98,7 @@ export async function decryptOpenSshSection(
   }
   // WebCrypto's CBC takes PKCS#7 padding only, and OpenSSH pads otherwise, so
   // append a block that decrypts to a whole block of that padding.
-  const lastBlock = data.slice(-AES_BLOCK_BYTES);
+  const lastBlock = secrets.hold(data.slice(-AES_BLOCK_BYTES));
   const padding = await crypto.subtle.encrypt(
     { name: mode, iv: lastBlock },
     aes,
@@ -126,7 +108,7 @@ export async function decryptOpenSshSection(
     await crypto.subtle.decrypt(
       { name: mode, iv },
       aes,
-      concatBytes(data, new Uint8Array(padding)),
+      secrets.hold(concatBytes(data, new Uint8Array(padding))),
     ),
   );
 }
@@ -242,26 +224,30 @@ export async function decryptPkcs8(
   const outer = whole.sequence();
   const protection = outer.sequence();
   const scheme = protection.objectIdentifier();
-  if (scheme !== PBES2) throw unsupportedCipher(scheme);
+  if (scheme !== PBES2)
+    throw new BrowserSshKeyFileError("unsupported-cipher", scheme);
   const parameters = protection.sequence();
   const derivation = parameters.sequence();
   const derivationName = derivation.objectIdentifier();
-  if (derivationName !== PBKDF2) throw unsupportedCipher(derivationName);
+  if (derivationName !== PBKDF2)
+    throw new BrowserSshKeyFileError("unsupported-cipher", derivationName);
   const settings = derivation.sequence();
-  const salt = settings.octetString().slice();
+  const salt = secrets.hold(settings.octetString().slice());
   const iterations = settings.count();
   // The optional key length repeats what the cipher states.
   if (settings.nextIs(DER.integer)) settings.count();
   const prf = settings.atEnd ? undefined : settings.sequence();
   const hashName = prf?.objectIdentifier() ?? "1.2.840.113549.2.7";
   const hash = PBKDF2_HASHES.get(hashName);
-  if (hash === undefined) throw unsupportedCipher(hashName);
+  if (hash === undefined)
+    throw new BrowserSshKeyFileError("unsupported-cipher", hashName);
   const encryption = parameters.sequence();
   const cipherName = encryption.objectIdentifier();
   const keyBytes = PKCS8_AES_CBC_KEY_BYTES.get(cipherName);
-  if (keyBytes === undefined) throw unsupportedCipher(cipherName);
-  const iv = encryption.octetString().slice();
-  const data = outer.octetString().slice();
+  if (keyBytes === undefined)
+    throw new BrowserSshKeyFileError("unsupported-cipher", cipherName);
+  const iv = secrets.hold(encryption.octetString().slice());
+  const data = secrets.hold(outer.octetString().slice());
   prf?.noParameters();
   for (const reader of [
     ...[whole, outer, protection, parameters],

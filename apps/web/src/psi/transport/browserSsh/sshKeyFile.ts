@@ -59,15 +59,6 @@ const CONTEXT_0 = 0xa0;
 const CONTEXT_1 = 0xa1;
 const PKCS8_PUBLIC_KEY = 0x81;
 
-/** Names for key kinds the client has no signer for; any other is named by its
- * object identifier. */
-const UNSUPPORTED_KIND_NAMES: ReadonlyMap<string, string> = new Map([
-  ["1.2.840.10040.4.1", "DSA"],
-  ["1.2.840.113549.1.1.10", "RSA-PSS"],
-  ["1.3.101.113", "Ed448"],
-  ["1.3.132.0.10", "ECDSA secp256k1"],
-]);
-
 /** What {@link readSshKeyFile} takes beside the file. */
 export interface ReadSshKeyFileOptions {
   /** The file's passphrase; an empty one is none. */
@@ -184,9 +175,14 @@ function toBigInt(number: Uint8Array): bigint {
   return BigInt(`0x0${view.toString("hex")}`);
 }
 
-function toBytes(number: bigint): Uint8Array {
+/** The bytes `hex` writes, in the one buffer this makes. */
+function hexBytes(hex: string): Bytes {
+  return Buffer.from(hex, "hex") as Uint8Array as Bytes;
+}
+
+function toBytes(number: bigint): Bytes {
   const hex = number.toString(16);
-  return Buffer.from(hex.padStart(hex.length + (hex.length % 2), "0"), "hex");
+  return hexBytes(hex.padStart(hex.length + (hex.length % 2), "0"));
 }
 
 function rsaPublicBlob(n: Uint8Array, e: Uint8Array): Bytes {
@@ -269,7 +265,7 @@ async function openOpenSshSection(
     throw new BrowserSshKeyFileError("unsupported-cipher", cipherName);
   if (derivationName !== "bcrypt")
     throw new BrowserSshKeyFileError("unsupported-cipher", derivationName);
-  const salt = derivationOptions.string().slice();
+  const salt = secrets.hold(derivationOptions.string().slice());
   const rounds = derivationOptions.uint32();
   if (
     salt.length === 0 ||
@@ -300,8 +296,9 @@ async function openOpenSshSection(
     await decryptOpenSshSection(
       cipher,
       secrets.hold(derived.slice(0, keyBytes)),
-      derived.slice(keyBytes),
-      concatBytes(section, tag),
+      secrets.hold(derived.slice(keyBytes)),
+      secrets.hold(concatBytes(section, tag)),
+      secrets,
     ),
   );
 }
@@ -396,13 +393,11 @@ function parsePkcs1(file: Uint8Array, secrets: SecretBuffers): ParsedKey {
 /** The kind of the curve that a DER element, the last, names. */
 function readCurve(parameters: DerReader): KeyFileKind {
   if (!parameters.nextIs(DER.objectIdentifier))
-    throw new BrowserSshKeyFileError(
-      "unsupported-kind",
-      "ECDSA on a curve it does not name",
-    );
+    throw new BrowserSshKeyFileError("unsupported-kind", "unnamed curve");
   const oid = parameters.objectIdentifier();
   const kind = keyFileKindWhere(({ curve }) => curve?.oid === oid);
-  if (kind === undefined) throw unsupportedKind(oid);
+  if (kind === undefined)
+    throw new BrowserSshKeyFileError("unsupported-kind", oid);
   parameters.end();
   return kind;
 }
@@ -438,7 +433,7 @@ function parsePkcs8(file: Uint8Array, secrets: SecretBuffers): ParsedKey {
   const algorithm = sequence.sequence();
   const oid = algorithm.objectIdentifier();
   if (![RSA_ENCRYPTION, EC_PUBLIC_KEY, ED25519].includes(oid))
-    throw unsupportedKind(oid);
+    throw new BrowserSshKeyFileError("unsupported-kind", oid);
   const curveKind = oid === EC_PUBLIC_KEY ? readCurve(algorithm) : undefined;
   if (curveKind === undefined) algorithm.noParameters();
   const key = sequence.octetString();
@@ -462,13 +457,6 @@ function parsePkcs8(file: Uint8Array, secrets: SecretBuffers): ParsedKey {
   const [n, e] = [numbers.unsignedInteger(), numbers.unsignedInteger()];
   numbers.end();
   return { ...parsed, statedBlob: rsaPublicBlob(n, e) };
-}
-
-function unsupportedKind(oid: string): BrowserSshKeyFileError {
-  return new BrowserSshKeyFileError(
-    "unsupported-kind",
-    UNSUPPORTED_KIND_NAMES.get(oid) ?? oid,
-  );
 }
 
 /** The refusal of a file with no private key block in it. */
@@ -507,7 +495,7 @@ async function parseKeyFile(
     if (header === null || headersEnd === null) throw damaged();
     encryption = {
       cipherName: header[1],
-      iv: new Uint8Array(Buffer.from(header[2], "hex")),
+      iv: secrets.hold(hexBytes(header[2])),
     };
     body = body.slice(headersEnd.index);
   }
@@ -538,7 +526,7 @@ async function importPrivateKey(
   { kind, pkcs8 }: ParsedKey,
   extractable: boolean,
 ): Promise<CryptoKey> {
-  const { importParams, label } = KEY_FILE_KINDS[kind];
+  const { importParams, sshName } = KEY_FILE_KINDS[kind];
   try {
     return await crypto.subtle.importKey(
       "pkcs8",
@@ -549,7 +537,7 @@ async function importPrivateKey(
     );
   } catch (error) {
     throw (error as Partial<DOMException>).name === "NotSupportedError"
-      ? new BrowserSshKeyFileError("unsupported-kind", label)
+      ? new BrowserSshKeyFileError("unsupported-kind", sshName)
       : damaged();
   }
 }

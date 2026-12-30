@@ -211,7 +211,7 @@ describe("refusals", () => {
         "public-key-file": "without .pub",
         "putty-file": "Export OpenSSH key",
         "unsupported-kind": "of the kind DSA",
-        "unsupported-cipher": "chacha20-poly1305@openssh.com",
+        "unsupported-cipher": "protected with ChaCha20-Poly1305,",
         "too-many-rounds": "ssh-keygen -p -f",
         "passphrase-needed": "Enter the passphrase",
         "passphrase-wrong": "enter it again",
@@ -235,11 +235,11 @@ describe("refusals", () => {
       "SHA-1 and 3DES",
       { encrypted: true, openssl: [...pkcs8, "-v1", "PBE-SHA1-3DES"] },
     ],
-    ["DES-EDE3-CBC", { encrypted: true, openssl: ["ec", "-des3"] }],
-    ["3des-cbc", { encrypted: true, keygen: ["-Z", "3des-cbc"] }],
-    ["aes192-ctr", { encrypted: true, keygen: ["-Z", "aes192-ctr"] }],
+    ["3DES", { encrypted: true, openssl: ["ec", "-des3"] }],
+    ["3DES", { encrypted: true, keygen: ["-Z", "3des-cbc"] }],
+    ["AES-192", { encrypted: true, keygen: ["-Z", "aes192-ctr"] }],
     ["AES-192", { encrypted: true, openssl: [...pkcs8, "-v2", "aes192"] }],
-    ["AES-192-CBC", { encrypted: true, openssl: ["ec", "-aes192"] }],
+    ["AES-192", { encrypted: true, openssl: ["ec", "-aes192"] }],
   ] as Array<[string, Omit<SshKeyFileSpec, "kind">]>)(
     "names %s, and says ssh-keygen -p writes the file again",
     async ([name, spec]) => {
@@ -255,7 +255,8 @@ describe("refusals", () => {
     ["1.2.840.10040.4.1", undefined, "DSA"],
     ["1.3.101.113", undefined, "Ed448"],
     ["1.2.840.10045.2.1", "1.3.132.0.10", "ECDSA secp256k1"],
-    ["1.2.3.4", undefined, "1.2.3.4"],
+    ["1.3.101.110", undefined, "X25519"],
+    ["1.2.840.10045.2.1", "1.3.132.0.33", "ECDSA P-224"],
   ])("names the kind of a PKCS#8 key of %s", async (oid, curve, name) => {
     const file = derElement(
       DER.sequence,
@@ -273,6 +274,98 @@ describe("refusals", () => {
       algorithm: name,
     });
   });
+
+  const GENERAL_KIND =
+    "This file's key is of a kind this browser cannot sign in with.";
+  const GENERAL_CIPHER =
+    "This key file is protected with a cipher this browser cannot use.";
+
+  toolTest("no message has a damaged Ed25519 file's private seed", async () => {
+    const { text } = makeSshKeyFile({ kind: "ed25519", openssl: ["pkey"] });
+    const bytes = pemBytes(text);
+    // The algorithm's length and its identifier's, so that the identifier runs
+    // over the seed to the file's end.
+    bytes[6] = bytes.length - 7;
+    bytes[8] = bytes.length - 9;
+    const error = await refusalOf(read(withPemBytes(text, bytes)));
+    expect(error).toMatchObject({ refusal: "unsupported-kind", algorithm: "" });
+    expect(error.message.startsWith(GENERAL_KIND)).toBe(true);
+  });
+
+  /** `text` with the bytes `from` in its PEM block changed to `to`. */
+  const withBytes = (text: string, from: Uint8Array, to: Uint8Array) => {
+    const bytes = pemBytes(text);
+    const at = Buffer.from(bytes).indexOf(Buffer.from(from));
+    expect(at).toBeGreaterThan(-1);
+    bytes.set(to, at);
+    return withPemBytes(text, bytes);
+  };
+  const ascii = (text: string) => new TextEncoder().encode(text);
+  const inOpenSsh = (from: string, to: string) => (text: string) =>
+    withBytes(text, ascii(from), ascii(to));
+  const inDer = (from: string, to: string) => (text: string) =>
+    withBytes(text, derObjectIdentifier(from), derObjectIdentifier(to));
+
+  toolTest.for([
+    ["OpenSSH kind", {}, inOpenSsh("ssh-ed", "xyz-ed"), GENERAL_KIND],
+    [
+      "OpenSSH cipher",
+      { encrypted: true },
+      inOpenSsh("aes", "xyz"),
+      GENERAL_CIPHER,
+    ],
+    [
+      "OpenSSH derivation",
+      { encrypted: true },
+      inOpenSsh("bcr", "xyz"),
+      GENERAL_CIPHER,
+    ],
+    [
+      "PEM label",
+      {},
+      (text: string) => text.replaceAll("OPENSSH PRIVATE", "XYZ PRIVATE"),
+      GENERAL_KIND,
+    ],
+    [
+      "DEK-Info cipher",
+      { kind: "ecdsa-p256", encrypted: true, openssl: ["ec", "-aes256"] },
+      (text: string) => text.replace("AES-256-CBC", "XYZ-256-CBC"),
+      GENERAL_CIPHER,
+    ],
+    [
+      "PKCS#8 kind",
+      { openssl: ["pkey"] },
+      inDer("1.3.101.112", "1.3.101.99"),
+      GENERAL_KIND,
+    ],
+    [
+      "curve",
+      { kind: "ecdsa-p256", openssl: [...pkcs8, "-nocrypt"] },
+      inDer("1.2.840.10045.3.1.7", "1.2.840.10045.3.1.99"),
+      GENERAL_KIND,
+    ],
+    ...[
+      ["scheme", "1.2.840.113549.1.5.13", "1.2.840.113549.1.5.99"],
+      ["derivation", "1.2.840.113549.1.5.12", "1.2.840.113549.1.5.99"],
+      ["hash", "1.2.840.113549.2.9", "1.2.840.113549.2.99"],
+      ["cipher", "2.16.840.1.101.3.4.1.42", "2.16.840.1.101.3.4.1.99"],
+    ].map(([part, from, to]) => [
+      `PKCS#8 ${part}`,
+      { encrypted: true, openssl: pkcs8 },
+      inDer(from, to),
+      GENERAL_CIPHER,
+    ]),
+  ] as Array<
+    [string, Partial<SshKeyFileSpec>, (text: string) => string, string]
+  >)(
+    "an unknown %s is refused in general words",
+    async ([, spec, change, words]) => {
+      const { text } = makeSshKeyFile({ kind: "ed25519", ...spec });
+      const error = await refusalOf(read(change(text), KEY_FILE_PASSPHRASE));
+      expect(error.algorithm).toBe("");
+      expect(error.message.startsWith(words)).toBe(true);
+    },
+  );
 
   toolTest("names a kind this browser's WebCrypto does not have", async () => {
     const { text } = makeSshKeyFile({ kind: "ecdsa-p521" });
@@ -777,45 +870,23 @@ describe("each copy of the public key, and anything left over", () => {
 });
 
 describe("clearing", () => {
-  /** Every buffer a read gets from the platform or passes to it, and copies of
-   * the private numbers it imports. */
-  function watchBuffers() {
-    const seen: Array<Uint8Array> = [];
-    const numbers: Array<Uint8Array> = [];
-    const note = (value: unknown) => {
-      if (value instanceof ArrayBuffer) seen.push(new Uint8Array(value));
-      else if (value instanceof Uint8Array) seen.push(value);
-    };
-    const watch = (target: object, method: string) => {
-      const methods = target as Record<
-        string,
-        (...args: Array<unknown>) => unknown
-      >;
-      const original = methods[method];
-      vi.spyOn(methods, method).mockImplementation(function (
-        this: unknown,
-        ...args: Array<unknown>
-      ) {
-        args.forEach(note);
-        if (args[0] === "pkcs8")
-          numbers.push(...privateNumbers(args[1] as Uint8Array));
-        const result = original.apply(this, args);
-        note(result);
-        if (result instanceof Promise) void result.then(note, () => undefined);
-        return result;
-      });
-    };
-    watch(crypto.subtle, "decrypt");
-    watch(crypto.subtle, "deriveBits");
-    watch(crypto.subtle, "importKey");
-    watch(Blob.prototype, "arrayBuffer");
-    watch(TextEncoder.prototype, "encode");
-    watch(Buffer, "from");
-    return { seen, numbers };
+  const RUN = 8;
+  const hexOf = (bytes: Uint8Array) =>
+    globalThis.Buffer.from(bytes).toString("hex");
+  /** Each run of {@link RUN} bytes in `buffers`. */
+  function runsOf(...buffers: ReadonlyArray<Uint8Array>): Set<string> {
+    const runs = new Set<string>();
+    for (const buffer of buffers) {
+      const hex = hexOf(buffer);
+      for (let at = 0; at + 2 * RUN <= hex.length; at += 2)
+        runs.add(hex.slice(at, at + 2 * RUN));
+    }
+    return runs;
   }
 
   /** The private numbers of a key in the PKCS#8 form given to WebCrypto. */
   function privateNumbers(pkcs8Key: Uint8Array): Array<Uint8Array> {
+    const copy = (bytes: Uint8Array) => new Uint8Array(bytes);
     const sequence = new DerReader(pkcs8Key).sequence();
     sequence.unsignedInteger();
     const isRsa = sequence
@@ -824,68 +895,147 @@ describe("clearing", () => {
       .endsWith("113549.1.1.1");
     const key = new DerReader(sequence.octetString());
     if (!isRsa) {
-      if (key.nextIs(DER.octetString)) return [key.octetString().slice()];
+      if (key.nextIs(DER.octetString)) return [copy(key.octetString())];
       const sec1 = key.sequence();
       sec1.unsignedInteger();
-      return [sec1.octetString().slice()];
+      return [copy(sec1.octetString())];
     }
     const numbers = key.sequence();
-    const all = Array.from({ length: 9 }, () =>
-      numbers.unsignedInteger().slice(),
-    );
-    return all.slice(3);
+    for (let publicNumber = 0; publicNumber < 3; publicNumber += 1)
+      numbers.unsignedInteger();
+    return Array.from({ length: 6 }, () => copy(numbers.unsignedInteger()));
   }
 
-  const hexOf = (bytes: Uint8Array) =>
-    globalThis.Buffer.from(bytes).toString("hex");
-
-  toolTest.for([
-    ["RSA, OpenSSH", { kind: "rsa" }],
-    ["RSA, PEM", { kind: "rsa", openssl: ["rsa", "-traditional", "-aes256"] }],
-    ["P-384, OpenSSH", { kind: "ecdsa-p384" }],
-    ["Ed25519, PKCS#8", { kind: "ed25519", openssl: pkcs8 }],
-  ] as Array<[string, SshKeyFileSpec]>)(
-    "%s: no buffer holds a private number or the passphrase after the read",
-    async ([, spec]) => {
-      const { text } = makeSshKeyFile({ ...spec, encrypted: true });
-      const { seen, numbers } = watchBuffers();
-      await read(text, KEY_FILE_PASSPHRASE);
-      const left = seen.map(hexOf);
-      vi.restoreAllMocks();
-      expect(numbers.length).toBeGreaterThan(0);
-      expect(seen.length).toBeGreaterThan(4);
-      for (const secret of [
-        ...numbers,
-        new TextEncoder().encode(KEY_FILE_PASSPHRASE),
-      ]) {
-        const piece = hexOf(secret.subarray(0, 16));
-        expect(left.filter((buffer) => buffer.includes(piece))).toEqual([]);
+  /**
+   * One read with every buffer watched that it copies, fills from another,
+   * passes to the platform or gets from it. Gives those buffers as the read
+   * left them, and copies of the secrets it worked with.
+   */
+  async function watchedRead(
+    text: string,
+    passphrase: string,
+    refuseImport: boolean,
+  ) {
+    const seen: Array<Uint8Array> = [];
+    const secrets: Array<Uint8Array> = [];
+    // The worker's buffers go with the worker.
+    let inWorker = false;
+    const note = (value: unknown) => {
+      if (inWorker) return;
+      if (value instanceof ArrayBuffer) seen.push(new Uint8Array(value));
+      else if (value instanceof Uint8Array) seen.push(value);
+      else if (Object.getPrototypeOf(value ?? 0) === Object.prototype)
+        Object.values(value as object).forEach(note);
+    };
+    const watch = (target: object, ...names: Array<string>) => {
+      const methods = target as Record<
+        string,
+        (...args: Array<unknown>) => unknown
+      >;
+      for (const name of names) {
+        const original = methods[name];
+        vi.spyOn(methods, name).mockImplementation(function (
+          this: unknown,
+          ...args: Array<unknown>
+        ) {
+          [this, ...args].forEach(note);
+          if (args[0] === "raw")
+            secrets.push(new Uint8Array(args[1] as Uint8Array));
+          if (args[0] === "pkcs8") {
+            secrets.push(...privateNumbers(args[1] as Uint8Array));
+            if (refuseImport)
+              return Promise.reject(new DOMException("", "DataError"));
+          }
+          const result = original.apply(this, args);
+          note(result);
+          if (result instanceof Promise)
+            void result.then(note, () => undefined);
+          return result;
+        });
       }
-    },
-  );
-
-  toolTest(
-    "a refused read clears the passphrase and the file too",
-    async () => {
-      const { text } = makeSshKeyFile({
-        kind: "ecdsa-p256",
-        encrypted: true,
-        openssl: pkcs8,
-      });
-      // Node's Blob encodes its text through the encoder watched here.
-      const blob = new Blob([text]);
-      const { seen } = watchBuffers();
-      await refusalOf(
-        readSshKeyFile(blob, { passphrase: "a wrong passphrase" }),
-      );
-      const left = seen.map(hexOf);
+    };
+    // Node's Blob encodes its text through the encoder watched below.
+    const blob = new Blob([text]);
+    watch(
+      crypto.subtle,
+      ...["decrypt", "encrypt", "deriveBits", "importKey", "exportKey"],
+    );
+    watch(Blob.prototype, "arrayBuffer");
+    watch(TextEncoder.prototype, "encode");
+    watch(TextDecoder.prototype, "decode");
+    watch(Buffer, "from");
+    watch(Uint8Array, "from");
+    watch(Uint8Array.prototype, "set", "slice");
+    try {
+      const key = await readSshKeyFile(blob, {
+        passphrase,
+        deriveBcryptKey: async (request) => {
+          note({ ...request });
+          inWorker = true;
+          const derived = await deriveBcryptKey(request);
+          secrets.push(new Uint8Array(derived));
+          inWorker = false;
+          note(derived);
+          return derived;
+        },
+      }).catch((error: unknown) => error);
+      return { key, secrets, seen };
+    } finally {
       vi.restoreAllMocks();
-      for (const secret of ["a wrong passphrase", text.slice(0, 40)])
-        expect(
-          left.filter((buffer) =>
-            buffer.includes(hexOf(new TextEncoder().encode(secret))),
-          ),
-        ).toEqual([]);
+    }
+  }
+
+  toolTest.for(READABLE_KEY_FILES)(
+    "%s: a read leaves nothing of the file or its secrets in a buffer",
+    async ([, spec]) => {
+      const [file, another] = [makeSshKeyFile(spec), makeSshKeyFile(spec)];
+      // A file has its public key, and the names and lengths of its format,
+      // which another file of the same form has too.
+      const blob = new SshDataReader(Buffer.from(blobOf(file), "base64"));
+      let last = blob.readBinary();
+      while (blob.available > 0) last = blob.readBinary();
+      const known = runsOf(
+        // An elliptic-curve point compressed, and as SEC1 wraps it.
+        ...[2, 3].map(
+          (sign) =>
+            new Uint8Array([sign, ...last.subarray(1, 1 + last.length / 2)]),
+        ),
+        derElement(0xa1, derElement(DER.bitString, new Uint8Array(1), last)),
+        pemBytes(another.text.replace(/^[\w-]+: .*$/gm, "")),
+        Buffer.from(blobOf(file), "base64"),
+      );
+      const decoded = pemBytes(file.text.replace(/^[\w-]+: .*$/gm, ""));
+      const headerIv = Buffer.from(
+        /^DEK-Info: [\w-]+,(\w+)$/m.exec(file.text)?.[1] ?? "",
+        "hex",
+      );
+      const passphrase = spec.encrypted ? KEY_FILE_PASSPHRASE : "";
+      for (const [refused, entered, refuseImport] of [
+        [false, passphrase, false],
+        [true, passphrase, true],
+        ...(spec.encrypted ? [[true, "a wrong passphrase", false]] : []),
+      ] as Array<[boolean, string, boolean]>) {
+        const { key, secrets, seen } = await watchedRead(
+          file.text,
+          entered,
+          refuseImport,
+        );
+        if (refused) expect(key).toBeInstanceOf(BrowserSshKeyFileError);
+        else expect(key).toBeInstanceOf(KeyFileKeyPair);
+        expect(seen.length).toBeGreaterThan(4);
+        const sought = runsOf(
+          decoded,
+          headerIv,
+          ...secrets,
+          new TextEncoder().encode(entered),
+          new TextEncoder().encode(file.text),
+        );
+        const left = runsOf(...seen);
+        const found = [...sought].filter(
+          (run) => left.has(run) && !known.has(run),
+        );
+        expect(found, `${entered} ${refuseImport}`).toEqual([]);
+      }
     },
   );
 });
@@ -915,11 +1065,31 @@ describe("damaged files", () => {
     ],
   ];
 
+  /** Whether `message` holds a run of the file's bytes, in any form a message
+   * could write them. */
+  function holdsBytesOf(message: string, bytes: Uint8Array): boolean {
+    const said = message.toLowerCase();
+    const encoded = base64(bytes);
+    for (let at = 0; at + 8 <= encoded.length; at += 1)
+      if (message.includes(encoded.slice(at, at + 8))) return true;
+    for (let at = 0; at + 4 <= bytes.length; at += 1) {
+      const run = [...bytes.subarray(at, at + 4)];
+      const hex = run.map((byte) => byte.toString(16).padStart(2, "0"));
+      if (said.includes(hex.join("")) || said.includes(run.join(".")))
+        return true;
+      // Longer, since a message names "ssh-keygen" and a file "openssh-key".
+      const text = String.fromCharCode(...bytes.subarray(at, at + 8));
+      if (text.length === 8 && message.includes(text)) return true;
+    }
+    return false;
+  }
+
   toolTest.for(damagedFiles)(
     "%s: each is refused or gives the file's own key",
     { timeout: 60_000 },
     async ([, spec, count]) => {
       const file = makeSshKeyFile(spec);
+      const original = pemBytes(file.text);
       const random = mulberry32(0xdab5);
       const below = (bound: number) => Math.floor(random() * bound);
       const outcomes = new Map<string, number>();
@@ -927,7 +1097,12 @@ describe("damaged files", () => {
         let text: string;
         if (i % 2 === 0) {
           const bytes = pemBytes(file.text);
-          bytes[below(bytes.length)] ^= 1 + below(255);
+          // One byte, or two near each other, as a length and what it holds.
+          const at = below(bytes.length);
+          bytes[at] ^= 1 + below(255);
+          if (i % 4 === 0)
+            bytes[Math.min(at + 1 + below(8), bytes.length - 1)] ^=
+              1 + below(255);
           text = withPemBytes(file.text, bytes);
         } else {
           const at = below(file.text.length);
@@ -943,7 +1118,10 @@ describe("damaged files", () => {
           },
           (error: unknown) => {
             expect(error).toBeInstanceOf(BrowserSshKeyFileError);
-            return (error as BrowserSshKeyFileError).refusal;
+            const { message, refusal } = error as BrowserSshKeyFileError;
+            if (holdsBytesOf(message, original))
+              throw new Error(`the ${refusal} message quotes the file`);
+            return refusal;
           },
         );
         outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);

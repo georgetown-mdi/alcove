@@ -1242,8 +1242,10 @@ signs in with. No page offers it yet.
   nothing about the file and is a `BcryptWorkerFailedError`, whose message says to
   reload the page. The file is read whole before
   a session takes its key, so a refused file sends nothing. The message has
-  nothing of the file but the name of the algorithm it states, and nothing of
-  the passphrase.
+  nothing of the file or the passphrase. It names a kind of key or a cipher only
+  from a fixed table (`KEY_FILE_ALGORITHM_NAMES`, `browserSshErrors.ts`); an
+  identifier the table lacks gets general words, since damage can make one of
+  the key's own bytes.
 - **The public key is compared.** The public half is derived from the private
   one and compared with every copy of the public key the file states; an RSA key's
   numbers are checked against one another. A file that disagrees with itself is
@@ -1262,7 +1264,7 @@ signs in with. No page offers it yet.
   accepted, on each connection a run opens, as the generated client key does
   ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
 - **Written nowhere.** The file, its text, the passphrase and the derived bytes
-  go to no storage, log, error or URL, but for the algorithm's name in a refusal.
+  go to no storage, log, error or URL.
 - **What cannot be cleared from memory.** The byte buffers a read makes for the
   file, the passphrase and the numbers are overwritten with zeros when it ends,
   accepted or refused. An abort rejects at once, and the buffers are overwritten
@@ -1280,9 +1282,10 @@ signs in with. No page offers it yet.
 and format, each refusal, each bound at its value and one past it, a few hundred
 seeded damages a kind, each copy of the public key changed, bytes and elements
 left over in each format, a refusal by WebCrypto at each call a read makes,
-signatures checked by `node:crypto`, and no buffer the
-read exchanges with the platform holding a private number, the passphrase or the
-file afterwards);
+signatures checked by `node:crypto`, no message
+quoting a damaged file, and, after a read of each format accepted or refused, no
+run of the file, its private numbers, the passphrase or a derived key in any
+buffer the read copied, filled or exchanged with the platform);
 `bcryptPbkdf.test.ts` beside it (the derivation against the `bcrypt-pbkdf`
 package, and MD5 against `node:crypto`); `apps/web/test/browser/sshKeyFile.test.ts`
 (each format, cipher and derivation read in Chromium, a sign-in to OpenSSH's sshd

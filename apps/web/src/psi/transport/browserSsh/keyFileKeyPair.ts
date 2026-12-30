@@ -14,8 +14,6 @@ export type KeyFileKind =
   "ed25519" | "rsa" | "ecdsa-p256" | "ecdsa-p384" | "ecdsa-p521";
 
 interface KeyFileKindFacts {
-  /** The kind as a person knows it. */
-  label: string;
   /** The key's SSH name, which its public blob starts with. */
   sshName: string;
   /** The one SSH signature algorithm the client signs with. */
@@ -33,7 +31,6 @@ function ecdsaFacts(
 ): KeyFileKindFacts {
   const name = `ecdsa-sha2-nistp${bits}`;
   return {
-    label: `ECDSA P-${bits}`,
     sshName: name,
     signatureName: name,
     importParams: { name: "ECDSA", namedCurve: `P-${bits}` },
@@ -45,7 +42,6 @@ function ecdsaFacts(
 /** What each kind is in SSH (RFC 5656, RFC 8332, RFC 8709) and WebCrypto. */
 export const KEY_FILE_KINDS: Readonly<Record<KeyFileKind, KeyFileKindFacts>> = {
   ed25519: {
-    label: "Ed25519",
     sshName: "ssh-ed25519",
     signatureName: "ssh-ed25519",
     importParams: { name: "Ed25519" },
@@ -53,7 +49,6 @@ export const KEY_FILE_KINDS: Readonly<Record<KeyFileKind, KeyFileKindFacts>> = {
   },
   // WebCrypto binds an RSA key to one hash as it is imported.
   rsa: {
-    label: "RSA",
     sshName: "ssh-rsa",
     signatureName: "rsa-sha2-512",
     importParams: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-512" },
