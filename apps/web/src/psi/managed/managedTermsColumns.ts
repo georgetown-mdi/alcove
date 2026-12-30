@@ -21,6 +21,7 @@ import {
 import { canonicalString } from "@alcove/document-schema/canonical";
 import { createDateFormatInferrer } from "@alcove/standardization/date";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
+import { partnerBoundTerms } from "@alcove/exchange/linkageTermsNegotiation";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -144,8 +145,10 @@ export function changesMatching(
   before: LinkageTerms,
   after: LinkageTerms,
 ): boolean {
-  const matching = ({ linkageFields, linkageKeys }: LinkageTerms) =>
-    canonicalString({ linkageFields, linkageKeys });
+  const matching = (terms: LinkageTerms) => {
+    const { linkageFields, linkageKeys } = partnerBoundTerms(terms);
+    return canonicalString({ linkageFields, linkageKeys });
+  };
   return matching(before) !== matching(after);
 }
 

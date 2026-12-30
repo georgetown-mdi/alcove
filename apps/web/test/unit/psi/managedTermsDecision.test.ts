@@ -489,6 +489,18 @@ describe("this party's own cleaning", () => {
 });
 
 describe("a change that leaves what is matched on alone", () => {
+  test("needs no input file where the fields are only in another order", () => {
+    const decision = decideManagedTermsChange(
+      recordHolding(statedCleaning()),
+      applying({
+        ...partnerBefore,
+        linkageFields: [...partnerBefore.linkageFields].reverse(),
+      }),
+    );
+    expect(decision.inputNeeded).toBe(false);
+    expect(decision.acceptable).toBe(true);
+  });
+
   test.each([
     ["declared", statedCleaning()],
     ["inferred", {}],
