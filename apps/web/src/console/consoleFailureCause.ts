@@ -321,14 +321,13 @@ const keyFileUnusable = (
 
 const IN_WORKING_FOLDER_CONFIGURATION = "in your working folder's alcove.yaml";
 
-// Whether the screen showing the failure opens the run's files itself. Only
-// the inviter's does.
+// Whether the screen showing the failure opens the run's files itself, as a
+// run's own screen does on either side.
 const opensFilesHere = ({
-  seat,
   quickExchange,
   onStartPage,
 }: ConsoleRunContext): boolean =>
-  seat !== "acceptor" && quickExchange !== true && onStartPage !== true;
+  quickExchange !== true && onStartPage !== true;
 
 const openTheFiles = (context: ConsoleRunContext): string =>
   opensFilesHere(context)

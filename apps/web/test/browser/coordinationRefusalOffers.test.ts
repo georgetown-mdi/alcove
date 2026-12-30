@@ -291,6 +291,43 @@ describe("the start page offered over a record not downloaded", () => {
   });
 });
 
+describe("a stopped accept whose way on is its files, once the invitation expired", () => {
+  test.each([
+    { retry: "offered" as const, names: [FRESH_INVITATION] },
+    { retry: "withheld" as const, names: [] },
+  ])("with its retry $retry offers $names", async ({ retry, names }) => {
+    app.render(
+      createElement(AcceptorExchangeSection, {
+        invitation: {
+          ...ACCEPTOR_INVITATION,
+          terms: {
+            ...ACCEPTOR_INVITATION.terms,
+            expires: new Date(Date.now() - 1000).toISOString(),
+          },
+        },
+        run: initialRun("acceptor"),
+        outputs: undefined,
+        failure: {
+          category: "exchange",
+          title: "The exchange stopped",
+          message: "Change alcove.yaml.",
+          retry,
+          opensFilesAgain: true,
+        },
+        runWarnings: [],
+        onTryAgain: () => {},
+        onFixColumns: () => {},
+        onAbandon: () => {},
+        keepOpen: [],
+        runFiles: undefined,
+      }),
+    );
+
+    await expect.element(failureBox()).toBeVisible();
+    expect(failureControlNames()).toEqual(names);
+  });
+});
+
 describe.each(KINDS)("a $name registration failure", (spec) => {
   const failure = (seat: "inviter" | "acceptor") =>
     failureFor("exchange", registrationError(spec.cause, spec.kind), {

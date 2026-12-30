@@ -55,7 +55,6 @@ import {
 } from "@psi/transport/iceGathering";
 import { AcceptedSignalingServerUnsetError } from "@psi/jobClient/signalingServerClient";
 import { CSV_DELIMITER_SINGLE_COLUMN_REMEDY } from "@components/csvDelimiterChoice";
-import { keptWorkingFolderFilesSteps } from "@console/consoleInvitationModel";
 
 import type { CSVRow } from "@alcove/csv/file";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
@@ -717,82 +716,62 @@ describe("failureFor", () => {
     expect(failure.message).not.toContain("alcove.yaml");
   });
 
-  test.each([
-    [
-      WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
-      "inviter",
-      "another invitation this console created or accepted",
-    ],
-    [
-      WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
-      "acceptor",
-      "already has alcove.yaml and .alcove.key, and the console left them",
-    ],
-  ] as const)(
-    "a WebRTC run refused over the working folder's files (%s, %s) says what is there and what to move",
-    (reason, seat, whose) => {
-      const failure = failureFor(
-        "exchange",
-        new JobApiRequestError(400, "refused", undefined, reason),
-        { inputSource: WORK_FILE, channel: "webrtc", seat },
-      );
-      expect(failure.category).toBe("config");
-      expect(failure.retry).toBe("withheld");
-      expect(failure.title).toBe(
-        "Your working folder already has exchange files",
-      );
-      expect(failure.message).toContain(whose);
-      expect(failure.message).toContain(
-        "move alcove.yaml and .alcove.key out of your working folder",
-      );
-      expect(failure.message).toContain(
-        "choose Open configuration in my folder",
-      );
-      expect(failure.message).toContain("Keep the .alcove.key you move");
-    },
-  );
-
-  test("an inviter's run refused over files changed since it left them opens them again", () => {
-    expect(
-      failureFor(
-        "exchange",
-        new JobApiRequestError(
-          400,
-          "refused",
-          undefined,
-          WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
-        ),
-        { inputSource: WORK_FILE, channel: "sftp", seat: "inviter" },
-      ),
-    ).toMatchObject({
-      category: "config",
-      title: "The files in your working folder may have changed",
-      message:
-        "The console did not start this exchange. The alcove.yaml or " +
-        ".alcove.key in your working folder is not as this exchange left it, " +
-        "or the console restarted. " +
-        'To run what is there now, choose "Go back to editing".',
-      retry: "withheld",
-      opensFilesAgain: true,
-    });
-  });
-
-  test("an accepting run refused at its start over the working folder's files is worded as a refused mint", () => {
+  test("a WebRTC run refused over another exchange's files says whose they are and what to move", () => {
     const failure = failureFor(
       "exchange",
       new JobApiRequestError(
         400,
         "refused",
         undefined,
-        WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+        WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL,
       ),
-      { inputSource: WORK_FILE, channel: "webrtc", seat: "acceptor" },
+      { inputSource: WORK_FILE, channel: "webrtc", seat: "inviter" },
     );
-    expect(failure.message).toBe(
-      "The console did not start this exchange. " +
-        keptWorkingFolderFilesSteps(["alcove.yaml", ".alcove.key"]),
+    expect(failure.category).toBe("config");
+    expect(failure.retry).toBe("withheld");
+    expect(failure.title).toBe(
+      "Your working folder already has exchange files",
     );
+    expect(failure.message).toContain(
+      "another invitation this console created or accepted",
+    );
+    expect(failure.message).toContain(
+      "move alcove.yaml and .alcove.key out of your working folder",
+    );
+    expect(failure.message).toContain("choose Open configuration in my folder");
+    expect(failure.message).toContain("Keep the .alcove.key you move");
   });
+
+  test.each([
+    ["inviter", ", or the console restarted"],
+    ["acceptor", ""],
+  ] as const)(
+    "an %s's run refused over files changed since it left them opens them again",
+    (seat, restarted) => {
+      expect(
+        failureFor(
+          "exchange",
+          new JobApiRequestError(
+            400,
+            "refused",
+            undefined,
+            WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL,
+          ),
+          { inputSource: WORK_FILE, channel: "sftp", seat },
+        ),
+      ).toMatchObject({
+        category: "config",
+        title: "The files in your working folder may have changed",
+        message:
+          "The console did not start this exchange. The alcove.yaml or " +
+          ".alcove.key in your working folder is not as this exchange left it" +
+          `${restarted}. ` +
+          'To run what is there now, choose "Go back to editing".',
+        retry: "withheld",
+        opensFilesAgain: true,
+      });
+    },
+  );
 
   test("a WebRTC run whose working folder refused its files names the files and the folder, and offers a retry", () => {
     const failure = failureFor(

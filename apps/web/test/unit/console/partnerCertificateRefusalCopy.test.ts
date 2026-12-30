@@ -11,10 +11,10 @@ import {
 
 import {
   PARTNER_CERTIFICATE_TRUST_FAILURE,
+  TRUSTED_FILE_CHANGED_STEP,
   TRUST_PRESENTED_FINGERPRINT_LABEL,
   consolePartnerCertificateRefusal,
   pinChangedStep,
-  trustedFileChangedStep,
 } from "@console/partnerCertificateRefusal";
 import { RelayedSelfExplainingError } from "@psi/jobClient/serverJobExchangeDriver";
 import { failureFor } from "@exchange/runFailure";
@@ -324,16 +324,6 @@ describe("the seat shows the console's copy", () => {
   });
 });
 
-// The inviter's run screen opens the file itself, and the acceptor's does not.
-const OPEN_THE_FILE = [
-  ["inviter", 'choose "Go back to editing"'],
-  [
-    "acceptor",
-    "discard this run on the start page, choose Create an invitation there, " +
-      'and choose "Open configuration in my folder"',
-  ],
-] as const;
-
 describe("why a trust of the presented fingerprint changed nothing", () => {
   test("a refused write names the setting to write, with the fingerprint shown on screen", () => {
     expect(PARTNER_CERTIFICATE_TRUST_FAILURE.refused).toBe(
@@ -345,7 +335,7 @@ describe("why a trust of the presented fingerprint changed nothing", () => {
   });
 
   test("a pin that changed since the run names the setting to check, then the retry an opened run offers", () => {
-    expect(pinChangedStep(true, "inviter")).toBe(
+    expect(pinChangedStep(true)).toBe(
       "The pin on file in your working folder changed since this run, so the " +
         "fingerprint was not written. Check that signing.partner_fingerprint " +
         "in the alcove.yaml there is the fingerprint your partner gives you, " +
@@ -354,22 +344,20 @@ describe("why a trust of the presented fingerprint changed nothing", () => {
   });
 
   test("a pin that changed since a run over the console's own pair ends in opening the file, which no retry runs over", () => {
-    for (const [seat, openTheFile] of OPEN_THE_FILE)
-      expect(pinChangedStep(false, seat)).toBe(
-        "The pin on file in your working folder changed since this run, so the " +
-          "fingerprint was not written. Check that signing.partner_fingerprint " +
-          "in the alcove.yaml there is the fingerprint your partner gives you, " +
-          `then ${openTheFile}.`,
-      );
+    expect(pinChangedStep(false)).toBe(
+      "The pin on file in your working folder changed since this run, so the " +
+        "fingerprint was not written. Check that signing.partner_fingerprint " +
+        "in the alcove.yaml there is the fingerprint your partner gives you, " +
+        'then choose "Go back to editing".',
+    );
   });
 
   test("a trust over a file changed since the run ends in opening the file, which no retry runs over", () => {
-    for (const [seat, openTheFile] of OPEN_THE_FILE)
-      expect(trustedFileChangedStep(seat)).toBe(
-        "You trusted the presented fingerprint, and the alcove.yaml in your " +
-          "working folder now pins it. That file changed since this run, so " +
-          `${openTheFile}.`,
-      );
+    expect(TRUSTED_FILE_CHANGED_STEP).toBe(
+      "You trusted the presented fingerprint, and the alcove.yaml in your " +
+        "working folder now pins it. That file changed since this run, so " +
+        'choose "Go back to editing".',
+    );
   });
 
   test("a refusal the console no longer holds names the control that is shown", () => {

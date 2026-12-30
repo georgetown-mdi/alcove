@@ -81,7 +81,11 @@ import {
   RelayedTerminalError,
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor, sanitizedFailureMessage } from "@exchange/runFailure";
+import {
+  failureFor,
+  reattachedRunFailure,
+  sanitizedFailureMessage,
+} from "@exchange/runFailure";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
 
 import type {
@@ -825,7 +829,7 @@ describe("a console run that failed on a catalog cause", () => {
 
   const OPENED = { openedConfiguration: { keyStoreNamed: false } };
   const AFTER_EDIT_ON_A_CREATED_RUN = `choose "${REOPEN_CONFIGURATION_LABEL}".`;
-  // Only the inviter's run screen has that button.
+  // The start page, which shows a run found again, has no such button.
   const AFTER_EDIT_ELSEWHERE =
     "discard this run on the start page, choose Create an invitation there, " +
     `and choose "${OPEN_CONFIGURATION_LABEL}".`;
@@ -1087,13 +1091,13 @@ describe("a console run that failed on a catalog cause", () => {
           AFTER_EDIT_ON_A_CREATED_RUN.slice(0, -1),
           AFTER_EDIT_ELSEWHERE.slice(0, -1),
         );
-        for (const context of [
-          { seat: "acceptor" },
-          { seat: "inviter", onStartPage: true },
-        ] as const)
-          expect(messageOf({ keptConfiguration: true, ...context })).toBe(
-            elsewhere,
-          );
+        expect(messageOf({ keptConfiguration: true, seat: "acceptor" })).toBe(
+          kept,
+        );
+        for (const seat of ["inviter", "acceptor"] as const)
+          expect(
+            messageOf({ keptConfiguration: true, seat, onStartPage: true }),
+          ).toBe(elsewhere);
         expect(kept).toContain(
           "under connection.server in your working folder's alcove.yaml",
         );
@@ -1166,7 +1170,18 @@ describe("a console run that failed on a catalog cause", () => {
     },
   );
 
-  test("a stop opens its files again wherever its remedy does, with the button on the inviter's run screen and from the start page elsewhere", () => {
+  test("no stop of the run a busy create re-attached to names the button, which its alert does not have", () => {
+    for (const failureCause of Object.values(SAMPLES).flat()) {
+      const failure = reattachedRunFailure(
+        "exchange",
+        relayed("the CLI's text", { failureCause, exitCode: 69 }),
+      );
+      expect(failure.message).not.toMatch(/Go back to editing/i);
+      expect(failure.opensFilesAgain).toBeUndefined();
+    }
+  });
+
+  test("a stop opens its files again wherever its remedy does, with the button on a run's own screen and from the start page elsewhere", () => {
     const named = { button: new Set<string>(), startPage: new Set<string>() };
     for (const context of [
       { seat: "inviter" },
@@ -1176,6 +1191,7 @@ describe("a console run that failed on a catalog cause", () => {
       { seat: "acceptor", keptConfiguration: true },
       { seat: "inviter", onStartPage: true },
       { seat: "inviter", keptConfiguration: true, onStartPage: true },
+      { seat: "acceptor", keptConfiguration: true, onStartPage: true },
       { quickExchange: true },
     ] satisfies Array<FailureContext>)
       for (const failureCause of Object.values(SAMPLES).flat()) {
@@ -1190,10 +1206,7 @@ describe("a console run that failed on a catalog cause", () => {
         const namesStartPage = /discard this run on the start page/i.test(
           failure.message,
         );
-        const hasButton =
-          "seat" in context &&
-          context.seat === "inviter" &&
-          !("onStartPage" in context);
+        const hasButton = "seat" in context && !("onStartPage" in context);
         if (hasButton) expect(namesStartPage).toBe(false);
         else expect(namesButton).toBe(false);
         // Beside a retry, the pages without the button offer no control.
@@ -1432,6 +1445,13 @@ describe("a console run that failed on a catalog cause", () => {
         keptConfiguration: true,
         seat: "acceptor",
         columnsShown: true,
+      }),
+    ).toBe(elsewhere(one, "this column", "it"));
+    expect(
+      message(one, {
+        keptConfiguration: true,
+        seat: "acceptor",
+        onStartPage: true,
       }),
     ).toBe(
       elsewhere(one, "this column", "it", AFTER_EDIT_ELSEWHERE.slice(0, -1)),
@@ -1697,7 +1717,6 @@ describe("a console run that failed on a catalog cause", () => {
   });
 
   const GO_BACK = `then ${AFTER_EDIT_ON_A_CREATED_RUN} `;
-  const OPEN_IT = `${AFTER_EDIT_ELSEWHERE} `;
   const BLOCKED = "your networks blocked a direct connection";
   const NOT_CONNECTED =
     "neither a direct connection nor this side's relay connected you. ";
@@ -1751,7 +1770,7 @@ describe("a console run that failed on a catalog cause", () => {
       relay: "none",
       message:
         `${BLOCKED}. A relay usually gets round this. Set connection.turn in ` +
-        `your working folder's alcove.yaml, ${OPEN_IT}Start when your ` +
+        `your working folder's alcove.yaml, ${GO_BACK}Start when your ` +
         "partner does. If they send a new invitation, accept it instead; it " +
         "uses this relay.",
     },
@@ -1760,7 +1779,7 @@ describe("a console run that failed on a catalog cause", () => {
       relay: "left-out",
       message:
         `${LEFT_OUT}Add your relay's host to connection.allowed_relays in ` +
-        `alcove.yaml, ${OPEN_IT}Start when your partner does. If they send a ` +
+        `alcove.yaml, ${GO_BACK}Start when your partner does. If they send a ` +
         "new invitation, accept it instead; it uses this relay.",
     },
     ...(["turn", "websocket"] as const).map((relay) => ({
@@ -1769,7 +1788,7 @@ describe("a console run that failed on a catalog cause", () => {
       message:
         `${NOT_CONNECTED}Run alcove relay check in your working folder. If ` +
         `it fails, correct connection.${relay === "turn" ? "turn" : "websocket_relay"} ` +
-        `in alcove.yaml, ${OPEN_IT}Otherwise, ask your partner to use a ` +
+        `in alcove.yaml, ${GO_BACK}Otherwise, ask your partner to use a ` +
         "relay, then try again or accept their new invitation.",
     })),
   ])(
@@ -1790,9 +1809,7 @@ describe("a console run that failed on a catalog cause", () => {
         [
           OPENED,
           opened === undefined
-            ? shown
-                .replace(OPEN_IT, "then try again. ")
-                .replace(GO_BACK, "then try again. ")
+            ? shown.replace(GO_BACK, "then try again. ")
             : `${online}${opened}`,
         ],
       ] as const) {
@@ -1813,7 +1830,7 @@ describe("a console run that failed on a catalog cause", () => {
           reportedCause: detail,
         });
         expect(failure.opensFilesAgain).toBe(
-          seat === "inviter" && configuration !== OPENED ? true : undefined,
+          configuration !== OPENED ? true : undefined,
         );
         expect(failure.freshInvitationBesideRetry).toBe(
           configuration === OPENED && opened !== undefined ? true : undefined,

@@ -183,7 +183,7 @@ const CREATE_ERROR_RESPONSES: ReadonlyArray<CreateErrorResponse> = [
     refusalAnswer(RENDEZVOUS_RETAIN_REQUIRED_REFUSAL),
   ),
   // An inviter's run finds an alcove.yaml or .alcove.key that is not its
-  // invitation's mint, or a retry finds its alcove.yaml changed: the token
+  // invitation's mint, or a retry finds its files changed: the token
   // says whether they are the pair an earlier exchange on this console left.
   // An inviter's run finding neither file of its invitation's mint is refused
   // by its own token. A folder that refused the write is a server-side 500,

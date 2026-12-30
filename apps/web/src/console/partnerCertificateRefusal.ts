@@ -102,11 +102,6 @@ const PRESENTED_FINGERPRINT_TRUSTED =
   "You trusted the presented fingerprint, and the alcove.yaml in your " +
   "working folder now pins it.";
 
-/** How `seat`'s run screen takes the file as it is: the inviter's opens it
- * itself. */
-const openTheFiles = (seat: ExchangeSeat): string =>
-  seat === "inviter" ? GO_BACK_TO_EDITING : DISCARD_AND_OPEN_THE_CONFIGURATION;
-
 /** What the console says once the working folder's `alcove.yaml` pins the
  * presented fingerprint. */
 export const TRUSTED_PRESENTED_FINGERPRINT_STEP = `${PRESENTED_FINGERPRINT_TRUSTED} Choose Try again to run the exchange again.`;
@@ -114,9 +109,9 @@ export const TRUSTED_PRESENTED_FINGERPRINT_STEP = `${PRESENTED_FINGERPRINT_TRUST
 /** What the console says on a run's own screen once it answered
  * `trusted-file-changed`: it retries a run of an invitation created or
  * accepted here only over the file as that run left it. */
-export const trustedFileChangedStep = (seat: ExchangeSeat): string =>
+export const TRUSTED_FILE_CHANGED_STEP =
   `${PRESENTED_FINGERPRINT_TRUSTED} That file changed since this run, so ` +
-  `${openTheFiles(seat)}.`;
+  `${GO_BACK_TO_EDITING}.`;
 
 /** The file may hold another pin, one that cannot be read, or none, and a run
  * with none pins whatever certificate the partner presents, so the operator
@@ -142,25 +137,21 @@ export const foundRunTrustAnsweredStep = (
 /** What the console says on a run's own screen once it answered
  * `pin-changed`. Only a run of the `alcove.yaml` the operator opened is
  * retried over a file that changed since. */
-export const pinChangedStep = (
-  openedRun: boolean,
-  seat: ExchangeSeat,
-): string =>
-  `${PIN_ON_FILE_CHANGED} ${openedRun ? "choose Try again" : openTheFiles(seat)}.`;
+export const pinChangedStep = (openedRun: boolean): string =>
+  `${PIN_ON_FILE_CHANGED} ${openedRun ? "choose Try again" : GO_BACK_TO_EDITING}.`;
 
 /** What a run's own screen says once the trust step has its answer. */
 export const trustAnsweredStep = (
   answer: PartnerCertificateTrustEnding,
   openedRun: boolean,
-  seat: ExchangeSeat,
 ): string => {
   switch (answer) {
     case "trusted":
       return TRUSTED_PRESENTED_FINGERPRINT_STEP;
     case "trusted-file-changed":
-      return trustedFileChangedStep(seat);
+      return TRUSTED_FILE_CHANGED_STEP;
     case "pin-changed":
-      return pinChangedStep(openedRun, seat);
+      return pinChangedStep(openedRun);
   }
 };
 

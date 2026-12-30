@@ -126,6 +126,7 @@ export function InviterSteps({
   openedTermsShown,
   openedTermsUnedited = false,
   createAction = "create",
+  sendsInvitation = true,
   keysFromOpenedConfiguration = false,
   coveragePendingLabel,
   offersBlankColumns = false,
@@ -166,6 +167,8 @@ export function InviterSteps({
   openedTermsUnedited?: boolean;
   /** What the review step's action does. */
   createAction?: InviterCreateAction;
+  /** Whether the exchange starts from an invitation made here. */
+  sendsInvitation?: boolean;
   /** Whether the draft's keys are an opened configuration's, which the partner
    * agreed to. */
   keysFromOpenedConfiguration?: boolean;
@@ -406,6 +409,7 @@ export function InviterSteps({
               mintedInvitation(invitation)?.expires,
             outputs === undefined ? undefined : ledgerOutcomeOf(outputs),
             openedTermsShown?.linkageTerms ?? shareStatements.ledgerTerms,
+            sendsInvitation,
           )}
           footer={
             saves

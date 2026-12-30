@@ -11,6 +11,7 @@ import {
   IN_PLACE_IDENTITY_WRITTEN_NOTICE,
   MOUNTED_CONFIGURATION_UNREAD,
   NO_CONFIGURATION_IN_FOLDER,
+  OPENED_EXCHANGE_CONTINUES,
   OPENED_EXCHANGE_RUNS_IN_PLACE,
   OPENED_SIGNALING_SERVER_NOTE,
   RELAY_ENROLLMENT_NOTICE,
@@ -977,6 +978,13 @@ describe("a webrtc configuration stating no relay settings", () => {
       /keeping the file's comments/,
     );
     expect(OPENED_EXCHANGE_RUNS_IN_PLACE).toMatch(/as alcove exchange does/);
+    for (const text of [
+      OPENED_EXCHANGE_RUNS_IN_PLACE,
+      OPENED_EXCHANGE_CONTINUES,
+    ])
+      expect(text).toMatch(
+        /No new invitation is made: your partner runs their side of this exchange too\.$/,
+      );
     expect(OPENED_SIGNALING_SERVER_NOTE).toMatch(/^From your alcove\.yaml/);
     expect(OPENED_SIGNALING_SERVER_NOTE).toContain(
       "edit connection.invitation_relay in alcove.yaml",

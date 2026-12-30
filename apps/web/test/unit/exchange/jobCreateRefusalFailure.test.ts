@@ -74,6 +74,24 @@ describe("the job-create refusal copy", () => {
     },
   );
 
+  test.each(Object.keys(TOKEN_CATEGORIES) as Array<JobCreateRefusalReason>)(
+    "%s names the way back to editing exactly where its alert offers it",
+    (reason) => {
+      for (const seat of SEATS)
+        for (const channel of CHANNELS) {
+          const failure = failureFor(
+            "config",
+            new JobApiRequestError(400, "refused", undefined, reason),
+            { inputSource: WORK_FILE, channel, seat },
+          );
+          expect(/"Go back to editing"/.test(failure.message)).toBe(
+            failure.opensFilesAgain === true ||
+              failure.reopensConfiguration === true,
+          );
+        }
+    },
+  );
+
   test("a WebRTC inviter's working-folder refusals say what to move or open", () => {
     const copy = (reason: JobCreateRefusalReason) =>
       failureFor(

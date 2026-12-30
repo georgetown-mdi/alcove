@@ -224,7 +224,7 @@ export const CONFIGURATION_LOAD_SEALED =
 export const OPENED_EXCHANGE_CONTINUES =
   "This run continues the exchange your alcove.yaml set up, under the " +
   ".alcove.key beside it. No new invitation is made: your partner runs " +
-  "their side as they usually do.";
+  "their side of this exchange too.";
 
 /** What the review step says for a run of an opened configuration it runs in
  * place. */
@@ -233,7 +233,7 @@ export const OPENED_EXCHANGE_RUNS_IN_PLACE =
   "alcove.yaml in your working folder, keeping the file's comments. The run " +
   "then uses alcove.yaml and the .alcove.key beside it, as alcove exchange " +
   "does in that folder. No new invitation is made: your partner runs their " +
-  "side as they usually do.";
+  "side of this exchange too.";
 
 /** What the review step says under the coordination server and relay of an
  * opened configuration it runs in place. */

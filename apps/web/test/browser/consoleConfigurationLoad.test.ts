@@ -1971,6 +1971,11 @@ describe("the open configuration over the files it is derived across", () => {
 
   test("a webrtc configuration stating no relay is saved and then run in place", async () => {
     await reviewInPlaceRun();
+    const sidePanel = page.getByRole("complementary", {
+      name: "This exchange",
+    });
+    await expect.element(sidePanel).toMatchTextContent("How it runs");
+    await expect.element(sidePanel).not.toMatchTextContent("Expires");
     await expect
       .element(page.getByRole("radio", { name: /Over WebRTC, run here/ }))
       .toBeChecked();

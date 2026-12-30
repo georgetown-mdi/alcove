@@ -1228,8 +1228,7 @@ export function FailureRecoveryButton({
   /** Whether the recovery is under way, for one that acts in place and can
    * leave this seat as it is. */
   busy?: boolean;
-  /** Why a recovery that acts in place cannot be chosen yet, shown beside
-   * it. */
+  /** Why the recovery cannot be chosen yet, shown beside it. */
   heldReason?: string | undefined;
   /** The route the recovery navigates to, for a recovery that leaves this seat.
    * Omitted for one that acts in place. */
@@ -1271,7 +1270,7 @@ export function FailureRecoveryButton({
     </BusyButton>
   );
   const commit = (spacing: typeof RECOVERY_SPACING | undefined) =>
-    to === undefined ? (
+    to === undefined || heldReason !== undefined ? (
       <Button
         {...hold}
         color="error"

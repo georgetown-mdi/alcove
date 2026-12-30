@@ -57,6 +57,7 @@ import {
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { COORDINATION_SERVER_CHANGED_REFUSAL } from "@alcove/console-job-api/jobCreateRefusal";
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
+import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
@@ -129,8 +130,11 @@ import type { SharedSigningKey } from "@psi/jobClient/signingIdentityClient";
 // The hosted acceptor journey stays pinned by acceptJourney.test.ts.
 
 // The exchange screens and their recovery links touch the router boundary.
+const router = vi.hoisted(() => ({ navigations: [] as Array<unknown> }));
 vi.mock("@tanstack/react-router", async () =>
-  (await import("./moduleMocks")).reactRouterMock(),
+  (await import("./moduleMocks")).reactRouterMock({
+    onNavigate: (options) => router.navigations.push(options),
+  }),
 );
 
 vi.mock("@utils/clientConfig", async (importOriginal) =>
@@ -272,6 +276,7 @@ afterEach(async () => {
   // A server-job accept persists a strand-recovery record; clear it so the next
   // test's idle screen does not re-attach to a prior run's id.
   window.localStorage.clear();
+  router.navigations.length = 0;
   vi.unstubAllGlobals();
 });
 
@@ -1289,6 +1294,12 @@ interface AcceptStubOptions {
   /** When set, the first `POST /api/jobs` is a 400 refusal with this reason,
    * or this body; later ones create the run. */
   createRefusalOnce?: string | { reason: string; [key: string]: unknown };
+  /** When set, the `POST /api/jobs` after one that created a run is a 400
+   * refusal with this reason. */
+  retryRefusal?: string;
+  /** Answers `GET /api/jobs/config`, the read of `alcove.yaml`; a 404 when
+   * unset. */
+  openConfiguration?: () => Response | Promise<Response>;
   /** Which `alcove.yaml` the created run says it used. */
   ranOver?: RunConfiguration;
   /** When set, the first `POST /api/jobs` is held until `releaseCreate()`,
@@ -1329,6 +1340,7 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
   let firstProbeHeld = false;
   let signalingSupersededPending = options.signalingSupersededOnce === true;
   let createRefusalPending = options.createRefusalOnce;
+  let runCreated = false;
   let releaseCreateGate: (() => void) | undefined;
   const createGate = new Promise<void>((resolve) => {
     releaseCreateGate = resolve;
@@ -1464,7 +1476,26 @@ function stubServerJobAccept(options: AcceptStubOptions = {}): {
               }),
         );
       }
+      if (
+        url === "/api/jobs/config" &&
+        (init?.method ?? "GET") === "GET" &&
+        options.openConfiguration !== undefined
+      )
+        return Promise.resolve(options.openConfiguration());
+      if (
+        url === "/api/jobs/config" &&
+        init?.method === "POST" &&
+        options.openConfiguration !== undefined
+      )
+        return Promise.resolve(
+          jsonResponse({ written: true, unchanged: true }),
+        );
       if (url === "/api/jobs") {
+        if (options.retryRefusal !== undefined && runCreated)
+          return Promise.resolve(
+            jsonResponse({ reason: options.retryRefusal }, 400),
+          );
+        runCreated = true;
         if (createRefusalPending !== undefined) {
           const refusal = createRefusalPending;
           createRefusalPending = undefined;
@@ -3342,8 +3373,111 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       .toBeInTheDocument();
   });
 
-  test("a pin changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
-    const api = stubServerJobAccept({ jobStatus: "failed" });
+  const jsonAnswer = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  /** The accepted alcove.yaml as the console opens it. */
+  const OPENED_FILE = {
+    configured: true,
+    present: true,
+    document: {
+      channel: "filedrop",
+      linkageTerms: { ...inviterTerms, identity: "Sam Alvarez" },
+    },
+    carriedThrough: [],
+    warnings: [],
+  };
+
+  /** An alcove.yaml the operator left broken, until `mend`. */
+  function editedFile() {
+    let mended = false;
+    return {
+      read: () =>
+        mended
+          ? jsonAnswer(OPENED_FILE)
+          : jsonAnswer({ error: "connection.path is not a path" }, 400),
+      mend: () => {
+        mended = true;
+      },
+    };
+  }
+
+  const deletes = (api: ReturnType<typeof stubServerJobAccept>) =>
+    api.captured.filter(({ method }) => method === "DELETE");
+  const backToEditing = () =>
+    page.getByRole("button", { name: "Go back to editing" });
+
+  /** From a stopped run over a broken `file`: the button keeps the run and
+   * says why, and once the file is mended leaves it for the create screen's
+   * review step, whose start sends the same input file. */
+  async function expectEditedFileOpened(
+    api: ReturnType<typeof stubServerJobAccept>,
+    file: ReturnType<typeof editedFile>,
+  ): Promise<void> {
+    await backToEditing().click();
+    await expect
+      .element(page.getByText(/connection\.path is not a path/))
+      .toBeInTheDocument();
+    await expect.element(failureBox()).toBeInTheDocument();
+    expect(router.navigations).toEqual([]);
+    expect(deletes(api)).toEqual([]);
+
+    file.mend();
+    const [accepted] = createdRuns(api);
+    await backToEditing().click();
+    await expect.poll(() => router.navigations).toEqual([{ to: "/exchange" }]);
+    expect(deletes(api).every(({ url }) => url === "/api/jobs/job-7")).toBe(
+      true,
+    );
+
+    app.render(createElement(ConsoleInviterScreen));
+    await expect
+      .element(page.getByRole("heading", { level: 1, name: /Review/ }))
+      .toHaveFocus();
+    await page.getByRole("button", { name: "Start exchange" }).click();
+    await vi.waitFor(() =>
+      expect(createdRuns(api).length).toBeGreaterThanOrEqual(2),
+    );
+    expect(createdRuns(api).at(-1)).toMatchObject({
+      inputFile: accepted.inputFile,
+      mountedConfigurationOpened: true,
+    });
+  }
+
+  const createdRuns = (api: ReturnType<typeof stubServerJobAccept>) =>
+    api.captured
+      .filter(({ url, method }) => url === "/api/jobs" && method === "POST")
+      .map(({ body }) => JSON.parse(String(body)) as { inputFile?: unknown });
+
+  /** Accept, start, and stop the run on `cause`. */
+  async function stopOn(
+    api: ReturnType<typeof stubServerJobAccept>,
+    cause: object | undefined,
+  ): Promise<void> {
+    window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+    app.render(createElement(ConsoleAcceptorScreen));
+    await reachAcceptStart();
+    await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+    api.emitEvent({
+      v: 1,
+      type: "error",
+      category: "exchange",
+      message: "the server refused",
+      ...(cause === undefined ? {} : { cause }),
+    });
+    api.closeEvents();
+    await expect.element(failureBox()).toBeInTheDocument();
+  }
+
+  test("a pin changed since a run of an invitation accepted here opens the file in place of Try again", async () => {
+    const file = editedFile();
+    const api = stubServerJobAccept({
+      jobStatus: "failed",
+      openConfiguration: file.read,
+    });
     stubChangedPartnerPin();
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(ConsoleAcceptorScreen));
@@ -3351,11 +3485,16 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectChangedPartnerPin("accepted", ["Go to start page"]);
+    await expectChangedPartnerPin("setUpHere", ["Go back to editing"]);
+    await expectEditedFileOpened(api, file);
   });
 
-  test("a trust over a file changed since a run of an invitation accepted here ends in opening the file, with no Try again", async () => {
-    const api = stubServerJobAccept({ jobStatus: "failed" });
+  test("a trust over a file changed since a run of an invitation accepted here opens the file in place of Try again", async () => {
+    const file = editedFile();
+    const api = stubServerJobAccept({
+      jobStatus: "failed",
+      openConfiguration: file.read,
+    });
     stubChangedPartnerPin("trusted-file-changed");
     window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
     app.render(createElement(ConsoleAcceptorScreen));
@@ -3363,7 +3502,186 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
     api.emitEvent(CERTIFICATE_REFUSED);
     api.closeEvents();
-    await expectTrustOverChangedFile("acceptor", ["Go to start page"]);
+    await expectTrustOverChangedFile(["Go back to editing"]);
+    await expectEditedFileOpened(api, file);
+  });
+
+  const OVER_KEPT_FILE = {
+    jobStatus: "failed",
+    ranOver: { keptConfiguration: true, acceptedInvitation: true },
+  } as const;
+
+  test.each([
+    { kind: "sftp-sign-in-refused", username: "county" },
+    { kind: "sftp-sign-in-unfinished", username: "county" },
+    { kind: "sftp-folder-missing", path: "/exchange" },
+    { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
+    { kind: "sftp-host-key-not-pinned" },
+    { kind: "coordination-key-refused" },
+  ])(
+    "$kind over a kept alcove.yaml opens the edited file in place of its other ways on",
+    async (cause) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const file = editedFile();
+      const api = stubServerJobAccept({
+        ...OVER_KEPT_FILE,
+        openConfiguration: file.read,
+      });
+      await stopOn(api, cause);
+      expect(failureBox().element().textContent).toMatch(
+        /choose "Go back to editing"/i,
+      );
+      expect(failureControlNames()).toEqual(["Go back to editing"]);
+      await expectEditedFileOpened(api, file);
+    },
+  );
+
+  test.each([
+    { kind: "turn-key-refused", provider: "cloudflare", status: 401 },
+    { kind: "no-direct-connection", relay: "none" },
+    { kind: "relay-key-not-registered", failure: "request-refused" },
+    { kind: "folder-missing", path: "/exchange", code: "ENOENT" },
+    {
+      kind: "sftp-server-unreachable",
+      host: "sftp.partner.example",
+      port: 22,
+      failure: "no-connection",
+      code: "ECONNREFUSED",
+    },
+    { kind: "sftp-server-not-ssh", answer: "non-ssh", shape: "http" },
+    {
+      kind: "matching-column-blank",
+      columns: [{ name: "first_name", type: "first_name" }],
+    },
+  ])(
+    "$kind over a kept alcove.yaml opens the edited file beside Try again",
+    async (cause) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const file = editedFile();
+      const api = stubServerJobAccept({
+        ...OVER_KEPT_FILE,
+        openConfiguration: file.read,
+      });
+      await stopOn(api, cause);
+      expect(failureControlNames()).toEqual([
+        "Go back to editing",
+        "Try again",
+      ]);
+      await expectEditedFileOpened(api, file);
+    },
+  );
+
+  test("while alcove.yaml is read, Try again is held, and a read that gets no answer keeps the run", async () => {
+    expectConsole("error", "RelayedTerminalError: the server refused");
+    let answerRead: ((answer: Response) => void) | undefined;
+    const api = stubServerJobAccept({
+      ...OVER_KEPT_FILE,
+      openConfiguration: () =>
+        new Promise((resolve) => {
+          answerRead = resolve;
+        }),
+    });
+    await stopOn(api, { kind: "no-direct-connection", relay: "none" });
+    await backToEditing().click();
+    const tryAgain = page.getByRole("button", { name: "Try again" });
+    await expect.element(tryAgain).toBeDisabled();
+    await vi.waitFor(() => expect(answerRead).toBeDefined());
+    answerRead?.(new Response(null, { status: 502 }));
+    await expect
+      .element(page.getByText(/it could not read your working folder/))
+      .toBeInTheDocument();
+    await expect.element(tryAgain).toBeEnabled();
+    expect(router.navigations).toEqual([]);
+    expect(deletes(api)).toEqual([]);
+  });
+
+  test("a read answered once the screen is gone leaves the run", async () => {
+    expectConsole("error", "RelayedTerminalError: the server refused");
+    let answerRead: ((answer: Response) => void) | undefined;
+    const api = stubServerJobAccept({
+      ...OVER_KEPT_FILE,
+      openConfiguration: () =>
+        new Promise((resolve) => {
+          answerRead = resolve;
+        }),
+    });
+    await stopOn(api, { kind: "coordination-key-refused" });
+    await backToEditing().click();
+    await vi.waitFor(() => expect(answerRead).toBeDefined());
+    app.unmount();
+    answerRead?.(jsonAnswer(OPENED_FILE));
+    await flushPendingUpdates();
+    expect(router.navigations).toEqual([]);
+    expect(deletes(api)).toEqual([]);
+  });
+
+  test("a run that left a record asks before the file is read, and says the read comes first", async () => {
+    expectConsole("error", "RelayedTerminalError: the server refused");
+    const file = editedFile();
+    file.mend();
+    const api = stubServerJobAccept({
+      ...OVER_KEPT_FILE,
+      openConfiguration: file.read,
+      record: { createdAt: "2026-01-01T00:00:00Z", outcome: "terminated" },
+    });
+    await stopOn(api, { kind: "coordination-key-refused" });
+    await expect
+      .element(backToEditing())
+      .toHaveAttribute("data-asks-first", "true");
+    await backToEditing().click();
+    const dialog = page.getByRole("dialog");
+    await expect
+      .element(dialog.getByText(/If it does not open, nothing is deleted/))
+      .toBeInTheDocument();
+    expect(api.captured.some(({ url }) => url === "/api/jobs/config")).toBe(
+      false,
+    );
+    await dialog.getByRole("button", { name: "Go back to editing" }).click();
+    await expect.poll(() => router.navigations).toEqual([{ to: "/exchange" }]);
+    expect(deletes(api)).toHaveLength(1);
+  });
+
+  test("a retry over files edited since the run opens them, in the create screen's words", async () => {
+    expectConsole("error", "RelayedTerminalError: the server refused");
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    const file = editedFile();
+    const api = stubServerJobAccept({
+      jobStatus: "failed",
+      retryRefusal: "working-folder-configuration-present",
+      openConfiguration: file.read,
+    });
+    await stopOn(api, undefined);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect
+      .element(
+        page.getByText("The files in your working folder may have changed"),
+      )
+      .toBeInTheDocument();
+    expect(failureControlNames()).toEqual(["Go back to editing"]);
+    file.mend();
+    await backToEditing().click();
+    await expect.poll(() => router.navigations).toEqual([{ to: "/exchange" }]);
+  });
+
+  test("a retry of an invitation the console let go of leads to the start page", async () => {
+    expectConsole("error", "RelayedTerminalError: the server refused");
+    expectConsole(
+      "error",
+      "JobApiRequestError: POST /api/jobs failed with status 400",
+    );
+    const api = stubServerJobAccept({
+      jobStatus: "failed",
+      retryRefusal: "invitation-not-held",
+    });
+    await stopOn(api, undefined);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect
+      .element(page.getByText("The console no longer has this invitation"))
+      .toBeInTheDocument();
+    expect(failureControlNames()).toEqual(["Go to start page"]);
   });
 
   test.each([
@@ -3371,15 +3689,11 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     { kind: "sftp-sign-in-unfinished", username: "county" },
     { kind: "sftp-folder-missing", path: "/exchange" },
     { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
-    { kind: "coordination-key-refused" },
   ])(
-    "$kind over a kept alcove.yaml offers the start page alone, which keeps the run",
+    "$kind over the alcove.yaml the accept wrote leads back to the columns, with the input file still chosen",
     async (cause) => {
       expectConsole("error", "RelayedTerminalError: the server refused");
-      const api = stubServerJobAccept({
-        jobStatus: "failed",
-        ranOver: { keptConfiguration: true, acceptedInvitation: true },
-      });
+      const api = stubServerJobAccept({ jobStatus: "failed" });
       window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
       app.render(createElement(ConsoleAcceptorScreen));
       await reachAcceptStart();
@@ -3394,11 +3708,24 @@ describe("console acceptor recoveries against the run's exchange record", () => 
       api.closeEvents();
 
       await expect.element(failureBox()).toBeInTheDocument();
-      expect(failureBox().element().textContent).toContain(
-        "discard this run on the start page",
-      );
-      expect(failureControlNames()).toEqual(["Go to start page"]);
-      expect(api.captured.some((r) => r.method === "DELETE")).toBe(false);
+      expect(failureControlNames()).toEqual(["Back to your columns"]);
+      await page.getByRole("button", { name: "Back to your columns" }).click();
+      await expect
+        .element(page.getByRole("heading", { name: "Confirm your columns" }))
+        .toBeInTheDocument();
+      await page.getByRole("button", { name: "Start exchange" }).click();
+      const inputs = () =>
+        api.captured
+          .filter((r) => r.url === "/api/jobs" && r.method === "POST")
+          .map((r) => {
+            const { inputFile } = JSON.parse(String(r.body)) as {
+              inputFile?: unknown;
+            };
+            return inputFile;
+          });
+      await vi.waitFor(() => expect(inputs()).toHaveLength(2));
+      expect(inputs()[0]).toBeDefined();
+      expect(inputs()[1]).toEqual(inputs()[0]);
     },
   );
 

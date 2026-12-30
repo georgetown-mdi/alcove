@@ -339,6 +339,28 @@ describe("spine derivation from the read file", () => {
     }
   });
 
+  test("a run of an opened configuration, which sends no invitation, shows no expiry", () => {
+    const labels = (
+      editor: ReturnType<typeof editorFromCsv> | undefined,
+      sendsInvitation?: boolean,
+    ) =>
+      inviterLedgerRows(
+        editor,
+        "webrtc",
+        "server-job",
+        undefined,
+        undefined,
+        undefined,
+        sendsInvitation,
+      ).map((row) => row.label);
+    for (const editor of [undefined, editorFromCsv("Dana", csv)]) {
+      expect(labels(editor)).toContain("Expires");
+      expect(labels(editor, false)).toEqual(
+        labels(editor).filter((label) => label !== "Expires"),
+      );
+    }
+  });
+
   test("the narrow share bar's marked subset holds across every phase", () => {
     const marked = (rows: ReturnType<typeof inviterLedgerRows>) =>
       rows.filter((row) => row.shareBar === true).map((row) => row.label);
