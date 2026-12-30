@@ -126,7 +126,7 @@ const MAX_TRANSITION_ROUNDS = 5;
  * viewport change set off, React's included. A running CSS transition, such
  * as a disclosure panel still opening at a fixed height, is finished, and the
  * frames after it let its end handler run. */
-async function settled(root: Element): Promise<void> {
+export async function settled(root: Element): Promise<void> {
   await nextFrames();
   for (let round = 0; round < MAX_TRANSITION_ROUNDS; round += 1) {
     const transitions = root

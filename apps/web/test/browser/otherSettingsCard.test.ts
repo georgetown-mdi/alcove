@@ -11,7 +11,7 @@ import { OtherSettingsCard } from "@console/OtherSettingsCard";
 import { useOtherSettings } from "@console/useOtherSettings";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
-import { axeViolations } from "./axeScan";
+import { expectNoAxeViolations } from "./axeScan";
 import { openDisclosure } from "./collapsePanels";
 
 import type { ConfigShowSetting } from "@alcove/cli-contract";
@@ -296,7 +296,7 @@ describe("the other settings of an opened configuration", () => {
     await expect
       .element(page.getByText(/Enter a whole number from 1/))
       .toBeInTheDocument();
-    expect(await axeViolations(app.container)).toEqual([]);
+    await expectNoAxeViolations(app.container);
   });
 
   test("a value the list does not offer is shown as the file states it", async () => {
