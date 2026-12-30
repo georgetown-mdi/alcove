@@ -20,6 +20,10 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - Recurring exchanges in the web app: each run writes its exchange record, the record's verification keys and the agreed terms into the exchange's folder, where it has one. Protect that folder as you protect the results. A backup now holds the accounting of disclosures. See `docs/MANAGED_EXCHANGE.md`.
 - A column named `#ssn` is matched on, as `SSN #` is, and a quick exchange no longer sends `#ssn`, `#address`, `#street_address`, or a ZIP code column such as `#zip`. If a file has a `#ssn` column, both parties update: an earlier version does not match on it and reads it as a column to send in a quick exchange. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 
+### Fixed
+
+- In the web app, removing a recurring exchange while one of its runs is under way leaves nothing of that run in the browser. Before, the run could still store its results or its disclosure record after the removal.
+
 ## [0.9.0-beta.3] - 2026-12-28
 
 ### Added
