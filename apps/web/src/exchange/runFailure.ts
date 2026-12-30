@@ -317,8 +317,10 @@ export interface RunFailure {
   /** Set on a console run of an invitation created or accepted here whose way
    * on is to open its files again: the files refuse the new invitation the
    * inviter's start-over leads to, and the console runs a changed file only
-   * once it is opened. Each seat opens them itself, in place of its start-over
-   * and of the acceptor's other ways on. */
+   * once it is opened. Each seat opens them itself: the inviter's in place of
+   * its start-over, and the acceptor's in place of its columns step and of its
+   * fresh-invitation link, which it still shows once an offered retry has
+   * expired. An offered retry stays beside it. */
   opensFilesAgain?: true;
   /** Set where the console no longer has the run, one started here
    * ({@link goneRunFailure}) or one a busy create re-attached to
@@ -895,8 +897,8 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
 
 /** The alert for an inviter's run refused over the files already in the
  * working folder, worded as a refused mint's
- * ({@link keptWorkingFolderFilesSteps}); `whose` says what they belong to,
- * where that is known. The refusal names neither file, so both are named. */
+ * ({@link keptWorkingFolderFilesSteps}); `whose` says what they belong to.
+ * The refusal names neither file, so both are named. */
 function workingFolderHoldsExchangeFailure(
   whose: string,
 ): JobCreateRefusalFailure {
