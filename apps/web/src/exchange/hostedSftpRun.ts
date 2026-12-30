@@ -152,13 +152,8 @@ export type CommittedHostedSftp = Pick<
   "connection" | "relayUrl"
 >;
 
-/**
- * A page's hosted SFTP run: the password typed for it, this browser's SFTP
- * relay setting, and what the run was started on. The password is kept only
- * in this state and dropped when the run ends, so a retry asks for it again;
- * the run reads it each time it starts.
- */
-export function useHostedSftpRun(): {
+/** What {@link useHostedSftpRun} holds of a page's hosted SFTP run. */
+export interface HostedSftpRunState {
   password: string;
   setPassword: (password: string) => void;
   /** This browser's own SFTP relay setting, followed as the page changes it. */
@@ -174,7 +169,15 @@ export function useHostedSftpRun(): {
   signedIn: SFTPConnectionConfig | undefined;
   hostKeyDialog: ReactElement;
   serverRefusalNotice: ReactElement;
-} {
+}
+
+/**
+ * A page's hosted SFTP run: the password typed for it, this browser's SFTP
+ * relay setting, and what the run was started on. The password is kept only
+ * in this state and dropped when the run ends, so a retry asks for it again;
+ * the run reads it each time it starts.
+ */
+export function useHostedSftpRun(): HostedSftpRunState {
   const [password, setPassword] = useState("");
   const [ownRelay, setOwnRelay] = useState(readSftpRelaySetting);
   const [committed, setCommitted] = useState<CommittedHostedSftp>();

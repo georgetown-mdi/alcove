@@ -53,9 +53,9 @@ import { useWebInviterExchange } from "./useWebInviterExchange";
 import type { AlertContent } from "@components/csvIntake";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
 import type { GeneratedInvitation } from "@psi/invitation";
+import type { HostedSftpRunState } from "@exchange/hostedSftpRun";
 import type { PendingInvitation } from "@exchange/pendingInvitation";
 import type { ResumeSigning } from "@psi/browserSigning";
-import type { useHostedSftpRun } from "@exchange/hostedSftpRun";
 
 /**
  * The offer, on the inviter's file step, to wait again on an invitation this
@@ -497,7 +497,7 @@ export function ResumedInvitationRun({
   turnToken: string;
   onTurnTokenChange: (token: string) => void;
   /** The SFTP run the invitation is over; absent where it is over WebRTC. */
-  hostedSftp?: ReturnType<typeof useHostedSftpRun>;
+  hostedSftp?: HostedSftpRunState;
   /** Leave this run for a fresh setup. */
   onLeave: () => void;
 }) {

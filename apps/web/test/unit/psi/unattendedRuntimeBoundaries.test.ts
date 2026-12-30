@@ -809,6 +809,7 @@ describe("the question about an SFTP server's key", () => {
     expect(appSymbolSites("useHostedSftpRun")).toEqual([
       "web/WebAcceptorScreen.tsx: WebInvitationScreen",
       "web/WebInviterScreen.tsx: WebInviterScreen",
+      "web/useResumableInvitation.tsx: useResumableInvitation",
     ]);
   });
 });
