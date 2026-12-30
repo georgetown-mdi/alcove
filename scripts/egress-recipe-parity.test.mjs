@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { fencedBlocks, isFenceLine } from "./lib/markdownFences.mjs";
 import { workflowDocument } from "./lib/workflows.mjs";
 
-// docs/DEPLOYMENT.md's restricted-egress recipe writes five rules into the
+// docs/RUNNING_THE_CONTAINER.md's restricted-egress recipe writes five
+// rules into the
 // DOCKER-USER chain, and image_smoke.yaml's restricted_egress job applies the
 // same five to the image it builds before driving the doc's verification table
 // against them. Nothing but a comment holds the two copies together, and
@@ -41,7 +42,7 @@ import { workflowDocument } from "./lib/workflows.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-const DOC = "docs/DEPLOYMENT.md";
+const DOC = "docs/RUNNING_THE_CONTAINER.md";
 const WORKFLOW = ".github/workflows/image_smoke.yaml";
 
 const INSERT_RULE = /^sudo iptables -I DOCKER-USER\b/;

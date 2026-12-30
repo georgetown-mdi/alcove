@@ -134,7 +134,7 @@ Each image, the SFTP relay image included, is the same manifest on both registri
 - The Windows file-drop setup scripts download from Docker Hub first and, if that download fails, the same digest from ghcr.io ([Stamped setup scripts](#stamped-setup-scripts)).
 - The web app's accept kit names Docker Hub in its commands and the same image on ghcr.io beside it.
 
-Each Alcove image contains both the CLI and the console; which role it runs is decided by its first argument (see [DEPLOYMENT.md](DEPLOYMENT.md#docker-deployment)). Both images run unprivileged ([The user the image runs as](DEPLOYMENT.md#the-user-the-image-runs-as)), take the same arguments, and speak the same protocol, so a partner on one can exchange with a partner on the other.
+Each Alcove image contains both the CLI and the console; which role it runs is decided by its first argument (see [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#docker-deployment)). Both images run unprivileged ([The user the image runs as](RUNNING_THE_CONTAINER.md#the-user-the-image-runs-as)), take the same arguments, and speak the same protocol, so a partner on one can exchange with a partner on the other.
 
 The hosted web deployment (`apps/web`) is not this image. The release workflow redeploys production from the same tag when it is on the newest release line or is a prerelease, after both images are published ([step 8](#8-build-and-publish-the-container-image-ci)).
 
@@ -162,7 +162,7 @@ docker run --rm docker.io/gumdi/alcove:X.Y.Z-fips --help
 
 A run whose crypto is being served by the module reports `FIPS provider active`, naming the module and its version as the build read them from it and wrote them to `/etc/alcove/fips-module.env`, and saying that it cannot name one when that file is missing or incomplete. Anything else is a warning naming what the startup probe found instead. The host kernel's FIPS-mode line is separate and is reported the same way. The probe is a Node process making Alcove's own call shapes under the image's configuration, and its exit status is the whole verdict; neither line is parsed from `openssl list`.
 
-To put Alcove on a FIPS base image your agency has approved instead, see [Building on your agency's FIPS base image](DEPLOYMENT.md#building-on-your-agencys-fips-base-image).
+To put Alcove on a FIPS base image your agency has approved instead, see [Building on your agency's FIPS base image](RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image).
 
 The measured list of what does not work in the variant is in [fips-variant-image.md](notes/fips-variant-image.md); its pins and the checks that hold them are in [CONTAINER_IMAGES.md](spec/CONTAINER_IMAGES.md).
 
@@ -704,7 +704,7 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
   node scripts/release-read-back.mjs --version X.Y.Z --record release-digests.md
   ```
 - **A cluster admission run.** Each release, once it is published, in a cluster running Kyverno; CI's kind job applies the Kubernetes manifests without it.
-  - **One policy at a time.** Apply each policy under [Admitting only the released image](DEPLOYMENT.md#admitting-only-the-released-image) on its own, so that one policy's refusal does not hide the other's failure.
+  - **One policy at a time.** Apply each policy under [Admitting only the released image](RUNNING_THE_CONTAINER.md#admitting-only-the-released-image) on its own, so that one policy's refusal does not hide the other's failure.
   - **The release image.** Run it by its digest from each registry. Both must be admitted, and both refused once the policy's identity names a branch instead of a release tag.
   - **Init containers.** Run a pod with the release image in its container and its init container, which must be admitted, and one whose init container runs an image with neither signature nor attestation, which must be refused with that policy's own message. That image has to match the policies' image patterns, so push it to a registry of the run's own and add a pattern for that registry to both policies.
   - **Attestation only.** Under the signature policy, an image with the release's attestation and no signature, pushed to the same registry, must be refused.

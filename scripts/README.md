@@ -46,7 +46,7 @@ check off it. Beside them:
 - `read-ssh-client-offer.mjs`, the one-connection SSH listener whose read of
   the client's key-exchange offer `image_smoke.yaml`'s FIPS leg asserts on;
 - `kubernetes-example-check.mjs`, which `image_smoke.yaml` runs to apply the
-  Kubernetes manifests in docs/DEPLOYMENT.md to a kind cluster and run
+  Kubernetes manifests in docs/RUNNING_THE_CONTAINER.md to a kind cluster and run
   exchanges through them;
 - [`required-suites.mjs`](required-suites.mjs), which prints the builds, test
   suites, and gates a diff needs, as read from the workflows CI runs;

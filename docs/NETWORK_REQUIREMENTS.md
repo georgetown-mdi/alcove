@@ -10,14 +10,14 @@ Every link an Alcove deployment opens, by role. "Out" means the named party open
 
 Not documented for any role: the ports and transports of a direct (non-relayed) WebRTC path between the two parties, and whether a WebRTC exchange works on an IPv6-only network. What works behind an explicit HTTP proxy, or with only TCP 443 out, is in [Behind an HTTP proxy, or with only TCP 443 out](#behind-an-http-proxy-or-with-only-tcp-443-out). How a coordination-server certificate failure is reported when the connection went through a proxy is in [CLI.md](CLI.md#when-a-webrtc-exchange-does-not-connect).
 
-To hold the container's outbound traffic to these endpoints, see [Restricting the container's outbound network access](DEPLOYMENT.md#restricting-the-containers-outbound-network-access). What to set on a network that intercepts TLS is in [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect).
+To hold the container's outbound traffic to these endpoints, see [Restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access). What to set on a network that intercepts TLS is in [When a WebRTC exchange does not connect](CLI.md#when-a-webrtc-exchange-does-not-connect).
 
 ## CLI over SFTP
 
 | Endpoint | Protocol and default port | Direction | What crosses it | Where configured |
 | -------- | ------------------------- | --------- | --------------- | ---------------- |
 | SFTP server | SSH, TCP 22 | Out | The SSH session and the exchange's files | [`connection.server`](EXCHANGE_REFERENCE.md#connectionserver) |
-| DNS resolver | DNS, UDP and TCP 53 | Out | The server's name; nothing when the server is named by address | The host, or `--dns` ([An allowlist for an SFTP exchange](DEPLOYMENT.md#an-allowlist-for-an-sftp-exchange)) |
+| DNS resolver | DNS, UDP and TCP 53 | Out | The server's name; nothing when the server is named by address | The host, or `--dns` ([An allowlist for an SFTP exchange](RUNNING_THE_CONTAINER.md#an-allowlist-for-an-sftp-exchange)) |
 | Provisioning endpoint | HTTPS, 443 | Out, before each run, online invite, accept or quick exchange | A request to start the server, with optional credentials | [On-demand server provisioning](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) |
 
 `alcove doctor host-key` dials the same SFTP endpoint and sends no credential ([CLI.md](CLI.md#reading-a-host-key-with-doctor-host-key)).

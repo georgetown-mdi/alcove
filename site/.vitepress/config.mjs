@@ -327,6 +327,7 @@ export default {
           ),
           page("Console", "docs/CONSOLE.md"),
           page("Deployment", "docs/DEPLOYMENT.md"),
+          page("Running the container", "docs/RUNNING_THE_CONTAINER.md"),
           page(
             "Network and firewall requirements",
             "docs/NETWORK_REQUIREMENTS.md",

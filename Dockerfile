@@ -283,7 +283,7 @@ RUN chmod +x /app/docker-entrypoint.sh
 #   /work is the default working directory, so a run with no bind mount still
 #   has somewhere to write. A bind mount replaces it and carries the HOST
 #   directory's ownership instead -- what an operator has to do about that is in
-#   docs/DEPLOYMENT.md.
+#   docs/RUNNING_THE_CONTAINER.md.
 #
 #   /run/alcove is the console's pasted-credential scratch directory
 #   (apps/console/src/jobs/sftpScratch.ts). Its parent /run is root-owned, so an
@@ -292,7 +292,8 @@ RUN chmod +x /app/docker-entrypoint.sh
 #
 # /work and the home directory belong to group 0 with the owner's permissions,
 # so the CLI also runs under an arbitrary uid with gid 0, as OpenShift's
-# restricted SCC starts it (docs/DEPLOYMENT.md, Kubernetes and OpenShift).
+# restricted SCC starts it
+# (docs/RUNNING_THE_CONTAINER.md, Kubernetes and OpenShift).
 RUN mkdir -p /work /run/alcove/sftp-credentials \
   && chown -R node:node /run/alcove \
   && chmod -R 700 /run/alcove \
@@ -306,7 +307,7 @@ ENV HOME=/home/node
 # The folder the CLI keeps the signing identity in, in place of the home
 # folder, which is lost when the container ends. The image never creates it:
 # with nothing mounted there, the identity is kept beside the configuration,
-# with a warning on every run (docs/DEPLOYMENT.md).
+# with a warning on every run (docs/RUNNING_THE_CONTAINER.md).
 ENV ALCOVE_SIGNING_DIR=/run/signing
 
 # Drop to the base image's `node` account (uid 1000, gid 1000) for both roles.

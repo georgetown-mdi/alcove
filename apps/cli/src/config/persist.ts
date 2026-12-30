@@ -177,7 +177,8 @@ const PARTNER_FINGERPRINT_REMEDIES =
  * Refuse a `certificate`-mode exchange that pins no partner fingerprint and
  * cannot record the one its first authenticated contact will adopt, before the
  * run opens a connection. The deployment shape this exists for is the
- * read-only configuration mount (see docs/DEPLOYMENT.md): without the refusal
+ * read-only configuration mount (see
+ * docs/RUNNING_THE_CONTAINER.md): without the refusal
  * the run connects, spends the SFTP credential, presents its terms and
  * certificate, and then dies at the adoption write with nothing recorded.
  *

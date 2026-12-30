@@ -794,7 +794,7 @@ It needs Docker alone, so it also runs on a workstation against a local image, a
 
 ## FIPS base image build
 
-`.github/workflows/fips_base_image.yaml` tests the build on an agency's own base image ([DEPLOYMENT.md](DEPLOYMENT.md#building-on-your-agencys-fips-base-image)), on amd64, when a pull request changes the recipe, the `-fips` image's Dockerfile, OpenSSL configuration, entrypoints or probe, `scripts/stage-runtime.mjs`, or the workflow and its smoke scripts, and on a dispatch. A change to the application code or the lockfile alone does not run it.
+`.github/workflows/fips_base_image.yaml` tests the build on an agency's own base image ([RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image)), on amd64, when a pull request changes the recipe, the `-fips` image's Dockerfile, OpenSSL configuration, entrypoints or probe, `scripts/stage-runtime.mjs`, or the workflow and its smoke scripts, and on a dispatch. A change to the application code or the lockfile alone does not run it.
 It builds the `-fips` image from the tree, then runs `scripts/fips-base-smoke.mjs <-fips image>`, which builds that image onto Amazon Linux 2023 with the certified provider, Red Hat UBI 9 and 10, and Red Hat's minimal Node 26 image on UBI 9.
 On each it checks that:
 
@@ -810,7 +810,7 @@ The script needs Docker alone, and leaves the images it builds. `scripts/fips-ba
 
 ## Kubernetes example check
 
-`scripts/kubernetes-example-check.mjs` applies the Kubernetes manifests in [DEPLOYMENT.md](DEPLOYMENT.md#kubernetes-and-openshift), read out of that section, to a kind cluster.
+`scripts/kubernetes-example-check.mjs` applies the Kubernetes manifests in [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#kubernetes-and-openshift), read out of that section, to a kind cluster.
 Each of two namespaces enforces the Pod Security `restricted` profile.
 In the first the pods run as the doc writes them, with no `runAsUser`, so as the image's own uid 1000; in the second with a random `runAsUser`, `runAsGroup: 0`, and the same value as `fsGroup`, as OpenShift's `restricted-v2` SCC assigns them.
 In each it checks that the profile admits both pod templates, runs the provisioning Job's exchange and one from the CronJob against a partner Job over a shared folder, checks that applying the provisioning Job a second time completes and reports that it ran from the key already stored, runs `alcove doctor mount` on the shared folder in the CronJob's pod, and reads back the key file's mode and owner and both result files.
@@ -818,24 +818,24 @@ It refuses a doc pod without the four hardened settings the doc names (`hardenin
 The [image smoke](#image-smoke) runs its bind-mount, quick, and signed exchanges with the Docker form of the same settings.
 The key claim is bound to a `local` volume, which applies `fsGroup` where kind's default local-path storage does not, so the read-back mode is the one the doc's `fsGroupChangePolicy` leaves: with `Always` in its place the check fails on a key file at mode 660.
 
-Then, in two more namespaces under the same two identities, it installs the Helm chart in `charts/alcove` ([DEPLOYMENT.md](DEPLOYMENT.md#installing-with-helm)) in the order that section gives: installed suspended, provisioned by an upgrade, and upgraded back to the CronJob.
+Then, in two more namespaces under the same two identities, it installs the Helm chart in `charts/alcove` ([RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#installing-with-helm)) in the order that section gives: installed suspended, provisioned by an upgrade, and upgraded back to the CronJob.
 It runs one exchange from the provisioning Job and two from the CronJob, the second after a `helm upgrade` that changes the schedule, and reads the key file's digest before and after that upgrade: an upgrade that replaced the rotated key file fails the check, and so does a run after it that did not rotate it.
 It then runs `helm uninstall`, checks that the key claim is the same object with the same key file, and reinstalls, checking that the release takes the claim back.
 The digests are compared in the check and never printed.
 
 Last, in each chart namespace, it runs `alcove signing fingerprint` on a signing identity held in a Secret, twice, under the chart's pod settings: once with the Secret mounted directly at `defaultMode: 0600`, and once as the chart mounts it with `signing.identitySecret` set.
-It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing key](DEPLOYMENT.md#mounting-the-signing-key)).
+It reads the mode from the CLI's permission warning in each log, and fails unless the direct mount is reported at `0640` and the chart's copy draws no warning ([Mounting the signing key](RUNNING_THE_CONTAINER.md#mounting-the-signing-key)).
 
 Those four passes, each in a namespace of its own, run at the same time on the one cluster, and each output line of a pass is prefixed with its namespace.
 A failing pass prints its namespace's diagnostics and the others run to their end; the check then fails, naming every pass that failed.
 
-`scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in DEPLOYMENT.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
+`scripts/helm-chart.test.mjs` renders the chart's defaults with `helm template` and holds them to the manifests in RUNNING_THE_CONTAINER.md, field for field apart from labels, along with `helm lint --strict` and each value's effect.
 It also packages the chart as the release workflow does and pushes it to a registry it runs on loopback, checking the file name, the `Digest:` line `helm push` prints, and the rule the release depends on: the same bytes and the same modification time give one digest, and a byte-identical copy with another time gives another.
 Without `helm` on the host its rendering legs skip and say so; `static_checks.yaml` installs the version `.github/actions/setup-helm` pins, so a change to the manifests alone is held to the chart there.
 
 The `kubernetes_example` job of `image_smoke.yaml` runs it against the default image the smoke job built, once per Kubernetes version in the job's matrix, each a kind node image pinned by digest.
-`scripts/kubernetes-example-check.test.mjs` holds the versions in the matrix and the Kubernetes rows of the table in [DEPLOYMENT.md](DEPLOYMENT.md#versions-tested) to the same list.
-It is in the workflow's path filter, while `docs/DEPLOYMENT.md` is not: a change to the manifests alone runs `scripts/kubernetes-example-check.test.mjs`, which holds the batch settings the prose states, and the cluster check at the next image change or weekly run, so run it locally after editing them.
+`scripts/kubernetes-example-check.test.mjs` holds the versions in the matrix and the Kubernetes rows of the table in [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#versions-tested) to the same list.
+It is in the workflow's path filter, while `docs/RUNNING_THE_CONTAINER.md` is not: a change to the manifests alone runs `scripts/kubernetes-example-check.test.mjs`, which holds the batch settings the prose states, and the cluster check at the next image change or weekly run, so run it locally after editing them.
 
 A local run needs Docker, `kind`, `kubectl`, and `helm`; it creates a cluster named `alcove-k8s-check` and deletes it at the end:
 

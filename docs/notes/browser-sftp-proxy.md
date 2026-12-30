@@ -141,7 +141,7 @@ What the operator chooses for themselves -- which proxy, one run by another orga
   - The upgrade route would sit behind the [browser-CSRF gate](../spec/SERVER_JOB_API.md#browser-csrf-gate) the job routes have, so a page the operator visits cannot open a WebSocket to the loopback port.
     The server bounds the pre-upgrade handshake (`hardenUpgradeSurface`, `packages/websocket-service/src/standaloneUpgradeBounds.ts`) but serves no WebSocket route.
   - It adds no egress beyond the same SFTP server
-    ([DEPLOYMENT.md](../DEPLOYMENT.md#restricting-the-containers-outbound-network-access)), and serves only the console, which already runs SFTP natively.
+    ([RUNNING_THE_CONTAINER.md](../RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access)), and serves only the console, which already runs SFTP natively.
 - **A hosted service the project runs.**
   - It is the only shape that lets a hosted-app party use SFTP with nothing to deploy.
   - It puts the project in the path of every browser SFTP exchange: client addresses, which SFTP server each party uses, timing and volume.

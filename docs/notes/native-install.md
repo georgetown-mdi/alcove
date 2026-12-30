@@ -44,7 +44,7 @@ Nothing in the tree is specific to Alpine Linux.
 | Installs `samba-client` for `alcove doctor probe` | `Dockerfile`; `apps/cli/src/doctor/probe.ts` | None ([doctor probe](#doctor-probe-without-smbclient)) |
 | Runs as an unprivileged user; `/app` is root-owned so the process cannot rewrite its own code; only `/work`, `/run/alcove` and the home folder `/home/node` are writable | `Dockerfile` | Program files are read-only only under a per-machine install ([measured](#what-a-windows-11-desktop-showed-measured)) |
 | Sees only what is mounted | `docs/CONSOLE.md` | Sees everything the operator's account can |
-| Runs in a network namespace the host can close (`--network none`) or allowlist | `docs/DEPLOYMENT.md`, Restricting the container's outbound network access | A firewall rule by program path, set by the host's administrator. It does not govern a network share ([measured](#what-a-windows-11-desktop-showed-measured)) |
+| Runs in a network namespace the host can close (`--network none`) or allowlist | `docs/RUNNING_THE_CONTAINER.md`, Restricting the container's outbound network access | A firewall rule by program path, set by the host's administrator. It does not govern a network share ([measured](#what-a-windows-11-desktop-showed-measured)) |
 | Has a `-fips` variant on a validated module | `Dockerfile.fips`; `docs/RELEASES.md` | None. The native install is a non-FIPS artifact and makes the default image's claim: it embeds no validated cryptographic module |
 | Is signed with Cosign and has a build provenance attestation | `docs/VERIFYING_A_RELEASE.md` | A build provenance attestation on the release asset, as the hosted web manifest has, plus an Authenticode signature ([Signing, distribution and updates](#signing-distribution-and-updates)) |
 
@@ -334,7 +334,7 @@ All of it is built. On 2026-12-25 the folder dialog opened in front of Microsoft
 
 Every install instruction names the container image first, as the recommended default.
 The native install appears after it, for a Windows computer with no container engine, with a link to its page.
-That covers the README, [DEPLOYMENT.md](../DEPLOYMENT.md), [CLI.md](../CLI.md) and [CONSOLE.md](../CONSOLE.md).
+That covers the README, [RUNNING_THE_CONTAINER.md](../RUNNING_THE_CONTAINER.md), [CLI.md](../CLI.md) and [CONSOLE.md](../CONSOLE.md).
 
 ### The native page
 

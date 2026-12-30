@@ -78,7 +78,7 @@ Run the one for the registry you pulled from. The other registry's command verif
 
 If a firewall limits what this computer can reach, send your network team [Network and firewall requirements](../../docs/NETWORK_REQUIREMENTS.md).
 
-More detail: [Which account the image runs as, and what each engine needs](../../docs/DEPLOYMENT.md#the-user-the-image-runs-as).
+More detail: [Which account the image runs as, and what each engine needs](../../docs/RUNNING_THE_CONTAINER.md#the-user-the-image-runs-as).
 
 ## The command form
 

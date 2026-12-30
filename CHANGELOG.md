@@ -20,7 +20,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 
 - `alcove config show` prints each setting of a configuration with its value, where the value comes from, and any problem, and a `--json` form for a program. See `docs/CLI.md`.
 - A linkage field of type `common_id` (Common ID) matches on an ID number both partners hold. A column named `Common ID`, `CIN`, or `Medicaid ID` gets the type, and is picked as your record identifier only when it is the file's only ID column and no key matches on it. See `docs/EXCHANGE_REFERENCE.md`.
-- Alcove builds on a FIPS base image your agency has approved, such as Amazon Linux 2023 or Red Hat UBI, with one `docker build` command, and names that base's module at every start. See `docs/DEPLOYMENT.md`.
+- Alcove builds on a FIPS base image your agency has approved, such as Amazon Linux 2023 or Red Hat UBI, with one `docker build` command, and names that base's module at every start. See `docs/RUNNING_THE_CONTAINER.md`.
 - `alcove check` reports, before a run, each file or folder a configuration names that this machine cannot use, with the setting and what to do, and a `--json` form for a program. See `docs/CLI.md`.
 - The web app creates and accepts an SFTP invitation that uses separate folders, or whose inviter keeps the exchange files, and saves the exchange as recurring. It imports an `alcove.yaml` with either setting to run here. See `docs/WEB_APP.md`.
 - Preview: a Windows installer for Alcove without a container, with the `alcove` command and the console. The release's notes say whether it has the installer. It is not signed, so Windows warns you when you install it. The container image stays the recommended default. See `docs/NATIVE_INSTALL.md`.
@@ -71,7 +71,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - The web app signs exchange receipts, recurring runs included, with a signing identity it makes or loads from a command line identity file. See `docs/WEB_APP.md`.
 - In exchanges that sign receipts, a partner's signing identity is pinned, and a changed one stops the run before any of your data is sent until you check it with your partner and trust it. See `docs/CLI.md`.
 - The console accepts SFTP and shared-folder invitations as well as WebRTC ones, and its launchers run the exchange it set up from cron or Task Scheduler. See `docs/CONSOLE.md`.
-- The CLI runs on Kubernetes, with a signed Helm chart published with each release, and can keep the shared secret in Vault or OpenBao in place of a key file. See `docs/DEPLOYMENT.md`.
+- The CLI runs on Kubernetes, with a signed Helm chart published with each release, and can keep the shared secret in Vault or OpenBao in place of a key file. See `docs/RUNNING_THE_CONTAINER.md`.
 
 ### Changed
 
@@ -107,7 +107,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Changed
 
 - BREAKING: the product is renamed Alcove, from psilink: the command is `alcove`, not `psi-link`, and the container image moves from `docker.io/vdorie/psi-link`, which takes no new release, to `ghcr.io/georgetown-mdi/alcove` and `docker.io/gumdi/alcove`. See `docs/notes/rename-to-alcove.md`.
-- BREAKING: the container image runs unprivileged as uid 1000 instead of root. A bind-mounted working directory must be writable by uid 1000: run the container as your own account with `--user`, or `chown -R 1000:1000` the directory. See `docs/DEPLOYMENT.md`.
+- BREAKING: the container image runs unprivileged as uid 1000 instead of root. A bind-mounted working directory must be writable by uid 1000: run the container as your own account with `--user`, or `chown -R 1000:1000` the directory. See `docs/RUNNING_THE_CONTAINER.md`.
 - BREAKING: the exchange record format starts at version 1 in this release, so the web app does not read a record an earlier hosted build wrote. A recurring exchange whose accounting of disclosures an earlier build stored says so on its page: download the stored records, then start a fresh accounting so its runs file their records again. See `docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md`.
 - BREAKING: the web app opens on the browser's recurring exchanges once one exists and on the quick path otherwise, and the legacy web interface is removed. See `docs/WEB_APP.md`.
 

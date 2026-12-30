@@ -291,7 +291,8 @@ RUN --mount=type=bind,source=support/fips-base/read-module.sh,target=/tmp/read-m
 # The account both roles run as, created rather than inherited: Amazon Linux
 # 2023 carries no `node` account, the runtime here coming from the official
 # tarball rather than from a package, so the uid and gid the default image gets
-# from node:26-alpine are made by hand at the same 1000:1000 docs/DEPLOYMENT.md
+# from node:26-alpine are made by hand at the same 1000:1000
+# docs/RUNNING_THE_CONTAINER.md
 # tells an operator to chown a bind mount to.
 RUN groupadd --gid 1000 node && useradd --uid 1000 --gid node --create-home --home-dir /home/node node
 

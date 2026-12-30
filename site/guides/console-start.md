@@ -226,4 +226,4 @@ Mount the folder first. Then add it as a [shared folder](#your-working-folder), 
 
 :::
 
-More detail: [Check a folder before the console uses it](../../docs/DEPLOYMENT.md#the-user-the-image-runs-as).
+More detail: [Check a folder before the console uses it](../../docs/RUNNING_THE_CONTAINER.md#the-user-the-image-runs-as).

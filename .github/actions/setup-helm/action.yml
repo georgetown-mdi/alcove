@@ -1,6 +1,7 @@
 # Installs the one Helm version CI renders and installs charts/alcove with:
 # static_checks.yaml, where scripts/helm-chart.test.mjs renders the chart
-# against the manifests docs/DEPLOYMENT.md prints, and image_smoke.yaml's
+# against the manifests
+# docs/RUNNING_THE_CONTAINER.md prints, and image_smoke.yaml's
 # kubernetes_example job, which installs it on a kind cluster.
 #
 # Pinned with its checksum, which no update tool moves: bump both by hand,

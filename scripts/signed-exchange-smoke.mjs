@@ -36,7 +36,8 @@ const EXCHANGE_TIMEOUT_SECONDS = 300;
 /** A header and the ten records the two synthetic inputs share. */
 const RESULT_LINES = 11;
 
-// The settings docs/DEPLOYMENT.md gives a container, with /tmp its one scratch
+// The settings docs/RUNNING_THE_CONTAINER.md gives a container, with /tmp its
+// one scratch
 // mount.
 const HARDENED = [
   "--read-only",
@@ -110,7 +111,7 @@ async function signedExchange(session, image) {
   }));
 
   // A new volume belongs to root and the image runs as uid 1000: this is the
-  // chown docs/DEPLOYMENT.md asks of a Linux operator.
+  // chown docs/RUNNING_THE_CONTAINER.md asks of a Linux operator.
   const owned = [
     drop,
     ...parties.flatMap(({ work, signing }) => [work, signing]),

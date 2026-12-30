@@ -18,8 +18,8 @@ import { parse, parseAllDocuments } from "yaml";
 import { exampleManifests } from "./kubernetes-example-check.mjs";
 import { startRegistry } from "./lib/ociRegistry.mjs";
 
-// The Helm chart in charts/alcove against the manifests docs/DEPLOYMENT.md
-// prints: its defaults, given the values that fill the doc's placeholders,
+// The Helm chart in charts/alcove against the manifests
+// docs/RUNNING_THE_CONTAINER.md prints: its defaults, given the values that fill the doc's placeholders,
 // render the doc's objects field for field, labels and annotations aside.
 //
 // It needs `helm`. Without it every rendering leg is skipped and says so --
@@ -86,7 +86,7 @@ const podOf = (object) =>
     : object.spec.template.spec;
 
 const docObjects = parseAllDocuments(
-  exampleManifests(read("docs/DEPLOYMENT.md")),
+  exampleManifests(read("docs/RUNNING_THE_CONTAINER.md")),
   YAML_AS_KUBERNETES_READS_IT,
 ).map((document) => document.toJS());
 const docImage = find(docObjects, "CronJob").spec.jobTemplate.spec.template.spec
@@ -118,7 +118,7 @@ describe("the chart's version", () => {
   });
 });
 
-describe(`the chart against docs/DEPLOYMENT.md${HELM_NOTE}`, () => {
+describe(`the chart against docs/RUNNING_THE_CONTAINER.md${HELM_NOTE}`, () => {
   withHelm("passes helm lint --strict", () => {
     const result = helm(["lint", "--strict"], docValues);
     expect(result.status, result.stdout + result.stderr).toBe(0);

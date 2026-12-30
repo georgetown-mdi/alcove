@@ -3,7 +3,8 @@
 #   docker build --build-arg BASE_IMAGE=<your base image> -t alcove:fips support/fips-base
 # `podman build` takes the same arguments.
 # The base needs a glibc userland, dnf or microdnf, and its vendor's FIPS
-# provider at /usr/lib64/ossl-modules/fips.so. docs/DEPLOYMENT.md, "Building on
+# provider at /usr/lib64/ossl-modules/fips.so.
+# docs/RUNNING_THE_CONTAINER.md, "Building on
 # your agency's FIPS base image", is the guide.
 
 # Required. The default is a name no registry can serve, so a build that leaves

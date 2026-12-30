@@ -33,7 +33,7 @@ or when you need the provider measurements behind a FIPS claim.
 | Nothing to send IT when a network problem turns out to be theirs | [what to ask IT for](windows-network-filedrop/troubleshooting.md#what-to-ask-your-it-department-for) |
 | A Windows PC with no PowerShell, or with policy blocking it | [which version to run](windows-network-filedrop/README.md#which-version-to-run) |
 | Deciding which account to give a Docker CIFS volume, and what happens to its password | [passwords](windows-network-filedrop/passwords.md) |
-| Running Alcove on your agency's own FIPS base image | [Building on your agency's FIPS base image](../docs/DEPLOYMENT.md#building-on-your-agencys-fips-base-image) |
+| Running Alcove on your agency's own FIPS base image | [Building on your agency's FIPS base image](../docs/RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image) |
 | Which OpenSSL FIPS provider algorithms an Alcove container base actually serves | [fips-probe](fips-probe/README.md) |
 
 ## Each guide
@@ -67,7 +67,7 @@ produced are recorded in
 
 [`fips-base/`](fips-base/Dockerfile) builds Alcove on a FIPS base image your
 agency has approved. The guide is
-[DEPLOYMENT.md](../docs/DEPLOYMENT.md#building-on-your-agencys-fips-base-image),
+[RUNNING_THE_CONTAINER.md](../docs/RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image),
 and `fips_base_image.yaml` runs the build in CI.
 
 ## Maintainer notes

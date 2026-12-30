@@ -114,6 +114,6 @@ The other limits stand, and so does the refusal of a name the terms do not state
 - [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#keeping-the-signing-identity-out-of-a-shared-folder) - when the console makes no key, when it warns, and what the comparison sees
 - [CONSOLE.md](../CONSOLE.md#signing-a-receipt-and-noting-where-the-result-is-filed) - what the operator meets, and the steps that resolve it
 - [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#where-the-identity-is-the-consoles-option) - the location option: the locator, its resolution, and what a picked location is read rather than created
-- [DEPLOYMENT.md](../DEPLOYMENT.md#mounting-the-signing-key) - the CLI's own mounts for the identity, read-only after creation
+- [RUNNING_THE_CONTAINER.md](../RUNNING_THE_CONTAINER.md#mounting-the-signing-key) - the CLI's own mounts for the identity, read-only after creation
 - [signing-identity-custody.md](signing-identity-custody.md) - the CLI's posture, whose default location the console takes
 - [SERVER_JOB_HANDOFF.md](../spec/SERVER_JOB_HANDOFF.md#the-signing-identity) - the bound party name the fingerprint response holds, how it is read, and when it is absent
