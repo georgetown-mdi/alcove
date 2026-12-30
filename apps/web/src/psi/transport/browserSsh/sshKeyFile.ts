@@ -125,8 +125,9 @@ function ed25519Key(
   };
 }
 
-/** An elliptic-curve key. WebCrypto refuses a point that is not the private
- * number's, so an uncompressed one goes into the import too. */
+/** An elliptic-curve key. An uncompressed point goes into the import too, where
+ * WebCrypto can refuse one that is not the private number's; not every
+ * browser's does. */
 function ecdsaKey(
   kind: KeyFileKind,
   privateNumber: Uint8Array,
@@ -545,10 +546,10 @@ async function importPrivateKey(
       extractable,
       ["sign"],
     );
-  } catch (error) {
-    throw (error as Partial<DOMException>).name === "NotSupportedError"
-      ? new BrowserSshKeyFileError("unsupported-kind", sshName)
-      : damaged();
+  } catch (cause) {
+    throw (cause as Partial<DOMException>).name === "NotSupportedError"
+      ? new BrowserSshKeyFileError("unsupported-kind", sshName, { cause })
+      : new BrowserSshKeyFileError("not-imported", undefined, { cause });
   }
 }
 

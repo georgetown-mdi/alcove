@@ -149,6 +149,19 @@ describe("a sign-in with the person's own key file", () => {
     );
   });
 
+  test("is refused with the RSA signature to check where it signed one", () => {
+    expect(
+      new BrowserSshAuthenticationRefusedError("ana", "key-file", true).message,
+    ).toBe(
+      "The SFTP server refused the key for user ana. Before you run the " +
+        "exchange again, check the username and that you chose the right key " +
+        "file. If both are right, ask the server's administrator to check that " +
+        "the account accepts this key and that the server accepts RSA " +
+        "signatures with SHA-512 (rsa-sha2-512). Repeated failed sign-ins can " +
+        "lock the account.",
+    );
+  });
+
   test("is what a server that takes no password is answered with", () => {
     const { message } = new BrowserSshPasswordNotOfferedError("ana");
     expect(message).toMatch(/Choose a private key file to sign in with/);

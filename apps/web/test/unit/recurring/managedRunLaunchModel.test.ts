@@ -1438,6 +1438,15 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
         "The SFTP server refused the key for user ana.",
       ],
       [
+        "a refused key file that signed as rsa-sha2-512",
+        new BrowserSshAuthenticationRefusedError("ana", "key-file", true),
+        "The SFTP server refused the key for user ana.",
+        "Before the next run, give the right key or password under SFTP " +
+          "sign-in (choose Replace if one is saved), or ask the server's " +
+          "administrator to check that the account accepts it and that the " +
+          "server accepts RSA signatures with SHA-512 (rsa-sha2-512).",
+      ],
+      [
         "a refused password",
         new BrowserSshPasswordRefusedError("ana"),
         "The SFTP server refused the password for user ana.",

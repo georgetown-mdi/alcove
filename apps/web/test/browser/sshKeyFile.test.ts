@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 
 import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTransport";
+import { BrowserSshAuthenticationRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { connectBrowserSsh } from "@psi/transport/browserSsh/browserSshClient";
 import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
 
@@ -58,8 +59,13 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function startTarget(): Promise<SshTarget> {
-  const target = await commands.startSshTarget({ origin: location.origin });
+async function startTarget(
+  extraDirectives: ReadonlyArray<string> = [],
+): Promise<SshTarget> {
+  const target = await commands.startSshTarget({
+    origin: location.origin,
+    extraDirectives,
+  });
   cleanups.push(() => commands.stopSshTarget(target.id));
   return target;
 }
@@ -98,6 +104,22 @@ sshTest.for([
       onHostKey: () => true,
     });
     await session.close();
+    expect(signatures).toBe(1);
+  },
+);
+
+sshTest(
+  "tries an sshd that takes only rsa-sha2-256 once, and names rsa-sha2-512 in the refusal",
+  async () => {
+    const target = await startTarget(["PubkeyAcceptedAlgorithms rsa-sha2-256"]);
+    const error = await connectBrowserSsh({
+      relayUrl: target.relayUrl,
+      username: target.username,
+      key: await authorizedFileKey(target, { kind: "rsa" }),
+      onHostKey: () => true,
+    }).catch((reason: unknown) => reason);
+    expect(error).toBeInstanceOf(BrowserSshAuthenticationRefusedError);
+    expect((error as Error).message).toContain("rsa-sha2-512");
     expect(signatures).toBe(1);
   },
 );
@@ -251,8 +273,10 @@ keyFileTest(
       const error = await read(text, passphrase);
       expect(error).toMatchObject({ name: "BrowserSshKeyFileError", refusal });
       const { message, stack, cause } = error as Error;
-      expect(cause).toBeUndefined();
-      const said = `${message} ${stack} ${JSON.stringify(error)}`;
+      if (refusal === "not-imported")
+        expect(cause).toMatchObject({ name: "DataError" });
+      else expect(cause).toBeUndefined();
+      const said = `${message} ${stack} ${String(cause)} ${JSON.stringify(error)}`;
       if (passphrase !== undefined) expect(said).not.toContain(passphrase);
       const characters = text.replace(/-----[^-]+-----|\s/g, "");
       for (let at = 0; at + 12 <= characters.length; at += 1)

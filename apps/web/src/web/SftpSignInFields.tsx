@@ -16,6 +16,7 @@ import { BrowserSshKeyFileError } from "@psi/transport/browserSsh/browserSshErro
 import { BusyButton } from "@components/BusyButton";
 import { focusNotMovedFrom } from "@components/focusWhenGone";
 import styles from "@styles/app.module.css";
+import { whenDiagnostic } from "@utils/diagnostics";
 
 import { emptySftpSignIn } from "@exchange/sftpSignIn";
 
@@ -133,7 +134,9 @@ function KeyFileField({
       onChange({ method: "key-file", keyFile: { name: file.name, key } });
     } catch (caught) {
       if (signal.aborted) return;
-      const { message } = caught as Error;
+      const { message, cause } = caught as Error;
+      if (cause !== undefined)
+        whenDiagnostic(() => console.error("key file refused:", cause));
       const refused =
         caught instanceof BrowserSshKeyFileError ? caught.refusal : undefined;
       if (typed === undefined && refused === "passphrase-needed")

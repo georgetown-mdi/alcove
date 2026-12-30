@@ -131,16 +131,22 @@ export const SIGN_IN_KEY_STEP =
   "browser's key: repeated failed sign-ins can lock the account.";
 
 /** The step after a sign-in with the person's own key file that did not
- * succeed. */
-const KEY_FILE_STEP =
+ * succeed; `alsoCheck` is a further thing for the administrator to check. */
+const keyFileStep = (alsoCheck = "") =>
   "Before you run the exchange again, check the username and that you chose " +
   "the right key file. If both are right, ask the server's administrator to " +
-  "check that the account accepts this key. Repeated failed sign-ins can " +
-  "lock the account.";
+  `check that the account accepts this key${alsoCheck}. Repeated failed ` +
+  "sign-ins can lock the account.";
+
+/** What a server's administrator checks where it refused an RSA key's
+ * rsa-sha2-512 signature: a server can refuse the algorithm, for a good key,
+ * with the same answer. */
+export const RSA_SHA512_CHECK =
+  "that the server accepts RSA signatures with SHA-512 (rsa-sha2-512)";
 
 const SIGN_IN_KEY_STEPS: Readonly<Record<BrowserSshSignInKey, string>> = {
   key: SIGN_IN_KEY_STEP,
-  "key-file": KEY_FILE_STEP,
+  "key-file": keyFileStep(),
 };
 
 /** A sign-in that did not succeed: what happened, then the step. */
@@ -167,19 +173,28 @@ export abstract class BrowserSshSignInFailedError extends Error {
 }
 
 /** The server refused the client's key, tagged with the
- * `sftp-sign-in-refused` cause its message states before the step. */
+ * `sftp-sign-in-refused` cause its message states before the step. Where
+ * `signedRsaSha512`, a key file's RSA key signed as rsa-sha2-512, and the step
+ * names that algorithm too. */
 export class BrowserSshAuthenticationRefusedError extends BrowserSshSignInFailedError {
   override readonly name = "BrowserSshAuthenticationRefusedError";
   constructor(
     username: string,
     readonly credential: BrowserSshSignInKey = "key",
+    readonly signedRsaSha512 = false,
   ) {
     const cause: FailureCause = {
       kind: "sftp-sign-in-refused",
       username,
       credential: "key",
     };
-    super(username, failureCauseSentence(cause), SIGN_IN_KEY_STEPS[credential]);
+    super(
+      username,
+      failureCauseSentence(cause),
+      signedRsaSha512
+        ? keyFileStep(` and ${RSA_SHA512_CHECK}`)
+        : SIGN_IN_KEY_STEPS[credential],
+    );
     markFailureCause(this, cause);
   }
 }
@@ -341,6 +356,7 @@ export type BrowserSshKeyFileRefusal =
   | "too-many-rounds"
   | "passphrase-needed"
   | "passphrase-wrong"
+  | "not-imported"
   | "damaged";
 
 /**
@@ -419,6 +435,10 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
     "This key file needs its passphrase. Enter it, then choose Open key file.",
   "passphrase-wrong": () =>
     "The passphrase does not open this key file. Check it and enter it again.",
+  "not-imported": () =>
+    "This browser could not use the key in this file, which may be damaged. " +
+    "Ask whoever gave you the file for another copy, or try another " +
+    "browser.",
   damaged: () =>
     "This key file is damaged or incomplete. Choose another copy of it.",
 };
@@ -426,7 +446,8 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
 /**
  * A private key file was refused before anything was sent. The message has
  * nothing of the file or the passphrase: `algorithm` is a name of this module's
- * own, empty where the file states an identifier it has none for.
+ * own, empty where the file states an identifier it has none for. Where the
+ * browser refused to import the key, its error is the `cause` link.
  */
 export class BrowserSshKeyFileError extends Error {
   override readonly name = "BrowserSshKeyFileError";
@@ -434,22 +455,29 @@ export class BrowserSshKeyFileError extends Error {
   constructor(
     refusal: "unsupported-kind" | "unsupported-cipher",
     identifier: string,
+    options?: ErrorOptions,
+  );
+  constructor(
+    refusal: "not-imported",
+    identifier: undefined,
+    options: ErrorOptions,
   );
   constructor(
     refusal: Exclude<
       BrowserSshKeyFileRefusal,
-      "unsupported-kind" | "unsupported-cipher"
+      "unsupported-kind" | "unsupported-cipher" | "not-imported"
     >,
   );
   constructor(
     readonly refusal: BrowserSshKeyFileRefusal,
     identifier = "",
+    options?: ErrorOptions,
   ) {
     const [algorithm = ""] =
       Object.entries(KEY_FILE_ALGORITHM_NAMES).find(([, identifiers]) =>
         identifiers.includes(identifier),
       ) ?? [];
-    super(KEY_FILE_REFUSAL_WORDS[refusal](algorithm));
+    super(KEY_FILE_REFUSAL_WORDS[refusal](algorithm), options);
     this.algorithm = algorithm;
   }
 }

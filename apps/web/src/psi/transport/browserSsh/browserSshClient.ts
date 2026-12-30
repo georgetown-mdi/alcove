@@ -240,7 +240,11 @@ function signInRefusal(
 ): Error {
   const kind = signInCredentialKind(credential);
   if (kind !== "password")
-    return new BrowserSshAuthenticationRefusedError(username, kind);
+    return new BrowserSshAuthenticationRefusedError(
+      username,
+      kind,
+      credential.key instanceof KeyFileKeyPair && credential.key.kind === "rsa",
+    );
   return session.methodsServerOffered?.includes("password") === false
     ? new BrowserSshPasswordNotOfferedError(username)
     : new BrowserSshPasswordRefusedError(username);

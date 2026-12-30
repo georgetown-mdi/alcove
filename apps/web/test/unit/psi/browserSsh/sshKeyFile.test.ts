@@ -215,6 +215,7 @@ describe("refusals", () => {
         "too-many-rounds": "Ask whoever gave you the file for one",
         "passphrase-needed": "choose Open key file",
         "passphrase-wrong": "enter it again",
+        "not-imported": "Ask whoever gave you the file for another copy",
         damaged: "another copy",
       };
       const refused = await refusedKeyFiles(makeSshKeyFile);
@@ -225,6 +226,23 @@ describe("refusals", () => {
           nextStep[refusal as keyof typeof nextStep],
         );
       }
+    },
+  );
+
+  toolTest.for(["ecdsa-p256", "ed25519", "rsa"] as const)(
+    "a whole %s file whose key WebCrypto refuses to import is not called damaged, and keeps the cause",
+    async (kind) => {
+      const { text } = makeSshKeyFile({ kind });
+      const cause = new DOMException("no reason", "DataError");
+      vi.spyOn(crypto.subtle, "importKey").mockRejectedValue(cause);
+      const error = await refusalOf(read(text));
+      expect(error.refusal).toBe("not-imported");
+      expect(error.message).toBe(
+        "This browser could not use the key in this file, which may be " +
+          "damaged. Ask whoever gave you the file for another copy, or try " +
+          "another browser.",
+      );
+      expect(error.cause).toBe(cause);
     },
   );
 
