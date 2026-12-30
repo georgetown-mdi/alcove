@@ -19,11 +19,13 @@ export const HOST_KEY_CONFIRM_TITLE = "Trust this SFTP server's key?";
 
 /**
  * What trusting the key does for a one-off run, whose page keeps the key in
- * memory for that invitation (`ConfirmedHostKeyMemory`).
+ * memory for that invitation (`ConfirmedHostKeyMemory`), and which a save of the
+ * completed exchange stores with it.
  */
 export const HOST_KEY_TRUST_EFFECT =
   "Trusting it lets this exchange sign in to the server. Alcove keeps the " +
-  "key for this invitation until you close this page, and does not save it.";
+  "key for this invitation until you close this page, and saves it only if " +
+  "you save the exchange to run again.";
 
 /**
  * What trusting the key does for a recurring exchange, which stores it with

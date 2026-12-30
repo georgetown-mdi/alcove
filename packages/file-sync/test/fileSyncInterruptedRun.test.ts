@@ -341,6 +341,107 @@ describe("delete mode, beside files that are not the partner's", () => {
   });
 });
 
+// The folder's writer decides how many files there are, and what a delete
+// finds. 100 ms is the wait for the partner here, so 200 ms is the bound in
+// delete mode.
+describe("a clearing that outlasts its bound fails, whatever is in the folder", () => {
+  const BOUND = { inactivityTimeoutMs: 100 };
+  const TOO_LONG = /took longer than 1 second, so this run stopped/;
+  const MANY = Array.from({ length: 600 }, (_, index) => index + 100);
+  const placeAll = (files: Files, wanted: string[]) =>
+    wanted.forEach((name) => files.set(`${DIR}/${name}`, Buffer.from("x")));
+
+  test("a hello replaced before each delete", async () => {
+    const files: Files = new Map([
+      [`${DIR}/own-hello-1.json`, Buffer.from("x")],
+    ]);
+    let deletes = 0;
+    const second = await openParty(files, BOUND, undefined, {
+      deleteBehavior: "throw",
+      onDelete: (path) => {
+        files.delete(path);
+        placeAll(files, [`own-hello-${++deletes + 1}.json`]);
+      },
+    });
+    await expect(
+      second.conn.clearInterruptedRun({ id: "own", stopMessage: STOP }),
+    ).rejects.toThrow(TOO_LONG);
+    // One a poll, which is 5 ms.
+    expect(deletes).toBeLessThanOrEqual(41);
+  });
+
+  test("messages of the partner's to acknowledge in retain mode", async () => {
+    const files: Files = new Map();
+    placeAll(files, [
+      "own-hello-48.json",
+      "partner-own-hello-48-ack.json",
+      ...MANY.map((n) => `partner-20261229T000000-${n}-1.json`),
+    ]);
+    const second = await openParty(files, { ...RETAIN, ...BOUND }, undefined, {
+      writeDelayMs: 5,
+    });
+    await expect(
+      second.conn.clearInterruptedRun({ id: "own", stopMessage: STOP }),
+    ).rejects.toThrow(TOO_LONG);
+    const acks = names(files).filter((name) => name.startsWith("own-partner-"));
+    expect(acks.length).toBeGreaterThan(0);
+    // Each is a write and a rename of 5 ms.
+    expect(acks.length).toBeLessThanOrEqual(11);
+    expect(names(files).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  test.each([
+    ["the interrupted run's", "own"],
+    ["the partner's", "partner"],
+  ])("messages of %s to delete in delete mode", async (_, writer) => {
+    const files: Files = new Map();
+    placeAll(
+      files,
+      MANY.map((n) => `${writer}-${n}.json`),
+    );
+    const second = await openParty(files, BOUND, undefined, {
+      deleteDelayMs: 5,
+    });
+    const refused = expect(
+      second.conn.clearInterruptedRun({
+        id: "own",
+        partnerId: "partner",
+        stopMessage: STOP,
+      }),
+    ).rejects.toThrow(TOO_LONG);
+    if (writer === "partner") {
+      await until(() => files.has(`${DIR}/own-28.json`));
+      files.delete(`${DIR}/own-28.json`);
+    }
+    await refused;
+    const deleted = MANY.length - names(files).length;
+    expect(deleted).toBeGreaterThan(0);
+    expect(deleted).toBeLessThanOrEqual(41);
+  });
+});
+
+// A partner that joined deletes the waiting hello and leaves its own, which
+// names nobody, so a stranger's hello standing alone reads the same.
+test("in delete mode, with no partner recorded, the only other party with a hello is taken as the partner", async () => {
+  const files: Files = new Map();
+  for (const name of [
+    "third-hello-48.json",
+    "third-77.json",
+    "fourth-77.json",
+    "own-9.json",
+  ])
+    files.set(`${DIR}/${name}`, Buffer.from("x"));
+  const second = await openParty(files, { inactivityTimeoutMs: 40 });
+  const clearing = second.conn.clearInterruptedRun({
+    id: "own",
+    stopMessage: STOP,
+  });
+  await until(() => files.has(`${DIR}/own-28.json`));
+  files.delete(`${DIR}/own-28.json`);
+  expect(await clearing).toBe("partner-stopped");
+  expect(names(files)).toEqual(["fourth-77.json", "third-hello-48.json"]);
+});
+
 describe("what a close knows of its own files", () => {
   const waiting = async (files: Files, options: FileSyncOptions = {}) => {
     const party = await openParty(files, options);

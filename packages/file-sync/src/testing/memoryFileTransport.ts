@@ -79,6 +79,8 @@ export interface MockClientOptions {
   modifyTimes?: Map<string, number>;
   /** put() and rename() wait this long before acting. */
   writeDelayMs?: number;
+  /** delete() and safeDelete() wait this long before acting. */
+  deleteDelayMs?: number;
   /** put() never settles. */
   hangWrite?: boolean;
   /**
@@ -110,6 +112,7 @@ export function makeMockClient(opts: MockClientOptions = {}): {
     opts.safeDeleteBehavior ?? (deleteBehavior === "real" ? "real" : "noop");
   const createExclusiveBehavior = opts.createExclusiveBehavior ?? "real";
   const writeDelayMs = opts.writeDelayMs ?? 0;
+  const deleteDelayMs = opts.deleteDelayMs ?? 0;
   const log = (op: string) => opts.ops?.push(op);
   const baseName = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
   const delay = (ms: number) =>
@@ -120,6 +123,7 @@ export function makeMockClient(opts: MockClientOptions = {}): {
   const deleteFor =
     (behavior: MockBehavior) =>
     async (path: string): Promise<void> => {
+      if (deleteDelayMs > 0) await delay(deleteDelayMs);
       if (behavior === "throw")
         throw new Error("delete not supported on this transport");
       if (behavior === "real") files.delete(path);

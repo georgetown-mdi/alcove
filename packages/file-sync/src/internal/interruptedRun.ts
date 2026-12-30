@@ -7,6 +7,7 @@ import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessageHeader,
 } from "@alcove/connection/fileSyncFraming";
+import { TransportOperationStalledError } from "@alcove/errors/errors";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { v4 as uuidv4 } from "uuid";
 
@@ -55,12 +56,21 @@ export interface InterruptedRunDeps {
     timestampInFilename: boolean;
     writeWithoutRenaming?: boolean;
   };
-  /** Bounds the wait for the partner to read the stop message, and in delete
-   * mode again the wait for its files to go. */
+  /** Bounds the wait for the partner to read the stop message. The whole
+   * clearing is given this long in retain mode, and twice this in delete mode,
+   * where the rest is for this party's files and the partner's to go. */
   partnerReadMs: number;
   log: ReturnType<typeof getLoggerForVerbosity>;
   signal: AbortSignal;
   wait: (ms: number) => Promise<void>;
+}
+
+/** One clearing: `client` starts no operation once `deadline` has passed, and
+ * rejects instead. */
+interface Clearing extends InterruptedRunDeps {
+  deadline: number;
+  /** Deletes this party's own temporary file whatever the time. */
+  discardTemp: (path: string) => Promise<void>;
 }
 
 const stemOf = (name: string): string => name.slice(0, -".json".length);
@@ -88,21 +98,59 @@ export async function clearInterruptedRun(
   deps: InterruptedRunDeps,
   run: InterruptedRun,
 ): Promise<InterruptedRunOutcome> {
-  return deps.options.retainFiles
-    ? clearRetained(deps, run)
-    : clearDeleting(deps, run);
+  const { retainFiles } = deps.options;
+  const boundMs = deps.partnerReadMs * (retainFiles ? 1 : 2);
+  const deadline = Date.now() + boundMs;
+  const clearing: Clearing = {
+    ...deps,
+    deadline,
+    client: startingNothingAfter(deadline, deps.client, () => {
+      const seconds = Math.ceil(boundMs / 1000);
+      return new TransportOperationStalledError(
+        "Clearing the files an earlier run left in the exchange folder took " +
+          `longer than ${seconds} second${seconds === 1 ? "" : "s"}, so this ` +
+          "run stopped.",
+      );
+    }),
+    discardTemp: (path) => deps.client.safeDelete(path),
+  };
+  return retainFiles
+    ? clearRetained(clearing, run)
+    : clearDeleting(clearing, run);
 }
 
-const namesIn = async (
-  deps: InterruptedRunDeps,
-  path: string,
-): Promise<string[]> => {
+// Every loop of a clearing works through the client, so the check is here and
+// not in each: whoever writes the folder decides how many files there are.
+function startingNothingAfter(
+  deadline: number,
+  client: FileTransportClient,
+  passed: () => Error,
+): FileTransportClient {
+  return new Proxy(client, {
+    get(target, member) {
+      const operation: unknown = Reflect.get(target, member);
+      if (typeof operation !== "function") return operation;
+      return (...args: unknown[]): unknown =>
+        Date.now() >= deadline
+          ? Promise.reject(passed())
+          : Reflect.apply(operation, target, args);
+    },
+  });
+}
+
+// Until the next look at the folder, or `until` where that is sooner.
+const pause = (deps: Clearing, until = deps.deadline): Promise<void> =>
+  deps.wait(
+    Math.max(0, Math.min(deps.options.pollingFrequency, until - Date.now())),
+  );
+
+const namesIn = async (deps: Clearing, path: string): Promise<string[]> => {
   deps.signal.throwIfAborted();
   return (await deps.client.list(path)).map((file) => file.name);
 };
 
 async function publish(
-  deps: InterruptedRunDeps,
+  deps: Clearing,
   name: string,
   body: Buffer,
 ): Promise<void> {
@@ -117,13 +165,13 @@ async function publish(
     await write(tempPath);
     await renameOwnTemp(client, tempPath, finalPath, name);
   } catch (err) {
-    await client.safeDelete(tempPath);
+    await deps.discardTemp(tempPath);
     throw err;
   }
 }
 
 async function publishStop(
-  deps: InterruptedRunDeps,
+  deps: Clearing,
   run: InterruptedRun,
   seq: number,
 ): Promise<string> {
@@ -153,7 +201,7 @@ async function publishStop(
 // own writer, and every start-up scan then ignores it. A partner that answered
 // it is sent the stop message as the interrupted run's next message.
 async function clearRetained(
-  deps: InterruptedRunDeps,
+  deps: Clearing,
   run: InterruptedRun,
 ): Promise<InterruptedRunOutcome> {
   const own = await namesIn(deps, deps.outboundPath);
@@ -200,14 +248,13 @@ async function clearRetained(
 // written a message by then, so one is waited for. True once the partner read
 // the stop message, false where it did not within the bound.
 async function acknowledgeStoppedPartner(
-  deps: InterruptedRunDeps,
+  deps: Clearing,
   run: InterruptedRun,
   partnerId: string,
   stop: string,
 ): Promise<boolean> {
   const stopAck = ackMarkerName(partnerId, stemOf(stop));
   const own = new Set(await namesIn(deps, deps.outboundPath));
-  const until = Date.now() + deps.partnerReadMs;
   let read = false;
   do {
     const inbound = await namesIn(deps, deps.inboundPath);
@@ -220,8 +267,8 @@ async function acknowledgeStoppedPartner(
       own.add(ack);
     }
     if (read && messages.length > 0) return true;
-    await deps.wait(deps.options.pollingFrequency);
-  } while (Date.now() < until);
+    await pause(deps);
+  } while (Date.now() < deps.deadline);
   return read;
 }
 
@@ -229,10 +276,11 @@ async function acknowledgeStoppedPartner(
 // partner may be bound to the interrupted run, and only its read of the stop
 // message, which deletes the file, tells one that is from one that is not.
 async function clearDeleting(
-  deps: InterruptedRunDeps,
+  deps: Clearing,
   run: InterruptedRun,
 ): Promise<InterruptedRunOutcome> {
   const { client, outboundPath: path } = deps;
+  const readBy = Date.now() + deps.partnerReadMs;
   let listed = await namesIn(deps, path);
   let partnerId = run.partnerId ?? partnerNamedIn(listed, run.id);
   while (partnerId === undefined) {
@@ -248,6 +296,7 @@ async function clearDeleting(
       listed = await namesIn(deps, path);
       if (listed.includes(hello)) throw err;
       partnerId = partnerNamedIn(listed, run.id);
+      if (partnerId === undefined) await pause(deps);
     }
   }
 
@@ -255,35 +304,31 @@ async function clearDeleting(
     if (isMessageOf(name, run.id)) await deleteOwn(deps, name);
   const stop = await publishStop(deps, run, 0);
   let stopped = false;
+  const seen = new Set(listed);
   try {
-    const seen = new Set(listed);
-    const readBy = Date.now() + deps.partnerReadMs;
     while (!stopped && Date.now() < readBy) {
-      await deps.wait(deps.options.pollingFrequency);
+      await pause(deps, readBy);
       listed = await namesIn(deps, path);
       stopped = !listed.includes(stop);
       if (!stopped) listed.forEach((name) => seen.add(name));
       partnerId ??= partnerNamedIn(listed, run.id);
     }
-    if (stopped && partnerId !== undefined)
-      await drainStoppedPartner(deps, partnerId, listed, seen);
+    // The partner's run reads the hello and the lock before the stop message,
+    // so they go only once the wait for that read is over.
+    for (const name of await namesIn(deps, path))
+      if (isRunFile(name, run.id)) await deleteOwn(deps, name);
   } catch (err) {
-    const left = await client.list(path).catch(() => []);
-    for (const { name } of left)
-      if (isRunFile(name, run.id))
-        await client.safeDelete(joinFileSyncPath(path, name));
+    await sweepOwn(deps, run.id).catch(() => {});
     throw err;
   }
-  // The partner's run reads the hello and the lock before the stop message, so
-  // they go only once the wait for that read is over.
-  for (const name of await namesIn(deps, path))
-    if (isRunFile(name, run.id)) await deleteOwn(deps, name);
+  if (stopped && partnerId !== undefined)
+    await drainStoppedPartner(deps, partnerId, listed, seen);
   return stopped ? "partner-stopped" : "cleared";
 }
 
 // A delete that fails for any reason but the file being gone ends the clearing,
 // so that the run is not taken for cleared.
-async function deleteOwn(deps: InterruptedRunDeps, name: string) {
+async function deleteOwn(deps: Clearing, name: string) {
   try {
     await deps.client.delete(joinFileSyncPath(deps.outboundPath, name));
   } catch (err) {
@@ -291,9 +336,22 @@ async function deleteOwn(deps: InterruptedRunDeps, name: string) {
   }
 }
 
-// The partner of the run `id`, by the files in its folder: the other id of a
-// lock that names the run, else the one other writer of a hello or a joining
-// sentinel. Undefined where they name none, or more than one.
+// After a failure, so whatever this cannot delete is left. Not namesIn, which
+// refuses once the connection is closing.
+async function sweepOwn(
+  { client, outboundPath }: Clearing,
+  id: string,
+): Promise<void> {
+  for (const { name } of await client.list(outboundPath))
+    if (isRunFile(name, id))
+      await client.safeDelete(joinFileSyncPath(outboundPath, name));
+}
+
+// The other party of the run `id`, by the files in its folder: the other id of
+// a lock that names the run, else the one other writer of a hello or a joining
+// sentinel, which is taken for it unproved. A partner that joined deleted this
+// run's hello and left only its own, which names nobody. Undefined where the
+// files name none, or more than one.
 function partnerNamedIn(
   names: readonly string[],
   id: string,
@@ -319,14 +377,13 @@ function partnerNamedIn(
 // no run is left to read them. A hello first listed after it stopped is a new
 // run's.
 async function drainStoppedPartner(
-  deps: InterruptedRunDeps,
+  deps: Clearing,
   partnerId: string,
   first: string[],
   seenBefore: ReadonlySet<string>,
 ): Promise<void> {
-  const until = Date.now() + deps.partnerReadMs;
   let listed = first;
-  while (Date.now() < until) {
+  for (;;) {
     const left = listed.filter(
       (name) =>
         isRunFile(name, partnerId) &&
@@ -337,7 +394,8 @@ async function drainStoppedPartner(
     for (const name of left)
       if (isMessageOf(name, partnerId))
         await deps.client.safeDelete(joinFileSyncPath(deps.inboundPath, name));
-    await deps.wait(deps.options.pollingFrequency);
+    await pause(deps);
+    if (Date.now() >= deps.deadline) return;
     listed = await namesIn(deps, deps.inboundPath);
   }
 }
