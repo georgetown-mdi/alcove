@@ -87,6 +87,7 @@ export function ResumeInvitationOffer({
   sftpSignIn,
   onSftpSignInChange,
   onResume,
+  onExpired,
   onDiscard,
 }: {
   pending: PendingInvitation;
@@ -104,6 +105,8 @@ export function ResumeInvitationOffer({
     invitation: GeneratedInvitation,
     signer: BrowserSigningIdentity | undefined,
   ) => void;
+  /** Drop what was typed or opened for the invitation, which has expired. */
+  onExpired: () => void;
   onDiscard: () => void;
 }) {
   const headingId = useId();
@@ -160,6 +163,7 @@ export function ResumeInvitationOffer({
       onInvitationExpiry(expires, () => {
         clearPendingInvitation();
         setExpired(true);
+        onExpired();
       }),
     [expires],
   );
@@ -180,6 +184,7 @@ export function ResumeInvitationOffer({
       }
       if (outcome.kind === "expired") {
         setExpired(true);
+        onExpired();
         return;
       }
       if (outcome.kind === "not-loaded") {

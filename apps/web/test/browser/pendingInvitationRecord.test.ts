@@ -230,6 +230,7 @@ describe("the resume offer", () => {
         sftpSignIn: NO_SFTP_SIGN_IN,
         onSftpSignInChange: () => undefined,
         onResume: () => undefined,
+        onExpired: () => undefined,
         onDiscard: () => undefined,
       }),
     );
@@ -272,6 +273,7 @@ describe("the resume offer", () => {
         sftpSignIn: NO_SFTP_SIGN_IN,
         onSftpSignInChange: () => undefined,
         onResume: () => undefined,
+        onExpired: () => undefined,
         onDiscard: () => undefined,
       }),
     );
@@ -322,6 +324,7 @@ describe("the resume offer of an invitation created to sign", () => {
         sftpSignIn: NO_SFTP_SIGN_IN,
         onSftpSignInChange: () => undefined,
         onResume,
+        onExpired: () => undefined,
         onDiscard,
       }),
     );

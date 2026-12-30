@@ -520,6 +520,7 @@ export function WebInviterScreen() {
   const { resumeNotices, resumedRun } = useResumableInvitation({
     offered: true,
     invitation,
+    onResumed: dropSftpSignIn,
     record: {
       invitation: keepsPendingInvitation ? invitationMinted : undefined,
       context: {

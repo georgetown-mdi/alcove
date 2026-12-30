@@ -1196,7 +1196,9 @@ anywhere.
   derived from it (`sftpFieldsToKeep` in
   `apps/web/src/exchange/pendingInvitationSftp.ts`); an entry read back with
   any other member is removed. The offer asks for the password or the key file
-  again, and drops it when the invitation is discarded or left.
+  again, and drops it when the invitation is discarded or left, or expires
+  while it is offered. Resuming the invitation drops a password or key given at
+  the review step of a new one.
 - **The field.** It is a password input with `autocomplete="new-password"`, as
   the console's pasted credential field is, since the value is the SFTP
   server's password and never one the browser saved for this site. Whether a
@@ -1229,9 +1231,11 @@ retry (`SftpSignInFields`, `apps/web/src/web/`).
   The opened key is held where a typed
   password is (`SftpSignIn`, `apps/web/src/exchange/sftpSignIn.ts`), and is
   dropped where a password is: when the run completes or fails, when the person
-  starts over, and when an invitation is created that this tab does not run over
-  SFTP. Choosing another file, or the password, drops the
-  key at once and ends a read under way. The passphrase field is a password
+  starts over, when an invitation is created that this tab does not run over
+  SFTP, and at the moments
+  [the entry kept for a reload](#browser-sftp-run-password) states. Choosing
+  another file, or the password, drops the key at once and ends a read under
+  way. The passphrase field is a password
   input with `autocomplete="new-password"`, in a form that Enter submits;
   whether a browser offers to save the passphrase is not measured.
 - **After a saved run.** An exchange saved from a run with a key file signs in
