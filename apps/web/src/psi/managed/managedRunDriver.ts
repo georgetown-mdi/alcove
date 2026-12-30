@@ -1216,7 +1216,8 @@ async function appendDisclosure(
  * diagnostic log, and to the note the next visit reads
  * ({@link noteUnfiledDisclosure}) -- on the unbuilt-record arm as well, where the
  * accounting is short an entry with no record to retain. An exchange removed
- * while it ran raises neither, as on the completed path.
+ * while it ran gets no note, and where the run built a record no notice either,
+ * as on the completed path; the unbuilt-record notice is still raised.
  *
  * Both questions are asked of the failure's `cause` chain and both are guarded, so
  * a throwing accessor -- an error whose own chain raises while the library
