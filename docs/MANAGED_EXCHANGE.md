@@ -1992,7 +1992,8 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     folder or its file cannot be read, of a file you pick with **Choose your
     input file**. The file is read in your browser and not saved.
   - **Accept is offered only where your columns cover the new terms.** Otherwise
-    the page names each field with no column, and nothing is changed. This page
+    the page names each field with no column, and each column you send that the
+    file lacks, and nothing is changed. This page
     has no way to choose a column for a new field, even where your file has the
     data under a name Alcove does not recognize. Where the exchange names no
     columns of its own, each run takes them from your file, so first check that
@@ -2007,8 +2008,12 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   - **Your cleaning steps** follow the change: the steps of a field your partner
     dropped go, the steps of a field that stays are kept, and, where the
     exchange states its cleaning, a new field gets the built-in steps, with the
-    date format your file uses. Your columns, and which of them are sent, stay
-    as they are.
+    date format your file uses. Your columns, and which of them you chose to
+    send, stay as they are.
+  - **Whether your partner receives those columns** follows the terms: they are
+    sent only where the terms give your partner the result. Where the new terms
+    change that, the page names the columns your partner starts or stops
+    receiving, before you accept.
   - **Nothing is saved** where your file's columns or date format, or the
     exchange itself, changed between the check and **Accept**. The page says
     which.

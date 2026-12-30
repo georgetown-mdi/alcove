@@ -123,13 +123,37 @@ test("the question about a partner's changed terms opens on the change, before A
   await expectNoAxeViolations(dialog.element());
 });
 
-const COVERED = { acceptable: true, withoutColumn: [] };
+const COVERED = {
+  acceptable: true,
+  withoutColumn: [],
+  write: {},
+  before: {
+    linkageTerms: {
+      ...acceptorTerms,
+      output: { expectsOutput: true, shareWithPartner: false },
+    },
+    metadata: [
+      { name: "notes", type: "other", role: "payload", isPayload: true },
+    ],
+  },
+  get exchangeFile() {
+    return {
+      ...this.before,
+      linkageTerms: {
+        ...acceptorTerms,
+        output: { expectsOutput: true, shareWithPartner: true },
+      },
+    };
+  },
+};
 const NOT_COVERED = {
   acceptable: false,
   inputNeeded: false,
   missing: [{ field: { name: "phone", type: "phone_number" } }],
+  missingSent: [],
   withoutColumn: [],
-  before: {},
+  write: {},
+  before: { linkageTerms: acceptorTerms },
   exchangeFile: { linkageTerms: acceptorTerms },
 };
 const weighedAs = (decision: object) => ({
@@ -151,6 +175,12 @@ test.each([
         }),
       )
       .toBeVisible();
+    const sending = dialog.getByText(
+      "your partner also receives these columns from you: notes.",
+    );
+    if (weighed === undefined)
+      await expect.element(sending).not.toBeInTheDocument();
+    else await expect.element(sending).toBeVisible();
     for (const name of [ACCEPT_TERMS_CHANGE_LABEL, DECLINE_TERMS_CHANGE_LABEL])
       await expect.element(dialog.getByRole("button", { name })).toBeVisible();
     await expect

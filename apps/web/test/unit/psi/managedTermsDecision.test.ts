@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   disclosedColumnNames,
   inferMetadata,
+  termsStatingDeclaredPayloadSend,
 } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
@@ -26,6 +27,7 @@ import {
 import {
   termsNoColumnNotes,
   termsNotAcceptableText,
+  termsSendingNotes,
   termsStopRunText,
 } from "@recurring/managedTermsReviewModel";
 import { assessManagedInputColumns } from "@psi/managed/managedInputGuard";
@@ -240,7 +242,7 @@ describe("a change that adds a field", () => {
     const decision = decided(
       recordHolding(statedCleaning(PHONE_METADATA)),
       adding([PHONE]),
-      ["first_name", "last_name", "ssn", "phone"],
+      ["first_name", "last_name", "ssn", "phone", "notes"],
     );
     expect(decision.missing).toEqual([
       {
@@ -255,6 +257,25 @@ describe("a change that adds a field", () => {
     expect(text).not.toContain("new exchange");
   });
 
+  test("is not acceptable over a file without a column the exchange sends, and names it", () => {
+    const columns = [...LINKAGE_COLUMNS, "phone"];
+    const decision = decided(
+      recordHolding({ metadata: PHONE_METADATA }),
+      adding([PHONE]),
+      columns,
+    );
+    expect(() => prepare(decision.exchangeFile, columns)).toThrow(
+      /does not hold: notes/,
+    );
+    expect(decision.acceptable).toBe(false);
+    expect(termsNotAcceptableText({ decision })).toBe(
+      "Your input file has no column this exchange can use for: notes (this " +
+        "exchange sends it to your partner). Nothing was changed. Add each " +
+        "column named here back to the file, or check that this is the right " +
+        "file.",
+    );
+  });
+
   test("escapes the partner's name for a common ID", () => {
     const id: LinkageField = { name: 'ID\u200b "x"', type: "common_id" };
     expect(
@@ -262,6 +283,80 @@ describe("a change that adds a field", () => {
         decision: decided(recordHolding(), adding([id])),
       }),
     ).toContain('Common ID "ID\\u200b \\"x\\""');
+  });
+});
+
+describe("a change of who receives the result", () => {
+  const giving = (expectsOutput: boolean): LinkageTerms => ({
+    ...partnerBefore,
+    output: { expectsOutput, shareWithPartner: true },
+  });
+  const deciding = (
+    from: boolean,
+    to: boolean,
+    metadata: Metadata | undefined = OWN_METADATA,
+  ) =>
+    decideManagedTermsChange(
+      buildManagedExchangeRecord({
+        label: "Riverbend quarterly",
+        exchangeFile: composeManagedExchangeFile({
+          connection: { channel: "webrtc", host: "signaling.example.org" },
+          linkageTerms: deriveAcceptedLinkageTerms(giving(from), "Agency B"),
+          metadata,
+        }),
+        side: "acceptor",
+        sharedSecret: generateSharedSecret(),
+      }),
+      applying(giving(to)),
+    );
+  const statedSend = (document: ExchangeSpec) => {
+    const { linkageTerms, metadata } = prepare(document, FILE_COLUMNS);
+    return termsStatingDeclaredPayloadSend(
+      linkageTerms,
+      metadata,
+    ).payload?.send?.map(({ name }) => name);
+  };
+
+  test("that starts sending this party's columns names them", () => {
+    const decision = deciding(false, true);
+    expect(statedSend(decision.before)).toBeUndefined();
+    expect(statedSend(decision.exchangeFile)).toEqual(["notes"]);
+    expect(termsSendingNotes(decision)).toEqual([
+      "With these terms, your partner also receives these columns from you: " +
+        "notes.",
+    ]);
+  });
+
+  test("that stops sending them names them", () => {
+    const decision = deciding(true, false);
+    expect(statedSend(decision.before)).toEqual(["notes"]);
+    expect(statedSend(decision.exchangeFile)).toBeUndefined();
+    expect(termsSendingNotes(decision)).toEqual([
+      "With these terms, your partner no longer receives these columns from " +
+        "you: notes.",
+    ]);
+  });
+
+  test("says nothing where nothing changes, or no column is sent", () => {
+    expect(termsSendingNotes(deciding(true, true))).toEqual([]);
+    expect(
+      termsSendingNotes(deciding(false, true, PHONE_METADATA.slice(0, 4))),
+    ).toEqual([]);
+    const inferred = decided(recordHolding({}), {
+      ...adding([PHONE]),
+      output: { expectsOutput: false, shareWithPartner: true },
+    });
+    expect(termsSendingNotes(inferred)).toEqual([]);
+  });
+
+  test("escapes the columns' names", () => {
+    const named: Metadata = [
+      ...OWN_METADATA,
+      { name: "n\u200bote", type: "other", role: "payload", isPayload: true },
+    ];
+    expect(termsSendingNotes(deciding(false, true, named))[0]).toContain(
+      "notes, n\\u200bote.",
+    );
   });
 });
 
@@ -578,13 +673,25 @@ describe("over every combination of these files, exchanges and changes", () => {
   ];
   const DROPPED = [undefined, ...allFields];
   const cases = DECLARED.flatMap((declared) =>
-    CLEANED.map((cleaned) => ({ declared, cleaned })),
+    CLEANED.flatMap((cleaned) =>
+      (declared === undefined ? [false] : [false, true]).map((sends) => ({
+        declared,
+        cleaned,
+        sends,
+      })),
+    ),
   );
+  const SENT: Metadata = [
+    { name: "notes", type: "other", role: "payload", isPayload: true },
+  ];
 
   test.each(cases)(
-    "what is acceptable is what a run takes: columns $declared, cleaning $cleaned",
-    ({ declared, cleaned }) => {
-      const metadata = declared && inferMetadata(declared, []);
+    "what is acceptable is what a run takes: columns $declared, sending notes $sends, cleaning $cleaned",
+    ({ declared, cleaned, sends }) => {
+      const metadata = declared && [
+        ...inferMetadata(declared, []),
+        ...(sends ? SENT : []),
+      ];
       const record = recordHolding({
         ...(metadata !== undefined && { metadata }),
         ...(cleaned !== undefined && {
@@ -599,7 +706,7 @@ describe("over every combination of these files, exchanges and changes", () => {
         for (const added of ADDED)
           for (const dropped of DROPPED) {
             if (added.length === 0 && dropped === undefined) continue;
-            const { acceptable, exchangeFile, missing } = decided(
+            const { acceptable, exchangeFile, missing, missingSent } = decided(
               record,
               adding(
                 added,
@@ -612,8 +719,13 @@ describe("over every combination of these files, exchanges and changes", () => {
             expect(
               assessManagedInputColumns(exchangeFile, columns) === undefined,
               name,
-            ).toBe(acceptable);
-            expect(missing.length === 0, name).toBe(acceptable);
+            ).toBe(missing.length === 0);
+            expect(missingSent, name).toEqual(
+              sends && !columns.includes("notes") ? ["notes"] : [],
+            );
+            expect(missing.length + missingSent.length === 0, name).toBe(
+              acceptable,
+            );
             if (acceptable) expect(run, name).not.toThrow();
             else expect(run, name).toThrow(UsageError);
             expect(exchangeFile.metadata).toEqual(record.exchangeFile.metadata);

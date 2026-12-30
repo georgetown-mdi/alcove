@@ -1218,6 +1218,40 @@ describe("applying a partner's terms update", () => {
     ).toEqual(["notes", "county"]);
   });
 
+  test("an update that stops giving the partner the result names the columns it no longer receives", async () => {
+    const { linkageTerms } = await decodeTermsUpdate(
+      CLI_TERMS_UPDATE,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    renderSection(
+      await storedAgencyB([
+        ...inferMetadata(LINKAGE_COLUMNS, []),
+        { name: "visits", type: "other", role: "payload", isPayload: true },
+      ]),
+    );
+    await checkUpdate(
+      await encodeTermsUpdate(
+        termsUpdateFor(
+          {
+            ...linkageTerms,
+            output: { expectsOutput: false, shareWithPartner: true },
+          },
+          undefined,
+        ),
+        CLI_TERMS_UPDATE_SECRET,
+      ),
+    );
+    await expect
+      .element(
+        page.getByText(
+          "With these terms, your partner no longer receives these columns " +
+            "from you: visits.",
+        ),
+      )
+      .toBeVisible();
+    await expectLead(true);
+  });
+
   test("an update matching the stored terms says so, and still says that the partner's deduplicate is on where none is recorded", async () => {
     const created = savedExchange();
     const { linkageTerms, expectedPartnerDeduplicate } = created.exchangeFile;

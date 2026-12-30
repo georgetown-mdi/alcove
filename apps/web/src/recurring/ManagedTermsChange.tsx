@@ -19,6 +19,7 @@ import {
 } from "./managedTermsChangeModel";
 import {
   termsNoColumnNotes,
+  termsSendingNotes,
   termsStopRunText,
 } from "./managedTermsReviewModel";
 import { ManagedTermsReviewBody } from "./ManagedTermsReview";
@@ -62,7 +63,12 @@ export function TermsChangeQuestion({
 }) {
   const offered = weighed === undefined || managedTermsAcceptable(weighed);
   const notes =
-    weighed?.decision === undefined ? [] : termsNoColumnNotes(weighed.decision);
+    weighed?.decision === undefined
+      ? []
+      : [
+          ...termsSendingNotes(weighed.decision),
+          ...termsNoColumnNotes(weighed.decision),
+        ];
   return (
     <QuestionDialog
       opened

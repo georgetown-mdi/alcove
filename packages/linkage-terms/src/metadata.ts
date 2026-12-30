@@ -1494,10 +1494,20 @@ export function describeUndeclaredColumns(
   return compose(listed);
 }
 
+/** The columns `metadata` declares as sent ({@link isDisclosedToPartner}) that
+ * an input with `columnNames` does not hold, in metadata order. */
+export function missingDeclaredPayloadColumns(
+  metadata: Metadata,
+  columnNames: ReadonlyArray<string>,
+): Array<string> {
+  const present = new Set(columnNames);
+  return disclosedColumnNames(metadata).filter((name) => !present.has(name));
+}
+
 /**
  * Refuse metadata that declares a column as sent ({@link isDisclosedToPartner})
- * when the input does not hold it, naming each such column, before the run
- * connects. Stands on the metadata and the input header alone.
+ * when the input does not hold it ({@link missingDeclaredPayloadColumns}),
+ * naming each such column, before the run connects. Stands on the metadata and the input header alone.
  *
  * @throws {OperatorConfigError} naming the missing columns, which are this
  *   party's own metadata names.
@@ -1506,10 +1516,7 @@ export function assertDeclaredPayloadColumnsPresent(
   metadata: Metadata,
   columnNames: ReadonlyArray<string>,
 ): void {
-  const present = new Set(columnNames);
-  const missing = disclosedColumnNames(metadata).filter(
-    (name) => !present.has(name),
-  );
+  const missing = missingDeclaredPayloadColumns(metadata, columnNames);
   if (missing.length === 0) return;
   const plural = missing.length > 1;
   throw new OperatorConfigError(

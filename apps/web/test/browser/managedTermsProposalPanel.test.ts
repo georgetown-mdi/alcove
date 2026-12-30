@@ -39,6 +39,7 @@ import { createAppMount } from "./renderApp";
 
 import type { ComponentProps } from "react";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { Metadata } from "@alcove/linkage-terms/metadata";
 
 const app = createAppMount();
 
@@ -54,12 +55,12 @@ const inviterTerms = {
 };
 
 /** Shows the panel for `partnerTerms` kept beside a stored exchange that
- * declares `columns`. */
+ * declares `metadata`. */
 async function renderKept(
   partnerTerms: LinkageTerms,
   onApply: ComponentProps<typeof TermsProposalPanel>["onApply"] = () =>
     Promise.resolve(),
-  columns: Array<string> = COLUMNS,
+  metadata: Metadata = inferMetadata(COLUMNS, []),
 ) {
   const linkageTerms = deriveAcceptedLinkageTerms(inviterTerms, "Agency B");
   const record = runnableManagedExchangeOrRefuse(
@@ -68,7 +69,7 @@ async function renderKept(
       exchangeFile: composeManagedExchangeFile({
         connection: { channel: "webrtc", host: "signaling.example.org" },
         linkageTerms,
-        metadata: inferMetadata(columns, []),
+        metadata,
       }),
       side: "acceptor",
       sharedSecret: generateSharedSecret(),
@@ -157,7 +158,7 @@ test("kept terms that add a field ask for the file, and apply as shown where it 
       applied.push(apply);
       return apply.then(() => undefined);
     },
-    [...COLUMNS, "phone"],
+    inferMetadata([...COLUMNS, "phone"], []),
   );
   await chooseFile(...COLUMNS, "phone");
   await expectLead(true);
@@ -188,6 +189,29 @@ test("kept terms that add a field the file has no column for name it and are not
   expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
     record.exchangeFile,
   );
+});
+
+test("kept terms that stop giving the partner the result name the columns it no longer receives", async () => {
+  await renderKept(
+    {
+      ...inviterTerms,
+      output: { expectsOutput: false, shareWithPartner: true },
+    },
+    undefined,
+    [
+      ...inferMetadata(COLUMNS, []),
+      { name: "visits", type: "other", role: "payload", isPayload: true },
+    ],
+  );
+  await expect
+    .element(
+      page.getByText(
+        "With these terms, your partner no longer receives these columns " +
+          "from you: visits.",
+      ),
+    )
+    .toBeVisible();
+  await expectLead(true);
 });
 
 test("kept terms no run accepts name the rule they break and are not offered", async () => {

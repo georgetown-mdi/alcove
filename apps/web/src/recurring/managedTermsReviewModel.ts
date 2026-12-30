@@ -12,6 +12,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
+import { managedSendingChange } from "@psi/managed/managedTermsDecision";
 
 import type {
   ManagedTermsDecision,
@@ -49,7 +50,7 @@ export function termsNotAcceptableText({
       `terms break: ${sanitizeErrorForDisplay(error)}`
     );
   if (decision.acceptable || decision.inputNeeded) return undefined;
-  return decision.missing.length > 0
+  return decision.missing.length + decision.missingSent.length > 0
     ? missingColumnsText(decision)
     : "A linkage key in the new terms has a rule that drops every record, " +
         "so a run under them cannot start. Nothing was changed. Ask your " +
@@ -57,11 +58,13 @@ export function termsNotAcceptableText({
 }
 
 /** Names each field with no column, beside the column the exchange reads it
- * from where it names one, which only the file can supply. */
+ * from where it names one, and each column it sends that the file lacks. Only
+ * the file can supply a column the exchange names. */
 function missingColumnsText({
   before,
   exchangeFile,
   missing,
+  missingSent,
 }: ManagedTermsDecision): string {
   const labels = fieldLabels(exchangeFile.linkageTerms.linkageFields);
   const named = missing.map(({ field, column }) => {
@@ -70,7 +73,15 @@ function missingColumnsText({
       ? label
       : `${label} (this exchange reads it from ${sanitizeForDisplay(column)})`;
   });
-  const readsNamed = missing.some(({ column }) => column !== undefined);
+  named.push(
+    ...missingSent.map(
+      (column) =>
+        `${sanitizeForDisplay(column)} (this exchange sends it to your partner)`,
+    ),
+  );
+  const readsNamed =
+    missingSent.length > 0 ||
+    missing.some(({ column }) => column !== undefined);
   return [
     "Your input file has no column this exchange can use for: " +
       `${[...new Set(named)].join(", ")}. Nothing was changed.`,
@@ -102,6 +113,30 @@ function renameColumnText(readsNamed: boolean): string {
       : "Check that this is the right file, or rename the column for each in " +
         "it to a name Alcove recognizes.") + " If that does not help,"
   );
+}
+
+/** What the review says where the terms start or stop sending the partner this
+ * party's columns ({@link managedSendingChange}). */
+export function termsSendingNotes(
+  decision: ManagedTermsDecision,
+): Array<string> {
+  const { starts, stops } = managedSendingChange(decision);
+  const names = (columns: Array<string>) =>
+    columns.map((name) => sanitizeForDisplay(name)).join(", ");
+  return [
+    ...(starts.length > 0
+      ? [
+          "With these terms, your partner also receives these columns from " +
+            `you: ${names(starts)}.`,
+        ]
+      : []),
+    ...(stops.length > 0
+      ? [
+          "With these terms, your partner no longer receives these columns " +
+            `from you: ${names(stops)}.`,
+        ]
+      : []),
+  ];
 }
 
 /** What follows where the input file has no column for a field that only a

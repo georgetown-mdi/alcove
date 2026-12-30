@@ -16,6 +16,7 @@ import {
   TERMS_INPUT_FILE_TEXT,
   termsNoColumnNotes,
   termsNotAcceptableText,
+  termsSendingNotes,
 } from "./managedTermsReviewModel";
 import {
   NO_DECLARED_COLUMNS_TEXT,
@@ -26,7 +27,8 @@ import type { ManagedTermsReview } from "./useManagedTermsReview";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
 /**
- * A partner's changed terms under review: the differences, the input file they
+ * A partner's changed terms under review: the differences, the columns of this
+ * party's they start or stop sending, the input file they
  * are checked against, and why they cannot be accepted. The panel that shows it
  * offers Accept only where `review.offered`. The partner's names arrive raw and
  * are escaped where they are shown.
@@ -50,9 +52,15 @@ export function ManagedTermsReviewBody({
     : termsNotAcceptableText(review);
   const notes =
     decision === undefined || wrongFile ? [] : termsNoColumnNotes(decision);
+  const sending = decision === undefined ? [] : termsSendingNotes(decision);
   return (
     <>
       <TermsChangeDelta delta={delta} escaped={false} />
+      {sending.map((note) => (
+        <p key={note} className={styles.small}>
+          {note}
+        </p>
+      ))}
       {review.choose !== undefined && <TermsInputFile review={review} />}
       <StatusRegion>
         {reading && <p className={styles.small}>{READING_TERMS_INPUT_TEXT}</p>}

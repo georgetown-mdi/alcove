@@ -6,6 +6,11 @@
  * change matches on").
  */
 
+import {
+  disclosedColumnNames,
+  missingDeclaredPayloadColumns,
+  payloadSendStatedFromMetadata,
+} from "@alcove/linkage-terms/metadata";
 import { assertTermsRunnable } from "@alcove/exchange/exchange";
 import { decideLinkageTermsVerdict } from "@alcove/standardization/linkageSatisfiability";
 import { matchedFieldColumns } from "@alcove/standardization/standardization";
@@ -18,6 +23,7 @@ import {
 } from "./managedTermsColumns";
 import { applyManagedExchangeTermsChange } from "./managedRecordTerms";
 import { persistManagedExchangeTermsChange } from "./managedExchangeStore";
+import { prepareManagedRerunExchange } from "./managedPreparedExchange";
 import { readManagedInputHeader } from "./managedInputHandle";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -46,6 +52,9 @@ export interface ManagedTermsDecision {
   /** The fields a run would refuse the input file for, each beside the column
    * the exchange reads it from, where it names one. */
   missing: ReadonlyArray<UnsatisfiedFieldColumn>;
+  /** The columns the exchange declares as sent that the input file does not
+   * hold, which a run refuses it for too. */
+  missingSent: ReadonlyArray<string>;
   /** The fields only a key's condition reads that have no column. A run counts
    * every record as lacking them, so they do not keep the change from being
    * accepted. */
@@ -75,6 +84,11 @@ export class ManagedTermsDecisionRefusedError extends Error {
  * Decide on `write` over `record`, and over the input file's `header` once it is
  * read, which a change of what is matched on needs. Nothing is written.
  *
+ * A change is acceptable over a header only once the resulting document and the
+ * header's columns pass the run's own preparation
+ * ({@link prepareManagedRerunExchange}). It is given no row, and every column is
+ * allowed to be blank, since only a row could show that one is not.
+ *
  * @throws {UsageError} where the record cannot take the terms, or a run under
  *   them would refuse before it sends anything.
  * @throws {ZodError} where the resulting record is invalid.
@@ -97,6 +111,7 @@ export function decideManagedTermsChange(
     exchangeFile,
     inputNeeded: matching && header === undefined,
     missing: [],
+    missingSent: [],
     withoutColumn: [],
     acceptable: !matching,
   };
@@ -112,17 +127,51 @@ export function decideManagedTermsChange(
   const missing = unsatisfiedFieldColumns.filter(({ field }) =>
     read.has(field.name),
   );
+  const missingSent = missingDeclaredPayloadColumns(resolved, header.columns);
+  const acceptable = fullySatisfied && missingSent.length === 0;
+  if (acceptable)
+    prepareManagedRerunExchange(
+      { ...exchangeFile, allowedBlankColumns: [...header.columns] },
+      [],
+      [...header.columns],
+    );
   const matched = matchedFieldColumns(resolved, linkageTerms, standardization);
   return {
     ...decision,
     missing,
+    missingSent,
     withoutColumn: linkageTerms.linkageFields.filter(
       (field) =>
         read.has(field.name) &&
         !matched.has(field.name) &&
         !missing.some((unsupplied) => unsupplied.field === field),
     ),
-    acceptable: fullySatisfied,
+    acceptable,
+  };
+}
+
+/** The columns of this party's that taking the terms on starts or stops
+ * sending the partner. The choice of columns stays as stored, and the terms'
+ * `output` and algorithm decide whether a run sends them. */
+export function managedSendingChange({
+  before,
+  exchangeFile,
+  write,
+}: Pick<ManagedTermsDecision, "before" | "exchangeFile" | "write">): {
+  starts: Array<string>;
+  stops: Array<string>;
+} {
+  const sentUnder = ({ linkageTerms, metadata }: ExchangeSpec) =>
+    payloadSendStatedFromMetadata(linkageTerms)
+      ? disclosedColumnNames(
+          managedMetadataOver(metadata, write.header?.columns ?? []),
+        )
+      : [];
+  const sentBefore = sentUnder(before);
+  const sentAfter = sentUnder(exchangeFile);
+  return {
+    starts: sentAfter.filter((name) => !sentBefore.includes(name)),
+    stops: sentBefore.filter((name) => !sentAfter.includes(name)),
   };
 }
 
