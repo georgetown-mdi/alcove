@@ -1276,7 +1276,7 @@ function onlineSetupState(
   if (onlineSetup === undefined) return undefined;
   const { configPath, kept, accepting } = onlineSetup;
   if (keyStore === undefined || !run.tokenRotated)
-    return { state: "key-not-saved", kept, accepting };
+    return { state: "key-not-saved", kept };
   const files = {
     configPath,
     keyPath: keyStore.location,
@@ -3246,8 +3246,11 @@ export async function runProtocol(
           authenticationFailed:
             run.authStarted && authenticationFailed && !stepsSeeRefusal,
           partnerNotVerified,
+          // Only a hosted inviter ends its partner's run this way. A run from
+          // a key file does not know its side over SFTP, so it reports it too.
           partnerStoppedKeyExchange:
             connection.channel === "sftp" &&
+            onlineSetup?.accepting !== false &&
             partnerStoppedKeyExchange(reported),
           hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,

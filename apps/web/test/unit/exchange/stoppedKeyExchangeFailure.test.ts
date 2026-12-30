@@ -46,25 +46,34 @@ async function differentSecrets(): Promise<Array<unknown>> {
 
 describe("a key exchange the other side's abort ended", () => {
   test.each(["initiator", "responder"] as const)(
-    "over SFTP offers each seat the retry on the same invitation, as the %s",
+    "over SFTP offers the acceptor the retry on the same invitation, as the %s",
     async (role) => {
       const error = await stoppedByPartner(role);
-      for (const seat of ["inviter", "acceptor"] as const) {
-        const failure = failureFor("security", error, {
-          channel: "sftp",
-          seat,
-        });
-        expect(failure).toMatchObject({
-          category: "exchange",
-          retry: "offered",
-          title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
-        });
-        expect(failure.message).not.toContain("invitation");
-        expect(failure.retryStep).toContain("with the same invitation");
-        expect(failure.freshInvitationBesideRetry).toBe(
-          seat === "inviter" ? true : undefined,
-        );
-      }
+      const failure = failureFor("security", error, {
+        channel: "sftp",
+        seat: "acceptor",
+      });
+      expect(failure).toMatchObject({
+        category: "exchange",
+        retry: "offered",
+        title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
+      });
+      expect(failure.message).not.toContain("invitation");
+      expect(failure.retryStep).toContain("with the same invitation");
+    },
+  );
+
+  test.each(["initiator", "responder"] as const)(
+    "over SFTP keeps the partner check's copy for the inviter, as the %s",
+    async (role) => {
+      const error = await stoppedByPartner(role);
+      expect(
+        failureFor("security", error, { channel: "sftp", seat: "inviter" }),
+      ).toMatchObject({
+        category: "security",
+        retry: "withheld",
+        title: "Could not verify your partner",
+      });
     },
   );
 
@@ -72,7 +81,9 @@ describe("a key exchange the other side's abort ended", () => {
     "on the %s channel keeps the partner check's copy",
     async (channel) => {
       const error = await stoppedByPartner("initiator");
-      expect(failureFor("security", error, { channel })).toMatchObject({
+      expect(
+        failureFor("security", error, { channel, seat: "acceptor" }),
+      ).toMatchObject({
         category: "security",
         retry: "withheld",
         title: "Could not verify your partner",
@@ -84,7 +95,9 @@ describe("a key exchange the other side's abort ended", () => {
 test("different secrets keep the partner check's copy on both sides over SFTP", async () => {
   const failures = await differentSecrets();
   for (const error of failures)
-    expect(failureFor("security", error, { channel: "sftp" })).toMatchObject({
+    expect(
+      failureFor("security", error, { channel: "sftp", seat: "acceptor" }),
+    ).toMatchObject({
       category: "security",
       retry: "withheld",
       title: "Could not verify your partner",
@@ -96,13 +109,13 @@ test("an abort that states something keeps the copy it had over SFTP", () => {
     failureFor(
       "security",
       markPartnerAbortedKeyExchange(new AuthenticationError("refused")),
-      { channel: "sftp" },
+      { channel: "sftp", seat: "acceptor" },
     ).title,
   ).toBe("Could not verify your partner");
   const behind = failureFor(
     "security",
     markPartnerAbortedKeyExchange(new LocalCopyBehindError()),
-    { channel: "sftp" },
+    { channel: "sftp", seat: "acceptor" },
   );
   expect(behind.retry).toBe("withheld");
   expect(behind.message).toContain("older than the one on the other side");

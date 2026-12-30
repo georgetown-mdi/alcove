@@ -994,7 +994,7 @@ describe("an invitation over SFTP offered back after a reload", () => {
           .element(accepting.getByText("Exchange stopped"), { timeout: 60_000 })
           .toBeInTheDocument();
         expect(partnerApp.container.textContent).toContain(
-          "The other side ended this run",
+          "A message in the folder ended this run",
         );
         expect(sessionStorage.getItem(ACCEPTED_INVITATION_STORAGE_KEY)).toBe(
           encoded,

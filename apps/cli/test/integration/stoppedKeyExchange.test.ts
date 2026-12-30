@@ -31,8 +31,8 @@ import { preparedFor } from "../support";
 
 // What a run says when its partner's side ends the key exchange, as a partner
 // that starts again does (docs/spec/FILE_SYNC_RUN.md, Clearing an interrupted
-// run): over SFTP to run again, and on a failed check to ask for a new
-// invitation.
+// run): over SFTP to run again, and on a failed check, or as the inviting side,
+// to ask for a new invitation.
 
 const srv = sftpServer();
 const SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -174,12 +174,6 @@ test.each([
     `${HAPPENED} Run the same command again, with the same invitation. If ` +
       `that run ends the same way, start over. ${NEW_INVITATION_REMEDY}`,
   ],
-  [
-    "of an online invite, whose secret goes with it, asks for a new invitation",
-    { accepting: false },
-    `${HAPPENED} This run's invitation cannot be used again. ` +
-      NEW_INVITATION_REMEDY,
-  ],
 ])(
   "an SFTP run %s where its partner starts again",
   async (_name, onlineSetup, line) => {
@@ -188,6 +182,15 @@ test.each([
     ).toEqual([line]);
   },
 );
+
+test("an online invite over SFTP that the same message ends does not say to run again", async () => {
+  const [line, ...others] = await errorsOfRunWhosePartner(startsAgain, "sftp", {
+    accepting: false,
+  });
+  expect(others).toEqual([]);
+  expect(line).toContain(FAILS_THE_SAME_WAY);
+  expect(line).not.toContain(HAPPENED);
+});
 
 test("an SFTP run whose partner holds another secret does not say to run again", async () => {
   const [line, ...others] = await errorsOfRunWhosePartner(

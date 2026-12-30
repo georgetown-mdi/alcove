@@ -1608,8 +1608,7 @@ export type KeyFileSavedConfigNotWritten = OnlineSetupFiles &
 /**
  * What an online invite or accept left when it ended:
  * - `key-not-saved`: no rotated key; `kept` is whether a configuration was
- *   there before it, and `accepting` is
- *   {@link OnlineSetupConfiguration.accepting}.
+ *   there before it.
  * - one of {@link KeyFileSavedConfigNotWritten}.
  * - `configuration-in-place`: the rotated key and a configuration, written or
  *   kept.
@@ -1617,10 +1616,7 @@ export type KeyFileSavedConfigNotWritten = OnlineSetupFiles &
  *   is {@link OnlineSetupConfiguration.accepting}.
  */
 export type OnlineSetupState =
-  | ({ readonly state: "key-not-saved" } & Pick<
-      OnlineSetupConfiguration,
-      "kept" | "accepting"
-    >)
+  | { readonly state: "key-not-saved"; readonly kept: boolean }
   | KeyFileSavedConfigNotWritten
   | (OnlineSetupFiles &
       (
@@ -1672,8 +1668,9 @@ export type RunEnding = (
       readonly authenticationFailed?: boolean;
       /** The partner check is what failed, not another security check. */
       readonly partnerNotVerified?: boolean;
-      /** An abort that states nothing ended the key exchange over SFTP, as a
-       * partner that starts again sends (`partnerStoppedKeyExchange`). */
+      /** An abort that states nothing ended the key exchange over SFTP, on a
+       * run that is not known to be the inviting side's: an inviting partner
+       * that starts again sends one (`partnerStoppedKeyExchange`). */
       readonly partnerStoppedKeyExchange?: boolean;
       /** The SFTP server presented a host key this side refused. The failure's
        * own step says what to do about the server. */
@@ -1933,7 +1930,7 @@ export interface RunKeyFileState {
   readonly keyStoreKind: KeyStoreKind;
 }
 
-type AuthenticatingSetup = Pick<OnlineSetupConfiguration, "kept" | "accepting">;
+type AuthenticatingSetup = Pick<OnlineSetupConfiguration, "kept">;
 
 const newSecretStep = (
   kind: KeyStoreKind,
@@ -1957,10 +1954,8 @@ const authenticationFailedStep = (
       `with this ${keyStoreWords(kind).noun} fails the same way. ` +
       newSecretStep(kind, onlineSetup);
 
-/**
- * What this side saw of the abort, which nothing authenticates, then the step.
- * An online `alcove invite` keeps no secret to run again on.
- */
+/** What this side saw of the abort, which nothing authenticates, then the
+ * step. */
 function partnerStoppedKeyExchangeStep(
   kind: KeyStoreKind,
   onlineSetup: AuthenticatingSetup | undefined,
@@ -1969,11 +1964,6 @@ function partnerStoppedKeyExchangeStep(
     "A message in the exchange folder ended this run before the two sides " +
     "had verified each other, as happens when your partner starts their run " +
     "again.";
-  if (onlineSetup?.accepting === false)
-    return (
-      `${happened} This run's invitation cannot be used again. ` +
-      newSecretStep(kind, onlineSetup)
-    );
   const same =
     onlineSetup === undefined
       ? `with the same ${keyStoreWords(kind).noun}`

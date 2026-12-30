@@ -162,7 +162,14 @@ A kept record stays until a later run has cleared it and takes its place. A clea
 
 **The stop message.** A partner is ended by a stop message: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
 
-**What the stopped partner reports.** In its key exchange over SFTP, a partner that reads an abort with no hello, history proof or behind notice, before any check of its own has failed (`partnerStoppedKeyExchange`), reports that a message in the exchange folder ended the run before the two sides had verified each other. It does not say who sent the message. The web app offers **Try again** and keeps the invitation, and the CLI says to run the same command again with the same key file or invitation; an online `alcove invite`, whose secret goes with its run, asks for a new invitation. The new run must pass the same key exchange. A check that fails on the partner's own side, a copy of the secret that is behind, and every other channel keep their own report. So does a partner past its key exchange: the refusal of the unencrypted message is a security failure, on which the web app asks for a new invitation, although the clearing side waits on the same one.
+**What the stopped partner reports.** Only a hosted inviter clears, so only the accepting side has a report of its own for the stop message. In its key exchange over SFTP, an accepting side that reads an abort with no hello, history proof or behind notice, before any check of its own has failed (`partnerStoppedKeyExchange`), reports that a message in the exchange folder ended the run before the two sides had verified each other. It does not say who sent the message. The web app offers **Try again** and keeps the invitation, and the CLI says to run the same command again with the same key file or invitation. The new run must pass the same key exchange.
+
+These keep the report they had:
+
+- The inviting side: the web app's inviter, and an online `alcove invite`. An `alcove exchange` from a key file does not know which side it is on over SFTP, so it gives the accepting side's report on either.
+- A check that fails on the partner's own side, and every other channel. A copy of the secret that is behind has a report of its own.
+- A run in the console, which says not to retry, although the line the CLI logs for the same run says to run again: the CLI's `error` event names only the cause, `partner-not-verified` ([CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)).
+- A partner past its key exchange. The web app reports the refused unencrypted message as a failed partner check and asks for a new invitation, although the clearing side waits on the same one.
 
 **Delete mode.**
 

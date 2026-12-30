@@ -83,11 +83,7 @@ const step = (
   keyFileStateStep(
     {
       standing,
-      onlineSetup: onlineSetup && {
-        state: "key-not-saved",
-        accepting: true,
-        ...onlineSetup,
-      },
+      onlineSetup: onlineSetup && { state: "key-not-saved", ...onlineSetup },
       keyStoreKind: "file",
     },
     ending,
