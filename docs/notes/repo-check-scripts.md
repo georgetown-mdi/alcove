@@ -97,12 +97,12 @@ Most are past the reach of a literal scan; the guard is against egress added ina
 ### Why it is a check
 
 [COMPLIANCE.md](../COMPLIANCE.md) tells agency reviewers two things about where cryptography happens:
-the application-layer operations protecting an exchange are each a `crypto.subtle` call rather than a third-party library one (the SC-13 row),
+the application-layer operations protecting an exchange are each a `crypto.subtle` call rather than a third-party library one (under SC-13),
 and Alcove encrypts nothing on disk (the SC-28 row).
 Both are one import or one call away from going false, and neither shows in a diff a reviewer of some other change is reading for it.
 So each is held by a list a change has to edit, with a reason per entry:
 
-- `LIBRARY_MODULES`, the packages a library package's `src/` may load, another library package aside. Every operation the SC-13 row names is made in a library package, so libraries that load no `node:crypto` and no cryptographic package leave `crypto.subtle` as the only route to one. The PSI engine is the one cryptographic entry, and COMPLIANCE.md already keeps the PSI out of the claim.
+- `LIBRARY_MODULES`, the packages a library package's `src/` may load, another library package aside. Every operation the SC-13 table names is made in a library package, so libraries that load no `node:crypto` and no cryptographic package leave `crypto.subtle` as the only route to one. The PSI engine is the one cryptographic entry, and COMPLIANCE.md already keeps the PSI out of the claim.
 - `NODE_CRYPTO_USES`, the `node:crypto` members shipped source outside the libraries uses, per file. Each names or identifies something local; none protects data. This also holds the inventory's notes on random values and digests outside core.
 - `ENCRYPTING_MODULES`, the modules holding an `encrypt` or `wrapKey` reference, with their count. Each encrypts for the partner or in memory. A count, not only a file, so a second encryption inside a transit module is a visible edit too.
 

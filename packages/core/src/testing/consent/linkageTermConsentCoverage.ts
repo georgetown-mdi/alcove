@@ -999,8 +999,8 @@ export const LINKAGE_TERM_CONSENT_CLASSIFICATION: Record<
   "legalAgreement.purpose": {
     classification: "consent-relevant",
     reason:
-      "States the purpose the disclosure is made for, and is recorded as the " +
-      "disclosure-log entry the exchange stands on.",
+      "States the purpose the disclosure is made for, and is copied into the " +
+      "exchange record.",
     unrepresented: { exchangeDisclosure: SELF_AUTHORED_AGREEMENT_GAP },
     vary: (terms) =>
       edited(terms, (draft) => {

@@ -220,7 +220,8 @@ parameter ranges are in
 - That the key-confirmation round conforms to SP 800-56A Rev 3. Its
   construction is modelled on that document's bilateral key confirmation, but
   section 5.9.2 offers the feature for "any key-agreement scheme in which each
-  party is required to own a static key-establishment key pair", and this
+  party is required to own a static key-establishment key pair that is used in
+  the key-establishment process", and this
   handshake has no static keys -- its authentication anchor is the pre-shared
   secret. Read directly from the publication. Section 6.2.1.5 does not reach
   it either: it is key confirmation for a C(1e, 2s) scheme, further still from
@@ -463,8 +464,8 @@ The signature plan is part of the open decision below.
 
 The masking is an elliptic-curve construction over P-384 that no NIST
 publication specifies
-([COMPLIANCE.md, SC-13](../COMPLIANCE.md#nist-sp-800-53)), so no row of Table 2
-or Table 4 names it.
+([COMPLIANCE.md](../COMPLIANCE.md#where-an-unqualified-claim-fails)), so no row
+of Table 2 or Table 4 names it.
 
 **Replacement.** No source in this project's documentation or its reference
 material describes a quantum-safe private

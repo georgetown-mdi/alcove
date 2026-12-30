@@ -522,8 +522,8 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
  * (docs/notes/one-sided-disclosure.md), which is not disclosed under `psi-c`.
  *
  * An attached legal agreement renders whole (reference, purpose, expiry) because
- * its purpose is the field a 45 CFR 164.528 / FERPA exception turns on
- * (docs/COMPLIANCE.md).
+ * the exchange record copies all three (docs/spec/EXCHANGE_RECORD.md, "The
+ * governance block's keys").
  *
  * `perspective` selects the heading, intro, and viewer-centric framing for the
  * two contexts this renders in (`review`, `proposing`); `framing`
@@ -1008,10 +1008,10 @@ export function InvitationTerms({
             {partnerReceiptLabel}: {yesNo(partnerReceivesResult)}
           </Text>
           {partnerReceivesResult ? (
-            // The partner DOES receive: the accountable disclosure (the 164.528
-            // event). A "Yes" has no false-guarantee risk, so it stays a plain
-            // disclosure, but a brief pointer marks that once the result is out, the
-            // agreement -- not this tool -- governs its use.
+            // The partner DOES receive: the disclosure itself. A "Yes" has no
+            // false-guarantee risk, so it stays a plain disclosure, but a brief
+            // pointer marks that once the result is out, the agreement -- not
+            // this tool -- governs its use.
             <Text size="xs" c="dimmed">
               {CONSENT_FACTS.partnerReceivesResult.note}
             </Text>
@@ -1327,10 +1327,9 @@ export function InvitationTerms({
       {/* The legal agreement is a cross-cutting GOVERNANCE frame, not a disclosure
           direction, so it has its own labelled group, placed last: it frames the
           decision rather than leading ahead of what the acceptor actually
-          discloses. Its purpose is the field a 45 CFR 164.528 / FERPA exception
-          turns on (docs/COMPLIANCE.md), so it is shown whole -- reference,
-          purpose, and expiry -- with no "Other details" entry. Pre-sanitized by
-          summarizeInvitation. */}
+          discloses. The exchange record copies its reference, purpose, and
+          expiry (docs/spec/EXCHANGE_RECORD.md), so all three are shown, with
+          no "Other details" entry. Pre-sanitized by summarizeInvitation. */}
       {summary.legalAgreement !== undefined && (
         <TermsTier
           heading="This invitation attaches a legal agreement."

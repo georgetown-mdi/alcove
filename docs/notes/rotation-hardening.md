@@ -71,7 +71,7 @@ NIST SP 800-57 Part 1 Rev. 5 names that a key update and forbids it:
 A reading under which the derivation is re-keying by key agreement exists, but when this was decided the project claimed no approved key-agreement scheme, so an assessor reading the text literally was likely to refuse it.
 The design makes the next secret's value independent of the current one's instead, so rotation is not key update, and makes the change in the handshake Part 1 already changes, so the handshake changes once.
 Whether it is also section 8.2.3.1's re-keying turns on that section's second sentence, the key-establishment method, which the design did not meet when this was decided ([question 3](#open-questions)).
-The key establishment was then built to an approved scheme ([The build, 2026-10-31](key-establishment-fips-boundary.md#the-build-2026-10-31)); the SC-12 row names it and still claims no conformance to section 8.2.3.1 ([COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53)).
+The key establishment was then built to an approved scheme ([The build, 2026-10-31](key-establishment-fips-boundary.md#the-build-2026-10-31)); the page's SC-12 text names it and still claims no conformance to section 8.2.3.1 ([COMPLIANCE.md](../COMPLIANCE.md#sc-12-how-keys-are-established)).
 
 ### The construction
 
@@ -148,7 +148,7 @@ Why AES-KW rather than the existing AES-GCM AEAD under a derived key:
 The derivation's input has the form SP 800-56C Rev. 2 admits.
 Its section 2 "permits the use of a 'hybrid' shared secret", "a concatenation consisting of a 'standard' shared secret Z that was generated during the execution of a key-establishment scheme (as currently specified in [SP 800-56A] or [SP 800-56B]) followed by an auxiliary shared secret T that has been generated using some other method", and says its key-derivation methods "will process a hybrid Z in the same way they process a standard Z".
 `ka || N_I || N_R` is that order, with `ka` as `Z` and `N_I || N_R` as `T`.
-`ka` is the key-agreement derivation's output, never the shared secret itself, so the rotation uses the shared secret only through the scheme's key-derivation method, as SP 800-56A section 5.8 requires ([COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53), SC-12); [question 3](#open-questions) records what the row said of it before the key-agreement derivation was built.
+`ka` is the key-agreement derivation's output, never the shared secret itself, so the rotation uses the shared secret only through the scheme's key-derivation method, as SP 800-56A section 5.8 requires ([COMPLIANCE.md](../COMPLIANCE.md#sc-12-how-keys-are-established), SC-12); [question 3](#open-questions) records what the row said of it before the key-agreement derivation was built.
 The quotation was read from the publication's PDF by a text extraction that drops the formula's symbols; the words quoted came through whole.
 [key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#what-the-primary-sources-actually-say) quotes the same definition from the publication; no second check of the last clause quoted is recorded.
 
@@ -510,7 +510,7 @@ Core stage 1 amended this note, core stage 2 built the independent next secret, 
 - **The relays**: [RELAY_CREDENTIALS.md](../spec/RELAY_CREDENTIALS.md) and [WEBSOCKET_RELAY.md](../spec/WEBSOCKET_RELAY.md#a-one-sided-allocation).
 - **What each application stores**: [EXCHANGE_FILE.md](../spec/EXCHANGE_FILE.md#the-previous-secret-and-the-rotation-history) and [MANAGED_EXCHANGE_RECORD.md](../spec/MANAGED_EXCHANGE_RECORD.md#persisted-across-runs).
 - **Why the AEAD layer still binds no associated data**: [CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#associated-data-is-not-bound).
-- **The threat model and the compliance claims**: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-exchange-authentication), [COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53) (SC-12) and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap).
+- **The threat model and the compliance claims**: [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#recurring-exchange-authentication), [COMPLIANCE.md](../COMPLIANCE.md#sc-12-how-keys-are-established) (SC-12) and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap).
 - **What the operator does**: [CLI.md](../CLI.md#out-of-sync-tokens) and [MANAGED_EXCHANGE.md](../MANAGED_EXCHANGE.md#desync-detection-and-recovery).
 
 The browser heal's own choices, the timing of its live note among them, were its builder's.
@@ -543,7 +543,7 @@ Questions 1 to 4, 7 and 8 are decided; questions 5 and 6 each carry a recommenda
    The row states rotation as value independence, not key update, with each value under AES-KW, the initiator's in key-exchange message 3 and the responder's in terms message 2, which holds only with `N_R`'s own wrap kept ([question 8](#open-questions)).
    When this was decided, the row stated these gaps: the wrapping keys and the next secret rested on the key establishment it disclaimed, so section 8.1.5.2.3 was not met; the SP 800-56C hybrid form was used without its scheme; and the random values' source was unmeasured.
    How the project could use an approved key-agreement scheme was [researched](key-establishment-fips-boundary.md#an-approved-key-agreement-scheme-researched-2026-10-29) and [built](key-establishment-fips-boundary.md#the-build-2026-10-31) outside this design.
-   The row names that scheme and states one gap, the random values' source, while the probe's AES-KW leg shows the module performing the AES-KW calls ([COMPLIANCE.md](../COMPLIANCE.md#nist-sp-800-53), SC-12; [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
+   The page's SC-12 text names that scheme and states the random values' source as unmeasured, while the probe's AES-KW leg shows the module performing the AES-KW calls ([COMPLIANCE.md](../COMPLIANCE.md#sc-12-how-keys-are-established), SC-12; [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
    It makes no claim of conformance to section 8.2.3.1.
    - (a) State it beside the rotation sentence: the wrapping keys come from the same session key, and the next secret from the same key-agreement output, whose scheme the row then disclaimed.
    - (b) Say nothing about SP 800-57 section 8.2.3 in the row, leaving the build to meet a requirement no reader is shown.

@@ -327,7 +327,7 @@ The wrap begins once the key exchange has produced the session key. Three kinds 
 - **The rendezvous hello and joining files**, written before the key exchange, which hold the two bilateral mode flags.
 - **The abort marker** a party whose run failed or was stopped leaves for its partner, which holds a version marker and one token derived from the session key.
 
-[COMPLIANCE.md's SC-8 row](COMPLIANCE.md#nist-sp-800-53) states the exceptions in the form an assessor asks for.
+[COMPLIANCE.md, SC-8](COMPLIANCE.md#sc-8-what-the-wrap-covers), states the exceptions in the form an assessor asks for.
 
 The file-sync channels are also hardened against a hostile server admin. Each bound is specified with its constant values in [TRANSPORT_BOUNDS.md](spec/TRANSPORT_BOUNDS.md), [TRANSPORT_LIVENESS.md](spec/TRANSPORT_LIVENESS.md), [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#sftp-fatal-packet-crash-safety), and [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md).
 
