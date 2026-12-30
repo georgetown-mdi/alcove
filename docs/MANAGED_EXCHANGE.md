@@ -2392,4 +2392,5 @@ device](#moving-the-exchange-to-another-device)).
 - [EXCHANGE_RECORD.md](spec/EXCHANGE_RECORD.md) - the self-attested per-run record of what this party disclosed, produced by every successful run
 - [MANAGED_DISCLOSURE_ACCOUNTING.md](spec/MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures) - the accounting of disclosures' stored shape, its append rule, its retention, and the note a run leaves where its record was not filed
 - [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations) - how those per-run records serve an accounting of disclosures
-- [DEPLOYMENT.md](DEPLOYMENT.md) - the hosted web app deployment posture and the reverse-proxy responsibilities
+- [DEPLOYMENT.md](DEPLOYMENT.md) - the reverse-proxy responsibilities
+- [infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment) - the hosted web app deployment posture

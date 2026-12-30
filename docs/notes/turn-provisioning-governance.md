@@ -94,7 +94,7 @@ the rest of this record stands.
   acceptor's review says the exchange may connect through it where it names
   the TURN url ([DEPLOYMENT.md](../DEPLOYMENT.md#the-default-relay)).
 - **The demo site lists it in every browser exchange**, as the 2026-10-14
-  default had it for production ([DEPLOYMENT.md](../DEPLOYMENT.md#the-demo-site)).
+  default had it for production ([infra/hosted/README.md](../../infra/hosted/README.md#the-demo-site)).
 
 Taken from the relay measurement rather than measured again: TURN over TLS on
 443 relays a UDP-blocked CLI party, through TLS interception once the

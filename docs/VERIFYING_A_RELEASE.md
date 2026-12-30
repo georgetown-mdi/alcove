@@ -214,7 +214,7 @@ cosign verify \
 Each release attaches a manifest of the hosted web application it deploys, `alcove-hosted-web-X.Y.Z.manifest.json`. It is a JSON file that names the release version and the commit built. For each site the release builds it lists every file with its size and SHA-256:
 
 - `site` is the hosted application, `psi.alcoveproject.org`.
-- `demo` is the [demo site](DEPLOYMENT.md#the-demo-site), `demo.alcoveproject.org`.
+- `demo` is the [demo site](../infra/hosted/README.md#the-demo-site), `demo.alcoveproject.org`.
 
 The release signs the manifest with Cosign under the same identity as the images and attests its build provenance. `scripts/hosted-site-manifest.mjs` writes it, and the same script compares it.
 

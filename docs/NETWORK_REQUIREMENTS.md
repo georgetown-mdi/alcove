@@ -94,7 +94,7 @@ An exchange that uses the project's own services reaches them at these names, al
 | -------- | ------------------------- | --------- | --------------- | ---------------- |
 | Parties, browsers and CLIs | `wss:` through a TLS reverse proxy; the broker itself listens on `--port` or `ALCOVE_BROKER_PORT`, default an ephemeral port on `127.0.0.1` | In | Signaling messages | [packages/peerjs-broker/README.md](../packages/peerjs-broker/README.md), [Hardening the coordination server](DEPLOYMENT.md#hardening-the-coordination-server) |
 
-The project's own broker is reached on TCP 443 through its relay host's front and on 8443 ([The project's hosted web deployment](DEPLOYMENT.md#the-projects-hosted-web-deployment)).
+The project's own broker is reached on TCP 443 through its relay host's front and on 8443 ([The project's hosted web deployment](../infra/hosted/README.md#the-projects-hosted-web-deployment)).
 
 ## Relay operator
 
@@ -128,7 +128,7 @@ These are WebRTC exchanges measured on local container networks, with one party 
 
 What the network and the exchange need:
 
-- **Every service on 443.** In these runs the web app, the coordination server, the relay registrar, TURN over TLS, and the WebSocket relay were all on port 443. [The project's relay](DEPLOYMENT.md#the-projects-hosted-web-deployment) serves TURN over TLS and the WebSocket relay there.
+- **Every service on 443.** In these runs the web app, the coordination server, the relay registrar, TURN over TLS, and the WebSocket relay were all on port 443. [The project's relay](../infra/hosted/README.md#the-projects-hosted-web-deployment) serves TURN over TLS and the WebSocket relay there.
 - **The network rule.** Behind a proxy, allow `CONNECT` to port 443 of those hosts; the proxy looks up their names. With only TCP 443 out, allow it to those hosts and keep name lookups working.
 - **A relay the exchange names.** The browser's invitation named the TURN relay, its registrar, and its WebSocket relay. On a site that offers [its default relay](DEPLOYMENT.md#the-default-relay) switched off, the inviter turns on **Use this site's relay server** in Connection settings.
 

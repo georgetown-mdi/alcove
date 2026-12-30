@@ -27,7 +27,7 @@ export interface LobbyInvitation {
  * text routes to the accept screen with the token, or on the console the held
  * invitation's reference, in the URL fragment, never a search param. A
  * demo-site link is refused where this build offers its default relay switched
- * off; the demo site is the build whose relay is on (docs/DEPLOYMENT.md).
+ * off; the demo site is the build whose relay is on (infra/hosted/README.md).
  *
  * `reviewPasteElsewhere` reviews a paste that is not blank in place of this
  * page.

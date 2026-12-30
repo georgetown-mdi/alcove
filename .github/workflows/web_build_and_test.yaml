@@ -213,7 +213,7 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
-      # The demo site's build (docs/DEPLOYMENT.md, "The demo site"). It rebuilds
+      # The demo site's build (infra/hosted/README.md, "The demo site"). It rebuilds
       # dist/hosted, so it runs after the site's upload above.
       - name: Build the demo site
         env:
