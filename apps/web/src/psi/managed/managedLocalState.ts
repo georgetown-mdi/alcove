@@ -12,7 +12,7 @@
  *   {@link ./managedBackupState.ts}).
  * - The import marker is this device's own restore history, meaningless to an
  *   imported copy.
- * - The terms proposal is a partner terms change an unattended run refused,
+ * - The terms proposal is a partner terms change a run refused and kept,
  *   pending the operator's decision on this device ({@link ./managedTermsProposal.ts}).
  *
  * This is the thin IndexedDB layer over the sibling store the records database also
@@ -34,6 +34,7 @@ import {
   runTransaction,
 } from "./managedExchangeStore";
 import {
+  ManagedTermsProposalNotStoredError,
   managedTermsProposalSchema,
   parseManagedLocalStateEntries,
   parseManagedLocalStateOfKey,
@@ -203,7 +204,7 @@ export async function markManagedExchangeKeyImported(
 }
 
 /**
- * Keep the partner terms change an unattended run refused, for the next
+ * Keep the partner terms change a run refused, for the next
  * visit to apply or decline, replacing any earlier one: the latest refusal
  * states the partner's current terms.
  */
@@ -221,13 +222,24 @@ export async function recordManagedExchangeTermsProposal(
 /**
  * Drop the pending terms proposal for a record, leaving every other sibling
  * marker as it is: the operator applied or declined it, or a later run agreed on
- * terms with the partner and so has nothing left to take on.
+ * terms with the partner and so has nothing left to take on. With `proposedAt`,
+ * only the proposal of that instant is dropped.
+ *
+ * @throws {ManagedTermsProposalNotStoredError} where another one is stored;
+ *   nothing is dropped.
  */
 export async function clearManagedExchangeTermsProposal(
   id: string,
+  proposedAt?: string,
 ): Promise<void> {
   await readModifyWriteLocalState(id, (current) => {
-    const { termsProposal: _cleared, ...rest } = current ?? {};
+    const { termsProposal, ...rest } = current ?? {};
+    if (
+      proposedAt !== undefined &&
+      termsProposal !== undefined &&
+      termsProposal.proposedAt !== proposedAt
+    )
+      throw new ManagedTermsProposalNotStoredError();
     return Object.keys(rest).length === 0 ? null : rest;
   });
 }

@@ -121,9 +121,17 @@ import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecord
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { ManagedRunHolder } from "./managedRunHolder";
 import type { ManagedRunSurfaceState } from "./managedRunSurfaceModel";
+import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 import type { OnServerRefusalWait } from "@psi/transport/serverRefusalRetry";
 
 const log = getLogger("ManagedRunSurface");
+
+/** The kept proposal's change as its panel showed it, and the input file it was
+ * decided over. */
+interface ManagedTermsProposalApply {
+  decision: ManagedTermsDecision;
+  source: ManagedInputSource | undefined;
+}
 
 /** A reply to a failure gate's out-of-band confirmation. */
 type ConfirmationReply = Parameters<typeof routeConfirmationReply>[0];
@@ -228,7 +236,9 @@ export interface ManagedRunSurfaceHost {
   /** Drop the store's unrecorded-run flag once its alert has rendered. */
   dropUnrecordedRunFlag: () => void;
   /** Apply or decline the stored terms proposal. */
-  settleTermsProposal: (apply: boolean) => Promise<void>;
+  settleTermsProposal: (
+    answer: "decline" | ManagedTermsProposalApply,
+  ) => Promise<void>;
   /** Load the record again after a change elsewhere on the page wrote it. */
   rereadRecord: () => void;
   /** Drop the compromise advice once the partner's new invitation is taken. */
@@ -525,8 +535,13 @@ export function useManagedRunSurface(
           // Asked in a dialog while the partner's run waits at the terms
           // exchange. Tearing the run down answers no, so the exchange never
           // waits on a question nobody can see.
-          decideTermsChange: (change) =>
+          decideTermsChange: (change, weighed, kept) =>
             new Promise<boolean>((resolve) => {
+              // An abort before the question is never told to its listener.
+              if (controller.signal.aborted) {
+                resolve(false);
+                return;
+              }
               let answered = false;
               const answer = (accept: boolean) => {
                 if (answered) return;
@@ -541,6 +556,8 @@ export function useManagedRunSurface(
                 type: "terms-change-asked",
                 question: {
                   change,
+                  weighed,
+                  kept,
                   matchingKeyTurnedOff: matchingKeyTurnedOffByWrite(
                     launched,
                     managedTermsChangeWrite(change),
@@ -1114,14 +1131,22 @@ export function useManagedRunSurface(
 
   // Read the store again after the answer, so the surface shows the terms the
   // exchange now holds and the proposal is gone.
-  async function settleTermsProposal(apply: boolean): Promise<void> {
+  async function settleTermsProposal(
+    answer: "decline" | ManagedTermsProposalApply,
+  ): Promise<void> {
     const proposal = localState?.termsProposal;
     if (record === undefined || proposal === undefined) return;
     dispatchSurface({ type: "terms-proposal-started" });
     try {
-      if (apply)
-        await applyManagedTermsProposal(record.id, proposal.proposedAt);
-      else await declineManagedTermsProposal(record.id);
+      if (answer === "decline")
+        await declineManagedTermsProposal(record.id, proposal.proposedAt);
+      else
+        await applyManagedTermsProposal(
+          record.id,
+          proposal.proposedAt,
+          answer.decision,
+          answer.source,
+        );
       dispatchSurface({ type: "terms-proposal-settled" });
     } catch (error) {
       whenDiagnostic(() => console.error(error));

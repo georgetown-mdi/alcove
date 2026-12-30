@@ -13,23 +13,24 @@ import {
 } from "@alcove/exchange-file/termsUpdate";
 import { UsageError } from "@alcove/errors/errors";
 import { ZodError } from "zod";
-import { assertTermsRunnable } from "@alcove/exchange/exchange";
 import { compareTerms } from "@alcove/exchange/linkageTermsNegotiation";
 import { stripInvitationWhitespace } from "@alcove/exchange-file/invitation";
 import { unnamedPartyIdentity } from "@alcove/linkage-terms/partyIdentityLabel";
 
 import {
   ManagedExchangeSecretChangedError,
+  ManagedExchangeTermsNotShownError,
   getManagedExchange,
   persistManagedExchangeSentColumns,
-  persistManagedExchangeTermsChange,
 } from "./managedExchangeStore";
 import {
-  applyManagedExchangeTermsChange,
-  matchingKeyTurnedOffBy,
-} from "./managedRecordTerms";
+  ManagedTermsDecisionRefusedError,
+  applyManagedTermsDecision,
+  decideManagedTermsChange,
+} from "./managedTermsDecision";
 import { clearManagedExchangeTermsProposal } from "./managedLocalState";
 import { managedExchangeLapsed } from "./managedExpiry";
+import { matchingKeyTurnedOffBy } from "./managedRecordTerms";
 import { runnableManagedExchange } from "./managedExchangeRecord";
 
 import type {
@@ -37,10 +38,15 @@ import type {
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
 import type {
+  ManagedTermsDecision,
+  ManagedTermsDecisionRefusal,
+} from "./managedTermsDecision";
+import type {
   TermsUpdate,
   TermsUpdateCheck,
 } from "@alcove/exchange-file/termsUpdate";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { ManagedInputSource } from "./managedInputHandle";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
 
@@ -131,6 +137,8 @@ export async function makeManagedTermsUpdate(
  *   `cause` names the rule.
  * - `changed`: the stored exchange changed after the update was read, so the
  *   change shown is not the one applying it would make.
+ * - `columns` and `input-changed`: the reasons
+ *   {@link applyManagedTermsDecision} gives.
  */
 export type ManagedTermsUpdateApplyRefusal =
   | ManagedTermsUpdateRefusal
@@ -138,7 +146,8 @@ export type ManagedTermsUpdateApplyRefusal =
   | "own-terms"
   | "not-applicable"
   | "not-runnable"
-  | "changed";
+  | "changed"
+  | ManagedTermsDecisionRefusal;
 
 /** Raised when a partner's terms update is refused, naming the reason;
  * nothing is written. */
@@ -166,6 +175,8 @@ export interface ManagedTermsUpdateReading {
   /** Why applying the update turns off this party's matched-key column
    * ({@link matchingKeyTurnedOffBy}), absent where it does not. */
   matchingKeyTurnedOff?: MatchingKeyUnavailableReason;
+  /** What applying it stores, decided before the input file is read. */
+  decision: ManagedTermsDecision;
 }
 
 async function checkedTermsUpdate(
@@ -175,6 +186,7 @@ async function checkedTermsUpdate(
   update: TermsUpdate;
   delta: TermsDelta;
   matchingKeyTurnedOff: MatchingKeyUnavailableReason | undefined;
+  decision: ManagedTermsDecision;
 }> {
   const refusal = managedTermsUpdateRefusal(record, Date.now());
   if (refusal !== null) throw new ManagedTermsUpdateNotAppliedError(refusal);
@@ -191,12 +203,9 @@ async function checkedTermsUpdate(
   const { exchangeFile } = record;
   if (update.linkageTerms.identity === exchangeFile.linkageTerms.identity)
     throw new ManagedTermsUpdateNotAppliedError("own-terms");
-  let applied: ManagedExchangeRecord;
+  let decision: ManagedTermsDecision;
   try {
-    applied = applyManagedExchangeTermsChange(record, {
-      scope: "update",
-      update,
-    });
+    decision = decideManagedTermsChange(record, { scope: "update", update });
   } catch (error) {
     if (error instanceof UsageError)
       throw new ManagedTermsUpdateNotAppliedError("not-runnable", {
@@ -204,18 +213,6 @@ async function checkedTermsUpdate(
       });
     if (error instanceof ZodError)
       throw new ManagedTermsUpdateNotAppliedError("not-applicable");
-    throw error;
-  }
-  try {
-    assertTermsRunnable(
-      applied.exchangeFile.linkageTerms,
-      applied.exchangeFile,
-    );
-  } catch (error) {
-    if (error instanceof UsageError)
-      throw new ManagedTermsUpdateNotAppliedError("not-runnable", {
-        cause: error,
-      });
     throw error;
   }
   const { delta } = compareTerms(
@@ -230,8 +227,9 @@ async function checkedTermsUpdate(
     delta,
     matchingKeyTurnedOff: matchingKeyTurnedOffBy(
       exchangeFile,
-      applied.exchangeFile,
+      decision.exchangeFile,
     ),
+    decision,
   };
 }
 
@@ -249,24 +247,25 @@ export async function readManagedTermsUpdate(
   pasted: string,
 ): Promise<ManagedTermsUpdateReading> {
   const encoded = stripInvitationWhitespace(pasted);
-  const { update, delta, matchingKeyTurnedOff } = await checkedTermsUpdate(
-    record,
-    encoded,
-  );
+  const { update, delta, matchingKeyTurnedOff, decision } =
+    await checkedTermsUpdate(record, encoded);
   return {
     encoded,
     partnerTerms: update.linkageTerms,
     delta,
     ...(matchingKeyTurnedOff !== undefined ? { matchingKeyTurnedOff } : {}),
+    decision,
   };
 }
 
 /**
  * Apply the partner's terms update `shown` holds to the stored exchange
  * (the `update` scope of `applyManagedExchangeTermsChange`), then drop any
- * terms change a scheduled run kept, which this answers. The stored record is
+ * terms change a run kept, which this answers. The stored record is
  * read and checked again, and applied only where the change is still the one
- * shown, the matched-key column it turns off included. Takes no lock: a run in
+ * shown, the matched-key column it turns off included, and stores what
+ * `decision` shows: the update's own, or the one made over the input file read
+ * through `source` ({@link applyManagedTermsDecision}). Takes no lock: a run in
  * flight runs the terms it read when it took its lock. The update is
  * authenticated under the secret that read holds, and the write compares the
  * stored secret with it, so a run's rotation or a re-invite landing before
@@ -279,6 +278,8 @@ export async function readManagedTermsUpdate(
 export async function applyManagedTermsUpdate(
   id: string,
   shown: ManagedTermsUpdateReading,
+  decision: ManagedTermsDecision = shown.decision,
+  source?: ManagedInputSource,
 ): Promise<ManagedExchangeRecord> {
   const stored = await getManagedExchange(id);
   if (stored === undefined || !runnableManagedExchange(stored))
@@ -291,12 +292,26 @@ export async function applyManagedTermsUpdate(
     throw new ManagedTermsUpdateNotAppliedError("changed");
   let applied: ManagedExchangeRecord;
   try {
-    applied = await persistManagedExchangeTermsChange(
+    applied = await applyManagedTermsDecision(
       id,
-      { scope: "update", update: current.update },
+      {
+        ...decision,
+        write: {
+          scope: "update",
+          update: current.update,
+          header: decision.write.header,
+        },
+      },
+      source,
       stored.sharedSecret,
     );
   } catch (error) {
+    if (error instanceof ManagedTermsDecisionRefusedError)
+      throw new ManagedTermsUpdateNotAppliedError(error.refusal, {
+        cause: error,
+      });
+    if (error instanceof ManagedExchangeTermsNotShownError)
+      throw new ManagedTermsUpdateNotAppliedError("changed", { cause: error });
     if (error instanceof ManagedExchangeSecretChangedError)
       throw new ManagedTermsUpdateNotAppliedError("partnership", {
         cause: error,

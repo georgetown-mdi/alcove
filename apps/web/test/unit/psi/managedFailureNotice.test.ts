@@ -66,14 +66,13 @@ const TIERS: Record<
       "files, then open this app and set up one exchange for each. " +
       "Later runs stop the same way until this is fixed.",
   ],
-  // The evidence's change was declined, so running again is the step.
+  // The evidence stores no change to review, so running again is the step.
   "terms-change": [
     RUN_AGAIN,
     ["failed", "missed"],
-    "Your partner's linkage terms and yours differ, and theirs were " +
-      "declined, so this exchange is unchanged. Open this app and run it " +
-      "again to accept their terms, or send them a terms update with " +
-      "yours. Runs stop until one of you applies the other's.",
+    "Your partner's linkage terms and yours differ, and this run " +
+      "did not take theirs on. Open this app and run it again to accept " +
+      "their terms, or send them a terms update with yours. Runs stop until one of you applies the other's.",
   ],
   "turn-provider-credential": [
     FIX_HERE,

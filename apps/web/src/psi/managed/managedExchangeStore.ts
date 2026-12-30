@@ -25,6 +25,12 @@ import {
   withManagedExchangeLock,
 } from "./managedExchangeLock";
 import {
+  ManagedTermsProposalNotStoredError,
+  parseManagedLocalState,
+  parseManagedLocalStateOfKey,
+  storableManagedLocalState,
+} from "./managedLocalStateShape";
+import {
   applyManagedExchangeAcceptedReinvite,
   applyManagedExchangeReinviteRotation,
 } from "./managedRecordReinvite";
@@ -49,6 +55,7 @@ import {
   applyManagedExchangePayloadReceiveFill,
   applyManagedExchangeSentColumns,
   applyManagedExchangeTermsChange,
+  sameManagedTermsDocument,
 } from "./managedRecordTerms";
 import {
   applyManagedExchangePreviousSecretDropped,
@@ -77,11 +84,6 @@ import {
   findRecordsByTermsAndSide,
   sameAgreedTermsAndSide,
 } from "./managedLiveCopyMatch";
-import {
-  parseManagedLocalState,
-  parseManagedLocalStateOfKey,
-  storableManagedLocalState,
-} from "./managedLocalStateShape";
 import { applyManagedExchangeHostKeyPin } from "./managedRecordConnection";
 import { applyManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import { automaticBackupOnMarker } from "./managedBackupState";
@@ -791,6 +793,29 @@ interface StoredRecordModification {
   /** Span the TURN token store and keep its entry beside the record written
    * ({@link keepTurnProviderTokenBeside}), setting `token` where given. */
   turnProviderToken?: { token?: string };
+  /** The `proposedAt` of the kept terms proposal the write answers, dropped in
+   * the same transaction ({@link dropAnsweredProposal}). */
+  answeredProposal?: string;
+}
+
+/**
+ * Drop the terms proposal of `proposedAt` from the sibling entry `raw`, leaving
+ * its other markers.
+ *
+ * @throws {ManagedTermsProposalNotStoredError} where the entry holds none, or
+ *   another one.
+ */
+function dropAnsweredProposal(
+  local: IDBObjectStore,
+  id: string,
+  raw: unknown,
+  proposedAt: string,
+): void {
+  const { termsProposal, ...rest } = parseManagedLocalStateOfKey(raw, id) ?? {};
+  if (termsProposal?.proposedAt !== proposedAt)
+    throw new ManagedTermsProposalNotStoredError();
+  if (Object.keys(rest).length === 0) local.delete(id);
+  else local.put(storableManagedLocalState(rest), id);
 }
 
 /**
@@ -862,9 +887,12 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
   ) => TRecord | UnwrittenRecord<TRecord>,
   options: StoredRecordModification = {},
 ): Promise<TRecord> {
+  const { answeredProposal } = options;
   const storeNames = [
     MANAGED_EXCHANGE_STORE_NAME,
-    ...(options.rotation === true ? [MANAGED_EXCHANGE_LOCAL_STORE_NAME] : []),
+    ...(options.rotation === true || answeredProposal !== undefined
+      ? [MANAGED_EXCHANGE_LOCAL_STORE_NAME]
+      : []),
     ...(options.turnProviderToken !== undefined
       ? [MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME]
       : []),
@@ -904,6 +932,12 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
           next,
           options.turnProviderToken.token,
         );
+      if (answeredProposal !== undefined) {
+        const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
+        readEach([local.get(id)], ([sibling]) =>
+          dropAnsweredProposal(local, id, sibling, answeredProposal),
+        );
+      }
     });
     return () => written;
   });
@@ -924,14 +958,14 @@ export interface ManagedRunRecordExpectation {
 /**
  * A run's own terms write: `apply` over the stored record, inside one
  * strict-durability readwrite transaction, only where it still holds the
- * terms `expected` names.
+ * terms `expected` names and `apply` gives a record to write.
  *
  * @returns the record written, or `undefined` where nothing was.
  * @throws {Error} if no record with the id exists.
  */
 async function modifyRunRecordIfCurrent(
   expected: ManagedRunRecordExpectation,
-  apply: (existing: ManagedExchangeRecord) => ManagedExchangeRecord,
+  apply: (existing: ManagedExchangeRecord) => ManagedExchangeRecord | undefined,
 ): Promise<ManagedExchangeRecord | undefined> {
   const outcome: { written?: ManagedExchangeRecord } = {};
   await modifyStoredRecord(expected.id, (existing) => {
@@ -941,7 +975,7 @@ async function modifyRunRecordIfCurrent(
     )
       return { unwritten: existing };
     outcome.written = apply(existing);
-    return outcome.written;
+    return outcome.written ?? { unwritten: existing };
   });
   return outcome.written;
 }
@@ -1246,6 +1280,20 @@ export class ManagedExchangeSecretChangedError extends Error {
   }
 }
 
+/**
+ * Raised when a terms change would store something other than what the
+ * operator reviewed: the stored exchange changed in between. The write aborts
+ * and nothing is stored.
+ */
+export class ManagedExchangeTermsNotShownError extends Error {
+  constructor(id: string) {
+    super(
+      `managed exchange ${id} changed since this terms change was shown, so nothing was written`,
+    );
+    this.name = "ManagedExchangeTermsNotShownError";
+  }
+}
+
 /** Refuse a secret-replacing write over a record whose secret is not the one
  * the operation began from. */
 function refuseChangedSecret(
@@ -1541,11 +1589,20 @@ export async function clearManagedExchangeRelayRegistrationPending(
  *
  * With `expectedSharedSecret`, the secret the change was checked under, the
  * write refuses where the record read inside the transaction holds another: a
- * run's rotation or a re-invite landed since the change was read.
+ * run's rotation or a re-invite landed since the change was read. With
+ * `shown`, the document the operator reviewed the change as, it refuses where
+ * the change to the record read there makes another one
+ * ({@link sameManagedTermsDocument}). With `answeredProposal`, the `proposedAt`
+ * of the kept terms proposal the change was reviewed from, it drops that
+ * proposal with the write, and refuses where it is not the one stored.
  *
  * @throws {Error} if no record with `id` exists.
  * @throws {ManagedExchangeSecretChangedError} if the stored secret is not
  *   `expectedSharedSecret`; nothing is written.
+ * @throws {ManagedExchangeTermsNotShownError} if the result is not `shown`;
+ *   nothing is written.
+ * @throws {ManagedTermsProposalNotStoredError} if the proposal stored is not
+ *   the one of `answeredProposal`; nothing is written.
  * @throws {UsageError} for an `apply` or `update` the record's own identity
  *   cannot take.
  * @throws {ZodError} if the stored value or the resulting record is invalid.
@@ -1554,19 +1611,29 @@ export async function persistManagedExchangeTermsChange(
   id: string,
   write: ManagedTermsChangeWrite,
   expectedSharedSecret?: string,
+  shown?: ExchangeSpec,
+  answeredProposal?: string,
 ): Promise<ManagedExchangeRecord> {
-  return modifyStoredRecord(id, (existing) => {
+  const change = (existing: ManagedExchangeRecord) => {
     if (expectedSharedSecret !== undefined)
       refuseChangedSecret(existing, expectedSharedSecret);
-    return applyManagedExchangeTermsChange(existing, write);
-  });
+    const changed = applyManagedExchangeTermsChange(existing, write);
+    if (
+      shown !== undefined &&
+      !sameManagedTermsDocument(changed.exchangeFile, shown)
+    )
+      throw new ManagedExchangeTermsNotShownError(id);
+    return changed;
+  };
+  return modifyStoredRecord(id, change, { answeredProposal });
 }
 
 /**
  * A run's own terms write, the partner's changed terms an attended run took on:
  * {@link persistManagedExchangeTermsChange}, made only while the stored record
- * holds the terms `expected` names. Where an operator's terms write moved it
- * past them, nothing is written and the operator's write is kept.
+ * holds the terms `expected` names and, with `shown`, while the result is that
+ * document ({@link sameManagedTermsDocument}). Where an operator's write moved
+ * it past either, nothing is written and the operator's write is kept.
  *
  * @returns the record written, or `undefined` where nothing was.
  * @throws {Error} if no record with the id exists.
@@ -1576,10 +1643,15 @@ export async function persistManagedExchangeTermsChange(
 export async function persistManagedRunTermsChange(
   expected: ManagedRunRecordExpectation,
   write: ManagedTermsChangeWrite,
+  shown?: ExchangeSpec,
 ): Promise<ManagedExchangeRecord | undefined> {
-  return modifyRunRecordIfCurrent(expected, (existing) =>
-    applyManagedExchangeTermsChange(existing, write),
-  );
+  return modifyRunRecordIfCurrent(expected, (existing) => {
+    const changed = applyManagedExchangeTermsChange(existing, write);
+    return shown === undefined ||
+      sameManagedTermsDocument(changed.exchangeFile, shown)
+      ? changed
+      : undefined;
+  });
 }
 
 /**

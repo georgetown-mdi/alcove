@@ -833,8 +833,8 @@ decision on a partner's changed terms. The three:
 
   It too is a **plain timestamp**, no secret material and no rotation epoch.
 
-- **The terms proposal** (`termsProposal`) is a partner's changed terms an
-  unattended run refused, pending the operator's decision on this device rather
+- **The terms proposal** (`termsProposal`) is a partner's changed terms a
+  run refused and kept, pending the operator's decision on this device rather
   than a term of the partnership: `proposedAt` (ISO 8601 UTC), `partnerTerms`
   (the partner's linkage terms as they crossed the wire, validated by `@alcove/linkage-terms`'s
   `LinkageTermsSchema`), and `delta` (`@alcove/exchange`'s `TermsDelta`: `received`, `sent`,

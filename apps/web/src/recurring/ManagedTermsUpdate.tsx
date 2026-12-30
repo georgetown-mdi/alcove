@@ -36,7 +36,6 @@ import { BusyButton } from "@components/BusyButton";
 import { ColumnName } from "@components/ColumnName";
 import { CopyRow } from "@exchange/RunSurface";
 import { StatusRegion } from "@components/StatusRegion";
-import { TermsChangeDelta } from "@components/TermsChangeDelta";
 import { triggerBlobDownload } from "@components/blobDownload";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 import { whenDiagnostic } from "@utils/diagnostics";
@@ -46,6 +45,7 @@ import styles from "@styles/app.module.css";
 import {
   ACCEPT_TERMS_CHANGE_LABEL,
   DECLINE_TERMS_CHANGE_LABEL,
+  termsLead,
 } from "./managedTermsChangeModel";
 import {
   APPLY_TERMS_UPDATE_LABEL,
@@ -85,13 +85,17 @@ import {
   termsUpdateFileContent,
   termsUpdateFileName,
   termsUpdateNotAppliedText,
-  termsUpdateReadingText,
 } from "./managedTermsUpdateModel";
+import { ManagedTermsReviewBody } from "./ManagedTermsReview";
 import { useInputFileColumns } from "./useInputFileColumns";
+import { useManagedTermsReview } from "./useManagedTermsReview";
 
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type { InputFileColumns } from "./useInputFileColumns";
+import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
+import type { ManagedTermsDecision } from "@psi/managed/managedTermsDecision";
 import type { ManagedTermsUpdateReading } from "@psi/managed/managedTermsUpdate";
+import type { RefObject } from "react";
 import type { RunnableManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 /** How the last save of the column choice ended. */
@@ -518,12 +522,16 @@ function ApplyTermsUpdate({
     await check(fileRead.contents);
   }
 
-  async function accept(update: ManagedTermsUpdateReading): Promise<void> {
+  async function accept(
+    update: ManagedTermsUpdateReading,
+    decision: ManagedTermsDecision,
+    source: ManagedInputSource | undefined,
+  ): Promise<void> {
     const text = pasted;
     setBusy(true);
     setReported(undefined);
     try {
-      await applyManagedTermsUpdate(record.id, update);
+      await applyManagedTermsUpdate(record.id, update, decision, source);
       setReading(undefined);
       setPasted("");
       setReported({ pasted: "", message: termsUpdateAppliedText(update) });
@@ -581,24 +589,72 @@ function ApplyTermsUpdate({
           </FileButton>
         </Group>
       ) : (
-        <div>
-          <p className={styles.small} ref={readingRef} tabIndex={-1}>
-            {termsUpdateReadingText(shown, !termsDeltaIsEmpty(shown.delta))}
-          </p>
-          <TermsChangeDelta delta={shown.delta} escaped={false} />
-          <Group mt="sm">
-            <BusyButton busy={busy} onClick={() => void accept(shown)}>
-              {ACCEPT_TERMS_CHANGE_LABEL}
-            </BusyButton>
-            <BusyButton variant="default" disabled={busy} onClick={decline}>
-              {DECLINE_TERMS_CHANGE_LABEL}
-            </BusyButton>
-          </Group>
-        </div>
+        <TermsUpdateReview
+          key={shown.encoded}
+          record={record}
+          update={shown}
+          busy={busy}
+          leadRef={readingRef}
+          onAccept={(decision, source) => accept(shown, decision, source)}
+          onDecline={decline}
+        />
       )}
       <StatusRegion>
         {status !== undefined && <p className={styles.small}>{status}</p>}
       </StatusRegion>
+    </div>
+  );
+}
+
+/** A checked update under review, with Accept where it can be accepted, and
+ * Decline. */
+function TermsUpdateReview({
+  record,
+  update,
+  busy,
+  leadRef,
+  onAccept,
+  onDecline,
+}: {
+  record: RunnableManagedExchangeRecord;
+  update: ManagedTermsUpdateReading;
+  busy: boolean;
+  /** The text above the change, which takes the focus once it is shown. */
+  leadRef: RefObject<HTMLParagraphElement | null>;
+  /** Settles once the answer is saved or refused. */
+  onAccept: (
+    decision: ManagedTermsDecision,
+    source: ManagedInputSource | undefined,
+  ) => Promise<void>;
+  onDecline: () => void;
+}) {
+  const review = useManagedTermsReview(record, update.decision.write);
+  const { offered, source } = review;
+  return (
+    <div>
+      <p className={styles.small} ref={leadRef} tabIndex={-1}>
+        {termsLead(
+          termsDeltaIsEmpty(update.delta) ? "update-unchanged" : "update",
+          offered !== undefined,
+          update.matchingKeyTurnedOff,
+        )}
+      </p>
+      <ManagedTermsReviewBody delta={update.delta} review={review} />
+      <Group mt="sm">
+        {offered !== undefined && (
+          <BusyButton
+            busy={busy}
+            onClick={() =>
+              void onAccept(offered, source).then(() => review.reread())
+            }
+          >
+            {ACCEPT_TERMS_CHANGE_LABEL}
+          </BusyButton>
+        )}
+        <BusyButton variant="default" disabled={busy} onClick={onDecline}>
+          {DECLINE_TERMS_CHANGE_LABEL}
+        </BusyButton>
+      </Group>
     </div>
   );
 }

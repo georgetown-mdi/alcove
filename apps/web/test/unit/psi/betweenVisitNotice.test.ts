@@ -879,17 +879,17 @@ describe("betweenVisitNotice: a partner terms change the run did not take on", (
       now: NOW,
     });
 
-  test("with a proposal stored, asks the operator to apply or decline it", () => {
+  test("with a proposal stored, asks the operator to review it", () => {
     expect(notice(stored)?.kind).toBe("terms-change");
     expect(notice(stored)?.body).toContain(
-      "Open this app to apply their terms, or send them a terms update with " +
+      "Open this app to review their terms, or send them a terms update with " +
         "yours. Runs stop until one of you applies the other's.",
     );
   });
 
-  test("with none stored, says their terms were declined and names no apply control", () => {
+  test("with none stored, says to run it again, never that they were declined", () => {
     expect(notice(undefined)?.kind).toBe("terms-change");
-    expect(notice(undefined)?.body).toContain("theirs were declined");
+    expect(notice(undefined)?.body).not.toContain("declined");
     expect(notice(undefined)?.body).toContain(
       "run it again to accept their terms",
     );

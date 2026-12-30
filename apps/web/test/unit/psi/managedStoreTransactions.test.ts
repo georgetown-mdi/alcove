@@ -17,6 +17,7 @@ import {
   MANAGED_EXCHANGE_RESULTS_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
   ManagedExchangeSecretChangedError,
+  ManagedExchangeTermsNotShownError,
   ManagedReinviteTermsChangedError,
   clearManagedExchangeRelayRegistrationPending,
   clearManagedExchangeRotationInFlight,
@@ -55,6 +56,11 @@ import {
   resetDisclosureAccounting,
 } from "@psi/disclosureAccountingStore";
 import {
+  applyManagedTermsProposal,
+  declineManagedTermsProposal,
+  managedTermsChangeHandler,
+} from "@psi/managed/managedTermsProposal";
+import {
   buildManagedDeposit,
   invitationHistoryEntry,
 } from "@exchange/manageOfferModel";
@@ -70,6 +76,7 @@ import {
   markManagedExchangeBackedUp,
   markManagedExchangeImported,
   markManagedExchangeKeyImported,
+  recordManagedExchangeTermsProposal,
 } from "@psi/managed/managedLocalState";
 import {
   clearParkedResults,
@@ -92,7 +99,13 @@ import {
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelayRegistration";
+import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedLocalStateShape";
+import { applyManagedExchangeTermsChange } from "@psi/managed/managedRecordTerms";
 import { dateTimeLabel } from "@psi/formatting";
+import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { managedRunFailureFromRecord } from "@recurring/managedRunLaunchModel";
+import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
+import { rerunFailureLastRun } from "@psi/managed/managedRun";
 import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
 import {
@@ -114,6 +127,7 @@ import type {
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 /**
  * The transaction mechanics every managed and psi/ store function shares --
@@ -1132,6 +1146,167 @@ describe("the secret refusals are made inside the transaction, in their order", 
       ),
     ).rejects.toBeInstanceOf(ManagedExchangeSecretChangedError);
     expect(storedRecord(record.id)).toEqual(before);
+  });
+
+  test("a terms change that would store another document than the one shown refuses, and the one shown is stored", async () => {
+    const record = await createRunnable();
+    const before = storedRecord(record.id);
+    const write = { scope: "apply", partnerTerms: linkageTerms } as const;
+    const shown = applyManagedExchangeTermsChange(record, write).exchangeFile;
+
+    await expect(
+      persistManagedExchangeTermsChange(record.id, write, record.sharedSecret, {
+        ...shown,
+        metadata: inferMetadata(["first_name"], []),
+      }),
+    ).rejects.toBeInstanceOf(ManagedExchangeTermsNotShownError);
+    expect(storedRecord(record.id)).toEqual(before);
+
+    const stored = await persistManagedExchangeTermsChange(
+      record.id,
+      write,
+      record.sharedSecret,
+      shown,
+    );
+    expect(storedRecord(record.id)).toEqual(stored);
+  });
+
+  test("a run's own terms write that would store another document than the one shown writes nothing", async () => {
+    const record = await createRunnable();
+    const expected = {
+      id: record.id,
+      linkageTerms: record.exchangeFile.linkageTerms,
+    };
+    const write = { scope: "apply", partnerTerms: linkageTerms } as const;
+    const shown = applyManagedExchangeTermsChange(record, write).exchangeFile;
+    // Another tab changed this party's columns, and no terms, during the run.
+    await putManagedExchange({
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        metadata: inferMetadata(["first_name"], []),
+      },
+    });
+    const before = storedRecord(record.id);
+
+    expect(
+      await persistManagedRunTermsChange(expected, write, shown),
+    ).toBeUndefined();
+    expect(storedRecord(record.id)).toEqual(before);
+
+    await putManagedExchange(record);
+    const stored = await persistManagedRunTermsChange(expected, write, shown);
+    expect(stored?.exchangeFile).toEqual(shown);
+    expect(storedRecord(record.id)).toEqual(stored);
+  });
+
+  test("a change accepted after the stored columns moved is kept, and the page says to review it", async () => {
+    const record = await createRunnable();
+    const change = {
+      delta: { otherTerms: ["linkageFields"] },
+      partnerTerms: linkageTerms,
+      adoptedTerms: linkageTerms,
+      continuable: false,
+    } as unknown as TermsChange;
+    const moved = {
+      ...record,
+      exchangeFile: {
+        ...record.exchangeFile,
+        metadata: inferMetadata(["first_name"], []),
+      },
+    };
+    const refused = await managedTermsChangeHandler(
+      { id: record.id, linkageTerms: record.exchangeFile.linkageTerms },
+      async () => {
+        await putManagedExchange(moved);
+        return true;
+      },
+      undefined,
+      () => new Date(AT),
+      () => ({
+        record,
+        header: { columns: ["first_name", "last_name", "dob", "ssn"] },
+      }),
+    )(change).catch((error: unknown) => error);
+
+    const lastRun = rerunFailureLastRun(refused, Date.parse(AT), false, true);
+    expect(lastRun?.failureKind).toBe("terms-change");
+    expect((await getManagedExchange(record.id))?.exchangeFile).toEqual(
+      moved.exchangeFile,
+    );
+    const local = await getManagedLocalState(record.id);
+    expect(local?.termsProposal?.proposedAt).toBe(AT);
+    const shown = managedRunFailureFromRecord(
+      { ...record, lastRun },
+      local,
+      Date.parse(AT),
+    );
+    expect(shown?.message).toMatch(
+      /this run did not take theirs on\. .*Review theirs on this exchange's page/,
+    );
+    expect(shown?.message).not.toMatch(/declined/);
+  });
+
+  test("a kept proposal is applied or declined only while it is the one stored, a newer one kept during the file read included", async () => {
+    const record = await createRunnable();
+    const proposalAt = (proposedAt: string) => ({
+      proposedAt,
+      partnerTerms: linkageTerms,
+      delta: { otherTerms: [] },
+    });
+    const reviewed = proposalAt("2026-09-29T02:00:00.000Z");
+    const newer = proposalAt("2026-09-30T02:00:00.000Z");
+    await markManagedExchangeBackedUp(record.id, AT);
+    await recordManagedExchangeTermsProposal(record.id, reviewed);
+
+    const text = "first_name,last_name,dob,ssn\n";
+    const file = new File([text], "input.csv");
+    let duringRead = () => recordManagedExchangeTermsProposal(record.id, newer);
+    const source = {
+      kind: "folder",
+      attendance: "unattended",
+      directory: {
+        name: "work",
+        getFileHandle: async () => {
+          await duringRead();
+          return { getFile: () => Promise.resolve(file) };
+        },
+      } as unknown as FileSystemDirectoryHandle,
+    } as const;
+    const decision = decideManagedTermsChange(
+      record,
+      { scope: "apply", partnerTerms: linkageTerms },
+      await readManagedInputHeader({ kind: "file", file }, record.exchangeFile),
+    );
+    const before = storedRecord(record.id);
+
+    await expect(
+      applyManagedTermsProposal(
+        record.id,
+        reviewed.proposedAt,
+        decision,
+        source,
+      ),
+    ).rejects.toBeInstanceOf(ManagedTermsProposalNotStoredError);
+    await expect(
+      declineManagedTermsProposal(record.id, reviewed.proposedAt),
+    ).rejects.toBeInstanceOf(ManagedTermsProposalNotStoredError);
+    expect(storedRecord(record.id)).toEqual(before);
+    expect((await getManagedLocalState(record.id))?.termsProposal).toEqual(
+      newer,
+    );
+
+    duringRead = () => Promise.resolve();
+    const applied = await applyManagedTermsProposal(
+      record.id,
+      newer.proposedAt,
+      decision,
+      source,
+    );
+    expect(storedRecord(record.id)).toEqual(applied);
+    expect(await getManagedLocalState(record.id)).toEqual({
+      backup: { backedUpAt: AT },
+    });
   });
 
   test("a run's outcome over a secret that moved is not stamped", async () => {

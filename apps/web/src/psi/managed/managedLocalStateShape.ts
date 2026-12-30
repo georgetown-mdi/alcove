@@ -57,7 +57,7 @@ export interface ManagedImportMarker {
 export type ManagedStoredColumnsChange = PayloadColumnsChange;
 
 /**
- * The partner terms change an unattended run refused, kept for the operator's
+ * The partner terms change a run refused and kept for the operator's
  * next visit to apply or decline: when the run met it, the partner's terms as
  * they crossed the wire, and how they differ from the stored exchange's
  * (@alcove/exchange's `TermsDelta`, each part present where the library states
@@ -80,6 +80,18 @@ export interface ManagedTermsProposal {
   };
 }
 
+/**
+ * The operator answered a terms proposal that is no longer the one stored for
+ * the exchange: another tab or a scheduled run applied, declined, or replaced
+ * it. Nothing is written.
+ */
+export class ManagedTermsProposalNotStoredError extends Error {
+  constructor() {
+    super("the terms shown are no longer the ones stored for this exchange");
+    this.name = "ManagedTermsProposalNotStoredError";
+  }
+}
+
 /** The local sibling state for a record: the optional backup marker, the optional
  * import marker, and the optional terms proposal, each present independently. An
  * entry with none is meaningless and never written (a cleared state deletes the
@@ -92,7 +104,7 @@ export interface ManagedLocalState {
    * files (see {@link ManagedImportMarker}); absent for a record created by an
    * invite/accept deposit and not imported since. */
   imported?: ManagedImportMarker;
-  /** The partner terms change the last unattended run refused (see
+  /** The partner terms change the last run to keep one refused (see
    * {@link ManagedTermsProposal}); absent when none is pending. */
   termsProposal?: ManagedTermsProposal;
 }
