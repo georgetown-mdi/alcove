@@ -180,9 +180,11 @@ The interrupted run was in lock rendezvous where it deleted files; lockless rend
 
 In delete mode the partner's id can be unknown: the run was cut before it committed the rendezvous, and the directory holds no lock of its or the hellos of several writers. Clearing then deletes nothing of anyone else's. A partner whose abort waits on its unread message waits out its `inactivity_timeout_ms`, and the new run is refused at entry while that message is there. Where the interrupted run's hello also stands alone, the partner is not told at all.
 
+A partner counts as told once this run's abort or abort marker is written, whether or not it was read. In delete mode, a partner that has stopped reading the directory by then leaves its last message there, and the next run is refused at entry while that message is there.
+
 A temporary file (`temp-<uuid>.tmp`) that a lost session left names no run, so clearing leaves it; no run reads one. A record is gone with the entry that holds it: after the operator discards or replaces the invitation, or it expires, files that a lost session left stay, and a run on a new invitation in the same directory can meet the old hello.
 
-**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an invitation over SFTP offered back after a reload"); the page's record, `apps/web/test/unit/psi/browserSsh/sftpRunConnectionInterruptedRun.test.ts`.
+**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an invitation over SFTP offered back after a reload"); the page's record, `apps/web/test/unit/psi/browserSsh/sftpRunConnectionInterruptedRun.test.ts`; the wait for an earlier `close()`, `apps/web/test/unit/exchange/hostedSftpRunRetry.test.ts`.
 
 ## Session lifetime across an idle boundary
 
