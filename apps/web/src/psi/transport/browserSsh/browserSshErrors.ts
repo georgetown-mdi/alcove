@@ -92,18 +92,34 @@ export class BrowserSshHostKeyRefusedError extends Error {
   }
 }
 
+/** The key a sign-in offers: `key` is one this browser made for a saved
+ * exchange, `key-file` one read from the person's own file. */
+export type BrowserSshSignInKey = "key" | "key-file";
+
 /**
  * This browser could not sign with the key it signs in with, so it offered the
  * server no sign-in. What failed is the `cause` link.
  */
 export class BrowserSshSignInKeyUnusableError extends Error {
   override readonly name = "BrowserSshSignInKeyUnusableError";
-  constructor(options: { cause: unknown }) {
+  readonly credential: BrowserSshSignInKey;
+  constructor({
+    cause,
+    credential = "key",
+  }: {
+    cause: unknown;
+    credential?: BrowserSshSignInKey;
+  }) {
     super(
-      "This browser could not sign with its SFTP sign-in key, so it did not " +
-        "try to sign in to the SFTP server.",
-      options,
+      credential === "key"
+        ? "This browser could not sign with its SFTP sign-in key, so it did " +
+            "not try to sign in to the SFTP server."
+        : "This browser could not sign with the key in your private key file, " +
+            "so it did not try to sign in to the SFTP server. Choose the file " +
+            "of another key, then run the exchange again.",
+      { cause },
     );
+    this.credential = credential;
   }
 }
 
@@ -113,17 +129,33 @@ export const SIGN_IN_KEY_STEP =
   "administrator that the authorized_keys line for this browser's sign-in " +
   "key is on the account: repeated failed sign-ins can lock the account.";
 
+/** The step after a sign-in with the person's own key file that did not
+ * succeed. */
+const KEY_FILE_STEP =
+  "Before you run the exchange again, check the username and that you chose " +
+  "the right key file. If both are right, ask the server's administrator to " +
+  "check that the account accepts this key. Repeated failed sign-ins can " +
+  "lock the account.";
+
+const SIGN_IN_KEY_STEPS: Readonly<Record<BrowserSshSignInKey, string>> = {
+  key: SIGN_IN_KEY_STEP,
+  "key-file": KEY_FILE_STEP,
+};
+
 /** The server refused the client's key, tagged with the
  * `sftp-sign-in-refused` cause its message states before the step. */
 export class BrowserSshAuthenticationRefusedError extends Error {
   override readonly name = "BrowserSshAuthenticationRefusedError";
-  constructor(readonly username: string) {
+  constructor(
+    readonly username: string,
+    readonly credential: BrowserSshSignInKey = "key",
+  ) {
     const cause: FailureCause = {
       kind: "sftp-sign-in-refused",
       username,
       credential: "key",
     };
-    super(`${failureCauseSentence(cause)} ${SIGN_IN_KEY_STEP}`);
+    super(`${failureCauseSentence(cause)} ${SIGN_IN_KEY_STEPS[credential]}`);
     markUsername(this, username);
     markFailureCause(this, cause);
   }
@@ -163,7 +195,7 @@ export class BrowserSshSignInUnfinishedError extends Error {
   readonly serverEnded: boolean;
   constructor(
     readonly username: string,
-    readonly credential: "password" | "key",
+    readonly credential: "password" | BrowserSshSignInKey,
     {
       serverEnded = false,
       timedOutMs,
@@ -173,7 +205,7 @@ export class BrowserSshSignInUnfinishedError extends Error {
     const cause: FailureCause = {
       kind: "sftp-sign-in-unfinished",
       username,
-      credential,
+      credential: credential === "password" ? "password" : "key",
       ...(timedOutMs === undefined ? {} : { timedOutMs }),
     };
     const ended = serverEnded
@@ -190,7 +222,7 @@ export class BrowserSshSignInUnfinishedError extends Error {
           ? "Check the username and password before you run the exchange " +
             "again: a server can refuse a wrong one this way, and repeats can " +
             "lock the account."
-          : SIGN_IN_KEY_STEP),
+          : SIGN_IN_KEY_STEPS[credential]),
       options,
     );
     this.serverEnded = serverEnded;
@@ -199,16 +231,14 @@ export class BrowserSshSignInUnfinishedError extends Error {
   }
 }
 
-/**
- * The server does not offer password sign-in, the one way this browser signs
- * in for a one-off run.
- */
+/** The server does not offer password sign-in, and a password was given. */
 export class BrowserSshPasswordNotOfferedError extends Error {
   override readonly name = "BrowserSshPasswordNotOfferedError";
   constructor(readonly username: string) {
     super(
       `The SFTP server does not accept a password for user ${username}. ` +
-        "Run this exchange with the command-line tool.",
+        "Choose a private key file to sign in with instead, then run the " +
+        "exchange again. If you have none, ask the server's administrator.",
     );
     markUsername(this, username);
   }
@@ -279,6 +309,7 @@ export class BrowserSshVerifyOnlyError extends Error {
 /** Why a private key file was not read. */
 export type BrowserSshKeyFileRefusal =
   | "too-large"
+  | "unreadable"
   | "not-a-key-file"
   | "public-key-file"
   | "putty-file"
@@ -328,8 +359,9 @@ const KEY_FILE_ALGORITHM_NAMES: Readonly<
 };
 
 const REWRITE_KEY_FILE_STEP =
-  "Run ssh-keygen -p -f with the file's name to write it again in a form this " +
-  "browser can read, then choose it again.";
+  "Ask whoever gave you the file for one this browser can read. Or run " +
+  "ssh-keygen -p -f with the file's name to write it again, then choose it " +
+  "again.";
 
 const KEY_FILE_REFUSAL_WORDS: Readonly<
   Record<BrowserSshKeyFileRefusal, (algorithm: string) => string>
@@ -337,6 +369,9 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
   "too-large": () =>
     "This file is too large to be an SSH private key file. Choose the private " +
     "key file you sign in to the server with.",
+  unreadable: () =>
+    "This browser could not read the key file. It may have been moved, " +
+    "deleted or changed since you chose it. Choose it again.",
   "not-a-key-file": () =>
     "This is not an SSH private key file. Choose the private key file you sign " +
     "in to the server with.",
@@ -349,7 +384,8 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
     "the file that saves.",
   "unsupported-kind": (algorithm) =>
     `This file's key is of ${algorithm === "" ? "a kind" : `the kind ${algorithm}, which`} ` +
-    "this browser cannot sign in with. Choose the file of a key of another kind, such as RSA.",
+    "this browser cannot sign in with. Choose a key file of another kind, such " +
+    "as RSA. If you have none, ask the server's administrator.",
   "unsupported-cipher": (algorithm) =>
     `This key file is protected with ${algorithm === "" ? "a cipher" : `${algorithm}, which`} ` +
     `this browser cannot use. ${REWRITE_KEY_FILE_STEP}`,
@@ -357,7 +393,7 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
     "Opening this key file with its passphrase would take this browser too " +
     `long. ${REWRITE_KEY_FILE_STEP}`,
   "passphrase-needed": () =>
-    "This key file needs its passphrase. Enter the passphrase and try again.",
+    "This key file needs its passphrase. Enter it, then choose Open key file.",
   "passphrase-wrong": () =>
     "The passphrase does not open this key file. Check it and enter it again.",
   damaged: () =>

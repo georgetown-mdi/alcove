@@ -13,6 +13,7 @@ import {
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
+  BrowserSshAuthenticationRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
   BrowserSshSignInKeyUnusableError,
@@ -34,19 +35,29 @@ export class BrowserSftpPasswordMissingError extends UsageError {
   }
 }
 
+/** A key-file run was started with no key file opened, refused before the
+ * relay is dialed. */
+export class BrowserSftpKeyFileMissingError extends UsageError {
+  constructor() {
+    super(
+      "No private key file was chosen for the SFTP server. Choose it, then run the exchange again.",
+    );
+    markStatesItsOwnNextStep(this);
+  }
+}
+
 /**
  * What an alert offers for a refused sign-in: `retry` where running again
- * unchanged asks the operator again, `change-connection` where the fix is in
- * this party's SFTP connection, and `none` where the message's step is
- * outside this application.
+ * unchanged asks the operator again, and `change-connection` where the fix is
+ * in what this party signs in with.
  */
-export type BrowserSftpSignInRecovery = "retry" | "change-connection" | "none";
+export type BrowserSftpSignInRecovery = "retry" | "change-connection";
 
 /**
  * The recovery for `error` when it is a browser SFTP sign-in refusal: a
- * declined first-use question, an empty or refused password, a password sign-in
- * that did not finish, or a server that takes no password. Undefined for any
- * other error.
+ * declined first-use question, or a password or a person's own key file that
+ * was missing, refused, not taken by the server or not signed in with. A saved
+ * exchange's own key is not among them. Undefined for any other error.
  */
 export function browserSftpSignInRecovery(
   error: unknown,
@@ -54,12 +65,15 @@ export function browserSftpSignInRecovery(
   if (error instanceof BrowserHostKeyFirstUseRefusedError) return "retry";
   if (
     error instanceof BrowserSftpPasswordMissingError ||
+    error instanceof BrowserSftpKeyFileMissingError ||
     error instanceof BrowserSshPasswordRefusedError ||
-    (error instanceof BrowserSshSignInUnfinishedError &&
-      error.credential === "password")
+    error instanceof BrowserSshPasswordNotOfferedError ||
+    ((error instanceof BrowserSshAuthenticationRefusedError ||
+      error instanceof BrowserSshSignInUnfinishedError ||
+      error instanceof BrowserSshSignInKeyUnusableError) &&
+      error.credential !== "key")
   )
     return "change-connection";
-  if (error instanceof BrowserSshPasswordNotOfferedError) return "none";
   return undefined;
 }
 

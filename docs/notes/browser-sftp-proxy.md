@@ -373,4 +373,4 @@ Each is left open for the maintainer; the linked section carries the argument.
 7. **The browser SSH client**: `ssh2` bundled, a WebAssembly C library, or another JavaScript client.
    Ruled 2026-10-29: `@microsoft/dev-tunnels-ssh`, on a dependency check and a sizing ([The chosen client](#the-chosen-client-dependency-check-and-sizing)); the check was ruled 2026-11-10 and the client is built.
 8. **SFTP credentials for recurring browser exchanges**: stored in browser storage, or entered each run.
-   No recommendation ([Credentials](#credentials)). Built: a one-off run signs in with a password typed for it and kept in memory for the run; a saved exchange signs in with a non-extractable key the browser makes for it, so no password is stored.
+   No recommendation ([Credentials](#credentials)). Built: a one-off run signs in with a password typed for it or a private key file chosen for it, held in memory for the run; a saved exchange signs in with a non-extractable key the browser makes for it, so no password is stored.

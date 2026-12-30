@@ -18,6 +18,7 @@ import {
 import "@mantine/core/styles.css";
 
 import {
+  BrowserSshAuthenticationRefusedError,
   BrowserSshPasswordNotOfferedError,
   BrowserSshPasswordRefusedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
@@ -32,20 +33,19 @@ import {
 import {
   HOST_KEY_MISMATCH_TITLE,
   SFTP_KEY_NOT_TRUSTED_TITLE,
-  SFTP_NO_PASSWORD_INVITER_MESSAGE,
   SFTP_SIGN_IN_REFUSED_TITLE,
   failureFor,
 } from "@exchange/runFailure";
 import {
-  RETRY_PASSWORD_LABEL,
-  RETRY_SECRET_DESCRIPTION,
-} from "@web/useRunSecretRetry";
+  RETRY_PASSWORD_DESCRIPTION,
+  SFTP_PASSWORD_LABEL,
+} from "@web/SftpSignInFields";
+import { emptySftpSignIn, sftpSignInError } from "@exchange/sftpSignIn";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSftpPasswordMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { CHANGE_SFTP_CONNECTION_LABEL } from "@exchange/RunSurface";
 import { START_UNDER_WAY_HOLD } from "@psi/inviterModel";
 import { initialRun } from "@exchange/exchangeRun";
-import { runPasswordError } from "@exchange/hostedSftpConnection";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { failureArea, failureControlNames } from "./failureArea";
@@ -53,6 +53,7 @@ import { failureArea, failureControlNames } from "./failureArea";
 import type { AcceptableInvitation } from "@psi/acceptInvitation";
 import type { GeneratedInvitation } from "@psi/invitation";
 import type { RunFailure } from "@exchange/runFailure";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 // A browser SFTP run whose server key matched no pin, or that stopped before
 // signing in: each seat's alert offers only the recovery its refusal's step
@@ -91,7 +92,7 @@ function renderInviter(
   }: { runPassword?: boolean; reopenHeldReason?: string } = {},
 ) {
   const onStartOver = vi.fn();
-  const retriedWith: Array<string | undefined> = [];
+  const retriedWith: Array<SftpSignIn | undefined> = [];
   const onTryAgain = vi.fn();
   const invitation: Pick<
     GeneratedInvitation,
@@ -102,7 +103,7 @@ function renderInviter(
     expires: EXPIRES,
   };
   function Section() {
-    const [password, setPassword] = useState("");
+    const [signIn, setSignIn] = useState(emptySftpSignIn("password"));
     return createElement(WebInviterExchangeSection, {
       invitation: invitation as GeneratedInvitation,
       inviterName: "County Health Department",
@@ -114,13 +115,13 @@ function renderInviter(
       partnerAcceptsByCli: false,
       ...(runPassword && {
         runSecret: {
-          kind: "sftp-password",
-          value: password,
-          onChange: setPassword,
+          kind: "sftp-sign-in",
+          value: signIn,
+          onChange: setSignIn,
         },
       }),
       onTryAgain: () => {
-        retriedWith.push(runPassword ? password : undefined);
+        retriedWith.push(runPassword ? signIn : undefined);
         onTryAgain();
       },
       onStartOver,
@@ -207,7 +208,7 @@ describe("while a start is under way", () => {
     {
       label: "Start over with a fresh invitation",
       failure: () =>
-        failureFor("exchange", new BrowserSshPasswordNotOfferedError("ana"), {
+        failureFor("config", new Error("The settings cannot be used."), {
           seat: "inviter",
         }),
     },
@@ -226,40 +227,43 @@ describe("while a start is under way", () => {
 });
 
 describe("a sign-in refusal's recovery", () => {
-  // The inviter types its password at the run, so its alert takes the
-  // password again beside a retry on the same invitation, and where the
-  // server takes no password it starts over with a fresh invitation.
-  const PASSWORD_INVITER_BUTTONS = ["Try again", CHANGE_SFTP_CONNECTION_LABEL];
-  const START_OVER_LABEL = "Start over with a fresh invitation";
+  // The inviter's alert takes a password or a key file again beside a retry on
+  // the same invitation.
+  const SIGN_IN_INVITER_BUTTONS = ["Try again", CHANGE_SFTP_CONNECTION_LABEL];
   const refusals: ReadonlyArray<{
     name: string;
     error: () => Error;
     title: string;
     buttons: ReadonlyArray<string>;
     inviterButtons?: ReadonlyArray<string>;
-    inviterMessage?: string;
   }> = [
     {
       name: "a refused password",
       error: () => new BrowserSshPasswordRefusedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       buttons: [CHANGE_SFTP_CONNECTION_LABEL],
-      inviterButtons: PASSWORD_INVITER_BUTTONS,
+      inviterButtons: SIGN_IN_INVITER_BUTTONS,
     },
     {
       name: "an empty password",
       error: () => new BrowserSftpPasswordMissingError(),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       buttons: [CHANGE_SFTP_CONNECTION_LABEL],
-      inviterButtons: PASSWORD_INVITER_BUTTONS,
+      inviterButtons: SIGN_IN_INVITER_BUTTONS,
     },
     {
       name: "a server that takes no password",
       error: () => new BrowserSshPasswordNotOfferedError("ana"),
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      buttons: [],
-      inviterButtons: [START_OVER_LABEL],
-      inviterMessage: SFTP_NO_PASSWORD_INVITER_MESSAGE,
+      buttons: [CHANGE_SFTP_CONNECTION_LABEL],
+      inviterButtons: SIGN_IN_INVITER_BUTTONS,
+    },
+    {
+      name: "a refused key file",
+      error: () => new BrowserSshAuthenticationRefusedError("ana", "key-file"),
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      buttons: [CHANGE_SFTP_CONNECTION_LABEL],
+      inviterButtons: SIGN_IN_INVITER_BUTTONS,
     },
     {
       name: "a declined first-use question",
@@ -277,17 +281,12 @@ describe("a sign-in refusal's recovery", () => {
         failureFor("exchange", error, { seat: "inviter" }),
       );
       await expect.element(page.getByText(refusal.title)).toBeVisible();
-      await expect
-        .element(page.getByText(refusal.inviterMessage ?? error.message))
-        .toBeVisible();
+      await expect.element(page.getByText(error.message)).toBeVisible();
       expect(failureControlNames()).toEqual(inviterButtons);
       for (const button of inviterButtons)
         await page.getByRole("button", { name: button }).click();
       expect(onStartOver).toHaveBeenCalledTimes(
-        inviterButtons.includes(CHANGE_SFTP_CONNECTION_LABEL) ||
-          inviterButtons.includes(START_OVER_LABEL)
-          ? 1
-          : 0,
+        inviterButtons.includes(CHANGE_SFTP_CONNECTION_LABEL) ? 1 : 0,
       );
       expect(onTryAgain).toHaveBeenCalledTimes(
         inviterButtons.includes("Try again") ? 1 : 0,
@@ -357,14 +356,14 @@ describe("a browser SFTP run's retry takes the password again", () => {
         { runPassword: true },
       );
       const offers = await failureArea();
-      const password = offers.getByLabelText(RETRY_PASSWORD_LABEL, {
+      const password = offers.getByLabelText(SFTP_PASSWORD_LABEL, {
         exact: true,
       });
       const retry = page.getByRole("button", { name: action });
-      const missing = runPasswordError("") ?? "";
+      const missing = sftpSignInError(emptySftpSignIn("password")) ?? "";
       await expect.element(password).toHaveValue("");
       await expect
-        .element(page.getByText(RETRY_SECRET_DESCRIPTION))
+        .element(page.getByText(RETRY_PASSWORD_DESCRIPTION))
         .toBeVisible();
       await expect.element(retry).toBeEnabled();
 
@@ -380,7 +379,9 @@ describe("a browser SFTP run's retry takes the password again", () => {
       await password.fill("the-new-password");
       await retry.click();
       expect(onTryAgain).toHaveBeenCalledTimes(1);
-      expect(retriedWith).toEqual(["the-new-password"]);
+      expect(retriedWith).toEqual([
+        { method: "password", password: "the-new-password" },
+      ]);
     });
 
   test("after a partner that never arrived, the acceptor's alert names no page of the partner's", async () => {

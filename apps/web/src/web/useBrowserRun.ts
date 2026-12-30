@@ -27,8 +27,9 @@ export interface BrowserRunExtras {
 /**
  * The state a run in this browser holds on either side of the exchange: the
  * secret it rotated to, the record of a failed run, and the secrets typed for
- * it. The SFTP password is dropped once the run completes or fails, and the
- * TURN token once it fails (`useFinishedRunTurnToken` drops a finished run's).
+ * it. The SFTP password or key is dropped once the run completes or fails, and
+ * the TURN token once it fails (`useFinishedRunTurnToken` drops a finished
+ * run's).
  */
 export function useBrowserRun({
   hostedSftp,
@@ -49,7 +50,7 @@ export function useBrowserRun({
         ...state,
         setOutputs: (next) => {
           state.setOutputs(next);
-          hostedSftp?.dropPassword();
+          hostedSftp?.dropSignIn();
         },
         setRotatedSecret,
         offerRunRecord,
@@ -59,7 +60,7 @@ export function useBrowserRun({
       clearRunRecord();
     },
     dropRunSecrets: () => {
-      hostedSftp?.dropPassword();
+      hostedSftp?.dropSignIn();
       turnToken?.dropToken();
     },
   };

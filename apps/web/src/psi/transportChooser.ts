@@ -398,7 +398,7 @@ export function transportChooserCopy(
         ? "Runs the alcove.yaml you opened here, connecting to the SFTP server it names, shown below. Your file is read on this console, not uploaded from your browser."
         : (openedChannelDisables("sftp") ??
           (sftpRunsInBrowser
-            ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. Your partner accepts in the Alcove web app, in the console, or on the command line. Keep this tab open until the exchange finishes."
+            ? "Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password or your private key file. Your partner accepts in the Alcove web app, in the console, or on the command line. Keep this tab open until the exchange finishes."
             : sftpRunsHere
               ? sftpAuthoringRequired
                 ? "Runs the exchange here over an SFTP connection you set up below. Your file is read on this console, not uploaded from your browser. Your partner accepts with the same invitation."

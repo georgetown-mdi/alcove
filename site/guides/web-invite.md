@@ -118,7 +118,7 @@ If you agreed to name your data sharing agreement in the invitation, choose **Le
 | Option | What it does | Pick it when |
 | --- | --- | --- |
 | **Live, in this browser** | Your browsers connect directly | Usual: your partner uses the web app |
-| **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts in their own browser or with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
+| **Over SFTP, in this browser** | Runs the exchange in this tab, through your organization's SFTP relay to your SFTP server, signing in with your account's password or your private key file. **Run it in my own command-line tool instead** saves an exchange file for the command line | Your partner accepts in their own browser or with the command line app ([Your partner uses a different app](./index.md#your-partner-uses-a-different-app)) |
 | **Over a shared folder, run by the command-line tool** | Saves an exchange file for the command line | You both reach one shared folder, and your partner accepts in the console or on the command line. The web app does not run a shared-folder exchange |
 
 **Over SFTP, in this browser** has two more choices. The defaults are one shared folder, with each exchange file deleted once it is read:
@@ -160,7 +160,7 @@ The page waits for your partner, 10 minutes with **Live, in this browser** and u
 If your partner has not connected by then, the page shows **Your partner did not connect**. Agree on a time, then choose **Keep waiting** to listen again.
 Once the invitation has expired, choose **Start over with a fresh invitation** and send the new one.
 If you reload the page, it shows **Your invitation is still open**: choose **Choose file again** and pick the same file to keep waiting.
-With **Over SFTP, in this browser**, enter your SFTP password first; the page does not keep it. If your partner had already started, the page tells you to ask them to start again with the same invitation, even if their app says to get a new one.
+With **Over SFTP, in this browser**, enter your SFTP password or choose your private key file first; the page does not keep either. If your partner had already started, the page tells you to ask them to start again with the same invitation, even if their app says to get a new one.
 
 The exchange starts when your partner chooses **Start exchange**.
 

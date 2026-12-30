@@ -56,12 +56,12 @@ import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { stagesFor } from "@exchange/exchangeRun";
 import styles from "@styles/app.module.css";
 
+import { emptySftpSignIn, sftpSignInError } from "@exchange/sftpSignIn";
 import { BrowserHostKeyFirstUseRefusedError } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { BrowserSshPasswordRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
-import { RETRY_PASSWORD_LABEL } from "@web/useRunSecretRetry";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SFTP_SIGN_IN_REFUSED_TITLE } from "@exchange/runFailure";
 import { SPLIT_PAIR_RETAIN_LOCKED_REASON } from "@exchange/exchangeFilesModel";
-import { runPasswordError } from "@exchange/hostedSftpConnection";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 
 // The ledger and demotion-notice expectations derive their form from this
@@ -92,6 +92,7 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { HostedSftpRunState } from "@exchange/hostedSftpRun";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // The hosted build's instructions link, written out so a changed target fails.
@@ -157,6 +158,25 @@ vi.mock("@psi/transport/sftpRunConnection", () => ({
     return Promise.reject(new Error("the test stops at the open"));
   },
 }));
+
+// What each hosted SFTP run state on the page last held to sign in with.
+const sftpSignInHarness = vi.hoisted(() => ({
+  held: new Map<string, unknown>(),
+}));
+vi.mock("@exchange/hostedSftpRun", async (importOriginal) => {
+  const actual = await importOriginal<{
+    useHostedSftpRun: () => HostedSftpRunState;
+  }>();
+  const { useId } = await import("react");
+  return {
+    ...actual,
+    useHostedSftpRun: () => {
+      const state = actual.useHostedSftpRun();
+      sftpSignInHarness.held.set(useId(), state.signIn);
+      return state;
+    },
+  };
+});
 
 // Defer or fail the CSV parse per-test to observe in-flight state (the
 // Continue gate, the abort signal) and the read-failure path, which a real
@@ -234,6 +254,7 @@ afterEach(async () => {
   csvLoadHarness.lastRead = undefined;
   csvLoadHarness.resolve = undefined;
   lifecycleCalls.length = 0;
+  sftpSignInHarness.held.clear();
   // The screen reads the viewport width to choose its wide vs narrow layout, so
   // a test that narrows the page must not leak that width into the next:
   // restore the browser project's configured wide default (vite.config.ts).
@@ -4551,7 +4572,7 @@ describe("a hosted SFTP invite run in this tab", () => {
       )
       .toBeInTheDocument();
     await userEvent.fill(
-      page.getByLabelText("Password", { exact: true }),
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
     await create.click();
@@ -4633,7 +4654,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     await expect
       .element(page.getByText(SFTP_SIGN_IN_REFUSED_TITLE))
       .toBeInTheDocument();
-    const retype = (await failureArea()).getByLabelText(RETRY_PASSWORD_LABEL, {
+    const retype = (await failureArea()).getByLabelText(SFTP_PASSWORD_LABEL, {
       exact: true,
     });
     await expect.element(retype).toHaveValue("");
@@ -4675,7 +4696,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     records.push(...observer.takeRecords());
     observer.disconnect();
     const field = (await failureArea())
-      .getByLabelText(RETRY_PASSWORD_LABEL, { exact: true })
+      .getByLabelText(SFTP_PASSWORD_LABEL, { exact: true })
       .element() as HTMLInputElement;
     return [
       field.getAttribute("value"),
@@ -4740,11 +4761,11 @@ describe("a hosted SFTP invite run in this tab", () => {
         [],
       );
       const password = (await failureArea()).getByLabelText(
-        RETRY_PASSWORD_LABEL,
+        SFTP_PASSWORD_LABEL,
         { exact: true },
       );
       const retry = page.getByRole("button", { name: action });
-      const missing = runPasswordError("") ?? "";
+      const missing = sftpSignInError(emptySftpSignIn("password")) ?? "";
       await retry.click();
       await expect.element(page.getByText(missing)).toBeVisible();
       expect(lifecycleCalls).toHaveLength(1);
@@ -4756,6 +4777,152 @@ describe("a hosted SFTP invite run in this tab", () => {
       expect(lifecycleCall(1).sharedSecret).toBe(first.sharedSecret);
       expect(await acquireUpToTheOpen(1)).toMatchObject({ password: RETYPED });
     });
+
+  const heldSignIns = () =>
+    JSON.stringify([...sftpSignInHarness.held.values()]);
+
+  test("a password typed for SFTP lasts a switch back and forth, and is dropped once an invitation is created that runs over WebRTC", async () => {
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    const password = page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true });
+    await userEvent.fill(password, PASSWORD);
+    await page.getByLabelText("Live, in this browser").click();
+    await expect.element(password).not.toBeInTheDocument();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await expect.element(password).toHaveValue(PASSWORD);
+    await page.getByLabelText("Live, in this browser").click();
+    expect(heldSignIns()).toContain(PASSWORD);
+
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await expect
+      .element(page.getByRole("heading", { level: 1 }))
+      .toMatchTextContent("Your invitation is ready");
+    expect(heldSignIns()).not.toContain(PASSWORD);
+  });
+
+  test("a password typed for a run here is dropped once a file is saved for the command-line tool", async () => {
+    await reachReviewCreate();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await userEvent.fill(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      PASSWORD,
+    );
+    await chooseSftpSaveFile();
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    await userEvent.fill(
+      page.getByLabelText("SFTP server address"),
+      "sftp.riverbend.example.gov",
+    );
+    await userEvent.fill(
+      page.getByLabelText("Folder", { exact: true }),
+      "/exchanges/alcove",
+    );
+    expect(heldSignIns()).toContain(PASSWORD);
+
+    await page.getByRole("button", { name: "Save exchange file" }).click();
+    await expect
+      .element(page.getByText("Saved to your downloads"))
+      .toBeInTheDocument();
+    expect(heldSignIns()).not.toContain(PASSWORD);
+  });
+
+  /** Keep an SFTP invitation, then load the page anew, which offers it back. */
+  async function reopenToTheOffer() {
+    await createHostedSftpInvitation();
+    app.unmount();
+    lifecycleCalls.length = 0;
+    sftpSignInHarness.held.clear();
+    app.render(createElement(InviterScreen));
+    await expect
+      .element(
+        page.getByRole("heading", { name: "Your invitation is still open" }),
+      )
+      .toBeInTheDocument();
+  }
+
+  const fileAgain = () =>
+    new File(
+      [
+        "client_id,first_name,last_name,dob,program_code\n" +
+          "1,Ann,Lee,01/02/1990,A\n2,Bo,Ray,03/04/1985,B\n",
+      ],
+      "clients.csv",
+      { type: "text/csv" },
+    );
+
+  const chooseAgainInput = () =>
+    page.getByLabelText("Choose clients.csv again");
+
+  for (const { name, notice } of [
+    {
+      name: "while its offer is on screen",
+      // A shown page checks the expiry again, as after a suspended tab.
+      notice: () => void window.dispatchEvent(new Event("focus")),
+    },
+    {
+      name: "before its file is chosen again",
+      notice: () => userEvent.upload(chooseAgainInput(), fileAgain()),
+    },
+  ])
+    test(`a password typed for a kept invitation is dropped once the invitation expires ${name}`, async () => {
+      await reopenToTheOffer();
+      await userEvent.fill(
+        page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+        RETYPED,
+      );
+      await expect
+        .element(page.getByRole("button", { name: "Choose file again" }))
+        .toBeEnabled();
+      expect(heldSignIns()).toContain(RETYPED);
+
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.now() + 365 * 24 * 3600 * 1000);
+      await notice();
+      await expect
+        .element(page.getByText(/Your earlier invitation has expired/))
+        .toBeInTheDocument();
+      expect(heldSignIns()).not.toContain(RETYPED);
+    });
+
+  test("a password typed at the review is dropped once an earlier invitation is resumed in its place", async () => {
+    await reopenToTheOffer();
+    await userEvent.fill(page.getByLabelText("Your name"), "Dana Okafor");
+    await userEvent.upload(
+      page.elementLocator(
+        document.querySelector(
+          'input[type="file"]:not([aria-label="Choose clients.csv again"])',
+        ) as HTMLElement,
+      ),
+      fileAgain(),
+    );
+    await page
+      .getByRole("button", { name: "Continue to matching & sharing" })
+      .click();
+    await page
+      .getByRole("button", { name: "Continue to review & create" })
+      .click();
+    await page.getByLabelText("Over SFTP, in this browser").click();
+    await userEvent.fill(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      PASSWORD,
+    );
+    for (const step of ["Matching & sharing", "Your file"]) {
+      window.history.back();
+      await expect
+        .element(page.getByRole("heading", { level: 1 }))
+        .toMatchTextContent(step);
+    }
+    await userEvent.fill(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+      RETYPED,
+    );
+    expect(heldSignIns()).toContain(PASSWORD);
+
+    await userEvent.upload(chooseAgainInput(), fileAgain());
+    await vi.waitFor(() => expect(lifecycleCalls).toHaveLength(1));
+    expect(heldSignIns()).not.toContain(PASSWORD);
+    expect(await acquireUpToTheOpen(0)).toMatchObject({ password: RETYPED });
+  });
 
   /** Reach the SFTP card with this browser's relay set and every field of a
    * single shared folder filled in. */
@@ -4773,7 +4940,7 @@ describe("a hosted SFTP invite run in this tab", () => {
     );
     await userEvent.fill(page.getByLabelText("Username"), "ana");
     await userEvent.fill(
-      page.getByLabelText("Password", { exact: true }),
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
       PASSWORD,
     );
     await openDisclosure(/How files are handled/);
@@ -5110,7 +5277,9 @@ describe("a hosted SFTP invite run in this tab", () => {
   test("saves an SFTP exchange file instead when the operator chooses their own command-line tool", async () => {
     await reachReviewCreate();
     await chooseSftpSaveFile();
-    expect(page.getByLabelText("Password", { exact: true }).query()).toBeNull();
+    expect(
+      page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }).query(),
+    ).toBeNull();
     await page
       .getByRole("button", { name: "Run it in this browser instead" })
       .click();

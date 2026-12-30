@@ -187,8 +187,8 @@ function openHosted(
     {
       connection: connection(pin),
       relayUrl: RELAY,
-      password: PASSWORD,
-      dropPassword: () => {},
+      signIn: { method: "password", password: PASSWORD },
+      dropSignIn: () => {},
       confirmPresentedKey,
       onServerRefusalWait,
       confirmedKeys: new ConfirmedHostKeyMemory(),

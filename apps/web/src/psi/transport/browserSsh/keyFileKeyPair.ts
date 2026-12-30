@@ -136,7 +136,10 @@ export class KeyFileKeyPair implements KeyPair {
         ),
       );
     } catch (error) {
-      throw new BrowserSshSignInKeyUnusableError({ cause: error });
+      throw new BrowserSshSignInKeyUnusableError({
+        cause: error,
+        credential: "key-file",
+      });
     }
     if (curve === undefined) return Buffer.from(signature);
     return Buffer.from(

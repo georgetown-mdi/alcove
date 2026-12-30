@@ -485,11 +485,10 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   Neither offers a fresh invitation without that change, since one alone would pin the same key.
 - **A refused sign-in.**
   Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the generic copy (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
-  An empty or refused password, and a password sign-in that ended before it succeeded, takes the title "Could not sign in to the SFTP server" and the mismatch's one action, since the fix is in the SFTP connection.
-  Each seat's alert takes the password again beside Try again, on the same invitation, since the password is typed at the run and dropped when it ends.
-  A server that takes no password takes the same title.
-  The acceptor's alert offers no action, since its message names the command-line tool.
-  The inviter's shows its own message in place of the refusal's, saying the invitation cannot run in the browser, and offers "Start over with a fresh invitation", from which an exchange file saved for the command-line tool comes with a new invitation.
+  A password or private key file that is missing or refused, a server that takes no password, and a sign-in with either that ended before it succeeded, takes the title "Could not sign in to the SFTP server".
+  The inviter's alert takes the password or the key file again beside Try again, on the same invitation, since each is given at the run and dropped when it ends, and also offers "Change SFTP connection", where the username is set.
+  The acceptor's alert offers "Change SFTP connection" alone, back to the columns step, and no Try again.
+  The message for a server that takes no password names the private key file choice, which the sign-in fields offer.
   A first-use question the operator declined or cancelled is not marked so: it is tagged with the catalog's `sftp-host-key-not-trusted` cause, and its alert states the catalog's sentence for it and the browser's remedy, under the title "The SFTP server's key was not trusted" and with Try again, which asks it again.
 - **A sign-in that ends before it succeeds.**
   `connectBrowserSsh` and the transport's connect deadline reject with `BrowserSshSignInUnfinishedError`, tagged `sftp-sign-in-unfinished`, whatever ended the connection after the host key was accepted, since the credential may have been offered.
@@ -513,7 +512,7 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   A run a person started, one-off or saved, dials again 30 seconds after a refusal, at most four times over both of its dials, the host-key probe and the sign-in (`serverRefusalRetry.ts`).
   A refusal is the line above, or the relay's close 4000 ([SFTP_RELAY.md](SFTP_RELAY.md#close-codes), Close codes) before the server's first bytes; both come before any sign-in, so no exchange data has moved, and each further dial is a new transport.
   Every other failure ends the run at once: 4000 after the server has sent anything, 4001 for a server that refuses or does not accept the connection, a sign-in refusal, and a host-key mismatch.
-  The page's stop control ends the wait and the run with the refusal, and a typed password stays in memory until the run ends.
+  The page's stop control ends the wait and the run with the refusal, and a typed password or an opened key stays in memory until the run ends.
   No dial of a run starts at or after its bound, the invitation's `expires` or a saved exchange's own; one that would, as after a slow answer to the first-use question, ends the run with an alert that the invitation or the shared secret has expired, which offers a fresh invitation in place of Try again.
   A refusal whose next try would come at or after that bound ends the run at once, with no wait.
   A saved exchange's run then ends with the refusal, recorded and shown as the last refused try's is; a one-off run's alert says that the server refused and that the invitation expires before the page can try again, and offers a fresh invitation in place of Try again.
@@ -533,10 +532,10 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   The alert takes the title "A folder on the SFTP server could not be used", escapes the directory, which can be the partner's from the invitation, and offers Try again.
   A refused read of the partner's file is not reported as the directory's.
 - **An invitation waited on again after a reload.**
-  The page keeps the invitation in the tab's session storage (`apps/web/src/exchange/pendingInvitation.ts`), with the username, any fingerprint typed, the last run's id and the id its partner named its files by (`apps/web/src/exchange/pendingInvitationSftp.ts`); never the password, a digest of it, or a key confirmed at the run.
+  The page keeps the invitation in the tab's session storage (`apps/web/src/exchange/pendingInvitation.ts`), with the username, any fingerprint typed, the last run's id and the id its partner named its files by (`apps/web/src/exchange/pendingInvitationSftp.ts`); never the password, a digest of it, anything of a private key file, or a server key confirmed at the run.
   The server, port, directories, relay and file handling are read from the invitation itself.
   The connection read back passes the checks the connection form applies to typed values, then the connection schema; an entry that fails either, holds a member this app does not write, or holds SFTP fields beside an invitation that is not over SFTP is removed and offers nothing.
-  The resumed run asks for the password and the file, and with no typed fingerprint for the server's key.
+  The resumed run asks for the password or the private key file, and for the data file, and with no typed fingerprint for the server's key.
   Before it meets a partner it clears what the last run left in the directory and ends the run of a partner that met it, as **Try again** does on the page the run failed on ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#clearing-an-interrupted-run)); where a partner read the stop message, the page tells the operator to ask them to start again.
   The page also holds the last run in memory, so a retry clears it where the browser refuses the storage; a reload there offers no invitation back, and what the run left stays.
 - **The observed key is advertised.**

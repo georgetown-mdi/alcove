@@ -16,8 +16,8 @@ import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/bro
 import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
-import { RETRY_PASSWORD_LABEL } from "@web/useRunSecretRetry";
 import { SERVER_REFUSAL_TEXT } from "@psi/transport/serverRefusalRetry";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { STOP_TRYING_LABEL } from "@exchange/ServerRefusalNotice";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -113,7 +113,7 @@ async function chooseInput(): Promise<void> {
 async function typeAccount(): Promise<void> {
   await userEvent.fill(page.getByLabelText("Username"), "sam");
   await userEvent.fill(
-    page.getByLabelText("Password", { exact: true }),
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
     "a-typed-password",
   );
 }
@@ -169,7 +169,7 @@ async function expectRefusalWaitUntilStopped(): Promise<void> {
     .toBeVisible();
   expect(alert.element().textContent).not.toContain("tried again");
   await expect
-    .element(page.getByLabelText(RETRY_PASSWORD_LABEL, { exact: true }))
+    .element(page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }))
     .toHaveValue("");
   expect(document.activeElement).not.toBe(document.body);
 }

@@ -163,10 +163,11 @@ export function ManageExchangeOffer({
         {authorizedKeysLine !== undefined && (
           <>
             <p className={styles.small}>
-              Later runs sign in to the SFTP server with a key kept in this
-              browser, not a password. Before the next run, send this line to
-              the server&apos;s administrator to add to the account&apos;s
-              authorized_keys file. Until then, runs cannot sign in.
+              Later runs sign in to the SFTP server with a key Alcove made and
+              keeps in this browser, not with your password or private key file.
+              Before the next run, send this line to the server&apos;s
+              administrator to add to the account&apos;s authorized_keys file.
+              Until then, runs cannot sign in.
             </p>
             <CopyableCode
               code={authorizedKeysLine}

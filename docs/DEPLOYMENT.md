@@ -136,9 +136,9 @@ The browser's SSH client offers fewer algorithms than the command line app. It o
 
 A server that offers none of these key exchanges, or none of these ciphers, ends the run before sign-in. The lists and how each was verified are in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#cryptographic-algorithm-inventory).
 
-The browser signs in one of two ways, so the account must accept the one each run uses:
+The account must accept the sign-in each run uses:
 
-- **A one-off run** signs in with the account's password, typed for that run. A server that accepts only keys refuses it.
+- **A one-off run** signs in with the account's password, typed for that run, or with the person's own private key file, chosen for that run. A server that accepts only keys refuses the password.
 - **A saved exchange** signs in with an ECDSA P-256 key the browser makes for it. The server's administrator adds the `authorized_keys` line the web app shows ([MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md#an-exchange-run-over-sftp)).
 
 ### Limits of the browser path

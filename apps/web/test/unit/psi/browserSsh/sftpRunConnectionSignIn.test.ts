@@ -6,6 +6,7 @@ import { statesItsOwnNextStep } from "@alcove/errors/errors";
 import {
   BrowserSftpPasswordMissingError,
   browserSftpSignInFailure,
+  browserSftpSignInRecovery,
 } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import {
   BrowserSshAuthenticationRefusedError,
@@ -99,6 +100,11 @@ describe("openSftpRunConnection", () => {
     },
   );
 
+  test("leaves a refused key this browser made to be an alert's to explain", () => {
+    const refusal = new BrowserSshAuthenticationRefusedError("ana");
+    expect(browserSftpSignInRecovery(refusal)).toBeUndefined();
+  });
+
   test.each([
     ["a refused password", new BrowserSshPasswordRefusedError("ana")],
     [
@@ -110,6 +116,10 @@ describe("openSftpRunConnection", () => {
       new BrowserSshPasswordNotOfferedError("ana"),
     ],
     ["an empty password", new BrowserSftpPasswordMissingError()],
+    [
+      "a refused key file",
+      new BrowserSshAuthenticationRefusedError("ana", "key-file"),
+    ],
   ])(
     "rejects with %s, marked as stating its own next step",
     async (_name, refusal) => {

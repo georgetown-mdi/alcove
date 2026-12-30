@@ -2,8 +2,8 @@
  * What a kept invitation (`./pendingInvitation`) holds of an SFTP run beside
  * the invitation, which itself names the server, port, folders, relay and file
  * handling: the username, the server fingerprint where one was typed, and the
- * ids the last run and the partner it met named their files by. No password is
- * among the fields, and none is read from what they are built from.
+ * ids the last run and the partner it met named their files by. No password or
+ * key is among the fields, and none is read from what they are built from.
  */
 
 import { z } from "zod";

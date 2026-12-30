@@ -16,10 +16,11 @@ import {
   SshAuthenticationType,
   SshClientSession,
 } from "./sshLibrary";
+import { KeyFileKeyPair } from "./keyFileKeyPair";
 import { SshRelayStream } from "./sshRelayStream";
 import { createBrowserSshConfiguration } from "./sshSessionConfiguration";
 
-import type { KeyFileKeyPair } from "./keyFileKeyPair";
+import type { BrowserSshSignInKey } from "./browserSshErrors";
 import type { NonExtractableEcdsaP256KeyPair } from "./nonExtractableEcdsaKey";
 import type { RelaySocket } from "./sshRelayStream";
 import type { SshChannel } from "./sshLibrary";
@@ -44,6 +45,14 @@ export type BrowserSshCredential =
       password?: undefined;
     }
   | { password: string; key?: undefined };
+
+/** What `credential` is, as the sign-in errors name it. */
+export function signInCredentialKind(
+  credential: BrowserSshCredential,
+): "password" | BrowserSshSignInKey {
+  if (credential.key === undefined) return "password";
+  return credential.key instanceof KeyFileKeyPair ? "key-file" : "key";
+}
 
 /** What {@link connectBrowserSsh} needs. */
 export type BrowserSshConnectOptions = BrowserSshCredential & {
@@ -227,8 +236,9 @@ function signInRefusal(
   username: string,
   credential: BrowserSshCredential,
 ): Error {
-  if (credential.key !== undefined)
-    return new BrowserSshAuthenticationRefusedError(username);
+  const kind = signInCredentialKind(credential);
+  if (kind !== "password")
+    return new BrowserSshAuthenticationRefusedError(username, kind);
   return session.methodsServerOffered?.includes("password") === false
     ? new BrowserSshPasswordNotOfferedError(username)
     : new BrowserSshPasswordRefusedError(username);
@@ -344,7 +354,7 @@ export async function connectBrowserSsh(
     if (signingIn && !offeredNothing)
       throw new BrowserSshSignInUnfinishedError(
         options.username,
-        options.key === undefined ? "password" : "key",
+        signInCredentialKind(options),
         { serverEnded, cause: stream.endError ?? error },
       );
     // What the server answered goes ahead of a relay close that came after it.

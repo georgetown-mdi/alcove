@@ -209,7 +209,7 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
   const hostedSftpHeld =
     hostedSftpValues === undefined
       ? undefined
-      : hostedSftpStartHeld(hostedSftpValues, hostedSftp.password, sftpRelay);
+      : hostedSftpStartHeld(hostedSftpValues, hostedSftp.signIn, sftpRelay);
 
   // Whether the review step offers signed receipts, and whether that offer is
   // standing without a yes, which holds Continue there and Start after it, so
@@ -504,14 +504,14 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
                   card: {
                     endpoint: hostedSftpEndpoint,
                     account: hostedSftpAccount,
-                    password: hostedSftp.password,
+                    signIn: hostedSftp.signIn,
                     relay: sftpRelay,
                     onAccountChange: (change) =>
                       setHostedSftpAccount((account) => ({
                         ...account,
                         ...change,
                       })),
-                    onPasswordChange: hostedSftp.setPassword,
+                    onSignInChange: hostedSftp.setSignIn,
                     onRelayChange: hostedSftp.setOwnRelay,
                   },
                   held: hostedSftpHeld,
@@ -548,9 +548,9 @@ function WebInvitationScreen({ encoded }: { encoded: string | undefined }) {
                 }
               : hostedSftp.run !== undefined
                 ? {
-                    kind: "sftp-password",
-                    value: hostedSftp.password,
-                    onChange: hostedSftp.setPassword,
+                    kind: "sftp-sign-in",
+                    value: hostedSftp.signIn,
+                    onChange: hostedSftp.setSignIn,
                   }
                 : undefined
           }

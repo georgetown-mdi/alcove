@@ -1,9 +1,9 @@
 /**
  * The hosted app's SFTP connection form: the server, port, directory and
  * username a one-off browser SFTP run connects with, and the server's
- * fingerprint where the operator has it. The password is not among these
- * values, which a page may keep between steps: it is typed at the run and
- * held apart from them (`HostedSftpConnectionFields`).
+ * fingerprint where the operator has it. The password or key it signs in with is
+ * not among these values, which a page may keep between steps: it is given at
+ * the run and held apart from them (`./sftpSignIn`).
  */
 
 import {
@@ -22,10 +22,13 @@ import {
   splitDirectoryError,
 } from "@psi/sftpServerFields";
 
+import { sftpSignInStep } from "./sftpSignIn";
+
 import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { PastedSftpAddress } from "@psi/sftpServerFields";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";
+import type { SftpSignIn } from "./sftpSignIn";
 
 /** The form's field values, as typed. */
 export interface HostedSftpConnectionValues {
@@ -198,7 +201,7 @@ export function acceptedHostedSftpConnection(
  */
 export function hostedSftpCreateHeld(
   values: HostedSftpConnectionValues,
-  password: string,
+  signIn: SftpSignIn,
   relaySet: boolean,
 ): string | undefined {
   if (!relaySet) return "Set the SFTP relay above to create the invitation.";
@@ -217,8 +220,9 @@ export function hostedSftpCreateHeld(
     return correct;
   if (errors.username !== undefined)
     return "Enter the username above to create the invitation.";
-  if (password === "")
-    return "Enter the password above to create the invitation.";
+  const signInStep = sftpSignInStep(signIn);
+  if (signInStep !== undefined)
+    return `${signInStep} above to create the invitation.`;
   if (errors.hostKeyFingerprint !== undefined) return correct;
   return undefined;
 }
@@ -230,7 +234,7 @@ export function hostedSftpCreateHeld(
  */
 export function hostedSftpStartHeld(
   values: HostedSftpConnectionValues,
-  password: string,
+  signIn: SftpSignIn,
   relay: SftpRelayForExchange,
 ): string | undefined {
   if (relay.kind === "none")
@@ -240,17 +244,12 @@ export function hostedSftpStartHeld(
   const errors = hostedSftpConnectionErrors(values);
   if (errors.username !== undefined)
     return "Enter the username above to start the exchange.";
-  if (password === "") return "Enter the password above to start the exchange.";
+  const signInStep = sftpSignInStep(signIn);
+  if (signInStep !== undefined)
+    return `${signInStep} above to start the exchange.`;
   if (errors.hostKeyFingerprint !== undefined)
     return "Correct the server fingerprint above to start the exchange.";
   if (Object.keys(errors).length > 0)
     return "This invitation's SFTP server cannot be used. Ask your partner to send a new invitation.";
   return undefined;
-}
-
-/** The password field's error, where the run cannot start without one. */
-export function runPasswordError(password: string): string | undefined {
-  return password === ""
-    ? "Enter the password for the SFTP account."
-    : undefined;
 }

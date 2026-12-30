@@ -58,7 +58,7 @@ This is a self-assessment. Two screen readers, NVDA and VoiceOver, have been use
   - the home and start pages, the list of recurring exchanges with the signing keys kept there, and the pages shown for a quick exchange, an unknown address, and an invitation that cannot be read;
   - running a saved recurring exchange, its question about an SFTP server's key included, and its schedule and settings, other than allowing a column to be blank;
   - resuming an open invitation;
-  - an exchange's connection settings, the SFTP relay setting, and signing key, and typing an SFTP password again after a failed run;
+  - an exchange's connection settings, the SFTP relay setting, and signing key, and giving an SFTP password or key file again after a failed run;
   - the optional matching and data cleaning screens, other than opening them and turning matching keys on and off.
 - **Passes with two screen readers**, NVDA and VoiceOver, on December 28, 2026, and a check with VoiceOver on December 29, 2026, as Notes describes.
 - **A measurement of two texts** that the pass with NVDA met cut off, on December 28, 2026, in Chromium at windows 1280, 640, 390, and 320 pixels wide. Neither is cut off in this version.

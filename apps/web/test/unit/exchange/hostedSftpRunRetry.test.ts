@@ -75,8 +75,8 @@ function openHosted(
     {
       connection: CONNECTION,
       relayUrl: RELAY,
-      password: "typed at the run",
-      dropPassword: () => {},
+      signIn: { method: "password", password: "typed at the run" },
+      dropSignIn: () => {},
       confirmPresentedKey: () => Promise.resolve(false),
       onServerRefusalWait: () => {},
       confirmedKeys: new ConfirmedHostKeyMemory(),

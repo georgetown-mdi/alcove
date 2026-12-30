@@ -5,7 +5,7 @@ import type { BrowserSshKeyFileRefusal } from "@psi/transport/browserSsh/browser
 
 /**
  * Private key files as the reader takes them and as it refuses them, one for
- * each refusal, and the edits that make them, shared by the unit and the browser
+ * each refusal of a file's content, and the edits that make them, shared by the unit and the browser
  * suite.
  */
 
@@ -109,10 +109,12 @@ export interface RefusedKeyFile {
   passphrase?: string;
 }
 
-/** A file for each refusal, made by `make`. */
+/** A file for each refusal of its content, made by `make`. */
 export async function refusedKeyFiles(
   make: (spec: SshKeyFileSpec) => SshKeyFile | Promise<SshKeyFile>,
-): Promise<Record<BrowserSshKeyFileRefusal, RefusedKeyFile>> {
+): Promise<
+  Record<Exclude<BrowserSshKeyFileRefusal, "unreadable">, RefusedKeyFile>
+> {
   const plain = await make({ kind: "ecdsa-p256" });
   const encrypted = await make({
     kind: "ed25519",

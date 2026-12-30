@@ -38,7 +38,7 @@ export interface MintPlanInputs {
     | {
         values: HostedSftpConnectionValues;
         relay: SftpRelayRead;
-        passwordTyped: boolean;
+        signInReady: boolean;
       }
     | undefined;
   /** The SFTP connection the console holds. */
@@ -107,11 +107,11 @@ export function mintPlanFor(inputs: MintPlanInputs): MintPlan | undefined {
 }
 
 function hostedSftpPlan(
-  { values, relay, passwordTyped }: NonNullable<MintPlanInputs["hostedSftp"]>,
+  { values, relay, signInReady }: NonNullable<MintPlanInputs["hostedSftp"]>,
   retainFiles: boolean,
 ): MintPlan | undefined {
   const connection = invitingHostedSftpConnection(values, retainFiles);
-  if (connection === undefined || relay.kind !== "set" || !passwordTyped)
+  if (connection === undefined || relay.kind !== "set" || !signInReady)
     return undefined;
   const located = sftpEndpointForConnection(connection.server);
   return {

@@ -33,6 +33,8 @@ import {
   writeSftpRelaySetting,
 } from "@psi/transport/sftpRelaySetting";
 import { HostedSftpConnectionFields } from "@web/HostedSftpConnectionFields";
+import { NO_SFTP_SIGN_IN } from "@exchange/sftpSignIn";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { UNREADABLE_HOST_PASTE } from "@psi/sftpServerFields";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 
@@ -46,6 +48,7 @@ import type {
 import type { HostedSftpConnectionValues } from "@exchange/hostedSftpConnection";
 import type { PresentedHostKey } from "@alcove/file-sync/sshHostKey";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
+import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 // The parts of a hosted SFTP inviter, each on its own: the connection form
 // with its run password, this browser's own SFTP relay, and the first-use
@@ -79,20 +82,20 @@ function persistedText(): string {
 describe("the hosted SFTP connection form", () => {
   test("keeps the typed password out of the connection, the URL and storage", async () => {
     const password = "typed-at-the-run-7Q";
-    let seen: { values: HostedSftpConnectionValues; password: string } = {
+    let seen: { values: HostedSftpConnectionValues; signIn: SftpSignIn } = {
       values: EMPTY_HOSTED_SFTP_CONNECTION,
-      password: "",
+      signIn: NO_SFTP_SIGN_IN,
     };
     function Form() {
       const [values, setValues] = useState(EMPTY_HOSTED_SFTP_CONNECTION);
-      const [typed, setTyped] = useState("");
-      seen = { values, password: typed };
+      const [signIn, setSignIn] = useState(NO_SFTP_SIGN_IN);
+      seen = { values, signIn };
       return createElement(HostedSftpConnectionFields, {
         values,
         errors: hostedSftpConnectionErrors(values),
         onChange: (change) => setValues((now) => ({ ...now, ...change })),
-        password: typed,
-        onPasswordChange: setTyped,
+        signIn,
+        onSignInChange: setSignIn,
       });
     }
     app.render(createElement(Form));
@@ -105,7 +108,9 @@ describe("the hosted SFTP connection form", () => {
       page.getByRole("textbox", { name: "Username" }),
       "ana",
     );
-    const passwordField = page.getByLabelText("Password", { exact: true });
+    const passwordField = page.getByLabelText(SFTP_PASSWORD_LABEL, {
+      exact: true,
+    });
     await userEvent.fill(passwordField, password);
     await expect.element(passwordField).toHaveAttribute("type", "password");
     await expect
@@ -115,7 +120,7 @@ describe("the hosted SFTP connection form", () => {
       .element(page.getByRole("button", { name: "Toggle password visibility" }))
       .toHaveAttribute("tabindex", "0");
 
-    expect(seen.password).toBe(password);
+    expect(seen.signIn).toEqual({ method: "password", password });
     const connection = hostedSftpConnection(seen.values);
     expect(connection).toEqual({
       channel: "sftp",
@@ -145,8 +150,8 @@ describe("an address pasted into the server field", () => {
           changes.push(change);
           setValues((now) => ({ ...now, ...change }));
         },
-        password: "",
-        onPasswordChange: () => undefined,
+        signIn: NO_SFTP_SIGN_IN,
+        onSignInChange: () => undefined,
         ...fixed,
       });
     }
@@ -173,7 +178,7 @@ describe("an address pasted into the server field", () => {
         .element(page.getByRole("textbox", { name, exact: true }))
         .toHaveValue(value);
     await expect
-      .element(page.getByLabelText("Password", { exact: true }))
+      .element(page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }))
       .toHaveValue("");
     expect(JSON.stringify(changes)).not.toContain("hunter2");
     expect(shownAndHeldText()).not.toContain("hunter2");

@@ -74,8 +74,8 @@ export function WebInviterExchangeSection({
   resumableAfterReload?: boolean;
   /** Whether this run waits again on an invitation created before a reload. */
   resumed?: boolean;
-  /** The secret typed for this run in this browser, an SFTP password or a TURN
-   * key's API token; omitted where the run takes none. */
+  /** The secret typed for this run in this browser, an SFTP password or key
+   * file or a TURN key's API token; omitted where the run takes none. */
   runSecret?: RunSecret;
   /** The wait of an SFTP run whose server refused the relay's connection
    * (`useServerRefusalNotice`), rendered through every phase. */
@@ -90,10 +90,10 @@ export function WebInviterExchangeSection({
   const retryOffered = inviterRetryOffered(invitation, failure);
   // A fix in the SFTP connection takes its own way back to Review & create: a
   // fresh invitation alone pins the same key and signs in the same way. A
-  // refused password is typed again beside the retry, and a wrong username is
-  // changed there too.
+  // refused password or key is given again beside the retry, and a wrong
+  // username is changed there too.
   const connectionCanResolve =
-    failure?.changeSftpConnection === true || failure?.passwordRefused === true;
+    failure?.changeSftpConnection === true || failure?.signInRefused === true;
   return (
     <InviterExchangeSection
       {...section}
@@ -106,7 +106,7 @@ export function WebInviterExchangeSection({
           ? browserListeningBody(
               listeningUntil,
               resumableAfterReload,
-              runSecret?.kind === "sftp-password",
+              runSecret?.kind === "sftp-sign-in",
             )
           : BROWSER_RUN_KEEP_OPEN_BODY,
       ]}

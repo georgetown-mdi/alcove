@@ -49,8 +49,8 @@ export function WebAcceptorExchangeSection({
   /** The exchange record a failed run holds (`useFailedRunRecord`); undefined
    * on every other run. */
   runRecord: AvailableRecordOffer | undefined;
-  /** The secret typed for this run in this browser, an SFTP password or a TURN
-   * key's API token; omitted where the run takes none. */
+  /** The secret typed for this run in this browser, an SFTP password or key
+   * file or a TURN key's API token; omitted where the run takes none. */
   runSecret?: RunSecret;
   /** Run the same launch again with this site's relay server on. */
   onTryAgainWithDefaultRelay: () => void;

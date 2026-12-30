@@ -15,6 +15,7 @@ import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@exchange/exchangeFilesModel";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import styles from "@styles/app.module.css";
 import { writeSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -34,9 +35,11 @@ import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import { BROWSER_CSV } from "../liveWebrtc/browserPeer";
+import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
 import { captureDownloads } from "./captureDownloads";
 import { createAppMount } from "./renderApp";
 import { openDisclosure } from "./collapsePanels";
+import { signInWithKeyFile } from "./signInWithKeyFile";
 
 import type * as ManagedExchangeStore from "@psi/managed/managedExchangeStore";
 import type * as SftpRunConnection from "@psi/transport/sftpRunConnection";
@@ -192,6 +195,13 @@ const passwordTest = test.skipIf(
   !(await commands.sshPasswordTargetAvailable()),
 );
 
+const keyFileTest = test.skipIf(
+  !(
+    (await commands.sshTargetAvailable()) &&
+    (await commands.sshKeyFileToolsAvailable())
+  ),
+);
+
 /** A whole exchange over files both parties poll every 200 ms, a cold WASM
  * load on each side, and a Node process start for the CLI party: well under
  * a minute here. */
@@ -202,6 +212,12 @@ const EXCHANGE_TEST_TIMEOUT_MS = 120_000;
 const CUT_RUN_INACTIVITY_TIMEOUT_SECONDS = 30;
 
 const TEST_PASSWORD = "example-test-password";
+
+const typePassword = () =>
+  userEvent.fill(
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
+    TEST_PASSWORD,
+  );
 
 const app = createAppMount();
 /** The other party's page, where both parties are in this browser. */
@@ -422,6 +438,7 @@ async function shownInvitation(): Promise<string> {
 async function createInScreen(
   target: SshTarget,
   fileHandling?: CliSftpFileHandling,
+  signIn: () => Promise<void> = typePassword,
 ): Promise<string> {
   await fillSftpStep(
     target,
@@ -431,10 +448,7 @@ async function createInScreen(
     fileHandling === "kept-files",
   );
   await userEvent.fill(page.getByLabelText("Username"), target.username);
-  await userEvent.fill(
-    page.getByLabelText("Password", { exact: true }),
-    TEST_PASSWORD,
-  );
+  await signIn();
   await page.getByRole("button", { name: "Create invitation" }).click();
 
   const dialog = page.getByRole("dialog", { name: HOST_KEY_CONFIRM_TITLE });
@@ -456,7 +470,7 @@ async function saveFileInScreen(
   await fillSftpStep(target, folders, keepFiles);
   await userEvent.fill(page.getByLabelText("Username"), target.username);
   await userEvent.fill(
-    page.getByLabelText("Password", { exact: true }),
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
     TEST_PASSWORD,
   );
   await userEvent.fill(
@@ -515,7 +529,7 @@ async function acceptInScreen(
 
   await userEvent.fill(screen.getByLabelText("Username"), username);
   await userEvent.fill(
-    screen.getByLabelText("Password", { exact: true }),
+    screen.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true }),
     TEST_PASSWORD,
   );
   await screen.getByRole("button", { name: "Start exchange" }).click();
@@ -716,11 +730,14 @@ async function reload(): Promise<void> {
     .toBeInTheDocument();
 }
 
-/** Take the offered invitation up again: the password, the file, and the
+/** Take the offered invitation up again: the sign-in, the file, and the
  * server's key, which only the closed page had confirmed. */
-async function resumeInScreen(target: SshTarget): Promise<void> {
-  await userEvent.fill(page.getByLabelText("SFTP password"), TEST_PASSWORD);
-  const fileInput = document.querySelector('input[aria-label^="Choose "]');
+async function resumeInScreen(
+  target: SshTarget,
+  signIn: () => Promise<void> = typePassword,
+): Promise<void> {
+  await signIn();
+  const fileInput = document.querySelector('input[aria-label$=" again"]');
   await userEvent.upload(
     page.elementLocator(fileInput as HTMLElement),
     new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
@@ -1015,6 +1032,156 @@ describe("an invitation over SFTP offered back after a reload", () => {
       },
       3 * EXCHANGE_TEST_TIMEOUT_MS,
     );
+});
+
+/** Everything this origin keeps in the browser, with the page's URL. */
+async function keptInBrowser(): Promise<string> {
+  const kept: Array<unknown> = [
+    location.href,
+    document.cookie,
+    { ...localStorage },
+    { ...sessionStorage },
+  ];
+  const settled = <T>(request: IDBRequest<T>) =>
+    new Promise<T>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error("no result"));
+    });
+  for (const { name } of await indexedDB.databases()) {
+    if (name === undefined) continue;
+    const database = await settled(indexedDB.open(name));
+    for (const store of database.objectStoreNames)
+      kept.push(
+        await settled(database.transaction(store).objectStore(store).getAll()),
+      );
+    database.close();
+  }
+  return JSON.stringify(kept, (_, value: unknown) =>
+    value instanceof Uint8Array ? new TextDecoder().decode(value) : value,
+  );
+}
+
+describe("the hosted inviter screen with a private key file", () => {
+  /** A server that takes keys only, and an encrypted key file its account
+   * accepts. */
+  async function encryptedKeySignIn() {
+    const target = await commands.startSshTarget({
+      origin: location.origin,
+      tls: true,
+    });
+    cleanups.push(() => commands.stopSshTarget(target.id));
+    const { text, publicLine } = await commands.makeSshKeyFile({
+      kind: "ed25519",
+      encrypted: true,
+    });
+    await commands.authorizeSshKey(target.id, publicLine);
+    return {
+      target,
+      signIn: () => signInWithKeyFile(text, KEY_FILE_PASSPHRASE),
+      expectNothingKept: async () => {
+        const kept = await keptInBrowser();
+        const lines = text.trim().split("\n").slice(1, -1);
+        expect(lines.length).toBeGreaterThan(3);
+        for (const secret of [KEY_FILE_PASSPHRASE, "id_example", ...lines])
+          expect(kept).not.toContain(secret);
+      },
+    };
+  }
+
+  /** Accept `invitation` with the CLI, and wait for both sides to complete. */
+  async function completeWithCli(
+    target: SshTarget,
+    invitation: string,
+  ): Promise<number> {
+    const cli = await commands.startCliSftpParty(target.id, {
+      seat: "acceptor",
+      invitation,
+      remotePath: target.remoteRoot,
+    });
+    cleanups.push(() => commands.stopCliSftpParty(cli.id));
+    await expectCompletedWith(cli.id);
+    return cli.id;
+  }
+
+  keyFileTest(
+    "signs in with an encrypted file, completes the exchange, keeps nothing of it, and saved, signs in with a key of its own",
+    async () => {
+      const { target, signIn, expectNothingKept } = await encryptedKeySignIn();
+      const encoded = await createInScreen(target, undefined, signIn);
+      const cliId = await completeWithCli(target, encoded);
+      await expectNothingKept();
+
+      const saved = await saveAndAuthorize(target.id);
+      expect(await keptInBrowser()).toContain(saved.id);
+      await expectNothingKept();
+      await expectRerunCompletes(saved.id, cliId);
+    },
+    3 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  keyFileTest(
+    "forgets the file at a reload, asks for it again, and completes the exchange",
+    async () => {
+      const { target, signIn, expectNothingKept } = await encryptedKeySignIn();
+      const encoded = await createInScreen(target, undefined, signIn);
+      await expect
+        .poll(async () => (await sharedNames(target)).join(), {
+          timeout: 30_000,
+        })
+        .toMatch(/-hello-\d+\.json/);
+      expect(sessionStorage.length).toBeGreaterThan(0);
+      await expectNothingKept();
+      reloadedPage.cut?.();
+
+      await reload();
+      await expect
+        .element(page.getByRole("radio", { name: "Password" }))
+        .toBeChecked();
+      expect(page.getByText(/ is open\.$/).query()).toBeNull();
+      await expect
+        .element(
+          page.getByText(/ or choose your private key file again, then /),
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByRole("button", { name: "Choose file again" }))
+        .toBeDisabled();
+      await resumeInScreen(target, signIn);
+      await completeWithCli(target, encoded);
+      await expectNothingKept();
+    },
+    2 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  keyFileTest(
+    "is offered beside the retry where the server takes no password, on the same invitation",
+    async () => {
+      const target = await commands.startSshTarget({
+        origin: location.origin,
+        tls: true,
+      });
+      cleanups.push(() => commands.stopSshTarget(target.id));
+      const keyFile = await commands.makeSshKeyFile({ kind: "ecdsa-p256" });
+      await commands.authorizeSshKey(target.id, keyFile.publicLine);
+
+      await createInScreen(target);
+      const retry = page.getByRole("button", { name: "Try again" });
+      await expect.element(retry, { timeout: 30_000 }).toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText(/Choose a private key file to sign in with instead/),
+        )
+        .toBeInTheDocument();
+      await signInWithKeyFile(keyFile.text);
+      await retry.click();
+      await expect
+        .poll(async () => (await sharedNames(target)).join(), {
+          timeout: 30_000,
+        })
+        .toMatch(/-hello-\d+\.json/);
+    },
+    EXCHANGE_TEST_TIMEOUT_MS,
+  );
 });
 
 describe("the exchange file the hosted inviter screen saves", () => {
