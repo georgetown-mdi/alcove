@@ -18,6 +18,7 @@ import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserH
 import { invitationUsable } from "@psi/formatting";
 import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
 import { serverRefusalRetry } from "@psi/transport/serverRefusalRetry";
+import { untilAborted } from "@psi/untilAborted";
 import { withRunPeerWait } from "@psi/transport/sftpRunPeerWait";
 
 import { useHostKeyConfirmation } from "./HostKeyConfirmDialog";
@@ -233,7 +234,9 @@ export interface HostedSftpRunOptions {
  * meet the partner in the exchange's folders. The wait for the partner ends at
  * the file-sync peer wait or the invitation's expiry, whichever is first. A
  * server that refuses the relay's connection at either dial is tried again
- * (`serverRefusalRetry`). The SSH client loads here, on the first SFTP run.
+ * (`serverRefusalRetry`). With a `runRecord`, it first waits for the close of
+ * the run before it, which shows its failure while its close still writes to
+ * the folder. The SSH client loads here, on the first SFTP run.
  *
  * @throws {InvitationExpiresBeforeSignInError} in place of a dial that would
  *   start at or after the invitation's expiry.
@@ -249,6 +252,8 @@ export async function openHostedSftpRun(
     runRecord,
   }: HostedSftpRunOptions,
 ): Promise<RunConnection> {
+  if (runRecord !== undefined)
+    await untilAborted(runRecord.earlierClosed(), signal);
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("@psi/transport/sftpRunConnection");
   const endpoint = { relayUrl: hosted.relayUrl, password: hosted.password };

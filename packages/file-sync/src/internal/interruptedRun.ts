@@ -7,7 +7,7 @@ import {
   MESSAGE_TYPE_OBJECT,
   serializeFileSyncMessageHeader,
 } from "@alcove/connection/fileSyncFraming";
-import { TransportOperationStalledError } from "@alcove/errors/errors";
+import { UsageError, markStatesItsOwnNextStep } from "@alcove/errors/errors";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { v4 as uuidv4 } from "uuid";
 
@@ -75,9 +75,13 @@ interface Clearing extends InterruptedRunDeps {
 
 const stemOf = (name: string): string => name.slice(0, -".json".length);
 
-// A message the run `id` wrote: nothing but digits, or the compact timestamp,
-// counter and size (messageFilename), follows the id.
-const isMessageOf = (name: string, id: string): boolean =>
+/**
+ * Whether `name` is a message the run `id` wrote: nothing but digits, or the
+ * compact timestamp, counter and size (messageFilename), follows the id.
+ *
+ * @internal
+ */
+export const isMessageOf = (name: string, id: string): boolean =>
   name.startsWith(`${id}-`) &&
   /^(?:\d{8}T\d{6}-\d+-)?\d+\.json$/.test(name.slice(id.length + 1));
 
@@ -106,10 +110,13 @@ export async function clearInterruptedRun(
     deadline,
     client: startingNothingAfter(deadline, deps.client, () => {
       const seconds = Math.ceil(boundMs / 1000);
-      return new TransportOperationStalledError(
-        "Clearing the files an earlier run left in the exchange folder took " +
-          `longer than ${seconds} second${seconds === 1 ? "" : "s"}, so this ` +
-          "run stopped.",
+      return markStatesItsOwnNextStep(
+        new UsageError(
+          "Clearing the files an earlier run left in the exchange folder took " +
+            `longer than ${seconds} second${seconds === 1 ? "" : "s"}, so this ` +
+            "run stopped. Try again. If this happens again, remove the files " +
+            "the earlier run left in the folder.",
+        ),
       );
     }),
     discardTemp: (path) => deps.client.safeDelete(path),

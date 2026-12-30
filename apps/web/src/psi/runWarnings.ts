@@ -63,9 +63,10 @@ export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
   "run, so this run is waiting for a new one. Ask your partner to start their " +
   "run again.";
 
-/** The notice a browser SFTP run raises where a reload or a lost connection cut
- * the run before it after the partner had met it, so it can no longer go on. The partner's
- * app reports a failed key exchange, whose step is a new invitation. */
+/** What a browser SFTP run states when it ended the partner's run: the partner
+ * had met this side's last run, which a reload or a lost connection then ended.
+ * The partner's app shows a failed key exchange and asks for a new invitation,
+ * which is not needed. */
 export const PARTNER_RUN_ENDED_RUN_NOTICE =
   "Your partner had already started this exchange when this page was " +
   "reloaded or lost its connection, so their run was ended. Ask your partner " +

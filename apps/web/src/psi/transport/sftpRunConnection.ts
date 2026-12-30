@@ -93,6 +93,35 @@ export interface SftpRunRecord {
   partnerMet: (id: string, partnerId: string) => void;
   /** Takes the id of a run whose close found nothing left to clear. */
   nothingLeft: (id: string) => void;
+  /** Takes a promise that settles once a connection opened on the record has
+   * closed, whose close may still write and drop the record. */
+  opened: (closed: Promise<void>) => void;
+  /** Settles once every connection opened on the record has closed. */
+  earlierClosed: () => Promise<void>;
+}
+
+/** A connection whose `closed` settles once its close has: the message bridge
+ * can start a second close beside the first, and the later to end counts. */
+class RunFileSyncConnection extends FileSyncConnection {
+  readonly closed: Promise<void>;
+  private settleClosed: () => void = () => {};
+  private closesUnderWay = 0;
+
+  constructor(...args: ConstructorParameters<typeof FileSyncConnection>) {
+    super(...args);
+    this.closed = new Promise((resolve) => {
+      this.settleClosed = resolve;
+    });
+  }
+
+  override async close(): Promise<void> {
+    this.closesUnderWay++;
+    try {
+      await super.close();
+    } finally {
+      if (--this.closesUnderWay === 0) this.settleClosed();
+    }
+  }
 }
 
 function partnerRole(role: HandshakeRole): HandshakeRole {
@@ -168,7 +197,7 @@ export async function openSftpRunConnection(
   } = options;
   signal.throwIfAborted();
   const transport = transportFor(options);
-  const fileSync: FileSyncConnection = new FileSyncConnection(transport, {
+  const fileSync: RunFileSyncConnection = new RunFileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,
     ...(meetYoungestPartnerHello !== undefined && { meetYoungestPartnerHello }),
     ...(onPartnerFileTooOld !== undefined && {
@@ -179,6 +208,8 @@ export async function openSftpRunConnection(
       onNothingLeftToClear: () => runRecord.nothingLeft(fileSync.id),
     }),
   });
+
+  runRecord?.opened(fileSync.closed);
 
   let abandoning: Promise<void> | undefined;
   // close() ends the transport only once the connect has succeeded, so a

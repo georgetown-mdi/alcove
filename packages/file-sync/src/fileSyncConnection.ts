@@ -53,6 +53,7 @@ import {
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
 import {
   clearInterruptedRun,
+  isMessageOf,
   isRunFile,
   type InterruptedRun,
   type InterruptedRunOutcome,
@@ -1087,18 +1088,19 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
   }
 
   // Whether close() knows that no later run has anything of this one's to
-  // clear. Retain mode keeps the files of a run that met its partner, whose
-  // answered hello no later run minds, so what is left there is a partner
-  // nobody told. Anywhere else it is a file: safeDelete reports nothing, so a
-  // listing after it decides, and a write still under way could follow that.
+  // clear: a file of this run's, or a partner it met that nobody told. Retain
+  // mode keeps the files of a run that met its partner, and no later run minds
+  // them. Elsewhere a listing decides, since safeDelete reports nothing, and a
+  // write still under way could follow that. A partner nobody told shows there
+  // by a message this run did not read, which the next would be refused over.
   private async nothingLeftToClear(): Promise<boolean> {
     if (this.options.onNothingLeftToClear === undefined) return false;
-    if (this.options.retainFiles && this.peerId !== undefined)
-      return (
-        this.wroteAbortFrame ||
-        this.abortMarker.written ||
-        this.abortMarker.peerMarkerVerified
-      );
+    const { peerId } = this;
+    const partnerKnows =
+      this.wroteAbortFrame ||
+      this.abortMarker.written ||
+      this.abortMarker.peerMarkerVerified;
+    if (this.options.retainFiles && peerId !== undefined) return partnerKnows;
     if (this.sendsUnderWay > 0 || this.writesUnderWay > 0) return false;
     const path = this.outboundPath!;
     const ms = Math.min(CONNECTION_CLOSE_TIMEOUT_MS, this.inactivityBudgetMs());
@@ -1109,7 +1111,11 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
         () =>
           new TransportOperationStalledError("the listing at close stalled"),
       );
-      return !files.some(({ name }) => isRunFile(name, this.id));
+      return !files.some(
+        ({ name }) =>
+          isRunFile(name, this.id) ||
+          (peerId !== undefined && !partnerKnows && isMessageOf(name, peerId)),
+      );
     } catch {
       return false;
     }

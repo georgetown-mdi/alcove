@@ -142,18 +142,25 @@ A process that ends without `close()`, or whose session is lost for good before 
 
 | ending | record |
 | --- | --- |
-| `close()` lists the outbound directory after its deletions and no file the run named is there, its abort marker excepted: any failure, or a stop by the operator, over a working session | dropped |
+| `close()` lists the outbound directory after its deletions, as after any failure or a stop by the operator over a working session. No file the run named is there, its abort marker excepted, and no partner is left untold: the run met none, this run's abort or abort marker was written, the partner's marker was verified, or no message of the partner's is there | dropped |
+| delete mode, partner met, none of those | kept |
 | the session is lost, the listing fails or passes its bound (30 s, or `inactivity_timeout_ms` if shorter), or a file of the run's is still listed | kept |
 | the rendezvous does not settle within its bound, or a send or a write has not settled when `close()` comes to list | kept |
 | retain mode, partner met: the files stay by design, so the partner decides. This run's abort or abort marker was written, or the partner's marker was verified | dropped |
 | retain mode, partner met, none of those | kept |
 | the page closes or reloads before `close()` ends | kept |
 
+A partner left untold shows in delete mode only by a message that this run did not read. One that has written none goes on waiting for the run that ended, and waits out its `inactivity_timeout_ms`.
+
+A failed run's page offers **Try again** while `close()` can still be deleting, so the next run on the invitation waits for that `close()` to settle before it opens a session or reads the record. The wait can be cancelled as any wait of the run can. A reload has no `close()` to wait for.
+
 A kept record stays until a later run has cleared it and takes its place. A clearing that fails, one that cannot delete a file of the interrupted run's or that outlasts its bound included, ends the new run and keeps the record.
 
 **Whose files.** Clearing reads the names in the directory and acts only on files named by the interrupted run's id, and on the hello and messages of one other party, its messages being those named by its id and then only digits, or a timestamp, `<NNN>` and digits. That party is the recorded partner. With no partner recorded it is, in retain mode, the writer of the hello's acknowledgment. In delete mode it is the other id of a lock that names the interrupted run, and with no such lock, the only other party whose hello or joining sentinel stands in the directory. That last party is taken as the partner without proof: a partner that joined has deleted the interrupted run's hello and left only its own, which names no other party, so a stranger's hello standing alone reads the same, and once something deletes the stop message the stranger's messages are deleted as the partner's.
 
-**How long.** The bound is `TERMINAL_FRAME_DRAIN_TIMEOUT_MS` (60 s), or `inactivity_timeout_ms` if shorter, for the whole clearing in retain mode, and twice that in delete mode. Every file operation is checked against it before it starts, however many files the directory holds: one that would start later is refused and the clearing fails. An operation under way when the bound passes is let finish, up to the transport's own limit for one operation, and where it was the write of a temporary file, one deletion of that file follows. A wait on the partner that reaches its end is not a failure. A partner is ended by a **stop message**: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
+**How long.** The bound is `TERMINAL_FRAME_DRAIN_TIMEOUT_MS` (60 s), or `inactivity_timeout_ms` if shorter, for the whole clearing in retain mode, and twice that in delete mode. Every file operation is checked against it before it starts, however many files the directory holds: one that would start later is refused and the clearing fails, with an error that says to try again and, if it recurs, to remove the files the earlier run left. An operation under way when the bound passes is let finish, up to the transport's own limit for one operation, and where it was the write of a temporary file, one deletion of that file follows. A wait on the partner that reaches its end is not a failure.
+
+**The stop message.** A partner is ended by a stop message: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
 
 **Delete mode.**
 

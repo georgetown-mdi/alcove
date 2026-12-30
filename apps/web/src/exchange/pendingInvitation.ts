@@ -223,6 +223,10 @@ function keptSftpEntry(
  * entry. */
 const runsOfThisPage = new Map<string, StoredSftpRun>();
 
+/** The close of the last SFTP connection this page opened on an invitation,
+ * by encoded invitation, until it settles. */
+const closesOfThisPage = new Map<string, Promise<void>>();
+
 function lastSftpRun(encoded: string): StoredSftpRun | undefined {
   return runsOfThisPage.get(encoded) ?? keptSftpEntry(encoded)?.sftp.run;
 }
@@ -246,7 +250,8 @@ function keepSftpRun(encoded: string, run: StoredSftpRun | undefined): void {
  * page and in the invitation's kept entry, so that the next run, on this page
  * or after a reload, can clear what it left on the server. A run is dropped
  * only once its own close found nothing left to clear; whatever else ended it,
- * it stays until a later run takes its place, having cleared it.
+ * it stays until a later run takes its place, having cleared it. The page also
+ * holds the close under way, which a next run waits for.
  */
 export function keptSftpRunRecord(encoded: string): SftpRunRecord {
   return {
@@ -256,6 +261,14 @@ export function keptSftpRunRecord(encoded: string): SftpRunRecord {
     nothingLeft: (id) => {
       if (lastSftpRun(encoded)?.id === id) keepSftpRun(encoded, undefined);
     },
+    opened: (closed) => {
+      closesOfThisPage.set(encoded, closed);
+      void closed.then(() => {
+        if (closesOfThisPage.get(encoded) === closed)
+          closesOfThisPage.delete(encoded);
+      });
+    },
+    earlierClosed: () => closesOfThisPage.get(encoded) ?? Promise.resolve(),
   };
 }
 

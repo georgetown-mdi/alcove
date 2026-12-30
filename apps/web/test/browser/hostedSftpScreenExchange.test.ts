@@ -103,11 +103,14 @@ vi.mock("@psi/managed/managedExchangeStore", async (importOriginal) => {
 });
 
 /** The page a case reloads, whose SFTP session ends with it: `cut` leaves
- * every later file operation of its run unanswered. `atPartner` cuts it as its
+ * every later file operation of its run unanswered, and `gone` then refuses
+ * them all, since a reload here keeps the page's memory, where the next run
+ * waits for this one's close. `atPartner` cuts it as its
  * run meets the partner, and `atWrite` before that run's write of this number,
  * counted from its hello. */
 const reloadedPage = vi.hoisted(() => ({
   cut: undefined as (() => void) | undefined,
+  gone: undefined as (() => void) | undefined,
   atPartner: false,
   atWrite: undefined as number | undefined,
 }));
@@ -152,6 +155,10 @@ function cuttableTransport(
 ): FileTransportClient {
   let cut = false;
   let writes = 0;
+  const unanswered = new Promise<never>((_, reject) => {
+    reloadedPage.gone = () => reject(new Error("the page was reloaded"));
+  });
+  unanswered.catch(() => {});
   reloadedPage.cut = () => {
     cut = true;
     void transport.end();
@@ -164,7 +171,7 @@ function cuttableTransport(
         if (member === "put" && ++writes === reloadedPage.atWrite)
           reloadedPage.cut?.();
         return cut
-          ? new Promise(() => undefined)
+          ? unanswered
           : (operation as (...a: Array<unknown>) => unknown).apply(
               target,
               args,
@@ -694,6 +701,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
 /** Load the invite page as a reload does, in the tab whose run was cut. */
 async function reload(): Promise<void> {
   app.unmount();
+  reloadedPage.gone?.();
   reloadedPage.atPartner = false;
   reloadedPage.atWrite = undefined;
   app.render(createElement(InviterScreen));

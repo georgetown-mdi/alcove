@@ -39,6 +39,8 @@ function recordOver(kept: { run?: KeptRun }): SftpRunRecord {
     nothingLeft: (id) => {
       if (kept.run?.id === id) kept.run = undefined;
     },
+    opened: () => {},
+    earlierClosed: () => Promise.resolve(),
   };
 }
 

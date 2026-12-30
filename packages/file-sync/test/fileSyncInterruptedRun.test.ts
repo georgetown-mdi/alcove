@@ -346,7 +346,8 @@ describe("delete mode, beside files that are not the partner's", () => {
 // delete mode.
 describe("a clearing that outlasts its bound fails, whatever is in the folder", () => {
   const BOUND = { inactivityTimeoutMs: 100 };
-  const TOO_LONG = /took longer than 1 second, so this run stopped/;
+  const TOO_LONG =
+    /took longer than 1 second, so this run stopped\. Try again\. If this happens again, remove the files the earlier run left in the folder\.$/;
   const MANY = Array.from({ length: 600 }, (_, index) => index + 100);
   const placeAll = (files: Files, wanted: string[]) =>
     wanted.forEach((name) => files.set(`${DIR}/${name}`, Buffer.from("x")));
@@ -493,6 +494,33 @@ describe("what a close knows of its own files", () => {
 
   test("a met run that closes over a live session leaves nothing in delete mode", async () => {
     const { a } = await both(new Map());
+    await a.conn.close();
+    expect(a.confirmed()).toBe(1);
+  });
+
+  test("in delete mode, a partner nobody told whose message is unread is left for the next run to stop", async () => {
+    const files: Files = new Map();
+    const { a, b } = await both(files);
+    await b.conn.send({ unread: true });
+    await a.conn.close();
+    expect(a.confirmed()).toBe(0);
+    expect(names(files)).toHaveLength(1);
+
+    const stopped = untilStopped(b.conn);
+    const second = await openParty(files);
+    expect(await second.conn.clearInterruptedRun(interruptedRun(a))).toBe(
+      "partner-stopped",
+    );
+    await stopped;
+    await exchangesOneMessage(second.conn, (await openParty(files)).conn);
+  });
+
+  test("in delete mode, a partner that was told is not left for the next run", async () => {
+    const files: Files = new Map();
+    const { a, b } = await both(files);
+    await b.conn.send({ unread: true });
+    await a.conn.send(STOP);
+    b.conn.start();
     await a.conn.close();
     expect(a.confirmed()).toBe(1);
   });
