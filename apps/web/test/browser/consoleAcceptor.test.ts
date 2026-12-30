@@ -3402,6 +3402,51 @@ describe("console acceptor recoveries against the run's exchange record", () => 
     },
   );
 
+  test.each([
+    { kind: "sftp-sign-in-refused", username: "county" },
+    { kind: "sftp-sign-in-unfinished", username: "county" },
+    { kind: "sftp-folder-missing", path: "/exchange" },
+    { kind: "sftp-host-key-changed", presented: `SHA256:${"A".repeat(43)}` },
+  ])(
+    "$kind over the alcove.yaml the accept wrote leads back to the columns, with the input file still chosen",
+    async (cause) => {
+      expectConsole("error", "RelayedTerminalError: the server refused");
+      const api = stubServerJobAccept({ jobStatus: "failed" });
+      window.location.hash = await encodeToken(FILEDROP_ENDPOINT);
+      app.render(createElement(ConsoleAcceptorScreen));
+      await reachAcceptStart();
+      await vi.waitFor(() => expect(api.hasEventStream()).toBe(true));
+      api.emitEvent({
+        v: 1,
+        type: "error",
+        category: "exchange",
+        message: "the server refused",
+        cause,
+      });
+      api.closeEvents();
+
+      await expect.element(failureBox()).toBeInTheDocument();
+      expect(failureControlNames()).toEqual(["Back to your columns"]);
+      await page.getByRole("button", { name: "Back to your columns" }).click();
+      await expect
+        .element(page.getByRole("heading", { name: "Confirm your columns" }))
+        .toBeInTheDocument();
+      await page.getByRole("button", { name: "Start exchange" }).click();
+      const inputs = () =>
+        api.captured
+          .filter((r) => r.url === "/api/jobs" && r.method === "POST")
+          .map((r) => {
+            const { inputFile } = JSON.parse(String(r.body)) as {
+              inputFile?: unknown;
+            };
+            return inputFile;
+          });
+      await vi.waitFor(() => expect(inputs()).toHaveLength(2));
+      expect(inputs()[0]).toBeDefined();
+      expect(inputs()[1]).toEqual(inputs()[0]);
+    },
+  );
+
   test.each(RETRY_CASES)(
     "$failure offers Try again: $offersRetry",
     async ({ terminal, offersRetry }) => {
