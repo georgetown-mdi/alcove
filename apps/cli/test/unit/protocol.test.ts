@@ -9094,7 +9094,7 @@ test("preflightRun warns of a run short of memory on the event stream, the read 
     type: "warning",
     source: "memoryShortfall",
     message: expect.stringMatching(
-      /^This run may run out of memory .*your 4,000,000 records need about 5\.83 GB of memory, and this container's limit is 1\.00 GB/,
+      /^This run may run out of memory .*your 4,000,000 records need about 3\.67 GB of memory, and this container's limit is 1\.00 GB/,
     ),
   });
 });

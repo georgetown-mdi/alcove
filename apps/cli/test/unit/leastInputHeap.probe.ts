@@ -1,12 +1,13 @@
 // The heap the leanest input keeps, in bytes a record: one column, one character
-// a record, one linkage key. It is read after `record verify`'s read, after the
-// CLI's read of an exchange's input, after the first-round count, and in the
-// first cascade round, where the round's set is ready to be sent.
-// `leastInputHeap.test.ts` runs it in a process of its own and reads the one
-// JSON line it prints. The figures include what the stages compile and cache
-// once, which the same heap holds.
+// a record, one linkage key. For `verify` it is read after `record verify`'s
+// read; for `exchange` after the CLI's read of the input, after the first-round
+// count, and in the first cascade round, where the round's set is ready to be
+// sent. `leastInputHeap.test.ts` runs each in a process of its own, so neither's
+// rows are on the heap the other starts from, and reads the one JSON line it
+// prints. The figures include what the stages compile and cache once, which the
+// same heap holds.
 //
-// Usage: node --expose-gc --import tsx leastInputHeap.probe.ts <dir> <records>
+// Usage: node --expose-gc --import tsx leastInputHeap.probe.ts verify|exchange <dir> <records>
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,11 +29,13 @@ import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { PSIParticipant } from "@alcove/psi/participant";
 
-export interface LeastInputHeapResult {
+export interface LeastVerifyHeapResult {
   readonly records: number;
-  /** The rows as `record verify` holds them. */
-  readonly verifyBytesPerRecord: number;
-  /** An exchange's input, read. */
+  readonly readBytesPerRecord: number;
+}
+
+export interface LeastExchangeHeapResult {
+  readonly records: number;
   readonly readBytesPerRecord: number;
   readonly countedBytesPerRecord: number;
   readonly roundBytesPerRecord: number;
@@ -54,13 +57,15 @@ function writeInput(file: string, records: number): void {
   writeFileSync(file, "ssn\n" + "7\n".repeat(records));
 }
 
-// Kept apart from `measure`, whose frame would hold the rows.
-async function verifyReadHeap(file: string): Promise<number> {
+async function measureVerify(
+  file: string,
+  records: number,
+): Promise<LeastVerifyHeapResult> {
   const before = heapInUse();
   const { data } = await loadCSVFile(openInputSource(file));
-  const kept = heapInUse() - before;
-  if (data.length === 0) throw new Error("the file has no records");
-  return kept;
+  const read = heapInUse() - before;
+  // Read after the measurement, so the rows are still held when it is taken.
+  return { records: data.length, readBytesPerRecord: read / records };
 }
 
 // The heap in use as a cascade is about to send its first round's set.
@@ -93,14 +98,10 @@ async function firstRoundHeap(prepared: PreparedExchange): Promise<number> {
   return inUse;
 }
 
-async function measure(
-  dir: string,
+async function measureExchange(
+  file: string,
   records: number,
-): Promise<LeastInputHeapResult> {
-  const file = join(dir, `input-${records}.csv`);
-  writeInput(file, records);
-  const verify = await verifyReadHeap(file);
-
+): Promise<LeastExchangeHeapResult> {
   const before = heapInUse();
   const { rawRows, columns } = await loadInputRows(file, {
     runsExchange: true,
@@ -145,7 +146,6 @@ async function measure(
     throw new Error("the prepare dropped records");
   return {
     records: prepared.rowCount,
-    verifyBytesPerRecord: verify / records,
     readBytesPerRecord: read / records,
     countedBytesPerRecord: counted / records,
     roundBytesPerRecord: round / records,
@@ -153,10 +153,12 @@ async function measure(
 }
 
 async function main(): Promise<void> {
-  const [dir, records] = process.argv.slice(2);
-  process.stdout.write(
-    `${JSON.stringify(await measure(dir, Number(records)))}\n`,
-  );
+  const [stage, dir, count] = process.argv.slice(2);
+  const records = Number(count);
+  const file = join(dir, `input-${records}.csv`);
+  writeInput(file, records);
+  const measure = stage === "verify" ? measureVerify : measureExchange;
+  process.stdout.write(`${JSON.stringify(await measure(file, records))}\n`);
 }
 
 main().catch((error: unknown) => {

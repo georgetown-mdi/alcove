@@ -119,7 +119,7 @@ The figure is 3% over the higher. About 100 MB of each limit is V8's young gener
 
 **The figure is a record count, not a file size.** The cells are outside the heap, so an input's width changes what the matching keeps there little. After matching, a run holds the partner's payload columns and the result as strings on the heap, and these grow with the payload. With 16 short code columns and 120 characters of free text beside the four columns, half of 1,000,000 records matched and those 17 columns sent both ways, a run completed under a `heap_size_limit` of 603,979,776 bytes and ran out of heap after matching under 520,093,696.
 
-**At Node's default heap.** `apps/cli/test/stress/mainThreadHeap.stress.test.ts` holds the first part of the run in the CLI's opt-in stress tier: at Node's default heap, with `NODE_OPTIONS` cleared, an input of the most records the check does not warn of completes the CLI's read, the preparation, the constraint pass and the first-round count, which walks every record. In the container above, 14,225,341 records completed in about 10 minutes at a peak heap of 1,427,198,472 bytes and a peak RSS of 3,079,630,848. The rounds after the count, which keep more, are not in it. A unit test holds the figure at or above the limit each whole run completed under.
+**At Node's default heap.** `apps/cli/test/stress/mainThreadHeap.stress.test.ts` holds the first part of the run in the CLI's opt-in stress tier: at Node's default heap, with `NODE_OPTIONS` cleared, an input of the most records the check does not warn of completes the CLI's read, the preparation, the constraint pass and the first-round count, which walks every record. In the container above, 14,225,341 records completed in about 7 minutes at a peak heap of 2,165,402,808 bytes and a peak RSS of 3,841,765,376. The rounds after the count, which keep more, are not in it. A unit test holds the figure at or above the limit each whole run completed under.
 
 **Limits of the figure.** It is measured for the four-column shape, half of it matched, at 1,000,000 and 2,000,000 records only; more is the line extended. A run with many or long payload columns can run out of heap with no warning. The least limit was looked for at each size in a few steps, one run a step.
 
@@ -135,9 +135,9 @@ Measured 2026-12-30 in the development container (aarch64 Linux, 10 CPUs, 23 GB,
 
 | Records | `record verify`'s read | An exchange's read | After the count | In the first round |
 | --- | --- | --- | --- | --- |
-| 500,000 | 65.7 | 0.20 | 2.75 | 10.9 |
-| 1,000,000 | 66.6 | 0.11 | 1.41 | 9.5 |
-| 2,000,000 | 67.8 | 0.07 | 0.72 | 8.76 |
+| 500,000 | 65.7 | 0.58 | 3.12 | 11.3 |
+| 1,000,000 | 66.6 | 0.30 | 1.60 | 9.68 |
+| 2,000,000 | 67.8 | 0.17 | 0.81 | 8.86 |
 
 - **The leanest shape is blank or one-character cells under one linkage key**, the fewest that terms can have. `record verify` keeps an object for a record's row and its place in the list of rows. An exchange keeps neither. A round gives each record a place in a list even where the record has no value.
 - **The figures are set just under the lowest of each column**, the exchange's in the first round.

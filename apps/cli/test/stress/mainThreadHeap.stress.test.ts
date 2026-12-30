@@ -22,8 +22,8 @@ import type { MainThreadHeapProbeResult } from "./mainThreadHeap.probe";
 // prepared and counted through the first round without running out of heap
 // (docs/spec/FILE_SYNC_MEMORY.md, "The main thread's heap"). The rounds after
 // it, which keep more, are not run here. The probe runs in its own process,
-// started with no heap option and NODE_OPTIONS cleared. About 10 minutes and
-// 3.1 GB resident on the measured host at 14,225,341 records.
+// started with no heap option and NODE_OPTIONS cleared. About 7 minutes and
+// 3.8 GB resident on the measured host at 14,225,341 records.
 
 const PROBE = fileURLToPath(
   new URL("./mainThreadHeap.probe.ts", import.meta.url),
