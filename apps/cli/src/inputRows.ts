@@ -1,7 +1,7 @@
 import { UsageError } from "@alcove/errors/errors";
-import { loadCSVFile } from "@alcove/csv/file";
+import { streamCSVRows } from "@alcove/csv/file";
+import { PackedCSVRows } from "@alcove/csv/packedRows";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { CSVRow } from "@alcove/csv/file";
 
 import { checkInputFiles, checkInputRecords } from "./inputHeapCheck";
 import { openInputSource } from "./util/dataIo";
@@ -19,12 +19,13 @@ import { openInputSource } from "./util/dataIo";
  * for this run, from its `--csv-delimiter` or its configuration; omitted, the
  * read takes a comma.
  * `runsExchange` says the command goes on to run an exchange over these rows,
- * which the memory check of the input weighs: an input that cannot fit this
- * process's heap is refused, and where it is set, one that may not fit is
- * read with a warning (`checkInputRecords`), for a file before its rows are
- * held and for stdin or a pipe after the read.
+ * whose memory is then checked: an input that cannot fit this process's heap is
+ * refused, and one that may not fit is read with a warning
+ * (`checkInputRecords`), for a file before its rows are held and for stdin or a
+ * pipe after the read. The read alone is not checked: it holds the rows outside
+ * the heap ({@link PackedCSVRows}).
  *
- * A row-level parse fault rejects inside `loadCSVFile` (a `CsvRowParseError`,
+ * A row-level parse fault rejects inside `streamCSVRows` (a `CsvRowParseError`,
  * which is a `UsageError` -> exit 64). A dataset with no data rows is refused
  * here, before any exchange work, since it is not a parse failure and every
  * stage downstream would otherwise accept it as a real, if empty, run (see the
@@ -55,33 +56,30 @@ export async function loadInputRows(
     runsExchange?: boolean;
   } = {},
 ): Promise<{
-  rawRows: Array<CSVRow>;
+  rawRows: PackedCSVRows;
   columns: string[];
   sanitizedColumnPositions: Array<number>;
 }> {
-  const checked = await checkInputFiles([input], {
-    runsExchange,
-    csvDelimiter,
-  });
-  const csvResult = await loadCSVFile(
+  const checked =
+    !runsExchange ||
+    (await checkInputFiles([input], { runsExchange, csvDelimiter }));
+  const rawRows = new PackedCSVRows();
+  const { columns, sanitizedColumnPositions } = await streamCSVRows(
     openInputSource(input, { allowStdin }),
+    (rows, names) => rawRows.append(rows, names),
     undefined,
     csvDelimiter,
   );
-  if (csvResult.data.length === 0)
+  if (rawRows.length === 0)
     throw new UsageError(
       `${describeInputSource(input)} has no data rows. An exchange over an ` +
         "empty dataset writes an empty result indistinguishable from a real " +
         "non-match, so it is refused here; check the export that produced the " +
         "file.",
     );
-  if (!checked) checkInputRecords(csvResult.data.length, { runsExchange });
-  warnSanitizedColumns(csvResult.meta.sanitizedColumnPositions);
-  return {
-    rawRows: csvResult.data,
-    columns: csvResult.meta.fields ?? [],
-    sanitizedColumnPositions: csvResult.meta.sanitizedColumnPositions,
-  };
+  if (!checked) checkInputRecords(rawRows.length, { runsExchange });
+  warnSanitizedColumns(sanitizedColumnPositions);
+  return { rawRows, columns, sanitizedColumnPositions };
 }
 
 /**

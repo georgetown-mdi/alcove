@@ -29,8 +29,7 @@ import {
   DEFAULT_CSV_DELIMITER,
   isCsvDelimiter,
 } from "@alcove/csv/csvDelimiter";
-import { readRowColumn } from "@alcove/csv/file";
-import type { CSVRow } from "@alcove/csv/file";
+import { rowCell, type CSVRows } from "@alcove/csv/packedRows";
 import type { CommittedPayload } from "@alcove/records/exchangeRecord";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import {
@@ -173,7 +172,7 @@ export type PayloadWireMessage =
  * @internal
  */
 export function preparePayload(
-  rawRows: Array<CSVRow>,
+  rawRows: CSVRows,
   metadata: Metadata,
   associationTable: AssociationTable,
 ): PayloadWireMessage {
@@ -184,12 +183,9 @@ export function preparePayload(
 
   const columns = payloadCols.map((col) => col.name);
   const rowIndices = distinctMatchedRows(associationTable[0]);
-  const rows = rowIndices.map((idx) => {
-    const row = rawRows[idx];
-    return columns.map((col) =>
-      row ? (readRowColumn(row, col) ?? null) : null,
-    );
-  });
+  const rows = rowIndices.map((idx) =>
+    columns.map((col) => rowCell(rawRows, idx, col) ?? null),
+  );
 
   return { hasData: true, columns, rowIndices, rows };
 }
@@ -847,7 +843,7 @@ function uniqueColumnName(
  */
 export function buildOutputTable(
   associationTable: AssociationTable,
-  rawRows: Array<CSVRow>,
+  rawRows: CSVRows,
   metadata: Metadata,
   partnerPayload: PartnerPayload,
   includeOwnColumns?: OwnColumnSelection,
@@ -888,7 +884,7 @@ export interface OutputTableRows {
  */
 export function buildOutputTableRows(
   associationTable: AssociationTable,
-  rawRows: Array<CSVRow>,
+  rawRows: CSVRows,
   metadata: Metadata,
   partnerPayload: PartnerPayload,
   includeOwnColumns?: OwnColumnSelection,
@@ -1075,15 +1071,13 @@ export function buildOutputTableRows(
   const resultRow = (i: number): Array<string> => {
     const ourIdx = associationTable[0][i];
     const theirIdx = associationTable[1][i];
-    const ourRow = rawRows[ourIdx];
-    const ourIdValue =
-      ourIdCol && ourRow ? readRowColumn(ourRow, ourIdCol.name) : undefined;
+    const ourIdValue = ourIdCol && rowCell(rawRows, ourIdx, ourIdCol.name);
     const ourId = quote(ourIdValue ?? String(ourIdx));
     const partnerIndexCell = quote(String(theirIdx));
     // A column the matched row does not hold -- a short row in an
     // operator-local CSV -- writes an empty cell, as a null partner cell does.
     const ownValues = ownColumns.map((name) =>
-      quote((ourRow ? readRowColumn(ourRow, name) : undefined) ?? ""),
+      quote(rowCell(rawRows, ourIdx, name) ?? ""),
     );
     const matchedKeyValues =
       matchedKeyOfPair === undefined ? [] : [quote(matchedKeyOfPair[i])];

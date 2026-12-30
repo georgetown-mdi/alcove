@@ -360,10 +360,10 @@ describe("the scan", () => {
     const cleaned: Array<string | undefined> = [];
     const hasValue = fieldHasValue(
       {
-        rawCell: (row) => field.rawCell(row),
-        evaluateRow: (row) => {
-          cleaned.push(field.rawCell(row));
-          return field.evaluateRow(row);
+        inputColumn: field.inputColumn,
+        evaluateCell: (cell) => {
+          cleaned.push(cell);
+          return field.evaluateCell(cell);
         },
       } as StandardizedField,
       rows,

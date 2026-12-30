@@ -1,7 +1,9 @@
-// The heap the leanest input keeps, in bytes a record, after the CLI's read and
-// after the first-round count: one column, one character a record, one linkage
-// key. `leastInputHeap.test.ts` runs it in a process of its own and reads the
-// one JSON line it prints. The figures include what the stages compile and cache
+// The heap the leanest input keeps, in bytes a record: one column, one character
+// a record, one linkage key. It is read after `record verify`'s read, after the
+// CLI's read of an exchange's input, after the first-round count, and in the
+// first cascade round, where the round's set is ready to be sent.
+// `leastInputHeap.test.ts` runs it in a process of its own and reads the one
+// JSON line it prints. The figures include what the stages compile and cache
 // once, which the same heap holds.
 //
 // Usage: node --expose-gc --import tsx leastInputHeap.probe.ts <dir> <records>
@@ -11,16 +13,29 @@ import { join } from "node:path";
 import { getHeapStatistics } from "node:v8";
 
 import { RoundSetLimitError } from "@alcove/errors/errors";
+import { loadCSVFile } from "@alcove/csv/file";
 import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { prepareForExchange } from "@alcove/exchange/exchange";
+import { linkageRounds } from "@alcove/linkage-terms/linkageKeyCondition";
+import { linkViaPSI } from "@alcove/psi/cascadeLink";
+import { roundKeyIterable } from "@alcove/standardization/standardization";
 import { summarizeDatasetConstraintViolations } from "@alcove/standardization/valueConstraints";
 
 import { loadInputRows } from "../../src/inputRows";
+import { openInputSource } from "../../src/util/dataIo";
+
+import type { MessageConnection } from "@alcove/connection/messageConnection";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { PSIParticipant } from "@alcove/psi/participant";
 
 export interface LeastInputHeapResult {
   readonly records: number;
+  /** The rows as `record verify` holds them. */
+  readonly verifyBytesPerRecord: number;
+  /** An exchange's input, read. */
   readonly readBytesPerRecord: number;
-  readonly exchangeBytesPerRecord: number;
+  readonly countedBytesPerRecord: number;
+  readonly roundBytesPerRecord: number;
 }
 
 const collect = (globalThis as { gc?: () => void }).gc;
@@ -39,12 +54,52 @@ function writeInput(file: string, records: number): void {
   writeFileSync(file, "ssn\n" + "7\n".repeat(records));
 }
 
+// Kept apart from `measure`, whose frame would hold the rows.
+async function verifyReadHeap(file: string): Promise<number> {
+  const before = heapInUse();
+  const { data } = await loadCSVFile(openInputSource(file));
+  const kept = heapInUse() - before;
+  if (data.length === 0) throw new Error("the file has no records");
+  return kept;
+}
+
+// The heap in use as a cascade is about to send its first round's set.
+async function firstRoundHeap(prepared: PreparedExchange): Promise<number> {
+  const measured = new Error("measured");
+  let inUse = 0;
+  const participant = {
+    id: "probe",
+    config: { role: "starter" },
+    identifyIntersection: () => {
+      inUse = heapInUse();
+      return Promise.reject(measured);
+    },
+  } as unknown as PSIParticipant;
+  const rounds = linkageRounds(prepared.linkageTerms.linkageKeys);
+  await linkViaPSI(
+    { cardinality: "one-to-one" },
+    participant,
+    {} as MessageConnection,
+    rounds.map((round) =>
+      roundKeyIterable(round, prepared.dataset, prepared.rowCount, false),
+    ),
+    {
+      partnerRecordCount: prepared.rowCount,
+      keyWidths: rounds.map(() => 1),
+    },
+  ).catch((error: unknown) => {
+    if (error !== measured) throw error;
+  });
+  return inUse;
+}
+
 async function measure(
   dir: string,
   records: number,
 ): Promise<LeastInputHeapResult> {
   const file = join(dir, `input-${records}.csv`);
   writeInput(file, records);
+  const verify = await verifyReadHeap(file);
 
   const before = heapInUse();
   const { rawRows, columns } = await loadInputRows(file, {
@@ -84,13 +139,16 @@ async function measure(
     if (!(error instanceof RoundSetLimitError)) throw error;
   });
   const counted = heapInUse() - before;
+  const round = (await firstRoundHeap(prepared)) - before;
   // Read after the measurements, so the rows are still held when they are taken.
   if (rawRows.length !== prepared.rowCount)
     throw new Error("the prepare dropped records");
   return {
     records: prepared.rowCount,
+    verifyBytesPerRecord: verify / records,
     readBytesPerRecord: read / records,
-    exchangeBytesPerRecord: counted / records,
+    countedBytesPerRecord: counted / records,
+    roundBytesPerRecord: round / records,
   };
 }
 

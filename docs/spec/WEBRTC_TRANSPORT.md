@@ -802,9 +802,12 @@ party logs against the one it was weighed at.
 **The CLI's own check.** The pre-contact check and the partner's-round check
 ([FILE_SYNC_MEMORY.md, Memory a PSI round needs](FILE_SYNC_MEMORY.md#memory-a-psi-round-needs))
 weigh the PSI round, `358,000,000 + 307 * n` bytes, and this party's input,
-1,060 bytes a record, a figure measured on a file-sync run
+520 bytes a record, a figure measured on file-sync runs
 ([FILE_SYNC_MEMORY.md, The input beside the round](FILE_SYNC_MEMORY.md#the-input-beside-the-round)).
-No WebRTC peak has been fitted on the P-384 suite. The channel's own buffers,
+No WebRTC peak has been fitted on the P-384 suite, nor with the parsed records
+and their cleaned values held as bytes, as the CLI holds them; the peaks above
+are of builds that held them as strings on the main thread's heap, which takes
+more. The channel's own buffers,
 above, are outside the check, so a WebRTC party can run out of memory with no
 warning. The round's figure alone sizes the PSI worker's heap ceiling.
 

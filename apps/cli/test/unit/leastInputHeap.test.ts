@@ -21,9 +21,9 @@ const TSX = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
 const RECORDS = 500_000;
 const PROBE_TIMEOUT_MS = 90_000;
 
-// A figure over what such an input keeps would stop a run that can finish.
+// A least figure over what such an input keeps would stop a run that can finish.
 test(
-  "each least figure is at or under the heap the leanest input keeps after a full collection",
+  "the leanest input keeps no row or cleaned value on an exchange's heap, and at least each least figure",
   { timeout: PROBE_TIMEOUT_MS + 10_000 },
   () => {
     const dir = mkdtempSync(join(tmpdir(), "alcove-least-heap-"));
@@ -38,12 +38,15 @@ test(
         ),
       ) as LeastInputHeapResult;
       expect(kept.records).toBe(RECORDS);
-      expect(kept.readBytesPerRecord).toBeGreaterThanOrEqual(
+      expect(kept.verifyBytesPerRecord).toBeGreaterThanOrEqual(
         LEAST_READ_HEAP_BYTES_PER_RECORD,
       );
-      expect(kept.exchangeBytesPerRecord).toBeGreaterThanOrEqual(
+      expect(kept.roundBytesPerRecord).toBeGreaterThanOrEqual(
         LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD,
       );
+      // A list of the rows alone takes 8 bytes a record, a row's object more.
+      expect(kept.readBytesPerRecord).toBeLessThan(4);
+      expect(kept.countedBytesPerRecord).toBeLessThan(8);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

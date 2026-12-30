@@ -29,12 +29,18 @@ import { openInputSource } from "./util/dataIo";
 export { MAIN_THREAD_HEAP_BYTES_PER_RECORD };
 
 /**
- * The least main-thread heap an input record keeps through an exchange, in
- * bytes, and through a command that only reads it: what a record with one
- * blank or single-character cell keeps after a full collection
- * (docs/spec/FILE_SYNC_MEMORY.md, "The least an input takes").
+ * The least main-thread heap an input record takes in an exchange, in bytes:
+ * its place in one list of the matching. The rows and their cleaned values are
+ * held outside the heap (docs/spec/FILE_SYNC_MEMORY.md, "The least an input
+ * takes").
  */
-export const LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD = 144;
+export const LEAST_EXCHANGE_HEAP_BYTES_PER_RECORD = 8;
+
+/**
+ * The least main-thread heap a record takes in `alcove record verify`, which
+ * holds its files' rows on the heap, in bytes: what a record with one blank or
+ * single-character cell keeps after a full collection.
+ */
 export const LEAST_READ_HEAP_BYTES_PER_RECORD = 64;
 
 /** The smallest a CSV record can be on disk: one character and a line terminator. */
@@ -122,7 +128,8 @@ export async function countCsvRecords(
 
 /** What the checks of this party's own input decide on. */
 export interface InputMemoryOptions {
-  /** Whether the command runs an exchange over the records. */
+  /** Whether the command runs an exchange over the records. Where it does
+   * not, it holds their rows on the main thread's heap. */
   runsExchange: boolean;
   readings?: MemoryReadings;
 }

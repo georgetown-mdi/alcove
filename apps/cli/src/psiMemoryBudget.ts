@@ -49,7 +49,7 @@ export const PSI_ROUND_FIXED_BYTES = 358_000_000;
  * Memory the main thread holds per record of this party's input beside a PSI
  * round, in bytes (docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round").
  */
-export const INPUT_BYTES_PER_RECORD = 1_060;
+export const INPUT_BYTES_PER_RECORD = 520;
 
 /**
  * The peak memory a single-pass party reached per value slot of the two

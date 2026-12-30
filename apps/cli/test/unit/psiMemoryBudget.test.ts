@@ -118,12 +118,10 @@ describe("the budget", () => {
   // Each party's peak in the whole runs the input's figure covers:
   // docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round".
   it.each([
-    ["starter", 2_000_000, 3_007_074_304],
-    ["joiner", 2_000_000, 3_032_420_352],
-    ["starter", 2_000_000, 2_945_327_104],
-    ["joiner", 2_000_000, 2_966_728_704],
-    ["starter", 4_000_000, 5_336_178_688],
-    ["joiner", 4_000_000, 5_246_492_672],
+    ["starter", 1_000_000, 1_169_129_472],
+    ["joiner", 1_000_000, 1_060_814_848],
+    ["starter", 2_000_000, 1_800_003_584],
+    ["joiner", 2_000_000, 1_717_612_544],
   ])(
     "covers the %s's peak in a whole run over %i records, %i bytes",
     (_party, records, peakBytes) => {
@@ -368,7 +366,7 @@ describe("the partner's round", () => {
     expect(memoryWarning([shortfall!])).toBe(
       "This run may run out of memory before it finishes: matching the up to " +
         "2,000,000 values your partner sends for a linkage key needs about " +
-        "2.03 GB of memory, and this container's limit is 0.51 GB. If it " +
+        "1.49 GB of memory, and this container's limit is 0.51 GB. If it " +
         "does, give the container more memory, or ask your partner to split " +
         "their input into smaller files.",
     );

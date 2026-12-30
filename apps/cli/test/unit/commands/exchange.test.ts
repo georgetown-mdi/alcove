@@ -4955,7 +4955,7 @@ test("prepareDataset: an input the heap can never hold is refused before the pre
   vi.mocked(prepareForExchange).mockClear();
   const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
     ...v8.getHeapStatistics(),
-    heap_size_limit: 100,
+    heap_size_limit: 1,
   });
   try {
     const refusal: unknown = await prepareDataset(

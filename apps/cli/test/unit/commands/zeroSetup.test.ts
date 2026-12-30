@@ -1597,7 +1597,7 @@ test("handler: the memory check is decided before the first-round count", async 
     memory.mockClear();
     const limit = vi.spyOn(v8, "getHeapStatistics").mockReturnValue({
       ...v8.getHeapStatistics(),
-      heap_size_limit: 100,
+      heap_size_limit: 1,
     });
     try {
       const { value: refused, lines: refusal } = await captureFd3(() =>

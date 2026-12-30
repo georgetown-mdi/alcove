@@ -8,6 +8,7 @@
  */
 
 import type { CSVRow } from "@alcove/csv/file";
+import type { CSVRows } from "@alcove/csv/packedRows";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { lastFourOnlyScan } from "./blankColumns.ts";
 import { StandardizedField } from "./standardization.ts";
@@ -137,7 +138,7 @@ export function createFieldCoverageAccumulator(
  * `coalesce` default raises coverage.
  */
 export function computeFieldCoverage(
-  rawRows: ReadonlyArray<CSVRow>,
+  rawRows: CSVRows,
   standardization: Standardization,
 ): Array<FieldValueCoverage> {
   const accumulator = createFieldCoverageAccumulator(standardization);

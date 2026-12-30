@@ -1,6 +1,5 @@
 import { dateOfBirthParseSteps } from "./builtInStandardization.ts";
-import { readRowColumn } from "@alcove/csv/file";
-import type { CSVRow } from "@alcove/csv/file";
+import { columnCells, type CSVRows } from "@alcove/csv/packedRows";
 import { compileSteps, runCompiledPipeline } from "./standardization.ts";
 
 /**
@@ -159,8 +158,8 @@ export function inferDateFormat(values: Iterable<string>): string | undefined {
  * `inferDateFormat(columnValues(rows, dobColumn))`.
  */
 export function* columnValues(
-  rows: Iterable<CSVRow>,
+  rows: CSVRows,
   column: string,
 ): Generator<string> {
-  for (const row of rows) yield readRowColumn(row, column) ?? "";
+  for (const cell of columnCells(rows, column)) yield cell ?? "";
 }
