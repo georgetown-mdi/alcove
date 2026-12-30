@@ -1,5 +1,6 @@
 // The CLI's process exit codes. What each means and what a supervisor does
-// with it: docs/CLI.md#exit-codes, which lists EXIT_CODE_TABLE row for row.
+// with it: docs/WHEN_A_RUN_FAILS.md#exit-codes, which lists EXIT_CODE_TABLE
+// row for row.
 
 /**
  * `EX_USAGE` (64): refused for something the operator supplied. Every
@@ -93,7 +94,10 @@ export interface ExitCodeTableRow {
   readonly setBy: "alcove" | "platform";
 }
 
-/** Every exit code a supervisor can see, in docs/CLI.md#exit-codes order. */
+/**
+ * Every exit code a supervisor can see, in docs/WHEN_A_RUN_FAILS.md#exit-codes
+ * order.
+ */
 export const EXIT_CODE_TABLE: readonly ExitCodeTableRow[] = [
   { code: 0, name: "success", setBy: "alcove" },
   { code: USAGE_EXIT_CODE, name: "EX_USAGE", setBy: "alcove" },

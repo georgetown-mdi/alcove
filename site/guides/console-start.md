@@ -203,7 +203,7 @@ When you start the console again and open it in the same browser, it shows **Fil
 An exchange's `alcove.yaml` and `.alcove.key` stay in your working folder; a quick exchange has neither. Move both out before you start a new exchange.
 An SFTP connection you set up is forgotten when the console stops; set it up again.
 
-More detail: [What the console keeps after a restart](../../docs/CONSOLE.md#restarting-cancels-and-forgets-the-exchange), [Every setting the console takes at start](../../docs/CONSOLE.md#turning-the-job-api-on).
+More detail: [What the console keeps after a restart](../../docs/CONSOLE.md#restarting-cancels-and-forgets-the-exchange), [Every setting the console takes at start](../../docs/CONSOLE.md#turning-the-job-api-on), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).
 
 ## Use a shared folder on a network drive
 

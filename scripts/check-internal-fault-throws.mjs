@@ -3,8 +3,8 @@
 //
 // The CLI's error->exit boundary (`exitCodeForError`, apps/cli/src/util/exit.ts)
 // reads an error's class, not its message: an `InternalConsistencyError` exits
-// 70, the code docs/CLI.md tells a supervisor to report and not retry, while a
-// plain `Error` falls through to 69, the code it retries as a transport fault.
+// 70, the code docs/WHEN_A_RUN_FAILS.md tells a supervisor to report and not retry,
+// while a plain `Error` falls through to 69, the code it retries as a transport fault.
 // A guard on Alcove's own state that throws a plain `Error` therefore tells an
 // unattended scheduler to re-run an exchange that fails the same way every
 // time, and nothing fails at runtime to show it. This check fails on the two

@@ -963,8 +963,8 @@ test("handler hands the resolved credential to the exchange while persisting not
 });
 
 test("handler: a result file the exchange could not write exits 73, not 69", async () => {
-  // The zero-setup half of the published contract (docs/CLI.md, Exit codes): a
-  // retried zero-setup run conducts a second exchange, re-sending this party's
+  // The zero-setup half of the published contract (docs/WHEN_A_RUN_FAILS.md, Exit
+  // codes): a retried zero-setup run conducts a second exchange, re-sending this party's
   // data, so the code that says "do not re-run" has to survive this boundary.
   // runProtocol stamps the error at the failed result write (protocol.test.ts
   // drives the real stamp); measured here is what the COMMAND reports. A boundary

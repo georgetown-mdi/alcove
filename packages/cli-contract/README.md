@@ -2,9 +2,9 @@
 
 The `alcove` CLI's machine interface, declared once for the CLI that emits it and the processes that read it:
 the fd-3 event schema, the warning sources, the CLI's named exit codes, the `cause` field of the `error` event, and the environment variable by which the console on Windows asks a run to stop.
-[docs/spec/CLI_EVENTS.md](../../docs/spec/CLI_EVENTS.md) specifies the stream; [docs/CLI.md](../../docs/CLI.md#exit-codes) lists every exit code.
+[docs/spec/CLI_EVENTS.md](../../docs/spec/CLI_EVENTS.md) specifies the stream; [docs/WHEN_A_RUN_FAILS.md](../../docs/WHEN_A_RUN_FAILS.md#exit-codes) lists every exit code.
 
-The exit codes are declared once, as named constants and as `EXIT_CODE_TABLE`, every code with its name in the order [docs/CLI.md](../../docs/CLI.md#exit-codes) lists them.
+The exit codes are declared once, as named constants and as `EXIT_CODE_TABLE`, every code with its name in the order [docs/WHEN_A_RUN_FAILS.md](../../docs/WHEN_A_RUN_FAILS.md#exit-codes) lists them.
 That table is the exit-code reference: it states what each code means and what a supervisor does with it, and a test holds it to `EXIT_CODE_TABLE` row for row.
 
 The `cause` field is built from one row per kind of the failure-cause catalog (`FAILURE_CAUSE_STREAM_FIELDS`).

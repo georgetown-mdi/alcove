@@ -12,7 +12,7 @@ import type { TLSSocket } from "node:tls";
  * this handshakes with the endpoint once more, verification on and nothing
  * written, and reports what the certificate check said. `tls.connect` uses no
  * proxy, so a dial that went through one is told no check was made:
- * docs/CLI.md#when-a-webrtc-exchange-does-not-connect.
+ * docs/WHEN_A_RUN_FAILS.md#when-a-webrtc-exchange-does-not-connect.
  */
 
 /**

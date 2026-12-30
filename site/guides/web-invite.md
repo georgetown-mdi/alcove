@@ -193,4 +193,4 @@ Keep the record, keys, agreed terms, input and result together as long as your r
 
 To run the same exchange again with this partner, follow [Run it on a schedule](./web-schedule.md) before you leave this screen: the save offer appears only here.
 
-More detail: [How to check a record against your files later](../../docs/WEB_APP.md#checking-a-record-later), [How large a file the web app can match](../../docs/DEPLOYMENT.md#how-large-an-exchange-can-be).
+More detail: [How to check a record against your files later](../../docs/WEB_APP.md#checking-a-record-later), [How large a file the web app can match](../../docs/DEPLOYMENT.md#how-large-an-exchange-can-be), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

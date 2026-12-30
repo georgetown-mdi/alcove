@@ -42,3 +42,5 @@ You and your partner do not have to use the same app. The inviter makes the kind
 5. Each of you keeps your own result, if the terms give you one, and an exchange record. Neither file leaves its owner.
 
 A recurring exchange needs no new invitation: the two of you keep a shared secret that changes after every run.
+
+If a run fails, see [When a run fails](../../docs/WHEN_A_RUN_FAILS.md).

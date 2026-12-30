@@ -25,7 +25,7 @@ import { snapshotDiagnosticSinkAndLevel } from "../../loggingTestSupport";
 // error. Every boundary routes through the one exitCodeForError
 // (src/util/exit.ts), so a boundary that stops reading it, or reads it and
 // reports something else, changes what an unattended supervisor is told. The
-// codes are docs/CLI.md's exit-code table. Each test plants one error at the
+// codes are the table in docs/WHEN_A_RUN_FAILS.md. Each test plants one error at the
 // module call the boundary wraps; the exchange command's three boundaries are
 // pinned the same way in exchange.test.ts, on the handler harness they need.
 // These say what a boundary reports for an error that reaches it, and nothing

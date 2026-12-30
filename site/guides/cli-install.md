@@ -193,4 +193,4 @@ A count-only exchange writes no results file: the run prints `exchange complete:
 > [!WARNING]
 > Keep `.alcove.key` on one machine. A stale or second copy that runs desynchronizes the secret, and both of you must start over with a new invitation.
 
-More detail: [What the result file holds](../../docs/CLI.md#the-result-file), [Setting up signed receipts](../../docs/CLI.md#from-a-quick-exchange-to-signed-receipts).
+More detail: [What the result file holds](../../docs/CLI.md#the-result-file), [Setting up signed receipts](../../docs/CLI.md#from-a-quick-exchange-to-signed-receipts), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).

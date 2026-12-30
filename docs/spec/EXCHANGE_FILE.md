@@ -109,7 +109,7 @@ field.
 
 ## Local paths the file names
 
-A relative path written in the configuration file is read from the folder holding that file, not from the directory the process runs in. The rule lives in `@alcove/cli-contract/config-paths` (`packages/cli-contract/src/configPaths.ts`), which the CLI's load (`resolveConfigFilePaths`, `packages/party-files/src/configFilePaths.ts`) and the console's checks of the same paths share. The operator's guide to it is [The working directory](../CLI.md#the-working-directory).
+A relative path written in the configuration file is read from the folder holding that file, not from the directory the process runs in. The rule lives in `@alcove/cli-contract/config-paths` (`packages/cli-contract/src/configPaths.ts`), which the CLI's load (`resolveConfigFilePaths`, `packages/party-files/src/configFilePaths.ts`) and the console's checks of the same paths share. The operator's summary of it is **Paths** under [Configuration](../CLI.md#configuration).
 
 ### The settings that name a path
 
@@ -119,29 +119,46 @@ A relative path written in the configuration file is read from the folder holdin
 
 ### Paths that are not file settings
 
-- **The input file, the results folder, and the log file.** No setting names them. They are command-line arguments and resolve against the working directory.
+- **The input file, the results folder, and the log file.** No setting names them. They are command-line arguments and resolve against the working directory, as `--identity-file` and an `@path` flag value do.
 - **The key file.** No setting names it. Without `--key-file`, it is `.alcove.key` in the folder holding the configuration file named by `--config-file`, or in the working directory where no configuration file is named, or the `alcove.key` in that folder where there is no `.alcove.key`; a typed `--key-file` resolves against the working directory. A configuration with a `key_store` keeps its key there and reads no key file. A stated limit: to compare it with an `alcove.key`, the command opens a `.alcove.key` it takes by default once before it reads it, whether or not an `alcove.key` is there, so a named pipe at that path whose writer writes once can be used up by that open, and the command then waits for another writer and says nothing; a key file named with `--key-file` is not opened that way.
+- **The default key file of an earlier release.** Earlier releases read and wrote the default key file in the working directory. Where `--config-file` names a configuration in another folder, no `--key-file` is given, and the working directory holds a `.alcove.key` that is not the key file beside the configuration, the command uses the one beside the configuration and warns once, naming both. If you meant the working directory's key file, name it with `--key-file`. Where the configuration's folder holds no key file and the working directory does, a command that reads the key file says so before it refuses, naming the working directory's file.
 - **A file-drop folder.** `path`, `inbound_path`, and `outbound_path` of a `filedrop` connection are absolute paths, and the schema refuses a relative one.
 
 ### How a written path resolves
 
 - **The folder.** The folder holding the configuration file as `--config-file` names it, a link to the file not followed. A relative `--config-file` is first made absolute against the working directory.
-- **A relative path.** It is joined to that folder as text, and the system resolves each `..` as it opens the file, so a link before a `..` is followed first.
-- **A file in a folder the operator named.** Off Windows, the CLI and `@alcove/cli-contract` add a file's name to such a folder without applying a `..` in it to the text (`pathInFolder`), so the file written, checked and reported is the one in the folder the system finds. Windows applies the `..` to the text first.
-- **A `~` path.** A leading `~` or `~/` expands to the home directory, and `~\` does on Windows. An absolute path is used as written.
+- **A relative path.** It is joined to that folder as text, and the system resolves each `..` as it opens the file, so `../shared/pw` in `/home/op/configs/alcove.yaml` is the path `/home/op/configs/../shared/pw`. Where a link comes before the `..`, the system follows the link first, as it does for any path you type. An error about such a file names the setting, the path as written, and the joined path tried.
+- **A file in a folder the operator named.** Off Windows, the CLI and `@alcove/cli-contract` add a file's name to such a folder without applying a `..` in it to the text (`pathInFolder`), so the file written, checked and reported is the one in the folder the system finds: a result or exchange record in `OUTPUT_FOLDER`, a message in a shared folder, or the signing key beside a configuration. With `out` a link, `out/..` is the folder above the one `out` leads to, and the shared-folder warnings and the paths Alcove prints refer to that folder. Windows applies the `..` to the text first.
+- **A `~` path.** A leading `~` or `~/` expands to the home directory, and `~\` does on Windows. `~user` is not resolved. A `..` after it is left for the system to resolve, on the command line as in `alcove.yaml`, so `~/lnk/../id.json` names one file wherever it is written. An absolute path is used as written.
 - **A setting the command does not read.** It is left as written and not checked, such as an SFTP credential a `--server-*` flag replaces for the run, an `@path` in the `auth` of a `server.provision` block with `mode: create`, or `signing.identity_file` where the mode signs with none.
-- **A working-directory conflict.** Where the working directory holds a file at a relative path that is not the file the folder gives, or the folder gives none, the command reads the folder's path and warns once, naming both.
+- **A working-directory conflict.** Earlier releases resolved the file's relative paths against the working directory. Where a relative path in the configuration names a file from the working directory and a different file, or none, from the configuration's folder, the command reads the path from the configuration's folder and warns once, before it writes anything. The warning names the setting, the path as written, the file the command reads, and the file earlier releases read. If you meant the working directory's file, write its path in that setting. A path that names one file from both, through a link or the same folder, draws no warning, and neither does a setting the command does not read, such as `signing.identity_file` under `alcove relay check`.
+
+### Where a leading `~` is expanded
+
+Which paths are expanded:
+
+- The path inside an `@`-file reference, wherever one is resolved.
+- `--config-file` and `--key-file`, on every command; surrounding whitespace is removed, and a value left empty is a usage error (exit 64).
+- On `alcove exchange`, the input and output paths and `signing.identity_file`.
+- On `alcove signing fingerprint`, `--identity-file`; on `alcove record verify`, `RECORD`, `--keys`, `--signed-record`, `--identity-file`, and `signing.identity_file`.
+- Not the quick exchange's positionals, and no positional path on `alcove invite` or `alcove accept`: there a `~/` path is taken literally and creates a directory named `~`, so pass an absolute path.
 
 ### Forms refused
 
-A path whose leading form cannot name the file it means is refused at load with a usage error (exit 64), naming the setting, the path as written, and the configuration's folder:
+A path whose leading form cannot name the file it means is refused at load with a usage error (exit 64), naming the setting, the path as written, and the configuration's folder. `alcove exchange` refuses it as it loads the configuration, before it connects to the server or your partner and before it writes anything (a configuration with a `key_store` signs in to the store first).
 
-- **Off Windows.** A path beginning with a drive letter: `C:\x`, `C:/x`, and `C:x`.
+- **Off Windows,** and so in a container. A path beginning with a drive letter: `C:\x`, `C:/x`, and `C:x`. Write `./C:x` for a file of that name beside the configuration.
 - **On Windows.** A drive-relative path such as `C:x`, which names a file from the current folder of a drive, and a path with one leading separator such as `/x` or `\x`, which names a file from the root of the current drive. Neither depends on the configuration's folder. `C:\x` and `\\server\share` are absolute and used as written.
 
 ### What a writer saves
 
-A command that writes a path given on the command line into the file (`pathToSave`, `packages/cli-contract/src/configPaths.ts`) saves the text that names the same file when read from the file's folder. A file inside the folder is saved relative to it, and a file outside is saved as an absolute path, or as typed where it was given with `~/`. Where the text it would save is one a load refuses, the command refuses the path before it writes anything.
+A command that writes a path given on the command line into the file -- `config set`, a `--save` run, `invite`, `accept` -- saves (`pathToSave`, `packages/cli-contract/src/configPaths.ts`) the text that names the same file when read from the file's folder. A `..` in the path is kept.
+
+- Whether a file lies inside the folder is decided by where the system finds it, not by the text. Where a link leads out of the folder, the file is outside it, and so is a path the system cannot open, such as one with a `..` after a folder that is not there.
+- A file inside the configuration's folder is saved relative to it: as typed when the command runs in that folder, and otherwise as the part of your path below the folder (`../cfg/a/b/../c` for a configuration in `../cfg` is saved as `a/b/../c`). Either way, a path whose first name would read as a Windows drive is saved with `./` in front, such as `./C:id.json` for a file named `C:id.json`, typed as `C:id.json` or from outside the folder.
+- A path typed in the configuration's folder that goes up out of it and back in, such as `../cfg/id.json` typed in `cfg`, is saved as typed, and the command warns, naming the setting and the saved path: the path names the folder by its name, so it is not found once the folder is renamed or mounted under another name, as in a container. To keep the configuration portable, give the path from the folder with no `..`, such as `id.json`.
+- A file outside the folder is saved as the working directory and the path joined as text, so the system resolves it as it would have from where you typed it. This holds in the configuration's folder too: `../shared/pw` typed in `/home/op/configs` is saved as `/home/op/configs/../shared/pw`. An absolute or `~/` path is saved as typed. The command warns, naming the setting and the saved path, whichever folder it runs in: such a path is not found once the configuration is used on another machine or mounted in a container. To keep the configuration portable, move the file into the configuration's folder.
+- Where the text it would save is one a load refuses, the command refuses the path, naming the flag and the path as given, before it writes anything: a Windows drive path such as `C:\data\pw`, typed on Linux or macOS in the configuration's folder, which is most likely a path on another machine, or a root-relative `\data\pw` on Windows.
 
 ## The `server.provision` block
 

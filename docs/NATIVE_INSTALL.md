@@ -191,7 +191,7 @@ In `alcove.yaml`, write the real path of a shared folder, not a container path s
 The first time you run a WebRTC exchange, Windows Firewall can ask whether to allow **Node.js JavaScript Runtime**, the program that makes Alcove's connections, on public and private networks.
 A test exchange with both parties on one computer completed without an answer. What the answer changes for an exchange with another computer was not tested: ask your IT department what to choose.
 
-To set up a first exchange, follow [Your first recurring exchange](CLI.md#your-first-recurring-exchange).
+To set up a first exchange, follow [Invite a partner](../site/guides/cli-invite.md) or [Accept an invitation](../site/guides/cli-accept.md).
 
 ## Where your files are
 
@@ -317,7 +317,8 @@ If you will not run an exchange whose `alcove.yaml` names a file there again, de
 
 ## See also
 
-- [CLI.md](CLI.md) - every command, scheduling, recovery, and exit codes
+- [CLI.md](CLI.md) - every command, and scheduling
+- [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md) - exit codes and recovery
 - [CONSOLE.md](CONSOLE.md) - the console's screens and settings
 - [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md) - the container image
 - [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) - the network links each kind of exchange opens

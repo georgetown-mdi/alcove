@@ -326,7 +326,7 @@ test.each(["agency.example", ".agency.example"])(
   },
 );
 
-// The limit docs/CLI.md states beside NO_PROXY.
+// The limit docs/WHEN_A_RUN_FAILS.md states beside NO_PROXY.
 test("fetch reaches another 127 address through the proxy unless NO_PROXY lists it", async () => {
   proxy = await startConnectProxy({ refuse: true });
   useProxy({ HTTP_PROXY: `http://${proxy.address}` });

@@ -596,8 +596,8 @@ export class ShardStalledError extends Error {
 /**
  * A refusal by the partner or the agreed terms: incompatible terms or protocol
  * version, a partner abort, or a frame or payload this party cannot read. A retry
- * reaches the same refusal; the CLI exits 76 (docs/CLI.md, Exit codes). A plain
- * `Error`, so the web's alerts and the event category treat it as one.
+ * reaches the same refusal; the CLI exits 76 (docs/WHEN_A_RUN_FAILS.md, Exit codes).
+ * A plain `Error`, so the web's alerts and the event category treat it as one.
  */
 export class ProtocolRefusalError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -723,7 +723,7 @@ export class PeerAbortError extends ConnectionError {
  * one, or the WebRTC coordination server presented a TLS certificate that
  * did not verify. A retry against the same secret or the same server
  * reaches the same refusal, so the CLI gives this class `EX_NOPERM` (77)
- * rather than the retryable 69 (see docs/CLI.md, Exit codes).
+ * rather than the retryable 69 (see docs/WHEN_A_RUN_FAILS.md, Exit codes).
  *
  * A {@link ConnectionError} of kind `"security"`, so a consumer classifying
  * on the kind still treats it as a trust-boundary failure. Not every

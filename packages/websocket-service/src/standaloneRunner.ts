@@ -7,7 +7,7 @@ import type { Server } from "node:http";
 // diagnostic line, the startup refusal and its exit codes, and the shutdown on
 // a signal.
 
-/** The CLI's usage exit (docs/CLI.md). */
+/** The CLI's usage exit (docs/WHEN_A_RUN_FAILS.md). */
 export const USAGE_EXIT_CODE = 64;
 
 /** A bind the operating system refused, or a later fault on the listener. */

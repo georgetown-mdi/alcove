@@ -152,7 +152,7 @@ Each use on **How it is used** is a pair of values in `metadata`:
 
 A column left out of `metadata` is not sent.
 
-More detail: [Which settings each app can change](../../docs/EXCHANGE_REFERENCE.md#where-each-setting-is-edited), [The output setting](../../docs/EXCHANGE_REFERENCE.md#linkage_termsoutput).
+More detail: [Which settings each app can change](../../docs/EXCHANGE_REFERENCE.md#where-each-setting-is-edited), [The output setting](../../docs/EXCHANGE_REFERENCE.md#linkage_termsoutput), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).
 
 ## A checklist for your partner
 

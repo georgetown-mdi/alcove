@@ -5,9 +5,9 @@ function docsSectionUrl(page: string, anchor: string): string {
   return `${PROJECT_SITE_URL}/docs/${page}#${anchor}`;
 }
 
-/** The CLI guide's account of re-establishing a shared secret. */
+/** The failures page's account of re-establishing a shared secret. */
 export const OUT_OF_SYNC_TOKENS_DOC_URL = docsSectionUrl(
-  "CLI",
+  "WHEN_A_RUN_FAILS",
   "out-of-sync-tokens",
 );
 

@@ -16,13 +16,13 @@ Alcove is a privacy-preserving record linkage (PPRL) tool that enables partner a
 | Security reviewer or auditor | [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) | [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [PROTOCOL.md](spec/PROTOCOL.md), [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md), [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md), [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md) |
 | Compliance officer | [COMPLIANCE.md](COMPLIANCE.md) | [PRIVACY.md](../PRIVACY.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md) |
 | Privacy reviewer | [PRIVACY.md](../PRIVACY.md) | [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md) |
-| IT professional operationalizing an exchange | [Invite a partner](../site/guides/cli-invite.md), then [Schedule it](../site/guides/cli-schedule.md) | [CLI.md](CLI.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md), [DEPLOYMENT.md](DEPLOYMENT.md), [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md), [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) |
+| IT professional operationalizing an exchange | [Invite a partner](../site/guides/cli-invite.md), then [Schedule it](../site/guides/cli-schedule.md) | [CLI.md](CLI.md), [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md), [DEPLOYMENT.md](DEPLOYMENT.md), [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md), [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) |
 | Operator running one exchange from a graphical console on their own machine | [Start the console](../site/guides/console-start.md) | [CONSOLE.md](CONSOLE.md), [CLI.md](CLI.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
 | Analyst or IT professional with a Windows computer and no container engine | [NATIVE_INSTALL.md](NATIVE_INSTALL.md) | [CONSOLE.md](CONSOLE.md), [CLI.md](CLI.md) |
 | Operator running a recurring exchange from the browser | [Run it on a schedule](../site/guides/web-schedule.md) | [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) |
 | Developer contributing to the project | [DESIGN.md](DESIGN.md) | [PROTOCOL.md](spec/PROTOCOL.md), [COMMUNICATION.md](COMMUNICATION.md), [FILE_SYNC.md](spec/FILE_SYNC.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [TESTING.md](TESTING.md) |
 | Maintainer upgrading a pinned dependency | [CONTRIBUTING.md](../CONTRIBUTING.md#dependency-policy) | [DEPENDENCY_PINS.md](spec/DEPENDENCY_PINS.md), [SFTP_STACK.md](spec/SFTP_STACK.md), [WEBRTC_STACK.md](spec/WEBRTC_STACK.md), [THIRD_PARTY_CODE.md](spec/THIRD_PARTY_CODE.md), [PREBUILD_REVENDOR.md](PREBUILD_REVENDOR.md) |
-| Partner agency whose IT staff run the command line app | [Accept an invitation](../site/guides/cli-accept.md) | [CLI.md](CLI.md#your-first-recurring-exchange), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
+| Partner agency whose IT staff run the command line app | [Accept an invitation](../site/guides/cli-accept.md) | [CLI.md](CLI.md), [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
 
 ## Glossary
 
@@ -52,7 +52,8 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 
 - [WEB_APP.md](WEB_APP.md) - running one exchange in the browser: creating or accepting an invitation, the results, and the exchange record
 - [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md) - running that exchange again on a schedule from the browser: saving, installing, the schedule, moving it, failed runs, the accounting of disclosures, and backups
-- [CLI.md](CLI.md) - IT staff running exchanges from the command line: a task index, a first recurring exchange, every command, scheduling, recovery, and exit codes
+- [CLI.md](CLI.md) - IT staff running exchanges from the command line: a task index, every command, and scheduling
+- [WHEN_A_RUN_FAILS.md](WHEN_A_RUN_FAILS.md) - whoever looks after a command line exchange that failed: what each exit code calls for, recovery from a lost or out-of-step key file, and a WebRTC exchange that does not connect
 - [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) - every field of the exchange configuration file, `alcove.yaml`
 - [CONSOLE.md](CONSOLE.md) - running one exchange from the graphical console on your own machine: the container, its mounts and settings, and the hand-off to the command line
 - [DEPLOYMENT.md](DEPLOYMENT.md) - IT staff hosting Alcove: the supporting services and how large an exchange can be

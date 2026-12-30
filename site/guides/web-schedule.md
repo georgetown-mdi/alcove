@@ -202,4 +202,4 @@ More detail: [How retries and repeated misses work](../../docs/MANAGED_EXCHANGE.
 Ticked, it starts at 90 days and the page says "This exchange must run within 90 days, or its shared secret expires and you re-invite your partner." The count restarts at each successful run.
 For a quarterly exchange, leave it off. If your policy needs a limit, set **Days of inactivity** above two intervals, such as `200` for a 91-day cadence, so one missed window does not expire it.
 
-More detail: [How a saved exchange survives the browser clearing its storage](../../docs/MANAGED_EXCHANGE.md#surviving-storage-eviction), [Moving the exchange to another computer](../../docs/MANAGED_EXCHANGE.md#moving-the-exchange-to-another-device).
+More detail: [How a saved exchange survives the browser clearing its storage](../../docs/MANAGED_EXCHANGE.md#surviving-storage-eviction), [Moving the exchange to another computer](../../docs/MANAGED_EXCHANGE.md#moving-the-exchange-to-another-device), [What to do when a run fails](../../docs/WHEN_A_RUN_FAILS.md).
