@@ -67,6 +67,8 @@ export interface Ssh2SftpClientInternals {
       ) => void,
     ): void;
     on?(event: "end" | "close", listener: () => void): void;
+    /** A server's request to change the password (./sftpDialEnding). */
+    on?(event: "change password", listener: (prompt?: unknown) => void): void;
     /**
      * The release awaits 'close' after the ssh2 Client's own end(), not
      * ssh2-sftp-client's, which disables the listener that clears this.sftp
@@ -79,7 +81,7 @@ export interface Ssh2SftpClientInternals {
       listener: (detail?: unknown) => void,
     ): void;
     removeListener?(
-      event: "close" | "ready" | "handshake" | "error",
+      event: "change password" | "close" | "ready" | "handshake" | "error",
       listener: (detail?: unknown) => void,
     ): void;
     /**
