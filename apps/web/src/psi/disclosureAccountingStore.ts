@@ -15,7 +15,8 @@
  * still leaves the accounting behind.
  *
  * A deleted managed exchange takes its accounting with it, in the same one-step
- * delete transaction (see {@link ./managed/managedExchangeStore.ts}).
+ * delete transaction (see {@link ./managed/managedExchangeStore.ts}), and an
+ * append that finds the exchange deleted stores nothing.
  *
  * An accounting at an earlier version is migrated on read, the envelope and each
  * entry, and the append writes the envelope at the current version with the
@@ -34,6 +35,7 @@ import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
   runTransaction,
+  writeWhileStored,
 } from "./managed/managedExchangeStore";
 import {
   appendToStoredDisclosureAccounting,
@@ -46,6 +48,7 @@ import type {
   RefusedDisclosureAccounting,
 } from "./disclosureAccounting";
 import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
+import type { StoredExchangeWrite } from "./managed/managedExchangeStore";
 
 /** Read the stored accounting value under `id`, unparsed, or `undefined` when the
  * exchange has none. Every reading of an accounting on its own is this one round
@@ -178,29 +181,28 @@ export async function resetDisclosureAccounting(id: string): Promise<void> {
  * (the parser strips unknown keys) and a record the reader would reject cannot be
  * written at all.
  *
+ * Resolves `"removed"`, storing nothing, where the exchange is no longer stored.
+ *
  * @throws {FormatMigrationError} if the stored accounting's migration fails.
  * @throws {ZodError} if the record or the stored accounting is invalid; the
  *   transaction aborts and nothing is written.
  */
-export async function appendDisclosureRecordToStore(
+export function appendDisclosureRecordToStore(
   id: string,
   record: ExchangeRecord,
-): Promise<void> {
-  await runTransaction(
+): Promise<StoredExchangeWrite> {
+  return writeWhileStored(
+    id,
     MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
-    "readwrite",
-    ({ store, readEach }) => {
-      const disclosures = store(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME);
-      readEach([disclosures.get(id)], ([stored]) => {
-        disclosures.put(
+    ({ store, readEach }) =>
+      readEach([store.get(id)], ([stored]) => {
+        store.put(
           appendToStoredDisclosureAccounting(
             stored,
             parseExchangeRecord(record),
           ),
           id,
         );
-      });
-      return () => undefined;
-    },
+      }),
   );
 }

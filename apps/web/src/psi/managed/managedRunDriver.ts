@@ -82,6 +82,11 @@ import { openPeerRunConnection } from "../transport/runConnection";
 import { openRunConnectionWithRelayFallback } from "../transport/relayFallback";
 import { waitForIncomingConnection } from "../transport/waitForConnection";
 
+import {
+  ManagedExchangeNotStoredError,
+  persistManagedRunPartnerSigningPin,
+  persistManagedRunPayloadReceiveFill,
+} from "./managedExchangeStore";
 import { ManagedPartnerDataUnusableError, runManagedRerun } from "./managedRun";
 import {
   ManagedTermsChangeTakenOnError,
@@ -92,10 +97,6 @@ import {
   PREVIOUS_SECRET_KEPT_RUN_NOTICE,
   managedHealNote,
 } from "./managedHealNote";
-import {
-  persistManagedRunPartnerSigningPin,
-  persistManagedRunPayloadReceiveFill,
-} from "./managedExchangeStore";
 import { loadManagedSigner } from "./managedSigningIdentity";
 import { managedInputHeaderOf } from "./managedTermsColumns";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
@@ -641,11 +642,14 @@ export function runManagedExchangeInBrowser(
               try {
                 await partnerStored();
               } catch (error) {
-                previousSecretKept.current = true;
-                log.warn(
-                  `managed exchange ${record.id}: the previous shared secret ` +
-                    `was not removed (${sanitizeErrorForDisplay(error)})`,
-                );
+                // A removed exchange's secrets were erased with its record.
+                if (!(error instanceof ManagedExchangeNotStoredError)) {
+                  previousSecretKept.current = true;
+                  log.warn(
+                    `managed exchange ${record.id}: the previous shared secret ` +
+                      `was not removed (${sanitizeErrorForDisplay(error)})`,
+                  );
+                }
               }
               stateHeal();
             },
@@ -1141,7 +1145,9 @@ async function noteUnfiledDisclosure(
  * of disclosures. Best-effort by design: the exchange has already happened, so a
  * failed append can neither undo it nor make the run a failure -- it raises the
  * notice instead, and notes the shortfall for the next visit
- * ({@link noteUnfiledDisclosure}).
+ * ({@link noteUnfiledDisclosure}). An exchange removed while it ran keeps no
+ * accounting to be short an entry, so its record goes to the caller as not
+ * filed, with no notice and no note.
  *
  * A result with no audit appends nothing and raises
  * {@link DISCLOSURE_RECORD_UNBUILT_WARNING} instead: the exchange disclosed,
@@ -1168,7 +1174,11 @@ async function appendDisclosure(
     return;
   }
   try {
-    await appendDisclosureRecordToStore(id, audit.record);
+    const stored = await appendDisclosureRecordToStore(id, audit.record);
+    if (stored === "removed") {
+      onDisclosureRecord?.(audit, false);
+      return;
+    }
   } catch (error) {
     log.error("managed re-run: filing the disclosure record failed:", error);
     onWarning?.(DISCLOSURE_NOT_FILED_WARNING);
@@ -1209,7 +1219,9 @@ async function appendDisclosure(
  * learn it is missing a disclosure that happened. The loss also goes to the
  * diagnostic log, and to the note the next visit reads
  * ({@link noteUnfiledDisclosure}) -- on the unbuilt-record arm as well, where the
- * accounting is short an entry with no record to retain.
+ * accounting is short an entry with no record to retain. An exchange removed
+ * while it ran gets no note, and where the run built a record no notice either,
+ * as on the completed path; the unbuilt-record notice is still raised.
  *
  * Both questions are asked of the failure's `cause` chain and both are guarded, so
  * a throwing accessor -- an error whose own chain raises while the library
@@ -1246,7 +1258,11 @@ async function fileTerminatedDisclosure(
     return;
   }
   try {
-    await appendDisclosureRecordToStore(id, audit.record);
+    const stored = await appendDisclosureRecordToStore(id, audit.record);
+    if (stored === "removed") {
+      onDisclosureRecord?.(audit, false);
+      return;
+    }
   } catch (failure) {
     log.error(
       "managed re-run: filing a stopped run's disclosure record failed:",

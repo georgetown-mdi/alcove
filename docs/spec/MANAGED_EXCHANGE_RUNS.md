@@ -874,11 +874,18 @@ Removing a managed exchange erases its parked results in the same one-step
 removal (see [Removing a managed
 exchange](../MANAGED_EXCHANGE.md#removing-a-managed-exchange)).
 
-What a run stores when it settles is not checked against a removal in the
-meantime. A run whose exchange is removed before that can still store its note,
-its entry in the accounting of disclosures and, for a scheduled run, its parked
-results, under an id that no page shows and no later run reads, so the stated
-retention does not release them.
+**What a run stores once its exchange has been removed.** Nothing. Each of a
+run's writes under the exchange's id -- its entry in the accounting of
+disclosures, its note of a disclosure not filed or that may have been sent, its
+parked results and notes, and a kept terms proposal -- looks for the record in
+its own transaction, and writes nothing where the record is gone. The removal
+deletes the record and everything beside it in one transaction, so whichever of
+the two commits first, nothing stays under the removed id. The record is looked
+for by its key and is not parsed, so an exchange this build cannot read still
+takes a run's writes. A run whose exchange is removed before it stores its next
+secret fails, at that write at the latest. A first run also fails at the store of
+the partner's certificate or of the filled list of columns to receive. A run past
+those writes ends as it would have, and raises no notice that a write failed.
 
 ## See also
 

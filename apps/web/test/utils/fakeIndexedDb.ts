@@ -24,7 +24,14 @@ export interface FakeRequestTarget {
 }
 
 type FakeOperation =
-  "get" | "getAll" | "getAllKeys" | "put" | "add" | "delete" | "clear";
+  | "get"
+  | "getKey"
+  | "getAll"
+  | "getAllKeys"
+  | "put"
+  | "add"
+  | "delete"
+  | "clear";
 
 const WRITES: ReadonlySet<FakeOperation> = new Set([
   "put",
@@ -211,6 +218,10 @@ export function createFakeIndexedDb(): FakeIndexedDb {
       const sortedKeys = () => [...data.keys()].sort();
       return {
         get: (key: string) => issue(name, "get", (d) => d.get(String(key))),
+        getKey: (key: string) =>
+          issue(name, "getKey", (d) =>
+            d.has(String(key)) ? String(key) : undefined,
+          ),
         getAll: () =>
           issue(name, "getAll", (d) =>
             [...d.keys()].sort().map((key) => d.get(key)),

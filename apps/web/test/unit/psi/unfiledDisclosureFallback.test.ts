@@ -21,11 +21,15 @@ import {
  * -- so the assertions are about where the fact lands, not about IndexedDB.
  */
 
-vi.mock("@psi/managed/managedExchangeStore", () => ({
-  MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME: "disclosures",
-  runTransaction: () =>
-    Promise.reject(new Error("the quota refused the write")),
-}));
+vi.mock("@psi/managed/managedExchangeStore", () => {
+  const refuse = () => Promise.reject(new Error("the quota refused the write"));
+  return {
+    MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME: "disclosures",
+    isManagedExchangeStored: refuse,
+    runTransaction: refuse,
+    writeWhileStored: refuse,
+  };
+});
 
 const KEY = "alcove-unfiled-disclosure";
 

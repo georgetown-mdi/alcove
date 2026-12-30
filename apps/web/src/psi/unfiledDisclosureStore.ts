@@ -28,7 +28,8 @@
  * record left to file.
  *
  * A deleted managed exchange takes its note with it, in the same one-step delete
- * transaction (see {@link ./managed/managedExchangeStore.ts}).
+ * transaction (see {@link ./managed/managedExchangeStore.ts}), and a write here
+ * that finds the exchange deleted stores nothing.
  */
 
 import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
@@ -37,12 +38,18 @@ import { parseExchangeRecord } from "@alcove/records/exchangeRecord";
 
 import {
   MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
+  isManagedExchangeStored,
   runTransaction,
+  writeWhileStored,
 } from "./managed/managedExchangeStore";
 import {
   appendToStoredDisclosureAccounting,
   parseDisclosureAccounting,
 } from "./disclosureAccounting";
+import {
+  clearUnfiledExchangeFlag,
+  flagUnfiledExchange,
+} from "./unfiledDisclosureFlag";
 import {
   noteUnfiledDisclosure,
   parseStoredUnfiledDisclosures,
@@ -52,14 +59,16 @@ import {
   unfiledDisclosuresOf,
   withoutMayHaveSentRun,
 } from "./unfiledDisclosure";
-import { flagUnfiledExchange } from "./unfiledDisclosureFlag";
 
+import type {
+  SiblingStoreTransaction,
+  StoredExchangeWrite,
+} from "./managed/managedExchangeStore";
 import type {
   StoredUnfiledDisclosures,
   UnfiledDisclosure,
 } from "./unfiledDisclosure";
 import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
-import type { ManagedStoreTransaction } from "./managed/managedExchangeStore";
 import type { StoredDisclosureAccounting } from "./disclosureAccounting";
 
 const log = getLogger("unfiledDisclosureStore");
@@ -105,49 +114,38 @@ export type UnfiledDisclosureNote =
   /** In the localStorage flag alone: the note could not be written, so the
    * exchange is named and the run's record is gone. */
   | "flagged"
+  /** Nowhere, and nothing is owed: the exchange was removed, and everything this
+   * browser held for it went with it. */
+  | "removed"
   /** Nowhere. Both refused, so nothing in this browser stands for the
    * disclosure. */
   | "nowhere";
 
-/** What {@link withStoredNote} hands the decision it wraps: the note's stored
- * value, the store both keys live in, and the transaction's `readEach`, which
- * runs a step over a further request's result inside the transaction and
- * aborts it on a throw from that step. */
-interface NoteTransaction {
+/** What {@link writeStoredNote} hands the decision it wraps: the note's stored
+ * value, beside the store both keys live in and the transaction's `readEach`. */
+interface NoteTransaction extends SiblingStoreTransaction {
   raw: unknown;
-  store: IDBObjectStore;
-  readEach: ManagedStoreTransaction["readEach"];
 }
 
-/** Open the disclosure store in one transaction ({@link runTransaction}) and
- * hand the note's stored value to `decide`, resolving once the transaction
- * completes, so a write `decide` issues is requested through to OS writeback
- * before this resolves.
- *
- * `decide` runs synchronously inside the read request's `onsuccess`, where the
- * transaction is still active, so a write it issues from the value it just read
- * is part of the same transaction rather than of a later microtask the
- * transaction has already outlived.
+/** Hand the note's stored value to `decide` where the exchange is still stored,
+ * in one transaction ({@link writeWhileStored}), so a write `decide` issues from
+ * the value it read joins that transaction and is requested through to OS
+ * writeback before this resolves.
  *
  * @throws if the database does not open, if `decide` throws -- the
  *   transaction aborts and nothing is written -- or if the transaction does not
  *   complete. */
-function withStoredNote<T>(
+function writeStoredNote(
   id: string,
-  mode: IDBTransactionMode,
-  decide: (context: NoteTransaction) => T,
-): Promise<T> {
-  return runTransaction(
+  decide: (context: NoteTransaction) => void,
+): Promise<StoredExchangeWrite> {
+  return writeWhileStored(
+    id,
     MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
-    mode,
-    ({ store, readEach }) => {
-      const disclosures = store(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME);
-      let outcome: T;
-      readEach([disclosures.get(unfiledDisclosureKey(id))], ([raw]) => {
-        outcome = decide({ raw, store: disclosures, readEach });
-      });
-      return () => outcome;
-    },
+    ({ store, readEach }) =>
+      readEach([store.get(unfiledDisclosureKey(id))], ([raw]) =>
+        decide({ raw, store, readEach }),
+      ),
   );
 }
 
@@ -203,7 +201,9 @@ function retainable(record: ExchangeRecord | undefined): unknown {
  * Total, and never throws: the run has already disclosed and is not made a
  * failure by a note that could not be written, so a note the store did not take
  * falls back to the localStorage flag and the return value says where the fact
- * landed.
+ * landed. An exchange removed in the meantime leaves neither the note nor the
+ * flag, except where the database does not say that it is gone: the flag then
+ * stands, holding the exchange id alone.
  */
 export async function noteUnfiledDisclosureRun(
   id: string,
@@ -214,7 +214,7 @@ export async function noteUnfiledDisclosureRun(
   const retained = retainable(record);
   const entry = { at, ...(retained === undefined ? {} : { record: retained }) };
   try {
-    await withStoredNote(id, "readwrite", ({ raw, store }) => {
+    const outcome = await writeStoredNote(id, ({ raw, store }) => {
       const stored = noteToMergeInto(raw);
       const others =
         stored === undefined || mayHaveSentAt === undefined
@@ -222,10 +222,27 @@ export async function noteUnfiledDisclosureRun(
           : withoutMayHaveSentRun(stored, mayHaveSentAt);
       store.put(noteUnfiledDisclosure(others, entry), unfiledDisclosureKey(id));
     });
-    return "noted";
+    return outcome === "removed" ? "removed" : "noted";
   } catch (error) {
     log.error("noting an unfiled disclosure in the store failed:", error);
-    return (await flagUnfiledExchange(id)) ? "flagged" : "nowhere";
+    const flagged = await flagUnfiledExchange(id);
+    // Asked after the flag is written: a removal that commits later clears the
+    // flag itself, so the two leave none in either order.
+    if (await exchangeRemoved(id)) {
+      await clearUnfiledExchangeFlag(id);
+      return "removed";
+    }
+    return flagged ? "flagged" : "nowhere";
+  }
+}
+
+/** Whether the store answers that no exchange is stored under `id`. A store
+ * that does not answer is no evidence of a removal, so it reads as `false`. */
+async function exchangeRemoved(id: string): Promise<boolean> {
+  try {
+    return !(await isManagedExchangeStored(id));
+  } catch {
+    return false;
   }
 }
 
@@ -234,6 +251,7 @@ export async function noteUnfiledDisclosureRun(
  * sent at `at`: what a run whose tab closes before it files its record leaves
  * (docs/spec/EXCHANGE_RECORD.md, "A run that is killed"). Requested through to
  * OS writeback before this resolves, so the entry is at rest before the send.
+ * Nothing is written for an exchange that has been removed.
  *
  * @throws if the database does not open, if a note this build cannot read is
  *   stored, or if the transaction does not complete. Nothing is written.
@@ -242,7 +260,7 @@ export async function noteMayHaveSentRun(
   id: string,
   at: string,
 ): Promise<void> {
-  await withStoredNote(id, "readwrite", ({ raw, store }) => {
+  await writeStoredNote(id, ({ raw, store }) => {
     store.put(
       noteUnfiledDisclosure(noteToMergeInto(raw), { at, mayHaveSent: true }),
       unfiledDisclosureKey(id),
@@ -261,7 +279,7 @@ export async function dropMayHaveSentRun(
   id: string,
   at: string,
 ): Promise<void> {
-  await withStoredNote(id, "readwrite", ({ raw, store }) => {
+  await writeStoredNote(id, ({ raw, store }) => {
     const stored = noteToMergeInto(raw);
     if (stored === undefined) return;
     const left = withoutMayHaveSentRun(stored, at);
@@ -269,6 +287,24 @@ export async function dropMayHaveSentRun(
     if (left === undefined) store.delete(unfiledDisclosureKey(id));
     else store.put(left, unfiledDisclosureKey(id));
   });
+}
+
+/** The state a note's stored value is in ({@link UnfiledDisclosureRead}). */
+function classifyStoredNote(raw: unknown): UnfiledDisclosureRead {
+  if (raw === undefined) return { kind: "none" };
+  let stored: StoredUnfiledDisclosures;
+  try {
+    stored = parseStoredUnfiledDisclosures(raw);
+  } catch (error) {
+    if (storedNoteAheadOfThisBuild(raw)) return { kind: "stale-page" };
+    return error instanceof FormatMigrationError
+      ? { kind: "unreadable", migrationFailure: error }
+      : { kind: "unreadable" };
+  }
+  const disclosures = unfiledDisclosuresOf(stored);
+  return disclosures.length === 0
+    ? { kind: "none" }
+    : { kind: "unfiled", disclosures };
 }
 
 /**
@@ -281,24 +317,14 @@ export async function readUnfiledDisclosures(
   id: string,
 ): Promise<UnfiledDisclosureRead> {
   try {
-    return await withStoredNote<UnfiledDisclosureRead>(
-      id,
+    return await runTransaction<UnfiledDisclosureRead>(
+      MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
       "readonly",
-      ({ raw }) => {
-        if (raw === undefined) return { kind: "none" };
-        let stored: StoredUnfiledDisclosures;
-        try {
-          stored = parseStoredUnfiledDisclosures(raw);
-        } catch (error) {
-          if (storedNoteAheadOfThisBuild(raw)) return { kind: "stale-page" };
-          return error instanceof FormatMigrationError
-            ? { kind: "unreadable", migrationFailure: error }
-            : { kind: "unreadable" };
-        }
-        const disclosures = unfiledDisclosuresOf(stored);
-        return disclosures.length === 0
-          ? { kind: "none" }
-          : { kind: "unfiled", disclosures };
+      ({ store }) => {
+        const read: IDBRequest<unknown> = store(
+          MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
+        ).get(unfiledDisclosureKey(id));
+        return () => classifyStoredNote(read.result);
       },
     );
   } catch {
@@ -329,7 +355,7 @@ export async function readUnfiledDisclosures(
  *   transaction does not complete. Nothing is written in any of those cases.
  */
 export async function fileUnfiledDisclosures(id: string): Promise<void> {
-  await withStoredNote(id, "readwrite", ({ raw, store, readEach }) => {
+  await writeStoredNote(id, ({ raw, store, readEach }) => {
     if (raw === undefined) return;
     const stored = parseStoredUnfiledDisclosures(raw);
     readEach([store.get(id)], ([current]) => {

@@ -404,6 +404,10 @@ be written where a record-sized write was refused. The flag is cleared where its
 own alert has rendered -- not on a visit that shows nothing for the exchange,
 which would destroy the fact unseen -- and where the exchange is deleted or every
 exchange is cleared, so no id of an exchange the browser no longer holds is kept.
+A run whose exchange was removed before its note was written notes nothing: a
+flag it raised is dropped again where the database holds no record under the id.
+Where the database does not answer that question either, the flag stands, holding
+the id alone.
 A run named only by that flag can never be filed: that is the limit of what is
 recoverable, and the surface states it rather than offering a remedy.
 
