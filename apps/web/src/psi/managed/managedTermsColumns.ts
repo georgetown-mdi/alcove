@@ -8,13 +8,8 @@
 
 import {
   DEFAULT_DATE_INPUT_FORMAT,
-  compileSteps,
-  runCompiledPipeline,
+  runPipeline,
 } from "@alcove/standardization/standardization";
-import {
-  INFER_DATE_SCAN_CAP,
-  inferDateFormat,
-} from "@alcove/standardization/date";
 import {
   dateOfBirthParseSteps,
   getDefaultStandardization,
@@ -24,6 +19,7 @@ import {
   linkageDateOfBirthColumn,
 } from "@alcove/linkage-terms/metadata";
 import { canonicalString } from "@alcove/document-schema/canonical";
+import { createDateFormatInferrer } from "@alcove/standardization/date";
 import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -78,20 +74,22 @@ export function managedInputHeaderOf(
   const column = managedDateColumn(exchangeFile, columns);
   if (column === undefined) return { columns };
   const sample: Array<string> = [];
+  const inferrer = createDateFormatInferrer();
   for (const value of datesOf(column)) {
-    if (value.trim() !== "") sample.push(value);
-    if (sample.length >= INFER_DATE_SCAN_CAP) break;
+    sample.push(value);
+    if (!inferrer.add(value)) break;
   }
-  const read = (format: string): number => {
-    const steps = compileSteps(dateOfBirthParseSteps(format));
-    return sample.filter((value) => runCompiledPipeline(value, steps) !== null)
-      .length;
+  const { format: inferred, scanned, unparsed } = inferrer.result();
+  const readUnder = (format: string): number => {
+    const steps = dateOfBirthParseSteps(format);
+    return sample.filter(
+      (value) => value.trim() !== "" && runPipeline(value, steps) !== null,
+    ).length;
   };
   const stated = statedDateInputFormat(exchangeFile.standardization, column);
-  const inferred = inferDateFormat(sample);
   const dateInputFormat =
     stated !== undefined &&
-    (inferred === undefined || read(stated) >= read(inferred))
+    (inferred === undefined || readUnder(stated) >= scanned - unparsed)
       ? stated
       : inferred;
   return {
