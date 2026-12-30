@@ -241,11 +241,7 @@ function cleaningRow({
     label,
     values: standardization.map((cleaning) => {
       const { output, input } = cleaning;
-      const fieldLabel = names.get(output);
-      const field =
-        fieldLabel === undefined
-          ? sanitizeForDisplay(output)
-          : sanitizeForDisplay(fieldLabel);
+      const field = names.get(output) ?? sanitizeForDisplay(output);
       const column = sanitizeForDisplay(input);
       const applied = cleaningText(
         cleaning,
@@ -273,7 +269,7 @@ export function ownSideOfTermsRows(
       label: "Your columns matched on",
       values: [...matchedColumns].map(
         ([field, column]) =>
-          displayText`${sanitizeForDisplay(labels.get(field) ?? field)}, from column ${sanitizeForDisplay(column)}`,
+          displayText`${labels.get(field) ?? sanitizeForDisplay(field)}, from column ${sanitizeForDisplay(column)}`,
       ),
     },
     cleaningRow(exchangeFile),

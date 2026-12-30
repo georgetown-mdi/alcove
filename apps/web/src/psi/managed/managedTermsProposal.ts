@@ -19,6 +19,7 @@ import {
   getManagedExchange,
   persistManagedRunTermsChange,
 } from "./managedExchangeStore";
+import { ManagedTermsProposalNotStoredError } from "./managedLocalStateShape";
 
 import type {
   ManagedTermsDecision,
@@ -48,18 +49,6 @@ export class ManagedTermsChangeTakenOnError extends Error {
       options,
     );
     this.name = "ManagedTermsChangeTakenOnError";
-  }
-}
-
-/**
- * The operator answered a terms proposal that is no longer the one stored for
- * the exchange: another tab or a scheduled run applied, declined, or replaced
- * it. Nothing is written.
- */
-export class ManagedTermsProposalNotStoredError extends Error {
-  constructor() {
-    super("the terms shown are no longer the ones stored for this exchange");
-    this.name = "ManagedTermsProposalNotStoredError";
   }
 }
 
@@ -130,9 +119,10 @@ async function keepManagedTermsProposal(
 
 /**
  * Apply the partner terms of the proposal stored for the exchange
- * (the `apply` scope of `applyManagedExchangeTermsChange`), then drop it.
- * `shownProposedAt` is the `proposedAt` of the proposal the operator reviewed;
- * the stored one is read again and applied only where it is that proposal, and
+ * (the `apply` scope of `applyManagedExchangeTermsChange`), and drop it in the
+ * same transaction. `shownProposedAt` is the `proposedAt` of the proposal the
+ * operator reviewed; the stored one is applied only where it is that proposal,
+ * when it is read here and again at the write, and
  * only as `decision` shows it, over the input file read through `source` where
  * it was decided over one ({@link applyManagedTermsDecision}). Takes no lock: a
  * run in flight runs the terms it read when it took its lock, and the next run
@@ -164,7 +154,7 @@ export async function applyManagedTermsProposal(
   const stored = (await getManagedLocalState(id))?.termsProposal;
   if (secretRead === undefined || stored?.proposedAt !== shownProposedAt)
     throw new ManagedTermsProposalNotStoredError();
-  const applied = await applyManagedTermsDecision(
+  return applyManagedTermsDecision(
     id,
     {
       ...decision,
@@ -176,14 +166,23 @@ export async function applyManagedTermsProposal(
     },
     source,
     secretRead,
+    shownProposedAt,
   );
-  await clearManagedExchangeTermsProposal(id);
-  return applied;
 }
 
-/** Decline a kept proposal: drop it and leave the stored exchange as it is. */
-export async function declineManagedTermsProposal(id: string): Promise<void> {
-  await clearManagedExchangeTermsProposal(id);
+/**
+ * Decline a kept proposal: drop it and leave the stored exchange as it is.
+ * `shownProposedAt` is the `proposedAt` of the one the operator reviewed; omit
+ * it where a run settled the terms, which answers whichever is stored.
+ *
+ * @throws {ManagedTermsProposalNotStoredError} where another one is stored,
+ *   which is kept.
+ */
+export async function declineManagedTermsProposal(
+  id: string,
+  shownProposedAt?: string,
+): Promise<void> {
+  await clearManagedExchangeTermsProposal(id, shownProposedAt);
 }
 
 /** Why a run did not take on its partner's terms: the operator

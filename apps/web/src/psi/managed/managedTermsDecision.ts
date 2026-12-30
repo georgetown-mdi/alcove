@@ -255,7 +255,8 @@ async function headerNow(
  * Store the change `decision` shows, terms, cleaning, and columns in one
  * write. Where the decision was made over the input file, the file is read
  * again through `source` first. The write lands only while the stored record
- * holds `expectedSharedSecret` and the change to it is still the one shown
+ * holds `expectedSharedSecret` and the change to it is still the one shown, and,
+ * with `proposedAt`, while the kept proposal it answers is still stored
  * ({@link persistManagedExchangeTermsChange}).
  *
  * @throws {ManagedTermsDecisionRefusedError} where the change may not be
@@ -265,12 +266,15 @@ async function headerNow(
  *   nothing is written.
  * @throws {ManagedExchangeTermsNotShownError} where the stored exchange
  *   changed; nothing is written.
+ * @throws {ManagedTermsProposalNotStoredError} where the proposal of
+ *   `proposedAt` is not the one stored; nothing is written.
  */
 export async function applyManagedTermsDecision(
   id: string,
   decision: ManagedTermsDecision,
   source: ManagedInputSource | undefined,
   expectedSharedSecret: string,
+  proposedAt?: string,
 ): Promise<ManagedExchangeRecord> {
   if (!decision.acceptable)
     throw new ManagedTermsDecisionRefusedError("columns");
@@ -289,5 +293,6 @@ export async function applyManagedTermsDecision(
     decision.write,
     expectedSharedSecret,
     decision.exchangeFile,
+    proposedAt,
   );
 }

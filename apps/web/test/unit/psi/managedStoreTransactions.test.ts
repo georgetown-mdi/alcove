@@ -56,6 +56,10 @@ import {
   resetDisclosureAccounting,
 } from "@psi/disclosureAccountingStore";
 import {
+  applyManagedTermsProposal,
+  declineManagedTermsProposal,
+} from "@psi/managed/managedTermsProposal";
+import {
   buildManagedDeposit,
   invitationHistoryEntry,
 } from "@exchange/manageOfferModel";
@@ -71,6 +75,7 @@ import {
   markManagedExchangeBackedUp,
   markManagedExchangeImported,
   markManagedExchangeKeyImported,
+  recordManagedExchangeTermsProposal,
 } from "@psi/managed/managedLocalState";
 import {
   clearParkedResults,
@@ -93,8 +98,11 @@ import {
   takePartnerReinvite,
 } from "@psi/managed/managedReinviteAcceptDriver";
 import { ManagedRelayRegistrarStaleError } from "@psi/managed/managedRecordRelayRegistration";
+import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedLocalStateShape";
 import { applyManagedExchangeTermsChange } from "@psi/managed/managedRecordTerms";
 import { dateTimeLabel } from "@psi/formatting";
+import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 import { unfiledDisclosureKey } from "@psi/unfiledDisclosure";
 
 import {
@@ -1157,6 +1165,71 @@ describe("the secret refusals are made inside the transaction, in their order", 
       shown,
     );
     expect(storedRecord(record.id)).toEqual(stored);
+  });
+
+  test("a kept proposal is applied or declined only while it is the one stored, a newer one kept during the file read included", async () => {
+    const record = await createRunnable();
+    const proposalAt = (proposedAt: string) => ({
+      proposedAt,
+      partnerTerms: linkageTerms,
+      delta: { otherTerms: [] },
+    });
+    const reviewed = proposalAt("2026-09-29T02:00:00.000Z");
+    const newer = proposalAt("2026-09-30T02:00:00.000Z");
+    await markManagedExchangeBackedUp(record.id, AT);
+    await recordManagedExchangeTermsProposal(record.id, reviewed);
+
+    const text = "first_name,last_name,dob,ssn\n";
+    const file = new File([text], "input.csv");
+    let duringRead = () => recordManagedExchangeTermsProposal(record.id, newer);
+    const source = {
+      kind: "folder",
+      attendance: "unattended",
+      directory: {
+        name: "work",
+        getFileHandle: async () => {
+          await duringRead();
+          return { getFile: () => Promise.resolve(file) };
+        },
+      } as unknown as FileSystemDirectoryHandle,
+    } as const;
+    const decision = decideManagedTermsChange(
+      record,
+      { scope: "apply", partnerTerms: linkageTerms },
+      {
+        header: await readManagedInputHeader({ kind: "file", file }),
+        picks: [],
+      },
+    );
+    const before = storedRecord(record.id);
+
+    await expect(
+      applyManagedTermsProposal(
+        record.id,
+        reviewed.proposedAt,
+        decision,
+        source,
+      ),
+    ).rejects.toBeInstanceOf(ManagedTermsProposalNotStoredError);
+    await expect(
+      declineManagedTermsProposal(record.id, reviewed.proposedAt),
+    ).rejects.toBeInstanceOf(ManagedTermsProposalNotStoredError);
+    expect(storedRecord(record.id)).toEqual(before);
+    expect((await getManagedLocalState(record.id))?.termsProposal).toEqual(
+      newer,
+    );
+
+    duringRead = () => Promise.resolve();
+    const applied = await applyManagedTermsProposal(
+      record.id,
+      newer.proposedAt,
+      decision,
+      source,
+    );
+    expect(storedRecord(record.id)).toEqual(applied);
+    expect(await getManagedLocalState(record.id)).toEqual({
+      backup: { backedUpAt: AT },
+    });
   });
 
   test("a run's outcome over a secret that moved is not stamped", async () => {

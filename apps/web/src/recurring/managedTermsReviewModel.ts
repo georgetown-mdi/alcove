@@ -67,9 +67,9 @@ export function termsFieldLabel(
   field: LinkageField,
   terms: LinkageTerms,
 ): Displayable {
-  return sanitizeForDisplay(
+  return (
     fieldLabels(terms.linkageFields).get(field.name) ??
-      SEMANTIC_TYPE_LABELS[field.type],
+    sanitizeForDisplay(SEMANTIC_TYPE_LABELS[field.type])
   );
 }
 

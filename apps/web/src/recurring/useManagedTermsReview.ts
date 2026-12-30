@@ -3,11 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 
 import { decideManagedTermsChange } from "@psi/managed/managedTermsDecision";
+import { emptyColumnPositions } from "@psi/columnNames";
 import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 import { storedWorkingDirectoryUsable } from "@psi/managed/managedWorkingDirectory";
 import { whenDiagnostic } from "@utils/diagnostics";
 
-import { NEW_COLUMNS_FILE_UNREADABLE_TEXT } from "./managedTermsUpdateModel";
+import {
+  NEW_COLUMNS_FILE_UNREADABLE_TEXT,
+  unnamedInputColumnText,
+} from "./managedTermsUpdateModel";
 
 import type {
   ManagedInputHeader,
@@ -27,11 +31,13 @@ interface InputRead {
   source: ManagedInputSource;
   header: ManagedInputHeader | undefined;
   failure: string | undefined;
+  /** Set where the file was read and `failure` is a fault in its header. */
+  headerFault?: true;
 }
 
 async function readInput(
   source: ManagedInputSource,
-  { csvDelimiter, standardization }: ExchangeSpec,
+  { csvDelimiter, metadata, standardization }: ExchangeSpec,
 ): Promise<InputRead> {
   try {
     const header = await readManagedInputHeader(
@@ -39,6 +45,16 @@ async function readInput(
       csvDelimiter,
       standardization,
     );
+    // An exchange that declares no columns takes them from the header, where
+    // each needs a name.
+    const unnamed = emptyColumnPositions(header.columns).at(0);
+    if (metadata === undefined && unnamed !== undefined)
+      return {
+        source,
+        header: undefined,
+        failure: unnamedInputColumnText(unnamed),
+        headerFault: true,
+      };
     return header.columns.length > 0
       ? { source, header, failure: undefined }
       : {
@@ -74,8 +90,9 @@ export interface ManagedTermsReview {
   /** Read a file the operator chose; absent where none is needed or the
    * folder's file is read. */
   choose: ((file: File) => Promise<void>) | undefined;
-  /** What to say of a chosen file that could not be read. */
-  chosenFailure: string | undefined;
+  /** What to say of the file that could not be used: a chosen one, or, before
+   * one is chosen, the folder's where its header is at fault. */
+  inputFailure: string | undefined;
   /** Match `field` on `column`. */
   pick: (field: string, column: string) => void;
   /** Read the input file again. */
@@ -149,7 +166,10 @@ export function useManagedTermsReview(
             setChosenRead(
               await readInput({ kind: "file", file }, exchangeFile),
             ),
-    chosenFailure: chosenRead?.failure,
+    inputFailure:
+      chosenRead === undefined && inFolder?.headerFault === true
+        ? inFolder.failure
+        : chosenRead?.failure,
     pick: (field, column) =>
       setPicks((current) => [
         ...current.filter((pick) => pick.field !== field),

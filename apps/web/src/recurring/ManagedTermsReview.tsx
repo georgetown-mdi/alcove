@@ -156,7 +156,7 @@ export function ManagedTermsReviewBody({
 function TermsInputFile({ review }: { review: ManagedTermsReview }) {
   const [reading, setReading] = useState(false);
   const resetFileChoice = useRef<() => void>(null);
-  const { choose, chosenFailure } = review;
+  const { choose, inputFailure } = review;
   return (
     <div>
       <p className={styles.small}>{TERMS_INPUT_FILE_TEXT}</p>
@@ -178,8 +178,8 @@ function TermsInputFile({ review }: { review: ManagedTermsReview }) {
         )}
       </FileButton>
       <StatusRegion>
-        {!reading && chosenFailure !== undefined && (
-          <p className={styles.small}>{chosenFailure}</p>
+        {!reading && inputFailure !== undefined && (
+          <p className={styles.small}>{inputFailure}</p>
         )}
       </StatusRegion>
     </div>

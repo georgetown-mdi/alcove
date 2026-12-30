@@ -1094,7 +1094,8 @@ export function useManagedRunSurface(
     if (record === undefined || proposal === undefined) return;
     dispatchSurface({ type: "terms-proposal-started" });
     try {
-      if (answer === "decline") await declineManagedTermsProposal(record.id);
+      if (answer === "decline")
+        await declineManagedTermsProposal(record.id, proposal.proposedAt);
       else
         await applyManagedTermsProposal(
           record.id,

@@ -102,6 +102,15 @@ export const NEW_COLUMNS_FILE_UNREADABLE_TEXT =
   "Could not read that file's columns. Choose a CSV file under " +
   `${MAX_CSV_FILE_BYTES / 1024 ** 2} MB.`;
 
+/** What an input file whose header leaves the column at `position`, counted
+ * from 1, unnamed says. The read names any later unnamed column itself. */
+export function unnamedInputColumnText(position: number): string {
+  return (
+    `Could not use your input file: column ${position} has no name. In the ` +
+    "file's first line, name it or remove it, then choose the file again."
+  );
+}
+
 /** What the column choice says when a save did not complete. */
 export const SENT_COLUMNS_FAILURE_TEXT =
   "The columns could not be saved, and the exchange was not changed. " +

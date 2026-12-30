@@ -10,6 +10,7 @@ import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation"
 
 import {
   MANAGED_LOCAL_STATE_VERSION,
+  ManagedTermsProposalNotStoredError,
   parseManagedLocalState,
   storableManagedLocalState,
 } from "@psi/managed/managedLocalStateShape";
@@ -21,7 +22,6 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import {
   ManagedTermsChangeTakenOnError,
-  ManagedTermsProposalNotStoredError,
   TERMS_CHANGE_DECLINED_REASON,
   TERMS_CHANGE_NOT_KEPT_REASON,
   TERMS_CHANGE_NOT_SUPPLIED_REASON,
@@ -305,8 +305,9 @@ describe("applying the stored proposal", () => {
       { scope: "apply", partnerTerms: stored.partnerTerms },
       "secret-read",
       decision.exchangeFile,
+      stored.proposedAt,
     );
-    expect(clear).toHaveBeenCalledWith("id");
+    expect(clear).not.toHaveBeenCalled();
   });
 
   test("refuses and keeps the proposal when the secret changed before the write", async () => {
@@ -341,8 +342,8 @@ describe("applying the stored proposal", () => {
   });
 
   test("declining drops the proposal and writes nothing to the stored exchange", async () => {
-    await declineManagedTermsProposal("id");
-    expect(clear).toHaveBeenCalledWith("id");
+    await declineManagedTermsProposal("id", stored.proposedAt);
+    expect(clear).toHaveBeenCalledWith("id", stored.proposedAt);
     expect(persist).not.toHaveBeenCalled();
   });
 
@@ -486,7 +487,7 @@ describe("the run's answer to a partner terms change", () => {
       partnerTerms,
     });
     expect(takenOn).toHaveBeenCalledOnce();
-    expect(clear).toHaveBeenCalledWith("id");
+    expect(clear).toHaveBeenCalledWith("id", undefined);
     expect(keep).not.toHaveBeenCalled();
     // The run's later terms writes compare against what this one stored.
     expect(expected.linkageTerms).toEqual(change.adoptedTerms);

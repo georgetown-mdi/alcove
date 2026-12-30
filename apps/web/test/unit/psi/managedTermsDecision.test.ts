@@ -18,7 +18,12 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { statedDateInputFormat } from "@alcove/standardization/date";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
+import {
+  acquireValidatedManagedInput,
+  readManagedInputHeader,
+} from "@psi/managed/managedInputHandle";
 import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
@@ -32,9 +37,9 @@ import {
   sameManagedInputHeader,
 } from "@psi/managed/managedTermsColumns";
 import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
-import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 
 import {
+  termsFieldLabel,
   termsNotAcceptableText,
   termsOwnSideNotes,
   termsShortfallText,
@@ -872,6 +877,30 @@ describe("what accepting changes in the result file", () => {
   });
 });
 
+test("a common ID's name reads the same in its choice, the rows, and the full terms", () => {
+  const field: LinkageField = { name: 'ID\u200b "x"', type: "common_id" };
+  const { exchangeFile, matchedColumns } = decideManagedTermsChange(
+    recordHolding({
+      metadata: OWN_METADATA,
+      standardization: getDefaultStandardization(OWN_METADATA, ownTerms),
+    }),
+    adding(field),
+    over(FILE_COLUMNS, [{ field: field.name, column: "daytime" }]),
+  );
+  const { linkageTerms } = exchangeFile;
+  const label = 'Common ID "ID\\u200b \\"x\\""';
+  expect(termsFieldLabel(field, linkageTerms)).toBe(label);
+  const [matched, cleaning] = ownSideOfTermsRows(exchangeFile, matchedColumns);
+  expect(matched.values).toContain(`${label}, from column daytime`);
+  expect(cleaning.values?.join()).toContain(`${label}, from column daytime:`);
+  expect(
+    summarizeInvitation({
+      linkageTerms,
+      expires: "2027-01-01T00:00:00.000Z",
+    }).linkageFields.map((shown) => shown.label),
+  ).toContain(label);
+});
+
 describe("a change that leaves what is matched on alone", () => {
   const sendingMore: ManagedTermsApplyWrite = {
     scope: "apply",
@@ -929,6 +958,24 @@ describe("why a run in progress cannot take a change on", () => {
         recordHolding(),
         dropping(fieldOfType("ssn")),
         header,
+      ),
+    ).toBeUndefined();
+  });
+
+  test("is not asked over a file with an unnamed column that the exchange cannot take, which stops the run first", async () => {
+    const source = {
+      kind: "file",
+      file: new File([`${FILE_COLUMNS.join(",")},\n`], "input.csv"),
+    } as const;
+    await expect(
+      acquireValidatedManagedInput(recordHolding({}).exchangeFile, source),
+    ).rejects.toThrow(/has an empty name/);
+    await acquireValidatedManagedInput(recordHolding().exchangeFile, source);
+    expect(
+      managedTermsShortfall(
+        recordHolding(),
+        dropping(fieldOfType("ssn")),
+        over([...FILE_COLUMNS, ""]).header,
       ),
     ).toBeUndefined();
   });

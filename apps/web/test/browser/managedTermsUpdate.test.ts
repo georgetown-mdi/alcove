@@ -70,6 +70,7 @@ import {
   TERMS_UPDATE_NOT_APPLIED_TEXT,
   TERMS_UPDATE_NOT_MADE_TEXT,
   TERMS_UPDATE_NO_CHANGE_TEXT,
+  unnamedInputColumnText,
 } from "@recurring/managedTermsUpdateModel";
 import {
   CHOOSE_TERMS_INPUT_FILE_LABEL,
@@ -1106,6 +1107,39 @@ describe("applying a partner's terms update", () => {
     await expect
       .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
       .not.toBeInTheDocument();
+  });
+
+  test("says which column of the input file has no name, for the folder's file and a chosen one, and takes a corrected file", async () => {
+    const header = [...LINKAGE_COLUMNS, "notes", "daytime"].join(",");
+    const directory = await folder("terms-update-unnamed", `${header},\n`);
+    renderSection(await storedAgencyB("inferred", directory));
+    await checkUpdate(await updateAddingPhone());
+
+    const position = LINKAGE_COLUMNS.length + 3;
+    await expect
+      .element(page.getByText(unnamedInputColumnText(position)))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/ask your partner about the change/))
+      .not.toBeInTheDocument();
+    const choose = async (text: string) => {
+      const inputs = document.querySelectorAll(
+        'input[type="file"][accept*=".csv"]',
+      );
+      await userEvent.upload(
+        page.elementLocator(inputs[inputs.length - 1]),
+        new File([text], "clients.csv"),
+      );
+    };
+    await choose(`,${header},\n`);
+    await expect
+      .element(page.getByText(unnamedInputColumnText(1)))
+      .toBeVisible();
+    await expect.element(acceptButton()).not.toBeInTheDocument();
+
+    await choose(`${header}\n`);
+    await userEvent.selectOptions(phoneColumn(), "daytime");
+    await expect.element(acceptButton()).toBeVisible();
   });
 
   test("reads the folder's file, and saves nothing where that file changed before Accept", async () => {

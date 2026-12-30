@@ -6,6 +6,7 @@ import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { SEMANTIC_TYPE_LABELS } from "../metadataEditing";
 
+import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import type { CommonIdNames } from "./commonIdFieldName";
@@ -30,12 +31,13 @@ export function linkageFieldLabel(
 /**
  * What tells each field of `fields` from the others where one is shown on its
  * own, by its name there: its type label, and for a common ID also its name as
- * consent shows it (`fieldLabelsByName`), under the one `names` gives it.
+ * consent shows it (`fieldLabelsByName`), under the one `names` gives it. The
+ * labels are escaped, so a caller shows them as they are.
  */
 export function fieldLabels(
   fields: ReadonlyArray<LinkageField>,
   names?: CommonIdNames,
-): Map<string, string> {
+): Map<string, Displayable> {
   const shown = ({ name }: LinkageField) => names?.get(name) ?? name;
   const byShownName = fieldLabelsByName(
     fields
@@ -47,7 +49,7 @@ export function fieldLabels(
       field.name,
       (field.type === "common_id"
         ? byShownName.get(shown(field))?.full
-        : undefined) ?? SEMANTIC_TYPE_LABELS[field.type],
+        : undefined) ?? sanitizeForDisplay(SEMANTIC_TYPE_LABELS[field.type]),
     ]),
   );
 }

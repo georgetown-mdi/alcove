@@ -3,7 +3,7 @@ import {
   ManagedExchangeTermsNotShownError,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedTermsDecisionRefusedError } from "@psi/managed/managedTermsDecision";
-import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedTermsProposal";
+import { ManagedTermsProposalNotStoredError } from "@psi/managed/managedLocalStateShape";
 import { TERMS_DIFFER } from "@alcove/failure-causes/termsDifference";
 import { matchingKeyTurnedOffNotice } from "@psi/matchingKeyModel";
 
