@@ -48,14 +48,11 @@ const TEXT_NOT_SHOWN =
   "The server also sent a message. It is not shown because it could contain " +
   "a password. The server's administrator can look it up.";
 
-/** `failure` with the notice that a message of the server's is not shown. */
-export function withTextNotShownNotice(failure: unknown): unknown {
-  if (!(failure instanceof Error)) return failure;
-  const { code } = failure as { code?: unknown };
-  return Object.assign(
-    new Error(`${failure.message}. ${TEXT_NOT_SHOWN}`),
-    code === undefined ? {} : { code },
-  );
+/** Adds to the message of `failure` that the server sent one that is not shown.
+ * The error stays the same object, since callers read its class and fields. */
+export function addTextNotShownNotice(failure: unknown): void {
+  if (failure instanceof Error)
+    failure.message = `${failure.message}. ${TEXT_NOT_SHOWN}`;
 }
 
 /** The ssh2 error levels whose message is ssh2's own or this host's. */

@@ -14,6 +14,7 @@ import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 import type { Connection } from "ssh2";
 
 import { SSH2SFTPClientAdapter } from "../../src/connection/ssh2SftpAdapter";
+import { SubsystemOpenTimeoutError } from "../../src/connection/sftpSubsystemOpen";
 import { buildErrorEvent } from "../../src/eventStream";
 import { renderFailureForOperator } from "../../src/util/exit";
 import { describeCliRun, startCli } from "../cliProcess";
@@ -105,7 +106,7 @@ afterEach(() => {
 /** A server that answers each password, or key, with `answer`, and accepts it where
  * `answer` is absent, then answers the first channel with `onChannel`. */
 async function serverAnswering(
-  answer: ((client: Connection) => void) | undefined,
+  answer: ((client: Connection, ctx: { accept(): void }) => void) | undefined,
   {
     method = "password",
     prompt = false,
@@ -115,7 +116,7 @@ async function serverAnswering(
     prompt?: boolean;
     onChannel?: (client: Connection) => void;
   } = {},
-): Promise<{ host: string; port: number }> {
+): Promise<{ host: string; port: number; connections(): number }> {
   const clients = new Set<Connection>();
   const server = new ssh2.Server({ hostKeys: [HOST_KEY.private] }, (client) => {
     clients.add(client);
@@ -131,7 +132,7 @@ async function serverAnswering(
       else if (prompt || ctx.method !== method)
         ctx.reject([prompt ? "keyboard-interactive" : method]);
       else if (answer === undefined) ctx.accept();
-      else answer(client);
+      else answer(client, ctx);
     });
     client.on("session", () => onChannel?.(client));
   });
@@ -145,12 +146,13 @@ async function serverAnswering(
   return {
     host: "127.0.0.1",
     port: (server.address() as AddressInfo).port,
+    connections: () => clients.size,
   };
 }
 
 /** One dial that fails, at the trace level, and all it reports. */
 async function failedDial(
-  server: { host: string; port: number },
+  { host, port }: { host: string; port: number },
   options: Record<string, unknown> = {},
 ): Promise<{ failure: unknown; lines: string[]; everything: string }> {
   const previousLevel = logLibrary.getLevel();
@@ -161,7 +163,8 @@ async function failedDial(
         const adapter = new SSH2SFTPClientAdapter({ verbosity: 3 });
         try {
           await adapter.connect({
-            ...server,
+            host,
+            port,
             username: "ana",
             password: PASSWORD,
             readyTimeout: 5_000,
@@ -297,14 +300,14 @@ test.each<
     [message(20, Buffer.alloc(16), ...NAME_LISTS.map(text), NO, u32(0))],
     "a key exchange during the sign-in failed",
     "a line of the SSH stack is not shown while a sign-in is under way",
-    true,
+    false,
   ],
   [
     "a message the protocol does not allow",
     [message(1, u32(2), text(SERVER_TEXT))],
     "the server's answer broke the SSH protocol",
     "a line of the SSH stack is not shown while a sign-in is under way",
-    true,
+    false,
   ],
   [
     "a disconnect the application asked for",
@@ -443,6 +446,27 @@ test.each([
     expect(failureCauseOf(failure)?.kind).toBe(kind);
   },
 );
+
+test("a sign-in that succeeds after a request to change the password is not made again where the server leaves the subsystem unanswered", async () => {
+  const server = await serverAnswering(
+    (client, ctx) => {
+      sendRaw(client, message(60, text(SERVER_TEXT), text("")));
+      ctx.accept();
+    },
+    { onChannel: () => {} },
+  );
+  const { failure, lines, everything } = await failedDial(server, {
+    readyTimeout: 500,
+    maxReconnectAttempts: 2,
+  });
+  expect(
+    lines.some((line) => line.endsWith("Received USERAUTH_PASSWD_CHANGEREQ")),
+  ).toBe(true);
+  expect(server.connections()).toBe(1);
+  expect(failure).toBeInstanceOf(SubsystemOpenTimeoutError);
+  expect(everything).not.toContain(NOTICE);
+  expect(everything).not.toContain(SERVER_TEXT);
+});
 
 test("the server's text in a keyboard-interactive prompt is not shown while a sign-in is under way", async () => {
   const server = await serverAnswering(undefined, { prompt: true });

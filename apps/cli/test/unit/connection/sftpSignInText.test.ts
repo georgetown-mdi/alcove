@@ -5,10 +5,10 @@ import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { SSH2SFTPClientAdapter } from "../../../src/connection/ssh2SftpAdapter";
 import {
+  addTextNotShownNotice,
   disconnectHidesText,
   signInErrorWithoutServerText,
   signInTraceLine,
-  withTextNotShownNotice,
 } from "../../../src/connection/sftpSignInText";
 
 // What the installed stack raises and traces, and where a server's text is in
@@ -69,11 +69,10 @@ test.each([
   expect(disconnectHidesText(description)).toBe(hides);
 });
 
-test("the notice follows the failure's own words and keeps its code", () => {
-  const noticed = withTextNotShownNotice(
-    raised("read ECONNRESET", { code: "ECONNRESET" }),
-  );
-  expect(noticed).toMatchObject({
+test("the notice follows the failure's own words", () => {
+  const failure = raised("read ECONNRESET", { code: "ECONNRESET" });
+  addTextNotShownNotice(failure);
+  expect(failure).toMatchObject({
     message:
       "read ECONNRESET. The server also sent a message. It is not shown " +
       "because it could contain a password. The server's administrator can " +
