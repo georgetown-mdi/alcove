@@ -46,6 +46,17 @@ export class BrowserSftpKeyFileMissingError extends UsageError {
   }
 }
 
+/** A run of a saved exchange was given nothing to sign in with, and this
+ * browser remembers nothing for it, refused before the relay is dialed. */
+export class ManagedSftpSignInMissingError extends UsageError {
+  constructor() {
+    super(
+      "This browser has no private key or password saved for this exchange's SFTP server, so the run did not connect. Give one on the exchange's page, under SFTP sign-in.",
+    );
+    markStatesItsOwnNextStep(this);
+  }
+}
+
 /**
  * What an alert offers for a refused sign-in: `retry` where running again
  * unchanged asks the operator again, and `change-connection` where the fix is
@@ -78,13 +89,21 @@ export function browserSftpSignInRecovery(
 }
 
 /**
- * How a sign-in to the SFTP server failed: the server refused it, the server
- * ended the connection during it, the connection ended or the connect deadline
- * passed during it and the server is not known to have ended it, or this
- * browser could not sign with its key and so offered none.
+ * How a sign-in to the SFTP server failed: the server refused it or takes no
+ * password, the server ended the connection during it, the connection ended or
+ * the connect deadline passed during it and the server is not known to have
+ * ended it, this browser could not sign with its key and so offered none, or a
+ * saved exchange had nothing to sign in with.
  */
 export type BrowserSftpSignInFailure =
-  "refused" | "server-ended" | "ended" | "key-unusable";
+  "refused" | "server-ended" | "ended" | "key-unusable" | "missing";
+
+/** The failures that have no failure cause, by the class that states each. */
+const SIGN_IN_FAILURES_BY_CLASS = [
+  [BrowserSshSignInKeyUnusableError, "key-unusable"],
+  [BrowserSshPasswordNotOfferedError, "refused"],
+  [ManagedSftpSignInMissingError, "missing"],
+] as const;
 
 /**
  * The {@link BrowserSftpSignInFailure} of `error`, read from its failure cause
@@ -106,11 +125,8 @@ export function browserSftpSignInFailure(
         ? "server-ended"
         : "ended";
     default:
-      return causeChainSome(
-        error,
-        (link) => link instanceof BrowserSshSignInKeyUnusableError,
-      )
-        ? "key-unusable"
-        : undefined;
+      return SIGN_IN_FAILURES_BY_CLASS.find(([raised]) =>
+        causeChainSome(error, (link) => link instanceof raised),
+      )?.[1];
   }
 }

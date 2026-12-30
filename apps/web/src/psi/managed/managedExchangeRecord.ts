@@ -263,6 +263,26 @@ export function managedSftpRunTarget(
   return { connection, relayUrl: record.sftpRelayUrl };
 }
 
+const DEFAULT_SFTP_PORT = 22;
+
+/** Whether both records run over SFTP here and sign in to the same server under
+ * the same user name. */
+export function sameSftpAccount(
+  one: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+  other: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
+): boolean {
+  const server = managedSftpRunTarget(one)?.connection.server;
+  const otherServer = managedSftpRunTarget(other)?.connection.server;
+  return (
+    server !== undefined &&
+    otherServer !== undefined &&
+    server.host === otherServer.host &&
+    (server.port ?? DEFAULT_SFTP_PORT) ===
+      (otherServer.port ?? DEFAULT_SFTP_PORT) &&
+    server.username === otherServer.username
+  );
+}
+
 /** Whether `exchangeFile` runs over SFTP and names a credential, a reference
  * the command line reads and this browser does not. */
 export function sftpDocumentNamesCredential(
@@ -482,6 +502,7 @@ const MANAGED_EXCHANGE_FAILURE_KINDS = [
   "sftp-connections-refused",
   "sftp-sign-in",
   "sftp-sign-in-key-unusable",
+  "sftp-sign-in-missing",
   "other-run-files",
   "no-direct-connection",
   "terms-change",

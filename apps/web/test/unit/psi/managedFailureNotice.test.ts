@@ -201,18 +201,26 @@ const TIERS: Record<
     ["Could not sign in to the SFTP server", "none"],
     ["failed", "missed"],
     "The SFTP server refused the sign-in, or the connection ended before the " +
-      "sign-in finished. Open this app and check the username and the SFTP " +
-      "sign-in key on the exchange's page, or ask the SFTP server's " +
+      "sign-in finished. Open this app and replace the key or password under " +
+      "SFTP sign-in on the exchange's page, or ask the SFTP server's " +
       "administrator.",
   ],
   "sftp-sign-in-key-unusable": [
     FIX_HERE,
     ["failed", "missed"],
     "This browser could not sign with this exchange's SFTP sign-in key, so " +
-      "it did not try to sign in to the server. Open this app and make a new " +
-      "key: download a backup of the exchange, remove the exchange, then " +
-      "import the backup. Send the new key's line to the server's " +
-      "administrator. Later runs stop the same way until this is fixed.",
+      "it did not try to sign in to the server. Open this app and, under " +
+      "SFTP sign-in on the exchange's page, choose Replace and give your " +
+      "private key file or password. Later runs stop the same way until this " +
+      "is fixed.",
+  ],
+  "sftp-sign-in-missing": [
+    ["Could not sign in to the SFTP server", "none"],
+    ["failed", "missed"],
+    "This browser has no private key or password saved for the SFTP server, " +
+      "so the run did not connect. Open this app and save your private key or " +
+      "password under SFTP sign-in on the exchange's page. Later runs stop " +
+      "the same way until this is fixed.",
   ],
   "other-run-files": [
     RUN_AGAIN,

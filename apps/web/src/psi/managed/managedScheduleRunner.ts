@@ -1087,7 +1087,7 @@ interface ManagedScheduleWindowVerdict {
   /** Set where the attempt ended at its SFTP sign-in: `"failed"` where the
    * credential may have been offered, which counts toward {@link
    * MAX_WINDOW_FAILED_SIGN_INS}. */
-  signIn?: "failed" | "key-unusable";
+  signIn?: "failed" | "not-tried";
   /** The standing condition this failure raises, absent for a failure that
    * raises none. The attempt's own run stamps it too, best-effort; the window
    * carries it so a store that refused that stamp and then recovered still
@@ -1164,8 +1164,8 @@ function attemptProvesContact(
  * this browser does not hold, a signing certificate either party refused, a
  * data channel the partner opened that can lose or reorder a message, a sign-in
  * the SFTP server refused or closed the connection during, which repeats can
- * turn into a locked account, a sign-in key this browser cannot sign with, an
- * input file that is there and cannot be used, a terms shortfall, a refused
+ * turn into a locked account, a sign-in key this browser cannot sign with, no
+ * remembered key or password to sign in with, an input file that is there and cannot be used, a terms shortfall, a refused
  * disclosure, a relay key registration the registrar refused, a failed rotation
  * persist, a rotation the safety check refused over a replaced secret, a
  * partner that could not save the secret this side saved, or a handshake that
@@ -1245,7 +1245,10 @@ function managedScheduleWindowVerdict(
       disposition: "failed",
       retryable: retryable && signInFailure === "ended",
       provesContact,
-      signIn: signInFailure === "key-unusable" ? "key-unusable" : "failed",
+      signIn:
+        signInFailure === "key-unusable" || signInFailure === "missing"
+          ? "not-tried"
+          : "failed",
     };
   return { disposition: "failed", retryable, provesContact };
 }

@@ -425,7 +425,8 @@ export function recordedPartnerCertificateRefusal(
  * recordedPartnerCertificateRefusal}), networks that let no direct connection
  * open, a connection that did not open with this build's relay left off, or an
  * SFTP run's shared name, unconfirmed message write, refused connection,
- * failed sign-in, unusable sign-in key, or folder holding another run's files,
+ * failed sign-in, unusable sign-in key, lack of anything to sign in with, or
+ * folder holding another run's files,
  * or a blank matching column. Unusable partner data has a warning of
  * its own ({@link unusablePartnerDataWarning}). `undefined` for any other last
  * run, and for all but the refusal once the secret expired, which has a state
@@ -451,6 +452,7 @@ export function recordedRunFailure(
     tier === "sftp-connections-refused" ||
     tier === "sftp-sign-in" ||
     tier === "sftp-sign-in-key-unusable" ||
+    tier === "sftp-sign-in-missing" ||
     tier === "no-direct-connection" ||
     (tier === "transport" && recordedRelayStep(record.lastRun) !== undefined)
     ? managedRunTierFailure(tier, record, local, now)
@@ -664,6 +666,7 @@ const MANAGED_RUN_CAUSE_PLACEMENT: Record<
   "sftp-connections-refused": "withheld",
   "sftp-sign-in": "withheld",
   "sftp-sign-in-key-unusable": "withheld",
+  "sftp-sign-in-missing": "withheld",
   "role-taken": "withheld",
   "message-write-unconfirmed": "attributed",
   "shared-name": "attributed",
@@ -993,11 +996,13 @@ function classifyLaunchState(
   const signInFailure =
     liveTransport ||
     shownTier === "sftp-sign-in" ||
-    shownTier === "sftp-sign-in-key-unusable"
+    shownTier === "sftp-sign-in-key-unusable" ||
+    shownTier === "sftp-sign-in-missing"
       ? browserSftpSignInFailure(error)
       : undefined;
   if (signInFailure === "key-unusable")
     return recorded("sftp-sign-in-key-unusable");
+  if (signInFailure === "missing") return recorded("sftp-sign-in-missing");
   if (signInFailure !== undefined)
     return failureState("sftp-sign-in", {
       title: SFTP_SIGN_IN_REFUSED_TITLE,

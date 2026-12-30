@@ -293,6 +293,7 @@ function recordedFailureTier(
       return "transport";
     case "sftp-sign-in":
     case "sftp-sign-in-key-unusable":
+    case "sftp-sign-in-missing":
       return importedAfterLastRun(record, local) ? "none" : failureKind;
     default:
       return failureKind;

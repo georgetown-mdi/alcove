@@ -156,6 +156,7 @@ import type { ManagedRerunOptions } from "./managedRun";
 import type { ManagedRunRecordExpectation } from "./managedExchangeStore";
 import type { OnServerRefusalWait } from "../transport/serverRefusalRetry";
 import type { PeerCloseOutcome } from "../transport/waitForPeerClose";
+import type { PersonSshCredential } from "../transport/browserSsh/browserSshClient";
 import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
 const log = getLogger("managedRunDriver");
@@ -312,6 +313,10 @@ export interface ManagedRunDriverConfig {
    * it for the next visit to apply or decline
    * ({@link ./managedTermsProposal.ts}). */
   decideTermsChange?: ManagedTermsChangeAsk;
+  /** What the operator gave to sign in to the SFTP server with, for this run
+   * alone. Omitted, the run signs in with what this browser remembers
+   * ({@link openManagedSftpRunConnection}). */
+  sftpCredential?: PersonSshCredential;
   /** Asks the operator whether to trust an SFTP server key the exchange has
    * no pin for, on an exchange that runs over SFTP. An attended run supplies
    * it. Omitted -- a scheduled run -- a record with no pin is refused before
@@ -369,6 +374,7 @@ export function runManagedExchangeInBrowser(
     onDefaultRelayEnrollment,
     peerWaitTimeoutMs,
     decideTermsChange,
+    sftpCredential,
     confirmPresentedKey,
     onServerRefusalWait,
   } = config;
@@ -493,6 +499,9 @@ export function runManagedExchangeInBrowser(
               signal,
               onRunNotice: emitRunNotice,
               ...(peerWaitTimeoutMs !== undefined && { peerWaitTimeoutMs }),
+              ...(sftpCredential !== undefined && {
+                credential: sftpCredential,
+              }),
               ...(confirmPresentedKey !== undefined && {
                 confirmPresentedKey,
               }),

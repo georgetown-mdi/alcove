@@ -345,7 +345,11 @@ describe("deriveManagedFailureTier: the import/restore tier", () => {
     ).toEqual({ tier: "storage", standing: true });
   });
 
-  test.each(["sftp-sign-in", "sftp-sign-in-key-unusable"] as const)(
+  test.each([
+    "sftp-sign-in",
+    "sftp-sign-in-key-unusable",
+    "sftp-sign-in-missing",
+  ] as const)(
     "a %s entry stands for a failure only where it follows the import",
     (failureKind) => {
       const tierOf = (at: string, local: ManagedLocalState | undefined) =>

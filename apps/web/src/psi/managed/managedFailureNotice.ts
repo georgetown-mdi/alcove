@@ -879,14 +879,14 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
         "The SFTP server refused the sign-in, or the connection ended before " +
         "the sign-in finished.",
       step:
-        "Before the next run, check the username and the SFTP sign-in key on " +
-        "this page, or ask the SFTP server's administrator to check that the " +
-        "key's authorized_keys line is on the account: repeated failed " +
-        "sign-ins can lock the account.",
+        "Before the next run, replace the key or password under SFTP sign-in " +
+        "on this page, or ask the SFTP server's administrator whether the " +
+        "account still accepts it: repeated failed sign-ins can lock the " +
+        "account.",
       notification: {
         step:
-          "Open this app and check the username and the SFTP sign-in key on " +
-          "the exchange's page, or ask the SFTP server's administrator.",
+          "Open this app and replace the key or password under SFTP sign-in " +
+          "on the exchange's page, or ask the SFTP server's administrator.",
       },
       // A sign-in cut by a lost network can succeed at the next run.
       recurs: false,
@@ -903,9 +903,27 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       step: REPLACE_SFTP_SIGN_IN_KEY_STEP,
       notification: {
         step:
-          "Open this app and make a new key: download a backup of the " +
-          "exchange, remove the exchange, then import the backup. Send the " +
-          "new key's line to the server's administrator.",
+          "Open this app and, under SFTP sign-in on the exchange's page, " +
+          "choose Replace and give your private key file or password.",
+      },
+    }),
+  },
+  "sftp-sign-in-missing": {
+    group: "fix-here",
+    sent: "unstated",
+    notified: "after-either",
+    describe: () => ({
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      cause:
+        "This browser has no private key or password saved for the SFTP " +
+        "server, so the run did not connect.",
+      step:
+        "Under SFTP sign-in on this page, give your private key file or " +
+        "password. A scheduled run needs it saved in this browser.",
+      notification: {
+        step:
+          "Open this app and save your private key or password under SFTP " +
+          "sign-in on the exchange's page.",
       },
     }),
   },

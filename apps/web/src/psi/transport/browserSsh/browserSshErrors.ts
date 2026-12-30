@@ -125,9 +125,10 @@ export class BrowserSshSignInKeyUnusableError extends Error {
 
 /** The step after a sign-in with this browser's key that did not succeed. */
 export const SIGN_IN_KEY_STEP =
-  "Before you run the exchange again, check with the SFTP server's " +
-  "administrator that the authorized_keys line for this browser's sign-in " +
-  "key is on the account: repeated failed sign-ins can lock the account.";
+  "Before you run the exchange again, choose Replace under SFTP sign-in on " +
+  "the exchange's page and give your private key file or password, or ask " +
+  "the SFTP server's administrator whether the account still accepts this " +
+  "browser's key: repeated failed sign-ins can lock the account.";
 
 /** The step after a sign-in with the person's own key file that did not
  * succeed. */

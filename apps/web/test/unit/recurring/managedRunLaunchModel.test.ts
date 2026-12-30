@@ -16,6 +16,7 @@ import {
   SpreadsheetFileError,
 } from "@alcove/csv/spreadsheetFile";
 import { describe, expect, test, vi } from "vitest";
+import { ManagedSftpSignInMissingError } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
 
@@ -1335,9 +1336,34 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
       kind: "sftp-sign-in-key-unusable",
       recovery: "none",
     });
-    expect(failure.message).toContain("Make a new key");
+    expect(failure.message).toContain("choose Replace");
     expect(failure.message).not.toMatch(/refused|try again/i);
     expect(failure.reportedCause).toBeUndefined();
+    expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(failure);
+  });
+
+  test("says what to give where nothing was saved, live and at a later visit", () => {
+    const error = new ManagedSftpSignInMissingError();
+    const lastRun = rerunFailureLastRun(error, NOW, false, false);
+    const after = record({ ...SFTP_RECORD_FIELDS, lastRun });
+    const failure = classifyAgainstOneRecord(
+      error,
+      after,
+      undefined,
+      NOW,
+      false,
+    );
+    expect(failure).toEqual({
+      kind: "sftp-sign-in-missing",
+      title: "Could not sign in to the SFTP server",
+      message:
+        "This browser has no private key or password saved for the SFTP " +
+        "server, so the run did not connect. Later runs stop the same way " +
+        "until this is fixed. Under SFTP sign-in on this page, give your " +
+        "private key file or password. A scheduled run needs it saved in " +
+        "this browser.",
+      recovery: "none",
+    });
     expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(failure);
   });
 
@@ -1354,10 +1380,10 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
       title: "Could not sign in to the SFTP server",
       message:
         "The SFTP server refused the sign-in, or the connection ended before " +
-        "the sign-in finished. Before the next run, check the username and " +
-        "the SFTP sign-in key on this page, or ask the SFTP server's " +
-        "administrator to check that the key's authorized_keys line is on " +
-        "the account: repeated failed sign-ins can lock the account.",
+        "the sign-in finished. Before the next run, replace the key or " +
+        "password under SFTP sign-in on this page, or ask the SFTP server's " +
+        "administrator whether the account still accepts it: repeated failed " +
+        "sign-ins can lock the account.",
       recovery: "none",
     });
     expect(recordedRunFailure(after, undefined, NOW, true)).toBeUndefined();
@@ -2853,6 +2879,7 @@ describe("the launch error a classified state shows", () => {
     "role-taken": "withheld",
     "sftp-sign-in": "withheld",
     "sftp-sign-in-key-unusable": "withheld",
+    "sftp-sign-in-missing": "withheld",
     "message-write-unconfirmed": "attributed",
     "shared-name": "attributed",
     "partner-set-too-large": "withheld",

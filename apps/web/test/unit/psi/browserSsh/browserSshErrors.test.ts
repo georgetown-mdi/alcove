@@ -131,9 +131,9 @@ describe("a sign-in with the person's own key file", () => {
     "$name speaks of the key file, not of a key of this browser",
     (own, made) => {
       expect(own.message).toContain("key file");
-      expect(own.message).not.toMatch(/sign-in key|authorized/);
-      expect(made.message).toContain("sign-in key");
-      expect(made.message).not.toContain("key file");
+      expect(own.message).not.toMatch(/browser's key|sign-in key/);
+      expect(made.message).toMatch(/this browser's key|its SFTP sign-in key/);
+      expect(made.message).not.toContain("right key file");
     },
   );
 

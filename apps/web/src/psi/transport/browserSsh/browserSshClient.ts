@@ -34,17 +34,19 @@ export interface BrowserSshHostKey {
 }
 
 /**
- * What the client signs in with: a non-extractable key, made by this browser or
- * read from the person's own key file (./sshKeyFile.ts), or a password typed at
- * the run, which is held in memory for the transport's lifetime (one run) and
- * never written anywhere.
+ * What a person gives to sign in with: the key read from their own key file
+ * (./sshKeyFile.ts), which is not extractable, or their password. The transport
+ * holds it for one run and writes it nowhere.
  */
-export type BrowserSshCredential =
-  | {
-      key: NonExtractableEcdsaP256KeyPair | KeyFileKeyPair;
-      password?: undefined;
-    }
+export type PersonSshCredential =
+  | { key: KeyFileKeyPair; password?: undefined }
   | { password: string; key?: undefined };
+
+/** What the client signs in with: what the person gave, or a non-extractable
+ * key an earlier build made in this browser for a saved exchange. */
+export type BrowserSshCredential =
+  | PersonSshCredential
+  | { key: NonExtractableEcdsaP256KeyPair; password?: undefined };
 
 /** What `credential` is, as the sign-in errors name it. */
 export function signInCredentialKind(

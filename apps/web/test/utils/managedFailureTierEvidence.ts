@@ -53,6 +53,7 @@ export const MANAGED_FAILURE_TIER_EVIDENCE: Record<
   "sftp-connections-refused": failed("sftp-connections-refused"),
   "sftp-sign-in": failed("sftp-sign-in"),
   "sftp-sign-in-key-unusable": failed("sftp-sign-in-key-unusable"),
+  "sftp-sign-in-missing": failed("sftp-sign-in-missing"),
   "other-run-files": failed("other-run-files"),
   "no-direct-connection": failed("no-direct-connection"),
   "partner-data-unusable": failed("partner-data-unusable"),

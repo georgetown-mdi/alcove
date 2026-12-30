@@ -653,11 +653,14 @@ const FAILURE_KIND_LABELS: Record<
     "the SFTP server was refusing connections from the SFTP relay's address " +
     "for a short time",
   "sftp-sign-in":
-    "the sign-in to the SFTP server did not succeed; check the username and " +
-    "the SFTP sign-in key, or ask the server's administrator",
+    "the sign-in to the SFTP server did not succeed; replace the key or " +
+    "password under SFTP sign-in, or ask the server's administrator",
   "sftp-sign-in-key-unusable":
-    "this browser could not sign with the exchange's SFTP sign-in key; make a " +
-    "new one",
+    "this browser could not sign with the exchange's SFTP sign-in key; " +
+    "replace it under SFTP sign-in",
+  "sftp-sign-in-missing":
+    "this browser had no key or password saved for the SFTP server; give one " +
+    "under SFTP sign-in",
   "other-run-files": "files from another run were in the exchange folder",
   "no-direct-connection": "your networks did not allow a direct connection",
   "terms-change": "your partner's terms and yours differ",
@@ -747,6 +750,7 @@ const FAILURE_DISCLOSURE_POSITIONS: Readonly<
   "sftp-connections-refused": "nothing-sent",
   "sftp-sign-in": "nothing-sent",
   "sftp-sign-in-key-unusable": "nothing-sent",
+  "sftp-sign-in-missing": "nothing-sent",
   "other-run-files": "nothing-sent",
   "no-direct-connection": "nothing-sent",
   // As the partner's data channel opens, before any frame of the run on it.

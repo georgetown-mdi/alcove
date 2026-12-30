@@ -1105,6 +1105,7 @@ describe("parseManagedExchangeRecord reader-rejects-unknown", () => {
     "sftp-connections-refused",
     "sftp-sign-in",
     "sftp-sign-in-key-unusable",
+    "sftp-sign-in-missing",
   ] as const)(
     "reads back a run that ended %s as its own kind",
     (failureKind) => {
@@ -4201,6 +4202,7 @@ describe("the rotation-in-flight marker", () => {
     "sftp-connections-refused": false,
     "sftp-sign-in": false,
     "sftp-sign-in-key-unusable": false,
+    "sftp-sign-in-missing": false,
     "other-run-files": false,
     "no-direct-connection": false,
     "partner-data-unusable": false,
