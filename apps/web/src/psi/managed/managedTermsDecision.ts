@@ -29,6 +29,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ManagedInputHeader,
+  ManagedMissingField,
   ManagedOwnSideEffects,
   ManagedTermsColumns,
 } from "./managedTermsColumns";
@@ -45,8 +46,7 @@ export type ManagedTermsApplyWrite = Exclude<
 >;
 
 /** A field the input file has no column for. */
-export interface ManagedTermsMissingField {
-  field: LinkageField;
+export interface ManagedTermsMissingField extends ManagedMissingField {
   /** The column chosen for it, absent until one is. */
   column?: string;
 }
@@ -62,7 +62,8 @@ export interface ManagedTermsDecision {
   /** Whether the change cannot be decided on until the input file is read. */
   inputNeeded: boolean;
   /** The fields the file has no column for: each common ID, and one for every
-   * other type, since one column supplies each field of a type. */
+   * other type, since one column supplies each field of a type. A type is
+   * optional only where every field of it listed is. */
   missing: ReadonlyArray<ManagedTermsMissingField>;
   /** The file's columns that can be chosen for them. */
   columnChoices: ReadonlyArray<string>;
@@ -156,7 +157,8 @@ export function decideManagedTermsChange(
         }).exchangeFile;
   const seen = new Set<string>();
   const missing = managedMissingFields(linkageTerms, unpicked, header).flatMap(
-    (field): Array<ManagedTermsMissingField> => {
+    (unsupplied): Array<ManagedTermsMissingField> => {
+      const { field } = unsupplied;
       if (field.type !== "common_id") {
         if (seen.has(field.type)) return [];
         seen.add(field.type);
@@ -166,8 +168,8 @@ export function decideManagedTermsChange(
         .at(-1)?.column;
       return [
         column !== undefined && inFile.has(column)
-          ? { field, column }
-          : { field },
+          ? { ...unsupplied, column }
+          : unsupplied,
       ];
     },
   );
@@ -199,21 +201,34 @@ export function decideManagedTermsChange(
     matchedColumns: matchedIn(exchangeFile),
     ownSideEffects: managedOwnSideEffects(before, exchangeFile, header),
     deadKeyCount: verdict.deadKeys.length,
-    acceptable: !matching || verdict.fullySatisfied,
+    acceptable:
+      !matching ||
+      (verdict.fullySatisfied &&
+        missing.every(
+          ({ column, optional }) => optional || column !== undefined,
+        )),
   };
 }
 
-/** Why a run in progress cannot take on its partner's changed terms: fields
+/** Why a run in progress does not take on its partner's changed terms: fields
  * its input file has no column for, keys that drop every record, or a rule the
  * terms break. */
 export type ManagedTermsShortfall =
-  | { kind: "columns"; missing: ReadonlyArray<LinkageField> }
+  | {
+      kind: "columns";
+      missing: ReadonlyArray<LinkageField>;
+      /** Set where the terms can be applied without a column for them. */
+      optional?: true;
+    }
   | { kind: "dead-keys" }
   | { kind: "not-runnable"; cause: UsageError };
 
 /**
  * Why `write` cannot be accepted over `record` and the input file with
- * `header`, no column being chosen for it, or `undefined` where it can.
+ * `header`, no column being chosen for it, or `undefined` where it can. A
+ * change of what is matched on that leaves an optional field without a column
+ * is a shortfall too: only the review offers the column and says what follows
+ * without one.
  */
 export function managedTermsShortfall(
   record: ManagedExchangeRecord,
@@ -228,10 +243,20 @@ export function managedTermsShortfall(
       return { kind: "not-runnable", cause: error };
     throw error;
   }
-  if (decision.acceptable) return undefined;
-  return decision.missing.length > 0
-    ? { kind: "columns", missing: decision.missing.map(({ field }) => field) }
-    : { kind: "dead-keys" };
+  const fieldsOf = (missing: ReadonlyArray<ManagedTermsMissingField>) =>
+    missing.map(({ field }) => field);
+  const needed = decision.missing.filter(({ optional }) => !optional);
+  if (!decision.acceptable)
+    return needed.length > 0
+      ? { kind: "columns", missing: fieldsOf(needed) }
+      : { kind: "dead-keys" };
+  return decision.missing.length > needed.length &&
+    changesMatching(
+      record.exchangeFile.linkageTerms,
+      decision.exchangeFile.linkageTerms,
+    )
+    ? { kind: "columns", missing: fieldsOf(decision.missing), optional: true }
+    : undefined;
 }
 
 /** The header `source` holds at the time of the call, or the failure to read

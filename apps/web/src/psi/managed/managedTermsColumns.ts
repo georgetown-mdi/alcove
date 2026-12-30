@@ -143,17 +143,26 @@ export function managedMetadataOver(
   return metadata ?? inferMetadata([...header.columns], []);
 }
 
+/** A field a key reads that the file has no column for. */
+export interface ManagedMissingField {
+  field: LinkageField;
+  /** Set where only a key's missing-field condition reads the field: a run
+   * needs no column for it, and counts every record as lacking it. */
+  optional?: true;
+}
+
 /**
- * The fields a key of `terms` reads that the file cannot supply under `own`,
- * in the order the terms declare them.
+ * The fields a key of `terms` reads that the file cannot supply under `own`:
+ * those a run needs a column for, then the optional ones, each in the order
+ * the terms declare them.
  */
 export function managedMissingFields(
   terms: LinkageTerms,
   own: ManagedOwnColumns,
   header: ManagedInputHeader,
-): Array<LinkageField> {
+): Array<ManagedMissingField> {
   const read = new Set(terms.linkageKeys.flatMap(linkageKeyFieldNames));
-  return unsatisfiedFieldColumns(
+  const needed = unsatisfiedFieldColumns(
     [...header.columns],
     terms,
     own.standardization,
@@ -161,6 +170,22 @@ export function managedMissingFields(
   )
     .map(({ field }) => field)
     .filter(({ name }) => read.has(name));
+  const bound = matchedFieldColumns(
+    managedMetadataOver(own.metadata, header),
+    terms,
+    own.standardization,
+  );
+  return [
+    ...needed.map((field) => ({ field })),
+    ...terms.linkageFields
+      .filter(
+        (field) =>
+          read.has(field.name) &&
+          !bound.has(field.name) &&
+          !needed.includes(field),
+      )
+      .map((field) => ({ field, optional: true as const })),
+  ];
 }
 
 /**
@@ -181,7 +206,8 @@ export function managedMissingFields(
  * A document that declares no `metadata` still declares none where a cleaning
  * entry alone binds each picked column, so its runs keep inferring the file's
  * columns. The record identifier binds only once it is declared as matched on,
- * so a pick of it declares every column of the file.
+ * so a pick of it declares every column of the file, one a kept cleaning entry
+ * reads as matched on.
  */
 export function managedOwnColumnsUnder(
   before: ExchangeSpec,
@@ -196,7 +222,7 @@ export function managedOwnColumnsUnder(
   const { header, picks } = columns;
   const unpicked = ownColumnsWith(before, terms, header, new Map());
   const picked = pickedColumns(
-    managedMissingFields(terms, unpicked, header),
+    managedMissingFields(terms, unpicked, header).map(({ field }) => field),
     header,
     picks,
   );
@@ -233,16 +259,17 @@ function ownColumnsWith(
   picked: ReadonlyMap<string, string>,
 ): ManagedOwnColumns {
   const own = managedMetadataOver(before.metadata, header);
+  const kept = keptCleaning(before, terms);
   const metadata =
     before.metadata === undefined && bindsUndeclared(own, picked)
       ? undefined
       : metadataBinding(
-          before.metadata ?? everyColumnDeclared(own, header),
+          before.metadata ??
+            everyColumnDeclared(own, terms, header, kept ?? []),
           terms,
           header,
           picked,
         );
-  const kept = keptCleaning(before, terms);
   if (kept === undefined) {
     const byType = matchedFieldColumns(metadata ?? own, terms, undefined);
     if ([...picked].every(([field, column]) => byType.get(field) === column))
@@ -344,20 +371,33 @@ function bindsUndeclared(
   );
 }
 
-/** `inferred` with every other column of the file declared unused, in the
- * order a result file holds them. A name the schema refuses is left out. */
+/** `inferred` with every other column of the file declared, in the order a
+ * result file holds them: one that `cleaning` reads as matched on under its
+ * field's type, since a role of unused would unbind it, and any other unused.
+ * None is sent. A name the schema refuses is left out. */
 function everyColumnDeclared(
   inferred: Metadata,
+  terms: LinkageTerms,
   header: ManagedInputHeader,
+  cleaning: Standardization,
 ): Metadata {
+  const typeOfField = new Map(
+    terms.linkageFields.map(({ name, type }) => [name, type]),
+  );
+  const typeOfColumn = new Map(
+    cleaning.map(({ output, input }) => [input, typeOfField.get(output)]),
+  );
   const undeclared = undeclaredColumnNames(header.columns, inferred).filter(
     (name) => name.length <= MAX_NAME_LENGTH,
   );
   return [
     ...inferred,
-    ...inferMetadataForEveryColumn(undeclared, []).map((column) =>
-      applyDisclosure(column, "ignored"),
-    ),
+    ...inferMetadataForEveryColumn(undeclared, []).map((column) => {
+      const type = typeOfColumn.get(column.name);
+      return type === undefined
+        ? applyDisclosure(column, "ignored")
+        : applyDisclosure({ ...column, type }, "match");
+    }),
   ];
 }
 

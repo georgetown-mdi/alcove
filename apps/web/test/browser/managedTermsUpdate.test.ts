@@ -75,6 +75,7 @@ import {
 import {
   CHOOSE_TERMS_INPUT_FILE_LABEL,
   NEW_TERMS_FRAMING,
+  NO_COLUMN_LABEL,
 } from "@recurring/managedTermsReviewModel";
 import { MAKE_TERMS_UPDATE_LABEL } from "@psi/termsUpdateLabels";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
@@ -1086,6 +1087,60 @@ describe("applying a partner's terms update", () => {
         saved.standardization?.find(({ input }) => input === "born"),
       ),
     ).toContain('"inputFormat":"DD/MM/YYYY"');
+  });
+
+  test("a date of birth only a key's condition reads can go without a column, and a column chosen for it can be taken back", async () => {
+    const { linkageTerms } = await decodeTermsUpdate(
+      CLI_TERMS_UPDATE,
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const fieldOfType = (type: string) =>
+      linkageTerms.linkageFields.find((field) => field.type === type)!.name;
+    const dob = fieldOfType("date_of_birth");
+    const directory = await folder(
+      "terms-update-optional-date",
+      "first_name,last_name,ssn,born\nAda,Lovelace,123456781,12/31/1965\n",
+    );
+    const record = await storedAgencyB("inferred", directory);
+    renderSection(record);
+    await checkUpdate(
+      await encodeTermsUpdate(
+        termsUpdateFor(
+          {
+            ...linkageTerms,
+            linkageKeys: [
+              {
+                name: "last name, no date",
+                elements: [{ field: fieldOfType("last_name") }],
+                condition: { missingField: dob },
+              },
+            ],
+          },
+          undefined,
+        ),
+        CLI_TERMS_UPDATE_SECRET,
+      ),
+    );
+    const choice = page.getByRole("combobox", {
+      name: "Date of birth (optional)",
+    });
+    const note = page.getByText(/every record of yours counts as having none/);
+    await expect.element(note).toBeVisible();
+    await expect.element(acceptButton()).toBeVisible();
+    await userEvent.selectOptions(choice, "born");
+    await expect.element(note).not.toBeInTheDocument();
+    await userEvent.selectOptions(choice, NO_COLUMN_LABEL);
+    await expect.element(note).toBeVisible();
+    await expectNoAxeViolations(document.body);
+    await userEvent.selectOptions(choice, "born");
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(
+      saved.standardization?.find(({ output }) => output === dob)?.input,
+    ).toBe("born");
   });
 
   test("the review of the record identifier chosen says what a later file and the result file lose, and not that the file is the wrong one", async () => {

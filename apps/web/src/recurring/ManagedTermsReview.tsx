@@ -18,11 +18,13 @@ import {
   CHOOSE_TERMS_INPUT_FILE_LABEL,
   NEW_TERMS_FRAMING,
   NEW_TERMS_LESS_CERTAIN_REMEDY,
+  NO_COLUMN_LABEL,
   READING_TERMS_INPUT_TEXT,
   TERMS_COLUMNS_HEADING,
   TERMS_COLUMNS_TEXT,
   TERMS_INPUT_FILE_TEXT,
-  termsFieldLabel,
+  termsColumnLabel,
+  termsNoColumnNotes,
   termsNotAcceptableText,
   termsNotRunnableText,
   termsOwnSideNotes,
@@ -65,10 +67,12 @@ export function ManagedTermsReviewBody({
   const { exchangeFile, missing } = decision;
   const { linkageTerms } = exchangeFile;
   const blocked = termsNotAcceptableText(decision);
-  const notes =
-    decision.acceptable && decision.ownSideEffects !== undefined
+  const notes = [
+    ...termsNoColumnNotes(decision),
+    ...(decision.acceptable && decision.ownSideEffects !== undefined
       ? termsOwnSideNotes(decision.ownSideEffects)
-      : [];
+      : []),
+  ];
   const sentKnown = exchangeFile.metadata !== undefined || header !== undefined;
   const wrongFile =
     header !== undefined &&
@@ -91,13 +95,15 @@ export function ManagedTermsReviewBody({
           <legend>{TERMS_COLUMNS_HEADING}</legend>
           <p className={styles.small}>{TERMS_COLUMNS_TEXT}</p>
           <Stack gap="sm" mt="xs">
-            {missing.map(({ field, column }) => (
+            {missing.map(({ field, column, optional }) => (
               <NativeSelect
                 key={field.name}
-                label={termsFieldLabel(field, linkageTerms)}
+                label={termsColumnLabel(field, linkageTerms, optional)}
                 value={column ?? ""}
                 data={[
-                  { value: "", label: CHOOSE_COLUMN_LABEL, disabled: true },
+                  optional
+                    ? { value: "", label: NO_COLUMN_LABEL }
+                    : { value: "", label: CHOOSE_COLUMN_LABEL, disabled: true },
                   ...decision.columnChoices
                     .filter(
                       (name) =>

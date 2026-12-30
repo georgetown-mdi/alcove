@@ -1989,7 +1989,10 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     choose from. None is chosen for you. Choosing one matches on it and does
     not change whether it is sent to your partner. **Accept** is offered once every linkage key
     has the columns it needs. Where your file has no column for a field, add it
-    to the file, or decline and ask your partner for terms without it.
+    to the file, or decline and ask your partner for terms without it. A
+    field marked optional can stay without a column. It is a date of birth that
+    a linkage key uses only to match records that have none, so every record of
+    yours then counts as having none.
   - **Your cleaning steps** follow the change: the steps of a field your partner
     dropped go, and, where the exchange states its cleaning, a new field gets
     the built-in steps, with the date format your file uses. A field that had
@@ -2030,7 +2033,7 @@ change](CLI.md#when-your-partners-terms-change)).
   **Decline** stops the run and leaves the exchange as it was. Your partner's
   run waits for your answer only within its own inactivity bound, so answer
   promptly. The question shows what differs, not the new terms in full. Where
-  the new terms match on something the exchange has no column for, or no run
+  the new terms use something the exchange has no column for, or no run
   could start under them, there is nothing to accept: the question says why, its
   one button is **Stop this run**, and the page keeps your partner's terms as a
   scheduled run does.

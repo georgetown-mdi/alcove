@@ -5,6 +5,10 @@
  */
 
 import {
+  MISSING_FIELD_CONDITION_TYPE_WORDS,
+  admitsMissingFieldConditionType,
+} from "@alcove/linkage-terms/linkageKeyCondition";
+import {
   displayText,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -54,12 +58,15 @@ export const READING_TERMS_INPUT_TEXT = "Reading your input file.";
 export const TERMS_COLUMNS_HEADING = "Choose your column for each of these";
 
 export const TERMS_COLUMNS_TEXT =
-  "The new terms match on these, and your exchange has no column for them. " +
+  "The new terms use these, and your exchange has no column for them. " +
   "Choosing a column matches on it. It does not change whether the column " +
   "is sent to your partner.";
 
 /** The placeholder of a column choice. */
 export const CHOOSE_COLUMN_LABEL = "Choose a column";
+
+/** The choice of no column, for a field that needs none. */
+export const NO_COLUMN_LABEL = "No column";
 
 /** The label of the choice for `field`, among the fields of `terms`: its type,
  * and for a common ID the name the partner gave it, escaped. */
@@ -71,6 +78,39 @@ export function termsFieldLabel(
     fieldLabels(terms.linkageFields).get(field.name) ??
     sanitizeForDisplay(SEMANTIC_TYPE_LABELS[field.type])
   );
+}
+
+/** The label of a column choice, marked where it may be left without one. */
+export function termsColumnLabel(
+  field: LinkageField,
+  terms: LinkageTerms,
+  optional: true | undefined,
+): Displayable {
+  const label = termsFieldLabel(field, terms);
+  return optional ? displayText`${label} (optional)` : label;
+}
+
+/** What follows where a field that only a key's condition reads has no column:
+ * every record then meets the condition. */
+export function termsNoColumnNotes({
+  missing,
+  matchedColumns,
+}: ManagedTermsDecision): Array<string> {
+  return missing.flatMap(({ field: { name, type }, optional }) => {
+    if (
+      !optional ||
+      matchedColumns.has(name) ||
+      !admitsMissingFieldConditionType(type)
+    )
+      return [];
+    const words = MISSING_FIELD_CONDITION_TYPE_WORDS[type];
+    return [
+      `Your exchange reads no ${words} from this file, so every record of ` +
+        "yours counts as having none. A linkage key that matches only where " +
+        "a record has none can then match any of your records. If your file " +
+        `has a ${words}, choose its column above.`,
+    ];
+  });
 }
 
 /** Under which layout a column's dates are read. */
@@ -142,9 +182,14 @@ export function termsNotAcceptableText(
   decision: ManagedTermsDecision,
 ): string | undefined {
   if (decision.acceptable || decision.inputNeeded) return undefined;
-  if (decision.missing.some(({ column }) => column === undefined))
+  const { missing } = decision;
+  if (missing.some(({ column, optional }) => !optional && column === undefined))
     return (
-      "You can accept once every field above has a column. If your file has " +
+      "You can accept once every field above " +
+      (missing.some(({ optional }) => optional)
+        ? "that is not marked optional "
+        : "") +
+      "has a column. If your file has " +
       "none for one of them, add it to the file, or decline and ask your " +
       "partner for terms without it."
     );
@@ -181,9 +226,11 @@ export function termsShortfallText(
         termsFieldLabel(field, terms),
       );
       return (
-        "Your partner's terms differ, as shown below, and match on something " +
+        "Your partner's terms differ, as shown below, and use something " +
         `your exchange has no column for: ${fields.join(", ")}. ${stops}, ` +
-        "where you can choose the column and apply them."
+        (shortfall.optional
+          ? "where you can choose the column, or apply them without one."
+          : "where you can choose the column and apply them.")
       );
     }
     case "dead-keys":

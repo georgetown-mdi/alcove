@@ -93,7 +93,7 @@ export interface ManagedTermsReview {
   /** What to say of the file that could not be used: a chosen one, or, before
    * one is chosen, the folder's where its header is at fault. */
   inputFailure: string | undefined;
-  /** Match `field` on `column`. */
+  /** Match `field` on `column`, or on none where that is empty. */
   pick: (field: string, column: string) => void;
   /** Read the input file again. */
   reread: () => Promise<void>;
@@ -173,7 +173,7 @@ export function useManagedTermsReview(
     pick: (field, column) =>
       setPicks((current) => [
         ...current.filter((pick) => pick.field !== field),
-        { field, column },
+        ...(column === "" ? [] : [{ field, column }]),
       ]),
     reread: async () => {
       await readFolder();

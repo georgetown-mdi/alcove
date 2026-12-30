@@ -40,6 +40,7 @@ import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchang
 
 import {
   termsFieldLabel,
+  termsNoColumnNotes,
   termsNotAcceptableText,
   termsOwnSideNotes,
   termsShortfallText,
@@ -931,6 +932,191 @@ describe("a change that leaves what is matched on alone", () => {
     );
     expect(decision.acceptable).toBe(true);
     expect(decision.exchangeFile).not.toHaveProperty("metadata");
+  });
+});
+
+describe("a date of birth that only a key's condition reads", () => {
+  const BORN: LinkageField = { name: "birth date", type: "date_of_birth" };
+  const COLUMNS = ["first_name", "last_name", "ssn", "born", "notes"];
+  const VALUES = { born: ["12/31/1965", "01/22/1970"] };
+  const without = (
+    dropping(fieldOfType("date_of_birth")) as {
+      partnerTerms: LinkageTerms;
+    }
+  ).partnerTerms;
+  const conditional = (...fields: Array<LinkageField>) => ({
+    scope: "apply" as const,
+    partnerTerms: {
+      ...without,
+      linkageFields: [...without.linkageFields, BORN, ...fields],
+      linkageKeys: [
+        ...without.linkageKeys.filter(({ condition }) => !condition),
+        ...fields.map(({ name }) => ({
+          name: `by ${name}`,
+          elements: [{ field: name }],
+        })),
+        {
+          name: "last name, no date",
+          elements: [{ field: fieldOfType("last_name") }],
+          condition: { missingField: BORN.name },
+        },
+      ],
+    },
+  });
+  const row = { ...ROW, born: "12/31/1965" };
+
+  test("is offered a column and can go without one, and the review says what follows", () => {
+    const decision = decideManagedTermsChange(
+      recordHolding({}),
+      conditional(),
+      over(COLUMNS, [], VALUES),
+    );
+    expect(decision.missing).toEqual([{ field: BORN, optional: true }]);
+    expect(decision.columnChoices).toContain("born");
+    expect(decision.acceptable).toBe(true);
+    expect(termsNotAcceptableText(decision)).toBeUndefined();
+    expect(termsNoColumnNotes(decision)).toEqual([
+      "Your exchange reads no date of birth from this file, so every record of yours counts as having none. A linkage key that matches only where a record has none can then match any of your records. If your file has a date of birth, choose its column above.",
+    ]);
+    expect(() =>
+      prepareManagedRerunExchange(decision.exchangeFile, [row], COLUMNS),
+    ).not.toThrow();
+  });
+
+  test.each([
+    ["inferred", {}],
+    ["declared", { metadata: inferMetadata(COLUMNS, []) }],
+  ])("is read from the column chosen, with %s columns", (_name, own) => {
+    const decision = decideManagedTermsChange(
+      recordHolding(own),
+      conditional(),
+      over(COLUMNS, [{ field: BORN.name, column: "born" }], VALUES),
+    );
+    expect(decision.missing).toEqual([
+      { field: BORN, optional: true, column: "born" },
+    ]);
+    expect(decision.acceptable).toBe(true);
+    expect(decision.matchedColumns.get(BORN.name)).toBe("born");
+    expect(termsNoColumnNotes(decision)).toEqual([]);
+    const { metadata } = prepareManagedRerunExchange(
+      decision.exchangeFile,
+      [row],
+      COLUMNS,
+    );
+    expect(disclosedColumnNames(metadata)).toEqual([]);
+  });
+
+  test("does not stand in for a field that needs a column", () => {
+    const decision = decideManagedTermsChange(
+      recordHolding({}),
+      conditional(PHONE),
+      over(COLUMNS, [{ field: BORN.name, column: "born" }], VALUES),
+    );
+    expect(decision.missing).toEqual([
+      { field: PHONE },
+      { field: BORN, optional: true, column: "born" },
+    ]);
+    expect(decision.acceptable).toBe(false);
+    expect(termsNotAcceptableText(decision)).toMatch(
+      /every field above that is not marked optional has a column/,
+    );
+  });
+
+  test("is asked for once with a date of birth a key matches on, as needing a column", () => {
+    const matched: LinkageField = { name: "dob", type: "date_of_birth" };
+    const decided = (picks: ManagedTermsColumns["picks"]) =>
+      decideManagedTermsChange(
+        recordHolding({}),
+        conditional(matched),
+        over(COLUMNS, picks, VALUES),
+      );
+    expect(decided([]).missing).toEqual([{ field: matched }]);
+    expect(decided([]).acceptable).toBe(false);
+    const { acceptable, matchedColumns } = decided([
+      { field: matched.name, column: "born" },
+    ]);
+    expect(acceptable).toBe(true);
+    expect(matchedColumns.get(matched.name)).toBe("born");
+    expect(matchedColumns.get(BORN.name)).toBe("born");
+  });
+
+  test("sends a run in progress to the page, which offers the column, unless the file has one", () => {
+    const shortfall = managedTermsShortfall(
+      recordHolding({}),
+      conditional(),
+      over(COLUMNS).header,
+    );
+    expect(shortfall).toEqual({
+      kind: "columns",
+      missing: [BORN],
+      optional: true,
+    });
+    expect(termsShortfallText(shortfall!, conditional().partnerTerms)).toMatch(
+      /choose the column, or apply them without one/,
+    );
+    expect(
+      managedTermsShortfall(
+        recordHolding({}),
+        conditional(),
+        over([...COLUMNS, "dob"]).header,
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("the record identifier chosen after another column was", () => {
+  const COLUMNS = ["id", ...FILE_COLUMNS];
+  const MEMBER: LinkageField = { name: "member number", type: "common_id" };
+  const row = { ...ROW, id: "7" };
+  const both = adding(PHONE, MEMBER);
+  const earlier = () =>
+    decideManagedTermsChange(
+      recordHolding({ includeOwnColumns: "all" }),
+      adding(PHONE),
+      over(COLUMNS, [{ field: PHONE.name, column: "daytime" }]),
+    ).exchangeFile;
+
+  test("leaves that column matched on, and starts and stops sending none", () => {
+    const before = earlier();
+    expect(before).not.toHaveProperty("metadata");
+    const { acceptable, exchangeFile, matchedColumns } =
+      decideManagedTermsChange(
+        { ...recordHolding(), exchangeFile: before },
+        both,
+        over(COLUMNS, [{ field: MEMBER.name, column: "id" }]),
+      );
+    expect(acceptable).toBe(true);
+    expect(matchedColumns.get(PHONE.name)).toBe("daytime");
+    expect(matchedColumns.get(MEMBER.name)).toBe("id");
+    expect(exchangeFile.metadata).toContainEqual({
+      name: "daytime",
+      type: "phone_number",
+      role: "linkage",
+      isPayload: false,
+    });
+    expect(exchangeFile.metadata).toContainEqual(
+      expect.objectContaining({ name: "evening", role: "ignored" }),
+    );
+    const sentUnder = (document: ExchangeSpec) =>
+      disclosedColumnNames(
+        prepareManagedRerunExchange(document, [row], COLUMNS).metadata,
+      );
+    expect(sentUnder(exchangeFile)).toEqual(sentUnder(before));
+    expect(sentUnder(exchangeFile)).toEqual([]);
+    expect(exchangeFile.linkageTerms.payload).toEqual(
+      before.linkageTerms.payload,
+    );
+  });
+
+  test("leaves a new field of that column's type to be chosen for", () => {
+    const second: LinkageField = { name: "second phone", type: "phone_number" };
+    const decision = decideManagedTermsChange(
+      { ...recordHolding(), exchangeFile: earlier() },
+      adding(PHONE, MEMBER, second),
+      over(COLUMNS, [{ field: MEMBER.name, column: "id" }]),
+    );
+    expect(decision.missing).toContainEqual({ field: second });
+    expect(decision.acceptable).toBe(false);
   });
 });
 

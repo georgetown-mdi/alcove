@@ -198,12 +198,12 @@ export const TERMS_CHANGE_UNATTENDED_REASON =
   "ask you about them, so it stopped before any linkage key or payload was " +
   "sent; open this exchange to apply or decline theirs";
 
-/** Why a run did not take on its partner's terms: this exchange could not run
- * under them as it stands ({@link ManagedTermsShortfall}). */
+/** Why a run did not take on its partner's terms: they are answered on the
+ * exchange's page ({@link ManagedTermsShortfall}). */
 export const TERMS_CHANGE_NOT_SUPPLIED_REASON =
-  "this exchange cannot run under your partner's linkage terms as it stands, " +
-  "so the run stopped before any linkage key or payload was sent; open this " +
-  "exchange to see what theirs need";
+  "your partner's linkage terms cannot be accepted during a run, so the run " +
+  "stopped before any linkage key or payload was sent; open this exchange to " +
+  "see what theirs need";
 
 /** What an unattended refusal adds when the change could not be kept for the
  * next visit. */
@@ -254,10 +254,11 @@ export interface ManagedTermsRunInput {
  * stored exchange holds the partner's terms.
  *
  * Attended, a change this run stops for is weighed over `inputOf`, the run's
- * own input. Where the exchange cannot run under it, `decideTermsChange` is
- * told the reason, and the change is kept and refused whatever the answer: the
- * exchange's page is where a column is chosen for it. Where it can, the
- * take-on writes this party's columns and cleaning over the same header.
+ * own input. Where that leaves a {@link ManagedTermsShortfall},
+ * `decideTermsChange` is told it, and the change is kept and refused whatever
+ * the answer: the exchange's page is where a column is chosen for it.
+ * Otherwise the take-on writes this party's columns and cleaning over the same
+ * header.
  *
  * The take-on compares the stored terms with `expected`
  * ({@link ManagedRunRecordExpectation}): a terms write the operator made
