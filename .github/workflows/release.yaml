@@ -2027,29 +2027,28 @@ jobs:
           DEPLOYMENT_URL: ${{ needs.pages.outputs.demoUrl }}
         run: node scripts/check-served-security-txt.mjs
 
-  # As in pages_deploy.yaml: every file the site's pages name, asked for at
-  # production's public name. It publishes nothing, and no job here waits on it.
-  check-served-assets:
-    name: Check the files the site's pages name
+  # As in pages_deploy.yaml: starts the check of the files the deployed pages
+  # name. No job here waits on this one.
+  start-served-assets-check:
+    name: Start the check of the files the site's pages name
     needs: pages
-    if: ${{ needs.pages.outputs.uploaded == 'true' }}
+    if: ${{ !cancelled() && needs.pages.outputs.siteUrl != '' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
-      contents: read
+      actions: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-      - name: Check the site
+      - name: Start the check
         env:
-          DEPLOYMENT_URL: ${{ needs.pages.outputs.siteUrl }}
-          PUBLIC_URL: https://psi.alcoveproject.org
-        run: node scripts/check-served-assets.mjs
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SITE_URL: ${{ needs.pages.outputs.siteUrl }}
+          DEMO_URL: ${{ needs.pages.outputs.demoOutcome == 'success' && needs.pages.outputs.demoUrl || '' }}
+        run: |
+          if ! gh workflow run served_assets_check.yaml --ref "${GITHUB_REF_NAME}" \
+            -f commit="${GITHUB_SHA}" -f site_url="${SITE_URL}" -f demo_url="${DEMO_URL}"; then
+            echo "::warning::GitHub did not start the check of the deployed web app, so the files its pages name were not checked. Re-run this job to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
+          fi
 
   # The release's image builds on the same matrix, on Ubuntu 26.04. A dispatch
   # can come from any branch, so this job holds no write permission by design.

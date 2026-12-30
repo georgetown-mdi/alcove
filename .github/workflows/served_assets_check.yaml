@@ -1,0 +1,67 @@
+name: Check the Deployed Web App
+run-name: Check the web app deployed from ${{ github.ref_name }} at ${{ inputs.commit }}
+
+# Asks for every file the pages of a deployed web app name, on the site and on
+# the demo site. pages_deploy.yaml and release.yaml start it after an upload.
+#
+# A workflow of its own because the relay host updates itself only from a
+# commit of main whose push-triggered workflow runs all succeeded
+# (infra/host-pull/README.md). A dispatched run is not a push run, so a failed
+# check here shows as a failed run and does not stop that update.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "The deployed commit"
+        required: true
+        type: string
+      site_url:
+        description: "The site's deployment address, https://<hash>.<project>.pages.dev"
+        required: true
+        type: string
+      demo_url:
+        description: "The demo site's deployment address, empty when it was not deployed"
+        type: string
+
+# One check at a time for production, which main and a release tag both deploy,
+# and one for staging. A newer deploy replaces the files an older check asks
+# for, so its check cancels one still running. When the newer deploy's demo
+# upload failed, the cancelled check of the demo site is not repeated.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name == 'staging' && 'staging' || 'production' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The files are asked for at the name people open, since Cloudflare's cache
+  # is in front of that name alone. A staging deploy of the demo site has no
+  # such name, so its files are asked for at the deployment's own address.
+  check-served-assets:
+    name: Check the files the site's pages name
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      # The deployed commit, since the script reads the list of pages and the
+      # names it looks for from the source the site was built from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      # The script is dependency-free, so a plain pinned Node suffices.
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Check the site
+        env:
+          DEPLOYMENT_URL: ${{ inputs.site_url }}
+          PUBLIC_URL: ${{ github.ref_name == 'staging' && 'https://staging.alcoveproject.org' || 'https://psi.alcoveproject.org' }}
+        run: node scripts/check-served-assets.mjs
+      - name: Check the demo site
+        if: ${{ !cancelled() && inputs.demo_url != '' }}
+        env:
+          DEPLOYMENT_URL: ${{ inputs.demo_url }}
+          PUBLIC_URL: ${{ github.ref_name == 'staging' && inputs.demo_url || 'https://demo.alcoveproject.org' }}
+        run: node scripts/check-served-assets.mjs

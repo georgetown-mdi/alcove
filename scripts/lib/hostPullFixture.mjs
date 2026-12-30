@@ -478,9 +478,12 @@ export const GREEN = [
   workflowRun("Deploy to Cloudflare Pages"),
 ];
 
+/** The `name:` of served_assets_check.yaml. */
+export const SITE_CHECK = "Check the Deployed Web App";
+
 /**
- * Runs that do not gate: a failed nightly, one in progress, Dependabot's, and
- * a failure on another commit.
+ * Runs that do not gate: a failed nightly, one in progress, Dependabot's, a
+ * failed check of the deployed web app's files, and a failure on another commit.
  */
 export const NOT_GATING = [
   workflowRun("Nightly Platform Tests", {
@@ -495,6 +498,10 @@ export const NOT_GATING = [
   workflowRun("npm_and_yarn in /. - Update", {
     event: "dynamic",
     head_branch: "staging",
+    conclusion: "failure",
+  }),
+  workflowRun(SITE_CHECK, {
+    event: "workflow_dispatch",
     conclusion: "failure",
   }),
   workflowRun("CI on another commit", {

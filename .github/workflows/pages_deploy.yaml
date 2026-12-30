@@ -462,28 +462,28 @@ jobs:
           DEPLOYMENT_URL: ${{ needs.deploy.outputs.demoUrl }}
         run: node scripts/check-served-security-txt.mjs
 
-  # Asks for every file the site's pages name, in a job of its own so that its
-  # result hides no other check's. The files are asked for at the name people
-  # open, since Cloudflare's cache is in front of that name alone.
-  # The script asks again for a few minutes while a new file answers 404, so
-  # this job's limit is longer than the one above.
-  check-served-assets:
-    name: Check the files the site's pages name
+  # Starts served_assets_check.yaml, which asks for every file the deployed
+  # pages name, wherever the site was uploaded, also when the demo site's upload
+  # failed. That check is not a job here, and a refused start is a warning,
+  # because a failed job of this run holds the relay host's daily update
+  # (infra/host-pull/README.md). Runs no repository code.
+  start-served-assets-check:
+    name: Start the check of the files the site's pages name
     needs: deploy
-    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    if: ${{ !cancelled() && needs.deploy.outputs.siteUrl != '' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      actions: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The script is dependency-free, so a plain pinned Node suffices.
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-      - name: Check the site
+      - name: Start the check
         env:
-          DEPLOYMENT_URL: ${{ needs.deploy.outputs.siteUrl }}
-          PUBLIC_URL: ${{ github.ref == 'refs/heads/main' && 'https://psi.alcoveproject.org' || 'https://staging.alcoveproject.org' }}
-        run: node scripts/check-served-assets.mjs
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SITE_URL: ${{ needs.deploy.outputs.siteUrl }}
+          DEMO_URL: ${{ needs.deploy.outputs.demoOutcome == 'success' && needs.deploy.outputs.demoUrl || '' }}
+        run: |
+          if ! gh workflow run served_assets_check.yaml --ref "${GITHUB_REF_NAME}" \
+            -f commit="${GITHUB_SHA}" -f site_url="${SITE_URL}" -f demo_url="${DEMO_URL}"; then
+            echo "::warning::GitHub did not start the check of the deployed web app, so the files its pages name were not checked. Re-run this job to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
+          fi

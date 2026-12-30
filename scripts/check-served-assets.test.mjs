@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,11 +6,13 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   checkServedAssets,
+  deploymentOrigin,
   httpsOrigin,
   namedFilePaths,
 } from "./check-served-assets.mjs";
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 import { onDemandFilesMetaContent } from "../apps/web/src/utils/onDemandFiles.ts";
+import { DEMO_SITE_ORIGIN } from "../packages/exchange-file/src/demoSiteLink.ts";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -259,32 +262,148 @@ describe("httpsOrigin", () => {
   });
 });
 
-describe.each([
-  { workflow: "pages_deploy.yaml", deployJob: "deploy" },
-  { workflow: "release.yaml", deployJob: "pages" },
-])("the check in $workflow", ({ workflow, deployJob }) => {
-  const { jobs } = workflowDocument(REPO_ROOT, `${WORKFLOW_DIR}/${workflow}`);
-  const id = "check-served-assets";
+describe("deploymentOrigin", () => {
+  it.each([
+    "https://0123abcd.alcove-link.pages.dev",
+    "https://0123abcd.alcove-demo.pages.dev",
+  ])("gives %s", (url) => expect(deploymentOrigin(url)).toBe(url));
 
-  it("runs on the site's upload, whenever the security.txt check runs", () => {
-    const securityTxt = jobs["check-security-txt"];
-    expect(jobs[id].needs).toBe(deployJob);
-    expect(jobs[id].needs).toEqual(securityTxt.needs);
-    expect(jobs[id].if).toBe(securityTxt.if);
-    expect(jobs[id].permissions).toEqual(securityTxt.permissions);
-    expect(jobs[id]["continue-on-error"]).toBeUndefined();
-    const step = jobs[id].steps.find(
-      ({ run }) => run === "node scripts/check-served-assets.mjs",
-    );
-    expect(step.env.DEPLOYMENT_URL).toBe(
-      `\${{ needs.${deployJob}.outputs.siteUrl }}`,
+  it.each([
+    "http://0123abcd.alcove-link.pages.dev",
+    "https://0123abcd.elsewhere.pages.dev",
+    "https://0123abcd.alcove-link.pages.dev.elsewhere.example",
+    "https://0123abcd.alcove-link.pages.dev:8443",
+    "",
+  ])("refuses %j", (url) => {
+    expect(() => deploymentOrigin(url)).toThrow(/^DEPLOYMENT_URL is not/);
+  });
+});
+
+describe("served_assets_check.yaml", () => {
+  const { on, concurrency, jobs, permissions } = workflowDocument(
+    REPO_ROOT,
+    `${WORKFLOW_DIR}/served_assets_check.yaml`,
+  );
+  const job = jobs["check-served-assets"];
+  const checks = job.steps.filter(
+    ({ run }) => run === "node scripts/check-served-assets.mjs",
+  );
+
+  it("runs the deployed commit's script, reading the repository alone", () => {
+    expect(permissions).toEqual({ contents: "read" });
+    expect(job.permissions).toBeUndefined();
+    expect(job.steps[0].with).toEqual({
+      ref: "${{ inputs.commit }}",
+      "persist-credentials": false,
+    });
+    expect(JSON.stringify(job.steps.map(({ run }) => run))).not.toContain(
+      "${{",
     );
   });
 
-  it("has no job that waits on the check", () => {
-    const waiting = Object.keys(jobs).filter((job) =>
-      [jobs[job].needs ?? []].flat().includes(id),
-    );
-    expect(waiting).toEqual([]);
+  it("checks the site, and the demo site where one was deployed, at the public names", () => {
+    expect(checks.map((step) => [step.if, step.env])).toEqual([
+      [
+        undefined,
+        {
+          DEPLOYMENT_URL: "${{ inputs.site_url }}",
+          PUBLIC_URL:
+            "${{ github.ref_name == 'staging' && 'https://staging.alcoveproject.org' || 'https://psi.alcoveproject.org' }}",
+        },
+      ],
+      [
+        "${{ !cancelled() && inputs.demo_url != '' }}",
+        {
+          DEPLOYMENT_URL: "${{ inputs.demo_url }}",
+          PUBLIC_URL: `\${{ github.ref_name == 'staging' && inputs.demo_url || '${DEMO_SITE_ORIGIN}' }}`,
+        },
+      ],
+    ]);
+  });
+
+  it("replaces an older check of the same site alone, and hides no failure", () => {
+    expect(concurrency).toEqual({
+      group:
+        "${{ github.workflow }}-${{ github.ref_name == 'staging' && 'staging' || 'production' }}",
+      "cancel-in-progress": true,
+    });
+    for (const part of [job, ...job.steps]) {
+      expect(part["continue-on-error"]).toBeUndefined();
+    }
+  });
+
+  describe.each([
+    { workflow: "pages_deploy.yaml", deployJob: "deploy" },
+    { workflow: "release.yaml", deployJob: "pages" },
+  ])("started by $workflow", ({ workflow, deployJob }) => {
+    const deploying = workflowDocument(
+      REPO_ROOT,
+      `${WORKFLOW_DIR}/${workflow}`,
+    ).jobs;
+    const start = deploying["start-served-assets-check"];
+    const outputs = `needs.${deployJob}.outputs`;
+
+    it("wherever the site was uploaded, from a job that runs no repository code", () => {
+      expect(start.needs).toBe(deployJob);
+      expect(start.if).toBe(`\${{ !cancelled() && ${outputs}.siteUrl != '' }}`);
+      expect(start.permissions).toEqual({ actions: "write" });
+      expect(start.steps).toHaveLength(1);
+      expect(start.steps[0].env).toMatchObject({
+        SITE_URL: `\${{ ${outputs}.siteUrl }}`,
+        DEMO_URL: `\${{ ${outputs}.demoOutcome == 'success' && ${outputs}.demoUrl || '' }}`,
+      });
+      const waiting = Object.values(deploying).filter(({ needs }) =>
+        [needs].flat().includes("start-served-assets-check"),
+      );
+      expect(waiting).toEqual([]);
+    });
+
+    // gh is a function that prints its arguments. Whether GitHub starts the
+    // run for this token, only a deploy shows.
+    const run = (exitCode) =>
+      spawnSync(
+        "bash",
+        [
+          "-ec",
+          `gh() { printf '%s\\n' "$@"; return ${exitCode}; }\n${start.steps[0].run}`,
+        ],
+        {
+          encoding: "utf8",
+          env: {
+            GITHUB_REF_NAME: "staging",
+            GITHUB_SHA: "c0",
+            SITE_URL: "https://a.example",
+            DEMO_URL: "",
+          },
+        },
+      );
+
+    it("with the commit and the addresses, as the inputs it declares", () => {
+      const { status, stdout } = run(0);
+      expect(status).toBe(0);
+      const args = stdout.trimEnd().split("\n");
+      expect(args.slice(0, 5)).toEqual([
+        "workflow",
+        "run",
+        "served_assets_check.yaml",
+        "--ref",
+        "staging",
+      ]);
+      const inputs = args.slice(5).filter((arg) => arg !== "-f");
+      expect(inputs).toEqual([
+        "commit=c0",
+        "site_url=https://a.example",
+        "demo_url=",
+      ]);
+      expect(inputs.map((input) => input.split("=")[0])).toEqual(
+        Object.keys(on.workflow_dispatch.inputs),
+      );
+    });
+
+    it("or, when GitHub refuses, leaves a warning and a passing job", () => {
+      const { status, stdout } = run(1);
+      expect(status).toBe(0);
+      expect(stdout).toMatch(/^::warning::.* were not checked\. /m);
+    });
   });
 });

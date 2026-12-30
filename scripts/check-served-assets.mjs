@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Asks a deployed web app for every file its pages name, and fails, naming the
 // address, on one that is missing, answers with a page, or has the wrong type.
-// Run by pages_deploy.yaml on the staging and production sites and by
-// release.yaml on the production site, after each upload of one. The demo
-// site's uploads are not checked.
+// Run by served_assets_check.yaml on the site and on the demo site, after each
+// upload of them by pages_deploy.yaml or release.yaml.
 //
 // The pages are read at DEPLOYMENT_URL, the deployment the upload made, so the
 // files are that build's. The files are asked for at PUBLIC_URL, the name
-// people open, because Cloudflare's cache is in front of that name alone.
+// people open, because Cloudflare's cache is in front of that name alone. A
+// staging deploy of the demo site has no such name, and gives its deployment's
+// address as both.
 //
 // The pages of one build name every file under its /assets/ between them: the
 // tags name what a route loads at once, and a <meta> lists the rest
@@ -21,14 +22,18 @@ import { fileURLToPath } from "node:url";
 import { ON_DEMAND_FILES_META_NAME } from "../apps/web/src/utils/onDemandFiles.ts";
 import { serviceWorkerStringArray } from "../apps/web/hosted/serviceWorkerSource.ts";
 
-// Arbitrary working values. The workflow job's own limit is above the longest
-// run they allow.
+// Arbitrary working values. The workflow job, which runs this twice, has a
+// limit above the longest two runs they allow for pages naming 100 files.
 const WAIT_MS = 10_000;
 const LIMIT_MS = 4 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const REQUESTS_AT_ONCE = 8;
 
 const HTML = "text/html";
+
+/** The hosts Cloudflare Pages serves a deployment of the site or of the demo
+ * site at (infra/hosted/README.md). */
+const DEPLOYMENT_HOST = /^[a-z0-9-]+\.(alcove-link|alcove-demo)\.pages\.dev$/;
 
 /** The content types a file with each extension may have. A file with another
  * extension is checked only for not being a page. */
@@ -59,6 +64,20 @@ export function httpsOrigin(name, value) {
     throw new Error(`${name} is not https: ${url.href}`);
   }
   return url.origin;
+}
+
+/**
+ * The origin of a deployment, or throws when it is not one of the web app's.
+ * @param {string | undefined} value
+ */
+export function deploymentOrigin(value) {
+  const origin = httpsOrigin("DEPLOYMENT_URL", value);
+  if (!DEPLOYMENT_HOST.test(new URL(origin).host)) {
+    throw new Error(
+      `DEPLOYMENT_URL is not a deployment of the site or the demo site: ${origin}`,
+    );
+  }
+  return origin;
 }
 
 const attribute = (tag, name) =>
@@ -260,14 +279,14 @@ export async function checkServedAssets({
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const publicOrigin = httpsOrigin("PUBLIC_URL", process.env.PUBLIC_URL);
   const { files, problems } = await checkServedAssets({
-    deploymentOrigin: httpsOrigin("DEPLOYMENT_URL", process.env.DEPLOYMENT_URL),
+    deploymentOrigin: deploymentOrigin(process.env.DEPLOYMENT_URL),
     publicOrigin,
     pages: serviceWorkerStringArray("SHELL_ROUTES"),
   });
   if (problems.length > 0) {
     for (const problem of problems) console.error(problem);
     console.error(
-      "The site may show blank pages, and nothing was rolled back. Open it, then re-run this job to check again. A re-run counts only while this is the site's latest deploy; after a newer one, look at that deploy's run instead. If a file still answers with a page, clear Cloudflare's cache for its address.",
+      "The site may show blank pages, and nothing was rolled back. Open it, then re-run this job to check again. A re-run counts only while this is the site's latest deploy; after a newer one, look at that deploy's check instead. If a file still answers with a page, clear Cloudflare's cache for its address.",
     );
     process.exit(1);
   }
