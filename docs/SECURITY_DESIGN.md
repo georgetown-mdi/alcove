@@ -14,7 +14,7 @@ This is the security overview for security teams and compliance officers. It cov
 
 ## Start here
 
-This section covers what Alcove does, what it protects and from whom, and what stays with the deploying agency. The regulatory framings -- the NIST SP 800-53 control mapping, the FIPS 140 position, and the sector-specific readings -- are in [COMPLIANCE.md](COMPLIANCE.md), which also answers a reviewer's usual questions in [one table](COMPLIANCE.md#where-a-reviewers-usual-questions-are-answered).
+This section covers what Alcove does, what it protects and from whom, and what stays with the deploying agency. The regulatory framings are on three pages: the NIST SP 800-53 control mapping in [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md#nist-sp-800-53), the FIPS 140 position in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#fips-140), and the sector-specific readings in [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md#sector-specific-framings). [COMPLIANCE.md](COMPLIANCE.md) answers a reviewer's usual questions in [one table](COMPLIANCE.md#where-a-reviewers-usual-questions-are-answered).
 
 ### What Alcove does
 
@@ -58,7 +58,7 @@ Everything around the exchange: at-rest confidentiality, the environment it runs
 
 [Overview](#overview) and [Private set intersection](#private-set-intersection) give the four layers and the primitive. [Threat model](#threat-model) covers who is assumed to do what and the trust boundaries. [Authentication](#authentication) and [Key file security](#key-file-security) cover the secret's lifecycle. [Channel security](#channel-security) covers the application-layer encryption. The browser's at-rest model, receipt signing, canonical encoding, and data handling follow.
 
-Elsewhere: the PSI algorithms in [PROTOCOL.md](spec/PROTOCOL.md) and the wire-level key exchange in [KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md); every cryptographic primitive in one table, with its library, FIPS position, quantum exposure, and pinning check, in [COMPLIANCE.md](COMPLIANCE.md#cryptographic-algorithm-inventory); the channel-security constructions in [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md#contents); the display escape and redaction in [DISPLAY_ESCAPE.md](spec/DISPLAY_ESCAPE.md) and [DISPLAY_REDACTION.md](spec/DISPLAY_REDACTION.md); the parsed-input and transform bounds in [PARSED_INPUT_BOUNDS.md](spec/PARSED_INPUT_BOUNDS.md), [TRANSFORM_REGEX_DIALECT.md](spec/TRANSFORM_REGEX_DIALECT.md), and [TRANSFORM_PARAMETER_BOUNDS.md](spec/TRANSFORM_PARAMETER_BOUNDS.md); the network channels in [COMMUNICATION.md](COMMUNICATION.md); CLI authentication configuration in [CLI.md](CLI.md).
+Elsewhere: the PSI algorithms in [PROTOCOL.md](spec/PROTOCOL.md) and the wire-level key exchange in [KEY_EXCHANGE.md](spec/KEY_EXCHANGE.md); every cryptographic primitive in one table, with its library, FIPS position, quantum exposure, and pinning check, in [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md#cryptographic-algorithm-inventory); the channel-security constructions in [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md#contents); the display escape and redaction in [DISPLAY_ESCAPE.md](spec/DISPLAY_ESCAPE.md) and [DISPLAY_REDACTION.md](spec/DISPLAY_REDACTION.md); the parsed-input and transform bounds in [PARSED_INPUT_BOUNDS.md](spec/PARSED_INPUT_BOUNDS.md), [TRANSFORM_REGEX_DIALECT.md](spec/TRANSFORM_REGEX_DIALECT.md), and [TRANSFORM_PARAMETER_BOUNDS.md](spec/TRANSFORM_PARAMETER_BOUNDS.md); the network channels in [COMMUNICATION.md](COMMUNICATION.md); CLI authentication configuration in [CLI.md](CLI.md).
 
 ## Overview
 
@@ -80,7 +80,7 @@ Private set intersection (PSI) lets two parties compute the records they have in
 
 It uses a layered, order-independent ("commutative") encryption. Each party holds an ephemeral key, generated for the exchange and never shared. Each side encrypts its own linkage keys under its own key, and the protocol applies the other party's key as a second layer. Two values that started equal stay equal once both keys are applied, so the parties recognize shared records by comparing encrypted forms alone. Neither side can strip the other's key to recover a plaintext value, and records outside the intersection are never revealed.
 
-Alcove uses a modified build of OpenMined's [PSI](https://github.com/OpenMined/PSI) that masks on the P-384 curve, mapping each value to a point by the RFC 9380 hash to the curve. Its curve arithmetic and the randomness behind the ephemeral keys come from BoringSSL, linked statically into both the WebAssembly module the browser runs and the native addon the CLI prefers, so no OpenSSL provider a deployment configures serves it ([FIPS 140](COMPLIANCE.md#fips-140)). No outside cryptographer has reviewed the masking. Its review so far is the project's own: code and security review of each engine change, and the maintainer's approval. A cardinality-only variant, PSI-C, reports the size of the overlap and no identifier ([Count-only exchanges](#count-only-exchanges)).
+Alcove uses a modified build of OpenMined's [PSI](https://github.com/OpenMined/PSI) that masks on the P-384 curve, mapping each value to a point by the RFC 9380 hash to the curve. Its curve arithmetic and the randomness behind the ephemeral keys come from BoringSSL, linked statically into both the WebAssembly module the browser runs and the native addon the CLI prefers, so no OpenSSL provider a deployment configures serves it ([FIPS 140](COMPLIANCE_CRYPTOGRAPHY.md#fips-140)). No outside cryptographer has reviewed the masking. Its review so far is the project's own: code and security review of each engine change, and the maintainer's approval. A cardinality-only variant, PSI-C, reports the size of the overlap and no identifier ([Count-only exchanges](#count-only-exchanges)).
 
 Two properties of the primitive are not hidden:
 
@@ -327,7 +327,7 @@ The wrap begins once the key exchange has produced the session key. Three kinds 
 - **The rendezvous hello and joining files**, written before the key exchange, which hold the two bilateral mode flags.
 - **The abort marker** a party whose run failed or was stopped leaves for its partner, which holds a version marker and one token derived from the session key.
 
-[COMPLIANCE.md, SC-8](COMPLIANCE.md#sc-8-what-the-wrap-covers), states the exceptions in the form an assessor asks for.
+[COMPLIANCE_CONTROLS.md, SC-8](COMPLIANCE_CONTROLS.md#sc-8-what-the-wrap-covers), states the exceptions in the form an assessor asks for.
 
 The file-sync channels are also hardened against a hostile server admin. Each bound is specified with its constant values in [TRANSPORT_BOUNDS.md](spec/TRANSPORT_BOUNDS.md), [TRANSPORT_LIVENESS.md](spec/TRANSPORT_LIVENESS.md), [SFTP_CONNECTION.md](spec/SFTP_CONNECTION.md#sftp-fatal-packet-crash-safety), and [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md).
 
@@ -551,7 +551,7 @@ Alcove uses the identifying fields to compute the intersection, and by default d
 
 ## Regulatory compliance
 
-The [NIST SP 800-53 Rev. 5](https://doi.org/10.6028/NIST.SP.800-53r5) control mapping and Section 508 accessibility status are documented in [COMPLIANCE.md](COMPLIANCE.md).
+The [NIST SP 800-53 Rev. 5](https://doi.org/10.6028/NIST.SP.800-53r5) control mapping is in [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md#nist-sp-800-53), and the Section 508 accessibility status is in [COMPLIANCE.md](COMPLIANCE.md#section-508-and-accessibility).
 
 ## See also
 
@@ -578,4 +578,5 @@ The spec-tier counterparts that specify how these controls are built:
 - [SERVER_JOB_HANDOFF.md](spec/SERVER_JOB_HANDOFF.md) - the console's recurring-run hand-off, partner accept kit, image report, and signing key
 - [MANAGED_EXCHANGE.md](MANAGED_EXCHANGE.md) and [MANAGED_EXCHANGE_RECORD.md](spec/MANAGED_EXCHANGE_RECORD.md) - the managed exchange lifecycle and its persisted record
 - [MANAGED_EXCHANGE_CUSTODY.md](spec/MANAGED_EXCHANGE_CUSTODY.md) - the custody of a managed exchange's secret, its export artifact, and the reconciling of an import
-- [COMPLIANCE.md](COMPLIANCE.md) - the NIST SP 800-53 control mapping and Section 508 status
+- [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md) - the NIST SP 800-53 control mapping
+- [COMPLIANCE.md](COMPLIANCE.md) - a reviewer's usual questions and the Section 508 status

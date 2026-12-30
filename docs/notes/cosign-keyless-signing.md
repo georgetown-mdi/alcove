@@ -10,7 +10,7 @@ Cosign key, what was weighed against it, the evidence the decision rests on, and
 what it does not settle. The verification commands a partner runs, and the
 release procedure around them, are in
 [RELEASES.md](../RELEASES.md#verifying-a-release); the framing for an agency
-assessment is in [COMPLIANCE.md](../COMPLIANCE.md#release-integrity). See
+assessment is in [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#release-integrity). See
 [docs/notes/README.md](README.md)._
 
 ## The decision
@@ -436,4 +436,4 @@ say about it. An assessment will ask about one consequence: the SSH tag
 signature is the only signature in a release that rests on a key a person
 holds. Every other claim over a release artifact rests on the release
 workflow's identity and on this repository's Actions configuration --
-which [COMPLIANCE.md](../COMPLIANCE.md#release-integrity) states as a limit.
+which [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#release-integrity) states as a limit.

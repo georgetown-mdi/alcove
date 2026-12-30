@@ -320,7 +320,7 @@ The recurring exchange's receipt setting is in 4b rather than 3: offering it bef
 ## Not decided here
 
 - **What the FIPS claim says about a browser-signed receipt.**
-  Stage 3b stated it in [COMPLIANCE.md](../COMPLIANCE.md#where-an-unqualified-claim-fails), under the web application, from [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md#what-a-scoped-fips-claim-may-and-may-not-say-about-receipt-signing), which already says the browser build has no module beneath it.
+  Stage 3b stated it in [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#where-an-unqualified-claim-fails), under the web application, from [receipt-signing-fips-boundary.md](receipt-signing-fips-boundary.md#what-a-scoped-fips-claim-may-and-may-not-say-about-receipt-signing), which already says the browser build has no module beneath it.
 
 ## See also
 

@@ -235,7 +235,7 @@ export const TERMINATED_RECORD_UNBUILT_WARNING =
 /**
  * What the "terms agreed" line adds on a recorded run whose partner supplied
  * no `linkage_terms.identity`, so the record will name no recipient:
- * docs/COMPLIANCE.md#hipaa-considerations.
+ * docs/COMPLIANCE_PRIVACY_LAWS.md#hipaa-considerations.
  */
 export const UNNAMED_PARTNER_ACCOUNTING_NOTE =
   "This exchange's record will hold no partner name, so an accounting of " +

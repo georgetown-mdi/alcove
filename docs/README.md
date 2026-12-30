@@ -13,9 +13,9 @@ Alcove is a privacy-preserving record linkage (PPRL) tool that enables partner a
 | Analyst running one exchange in the browser | [Invite with the web app](../site/guides/web-invite.md) | [Run it on a schedule](../site/guides/web-schedule.md), [WEB_APP.md](WEB_APP.md) |
 | Partner who received an invitation | [Accept with the web app](../site/guides/web-accept.md), or [Choose a guide](../site/guides/index.md) for another app | [WEB_APP.md](WEB_APP.md#accepting-an-invitation), [PRIVACY.md](../PRIVACY.md) |
 | Program officer evaluating the software | [DESIGN.md](DESIGN.md) | [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [COMPLIANCE.md](COMPLIANCE.md) |
-| Security reviewer or auditor | [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) | [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [PROTOCOL.md](spec/PROTOCOL.md), [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md), [COMPLIANCE.md](COMPLIANCE.md) |
+| Security reviewer or auditor | [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) | [SECURITY_DESIGN.md](SECURITY_DESIGN.md), [PROTOCOL.md](spec/PROTOCOL.md), [CHANNEL_SECURITY.md](spec/CHANNEL_SECURITY.md), [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md), [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md) |
 | Compliance officer | [COMPLIANCE.md](COMPLIANCE.md) | [PRIVACY.md](../PRIVACY.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md) |
-| Privacy reviewer | [PRIVACY.md](../PRIVACY.md) | [COMPLIANCE.md](COMPLIANCE.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md) |
+| Privacy reviewer | [PRIVACY.md](../PRIVACY.md) | [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md), [SECURITY_DESIGN.md](SECURITY_DESIGN.md) |
 | IT professional operationalizing an exchange | [Invite a partner](../site/guides/cli-invite.md), then [Schedule it](../site/guides/cli-schedule.md) | [CLI.md](CLI.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md), [DEPLOYMENT.md](DEPLOYMENT.md) |
 | Operator running one exchange from a graphical console on their own machine | [Start the console](../site/guides/console-start.md) | [CONSOLE.md](CONSOLE.md), [CLI.md](CLI.md), [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md) |
 | Analyst or IT professional with a Windows computer and no container engine | [NATIVE_INSTALL.md](NATIVE_INSTALL.md) | [CONSOLE.md](CONSOLE.md), [CLI.md](CLI.md) |
@@ -61,7 +61,10 @@ Step-by-step instructions for one reader's path through an exchange: agreeing on
 - [DESIGN.md](DESIGN.md) - the whole picture: what Alcove does, its architecture, the configuration in summary, and the user journey
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md) - the PSI privacy guarantee, the threat model, authentication, channel security, and key rotation
 - [SHARED_RESPONSIBILITY.md](SHARED_RESPONSIBILITY.md) - what the project is responsible for and what the deploying agency is, per deployment
-- [COMPLIANCE.md](COMPLIANCE.md) - regulatory framings, data classification, and what a reviewer checks
+- [COMPLIANCE.md](COMPLIANCE.md) - for a program manager: a reviewer's usual questions, data classification, what stays with the agency, Section 508, and authority to operate
+- [COMPLIANCE_CRYPTOGRAPHY.md](COMPLIANCE_CRYPTOGRAPHY.md) - the FIPS 140 position, the post-quantum and FIPS plan, and the algorithm inventory
+- [COMPLIANCE_CONTROLS.md](COMPLIANCE_CONTROLS.md) - the NIST SP 800-53 control mapping, FedRAMP and StateRAMP, the supply chain, and export control
+- [COMPLIANCE_PRIVACY_LAWS.md](COMPLIANCE_PRIVACY_LAWS.md) - HIPAA, FERPA, CJIS, IRS Publication 1075, state and local laws, and the privacy review
 - [ACCESSIBILITY_REPORT.md](ACCESSIBILITY_REPORT.md) - the accessibility conformance report (VPAT®, Section 508 edition, self-assessed) for procurement offices, answering WCAG 2.0 A and AA and the Section 508 provisions, generated from ACCESSIBILITY.md
 - [ACCESSIBILITY_REPORT_WCAG.md](ACCESSIBILITY_REPORT_WCAG.md) - the accessibility conformance report (VPAT®, WCAG edition, self-assessed) for an agency held to WCAG 2.1, answering WCAG 2.1 A and AA for the web application and the console, generated from ACCESSIBILITY.md
 - [ACCESSIBILITY.md](ACCESSIBILITY.md) - the accessibility self-assessment behind those reports: each WCAG 2.1 A and AA criterion and Section 508 provision, its evidence, and the open gaps

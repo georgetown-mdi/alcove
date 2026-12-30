@@ -328,6 +328,9 @@ const BOUNDARIES = [
 /** The reviewer-facing governance documents, all read when any is touched. */
 const GOVERNANCE_DOCS = [
   "docs/COMPLIANCE.md",
+  "docs/COMPLIANCE_CONTROLS.md",
+  "docs/COMPLIANCE_CRYPTOGRAPHY.md",
+  "docs/COMPLIANCE_PRIVACY_LAWS.md",
   "docs/INCIDENT_RESPONSE.md",
   "docs/SERVICE_FACT_SHEET.md",
   "docs/SHARED_RESPONSIBILITY.md",

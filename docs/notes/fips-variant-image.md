@@ -52,7 +52,7 @@ HKDF.
 - **Published as a second tag of the same repository**, `-fips` appended to each
   of the default image's three, from the same release workflow and signed under
   the same Sigstore identity. The claim that goes with it is written once, in
-  [COMPLIANCE.md](../COMPLIANCE.md#fips-140); the pull-and-verify mechanics are
+  [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140); the pull-and-verify mechanics are
   in [RELEASES.md](../RELEASES.md#which-image-has-which-posture).
 - **Unprivileged, as the default image is.** Both drop to `node` at uid 1000 and
   gid 1000, and both strip every setuid and setgid bit their OS closure holds.
@@ -91,7 +91,7 @@ both acceleration settings, as they are on 5021's. Every algorithm the scoped
 claim names is on 5438's approved table with no category moved, so what the move
 costs is in the environment and caveat text rather than in an algorithm gap, and
 it is stated where an assessor reads it
-([COMPLIANCE.md](../COMPLIANCE.md#fips-140)). The packaging objection that
+([COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140)). The packaging objection that
 once stood against this certificate does not survive the `-certified` package:
 re-measured against it the vulnerability delta is zero on every scan setting and
 both architectures, and the module is incrementally patchable exactly as 5021's
@@ -407,7 +407,7 @@ That all seven are calls the committed probe actually makes and completes, and
 that a failure of either rotation leg fails the run, is driven in
 `scripts/docker-entrypoint-fips.test.mjs`, so a leg silently dropped or
 misparameterised reddens there; that the claim in
-[COMPLIANCE.md](../COMPLIANCE.md#fips-140) names those five and no others is
+[COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) names those five and no others is
 held by review.
 
 The ECDH leg is the whole handshake chain rather than the agreement alone: an
@@ -883,7 +883,7 @@ host alone.
   algorithm migrations behind what a claim about this image may say.
 - [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md) -- the variant's pins, its
   OS package inventory beside the Alpine image's, and the checks that hold both.
-- [COMPLIANCE.md](../COMPLIANCE.md#fips-140) -- the FIPS claims an agency
+- [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) -- the FIPS claims an agency
   reviewer reads.
 - [CLI.md](../CLI.md#configuration) -- `connection.provider_options`, the
   operator-tunable pass-through the SFTP key-exchange remedy above goes through.

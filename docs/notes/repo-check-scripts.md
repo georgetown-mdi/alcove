@@ -96,14 +96,14 @@ Most are past the reach of a literal scan; the guard is against egress added ina
 
 ### Why it is a check
 
-[COMPLIANCE.md](../COMPLIANCE.md) tells agency reviewers two things about where cryptography happens:
+[COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md) tells agency reviewers two things about where cryptography happens:
 the application-layer operations protecting an exchange are each a `crypto.subtle` call rather than a third-party library one (under SC-13),
 and Alcove encrypts nothing on disk (the SC-28 row).
 Both are one import or one call away from going false, and neither shows in a diff a reviewer of some other change is reading for it.
 So each is held by a list a change has to edit, with a reason per entry:
 
-- `LIBRARY_MODULES`, the packages a library package's `src/` may load, another library package aside. Every operation the SC-13 table names is made in a library package, so libraries that load no `node:crypto` and no cryptographic package leave `crypto.subtle` as the only route to one. The PSI engine is the one cryptographic entry, and COMPLIANCE.md already keeps the PSI out of the claim.
-- `NODE_CRYPTO_USES`, the `node:crypto` members shipped source outside the libraries uses, per file. Each names or identifies something local; none protects data. This also holds the inventory's notes on random values and digests outside the library.
+- `LIBRARY_MODULES`, the packages a library package's `src/` may load, another library package aside. Every operation the SC-13 table names is made in a library package, so libraries that load no `node:crypto` and no cryptographic package leave `crypto.subtle` as the only route to one. The PSI engine is the one cryptographic entry, and COMPLIANCE_CONTROLS.md already keeps the PSI out of the claim.
+- `NODE_CRYPTO_USES`, the `node:crypto` members shipped source outside the libraries uses, per file. Each names or identifies something local; none protects data. This also holds the notes on random values and digests outside the library in [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#cryptographic-algorithm-inventory)'s inventory.
 - `ENCRYPTING_MODULES`, the modules holding an `encrypt` or `wrapKey` reference, with their count. Each encrypts for the partner or in memory. A count, not only a file, so a second encryption inside a transit module is a visible edit too.
 
 An entry nothing uses fails the check, so a list keeps no exemption its code no longer needs.
@@ -115,7 +115,7 @@ Each file is parsed alone; nothing resolves a name across files.
 
 ### What it does not cover
 
-These limits are published beside the claims in COMPLIANCE.md.
+These limits are published beside the claims in COMPLIANCE_CONTROLS.md.
 
 - A primitive written out in JavaScript. No syntactic check can tell cryptography from other arithmetic.
 - Encryption a third-party library performs on an application's behalf. The SSH and WebRTC stacks encrypt the channel in transit; an application's own packages are not held to a list, only the libraries'.
@@ -857,7 +857,7 @@ so failing on a version would fail builds nobody changed; a package set or licen
 ### Why each refusal
 
 - rpm exits 0 when its format string names a tag that does not exist, printing nothing, so a run that parses no row fails rather than reporting an empty package set.
-- [COMPLIANCE.md](../COMPLIANCE.md)'s Section 889 paragraph and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md) state that neither the release SBOM nor these lists cover the Node.js runtime,
+- [COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#section-889)'s Section 889 paragraph and [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md) state that neither the release SBOM nor these lists cover the Node.js runtime,
   which each image installs outside its package manager, so a row naming it would falsify both.
 - A license disjunction is a licensing call, not a measurement, and the two distributions mix legacy Fedora shorthand with SPDX expressions, so no string is rewritten.
 - A package recording no license fails rather than landing with an empty cell; rpm's literal "(none)" is the same absence in another shape.

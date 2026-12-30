@@ -118,7 +118,7 @@ The 96-bit IV is the deterministic construction of [SP 800-38D](https://nvlpubs.
 
 Section 8.2.1 constrains how an implementation generates IVs for the authenticated encryption function, not what it accepts, so the receiver's not separately validating that an inbound IV's leading four bytes are zero is outside the section. Those bytes are covered by the GCM tag either way, so an IV that is not the sender's own fails authentication.
 
-Conformance to section 8.2.1 is a statement about the construction and not about a module certificate's approved services. The FIPS 140-3 certificate this project targets makes AES-GCM with an externally supplied IV a non-approved service whatever construction produced the IV, and a `crypto.subtle` AES-GCM call supplies one by construction; see [COMPLIANCE.md](../COMPLIANCE.md#fips-140) for the scoped claim that follows from that.
+Conformance to section 8.2.1 is a statement about the construction and not about a module certificate's approved services. The FIPS 140-3 certificate this project targets makes AES-GCM with an externally supplied IV a non-approved service whatever construction produced the IV, and a `crypto.subtle` AES-GCM call supplies one by construction; see [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) for the scoped claim that follows from that.
 
 ## Associated data is not bound
 

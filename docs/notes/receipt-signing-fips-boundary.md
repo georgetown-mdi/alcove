@@ -92,7 +92,7 @@ such counterweight to offer.
 
 **2. Its entire compliance surface is the SC-13 algorithm inventory.** Receipt
 signing appears under exactly one control of the mapping in
-[COMPLIANCE.md](../COMPLIANCE.md#sc-13-which-publication-specifies-each-operation),
+[COMPLIANCE_CONTROLS.md](../COMPLIANCE_CONTROLS.md#sc-13-which-publication-specifies-each-operation),
 SC-13, cryptographic protection; there is no non-repudiation or AU-10 row anywhere
 in that document for it to be defended by. Fully visible in the inventory,
 defended by nothing -- so an assessor's first pass over the algorithm list is
@@ -413,5 +413,5 @@ before it is relied on again.
   has and reaches in the shipped image, and what the certificates approve.
 - [key-establishment-fips-boundary.md](key-establishment-fips-boundary.md) -- the
   sibling decision, whose composition-disclosure reasoning applies here unchanged.
-- [COMPLIANCE.md](../COMPLIANCE.md#fips-140) -- the FIPS claims an agency
+- [COMPLIANCE_CRYPTOGRAPHY.md](../COMPLIANCE_CRYPTOGRAPHY.md#fips-140) -- the FIPS claims an agency
   reviewer reads.

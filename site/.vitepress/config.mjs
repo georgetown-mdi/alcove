@@ -338,6 +338,9 @@ export default {
           page("Security design", "docs/SECURITY_DESIGN.md"),
           page("Shared responsibility", "docs/SHARED_RESPONSIBILITY.md"),
           page("Compliance", "docs/COMPLIANCE.md"),
+          page("Compliance: cryptography", "docs/COMPLIANCE_CRYPTOGRAPHY.md"),
+          page("Compliance: security controls", "docs/COMPLIANCE_CONTROLS.md"),
+          page("Compliance: privacy laws", "docs/COMPLIANCE_PRIVACY_LAWS.md"),
           page(
             "Accessibility report, Section 508",
             "docs/ACCESSIBILITY_REPORT.md",
