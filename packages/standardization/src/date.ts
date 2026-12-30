@@ -45,9 +45,8 @@ type FormatParser<Format extends string> = readonly [
 
 function formatParser<Format extends string>(
   format: Format,
-  parsingSteps: StandardizationStep[],
+  steps: ReturnType<typeof compileSteps>,
 ): FormatParser<Format> {
-  const steps = compileSteps(parsingSteps);
   return [format, (value) => runCompiledPipeline(value, steps) !== null];
 }
 
@@ -61,7 +60,7 @@ function getCandidateParsers(): ReadonlyArray<
   FormatParser<CandidateDateFormat>
 > {
   candidateParsers ??= CANDIDATE_DATE_FORMATS.map((format) =>
-    formatParser(format, dateOfBirthParseSteps(format)),
+    formatParser(format, compileSteps(dateOfBirthParseSteps(format))),
   );
   return candidateParsers;
 }
@@ -233,7 +232,8 @@ export function withDateInputFormat(
  * The layouts under which `steps`, up to their first `parse_date`, parse the
  * most of `values`: {@link CANDIDATE_DATE_FORMATS} in order, then the one
  * `steps` state where it is not among them. Several where they parse equally
- * many, and none where {@link inferDateFormatWithCounts} would infer none, or
+ * many and read some value as another date: of those that read every value
+ * alike, the stated one is given, or else the first. None where {@link inferDateFormatWithCounts} would infer none, or
  * where no step parses a date or a step cannot be built. The scan is bounded
  * as that one is.
  */
@@ -244,19 +244,34 @@ export function fittingDateInputFormats(
   const stated = statedDateInputFormat(steps);
   if (stated === undefined) return [];
   const parsing = steps.slice(0, dateParsingStepIndex(steps) + 1);
-  let parsers: Array<FormatParser<string>>;
+  const pipelines = new Map<string, ReturnType<typeof compileSteps>>();
   try {
-    parsers = [...new Set<string>([...CANDIDATE_DATE_FORMATS, stated])].map(
-      (format) => formatParser(format, withDateInputFormat(parsing, format)),
-    );
+    for (const format of [...CANDIDATE_DATE_FORMATS, stated])
+      pipelines.set(format, compileSteps(withDateInputFormat(parsing, format)));
   } catch {
     return [];
   }
-  const scan = createFormatScan(parsers);
+  const scan = createFormatScan(
+    [...pipelines].map(([format, pipeline]) => formatParser(format, pipeline)),
+  );
+  const scanned: string[] = [];
   for (const value of values) {
+    scanned.push(value);
     if (!scan.add(value)) break;
   }
-  return scan.result().formats;
+  const { formats } = scan.result();
+  if (formats.length < 2) return formats;
+  const formatByDates = new Map<string, string>();
+  for (const format of formats) {
+    const dates = scanned.map((value) => {
+      const read = runCompiledPipeline(value, pipelines.get(format) ?? []);
+      return read instanceof Set ? [...read] : read;
+    });
+    const key = JSON.stringify(dates);
+    if (format === stated || !formatByDates.has(key))
+      formatByDates.set(key, format);
+  }
+  return [...formatByDates.values()];
 }
 
 /**

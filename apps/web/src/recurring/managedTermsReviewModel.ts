@@ -73,16 +73,29 @@ export function termsFieldLabel(
   );
 }
 
-/** Under which layout a chosen column's dates are read, and why. */
+/** Under which layout a column's dates are read, and how certain it is. */
 function chosenDateFormatNote({
   column,
   format,
   replaced,
+  fitting,
 }: ManagedChosenDateFormat): Displayable {
-  const read = displayText`Dates in your column ${sanitizeForDisplay(column)} will be read as ${sanitizeForDisplay(format)}`;
-  return replaced === undefined
-    ? displayText`${read}, the format your cleaning states. The column's values do not show one format for certain, so check that its dates are written that way.`
-    : displayText`${read}, the format they are written in, and not as ${sanitizeForDisplay(replaced)}, the format your cleaning stated.`;
+  const shown = sanitizeForDisplay(format);
+  const instead =
+    replaced === undefined
+      ? displayText``
+      : displayText` and not as ${sanitizeForDisplay(replaced)}`;
+  const read = displayText`Dates in your column ${sanitizeForDisplay(column)} will be read as ${shown}`;
+  const others = fitting
+    .filter((other) => other !== format)
+    .map((other) => sanitizeForDisplay(other));
+  if (fitting.length === 1)
+    return displayText`${read}, the format they are written in,${instead}.`;
+  const doubt =
+    others.length === 0
+      ? displayText`they do not show which format they are in`
+      : displayText`they fit ${others.reduce((list, other) => displayText`${list} and ${other}`)} as well`;
+  return displayText`${read}${instead}, but ${doubt}. Check that they are ${shown}, and rewrite them that way in your file if not.`;
 }
 
 /** What accepting does to this party's own side that neither the terms nor the

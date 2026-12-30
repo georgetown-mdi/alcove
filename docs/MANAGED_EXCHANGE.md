@@ -2000,8 +2000,10 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     take from your file, that your result file starts with another column or
     holds other columns of yours, or that cleaning which counts how many people
     share a value, or checks the last name, does not read a column now matched
-    on. Where the format of a chosen column's dates changes, or cannot be told
-    for certain, the page names the format they will be read in.
+    on. Where a date format your cleaning stated is replaced, or a column's dates
+    fit more than one format or none, the page names the format they will be read
+    in, and any other they fit. If it is the wrong one, rewrite the dates in your
+    file in the format named.
   - **Nothing is saved** where your file's columns or date formats, or the
     exchange itself, changed between the review and **Accept**. The page says
     which, and you check again.

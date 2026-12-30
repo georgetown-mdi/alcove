@@ -8,12 +8,20 @@
  */
 
 import {
+  DEFAULT_DATE_INPUT_FORMAT,
+  matchedFieldColumns,
+  withCommonIdAsRowLabel,
+} from "@alcove/standardization/standardization";
+import {
   MAX_NAME_LENGTH,
   linkageKeyFieldNames,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
+  dateOfBirthParseSteps,
+  getDefaultStandardization,
+} from "@alcove/standardization/builtInStandardization";
+import {
   fittingDateInputFormats,
-  inferDateFormat,
   statedDateInputFormat,
   withDateInputFormat,
 } from "@alcove/standardization/date";
@@ -24,11 +32,6 @@ import {
   ownResultColumnNames,
   undeclaredColumnNames,
 } from "@alcove/linkage-terms/metadata";
-import {
-  matchedFieldColumns,
-  withCommonIdAsRowLabel,
-} from "@alcove/standardization/standardization";
-import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { unsatisfiedFieldColumns } from "@alcove/standardization/linkageSatisfiability";
 
 import { applyDisclosure } from "../metadataEditing";
@@ -48,9 +51,10 @@ import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 export interface ManagedInputHeader {
   /** The header's column names, in file order. */
   columns: ReadonlyArray<string>;
-  /** The `parse_date` layout the first rows of each column that holds dates
-   * were read under, by column name. */
-  dateInputFormats: ReadonlyMap<string, string>;
+  /** The layouts under which the built-in date steps parse the most of a
+   * column's first rows, the one the built-in cleaning takes first, by column
+   * name. A column none fits is left out. */
+  dateInputFormats: ReadonlyMap<string, ReadonlyArray<string>>;
   /** For each cleaning entry the exchange states that parses a date, the
    * layouts under which its own steps parse the most of a column's first rows.
    * A column none fits is left out. */
@@ -85,8 +89,10 @@ export type ManagedOwnColumns = Pick<
   "metadata" | "standardization"
 >;
 
+const BUILT_IN_DATE_STEPS = dateOfBirthParseSteps(DEFAULT_DATE_INPUT_FORMAT);
+
 /** The {@link ManagedInputHeader} of a file with `columns`, each column's date
- * layout inferred from the values `valuesOf` gives, of which it keeps none.
+ * layouts worked out from the values `valuesOf` gives, of which it keeps none.
  * `cleaning` is what the exchange states, which a column may be chosen for. */
 export function managedInputHeaderOf(
   columns: ReadonlyArray<string>,
@@ -109,9 +115,12 @@ export function managedInputHeaderOf(
       ),
     columns,
     dateInputFormats: new Map(
-      columns.flatMap((column, index): Array<[string, string]> => {
-        const format = inferDateFormat(valuesOf(column, index));
-        return format === undefined ? [] : [[column, format]];
+      columns.flatMap((column, index): Array<[string, Array<string>]> => {
+        const formats = fittingDateInputFormats(
+          BUILT_IN_DATE_STEPS,
+          valuesOf(column, index),
+        );
+        return formats.length === 0 ? [] : [[column, formats]];
       }),
     ),
   };
@@ -172,10 +181,11 @@ export function managedMissingFields(
  * cleaning, since a field it does not state would be matched on uncleaned, and
  * each pick that names a missing field and a column of the file binds that
  * column, under the field's own cleaning entry where one was kept, whose date
- * layout follows the column ({@link cleaningMovedTo}). A pick never changes whether the column is sent. A document that states no cleaning
- * still states none, unless a picked column's type alone does not bind it: it
- * then states the built-in cleaning of every field that has one, and an entry
- * for every picked column.
+ * layout follows the column ({@link cleaningMovedTo}). A pick never changes
+ * whether the column is sent. A document that states no cleaning still states
+ * none, unless a picked column's type alone does not bind it: it then states
+ * the built-in cleaning of every field that has one, and an entry for every
+ * picked column.
  *
  * A document that declares no `metadata` still declares none where a cleaning
  * entry alone binds each picked column, so its runs keep inferring the file's
@@ -369,7 +379,7 @@ function builtInCleaningOf(
   column: ColumnMetadata,
   header: ManagedInputHeader,
 ): StandardizationTransformation {
-  const dateInputFormat = header.dateInputFormats.get(column.name);
+  const dateInputFormat = header.dateInputFormats.get(column.name)?.at(0);
   // Over the one field and the one column, so neither a second common ID nor
   // an earlier column of the type decides what the entry reads.
   const cleaning = getDefaultStandardization(
@@ -431,8 +441,8 @@ export interface ManagedOwnSideEffects {
   cleaningStored: boolean;
   /** The document declares its columns, which each run inferred before. */
   columnsStored: boolean;
-  /** How the dates of each column chosen for a field with cleaning of its own
-   * are read, where that is not plain from the column. */
+  /** How dates are read by each cleaning entry the change adds or moves to
+   * another column, where that replaces a stated layout or is not certain. */
   dateFormats: ReadonlyArray<ManagedChosenDateFormat>;
   /** The columns newly matched on as a name or a date of birth that the
    * shared-value and last-name rules of the cleaning do not read, since each
@@ -447,14 +457,15 @@ export interface ManagedOwnSideEffects {
   resultColumnsGained: ReadonlyArray<string>;
 }
 
-/** The layout a chosen column's dates are read under. */
+/** The layout a column's dates are read under. */
 export interface ManagedChosenDateFormat {
   column: string;
   format: string;
-  /** The layout the cleaning stated before, where the column is written in
-   * another; absent where the stated one was kept, and the column's values fit
-   * no layout, or several. */
+  /** The layout the cleaning stated before, where another replaces it. */
   replaced?: string;
+  /** The layouts the column's values fit: `format` alone where it is certain,
+   * none where the values show no layout. */
+  fitting: ReadonlyArray<string>;
 }
 
 /** The types the shared-value and last-name rules read a column of
@@ -512,28 +523,29 @@ export function managedOwnSideEffects(
   };
 }
 
-/** The {@link ManagedOwnSideEffects.dateFormats} of the entries `after` kept
- * from `before` and reads from another column or under another layout. */
+/** The {@link ManagedOwnSideEffects.dateFormats} of the entries `after` holds:
+ * those it adds, and those kept from `before` that read another column or
+ * under another layout. */
 function chosenDateFormats(
   before: ExchangeSpec,
   after: ExchangeSpec,
   header: ManagedInputHeader,
 ): Array<ManagedChosenDateFormat> {
-  return (keptCleaning(before, after.linkageTerms) ?? []).flatMap(
-    (was): Array<ManagedChosenDateFormat> => {
-      const is = after.standardization?.find(
-        ({ output }) => output === was.output,
-      );
-      const replaced = statedDateInputFormat(was.steps ?? []);
-      const format = statedDateInputFormat(is?.steps ?? []);
-      if (is === undefined || replaced === undefined || format === undefined)
-        return [];
-      const column = is.input;
-      if (format !== replaced) return [{ column, format, replaced }];
-      return column !== was.input &&
-        statedDateFormatsFitting(header, is.output, column).length !== 1
-        ? [{ column, format }]
-        : [];
+  const kept = keptCleaning(before, after.linkageTerms) ?? [];
+  return (after.standardization ?? []).flatMap(
+    ({ output, input: column, steps }): Array<ManagedChosenDateFormat> => {
+      const format = statedDateInputFormat(steps ?? []);
+      if (format === undefined) return [];
+      const was = kept.find((entry) => entry.output === output);
+      const stated = statedDateInputFormat(was?.steps ?? []);
+      if (was?.input === column && stated === format) return [];
+      const fitting =
+        was === undefined
+          ? (header.dateInputFormats.get(column) ?? [])
+          : statedDateFormatsFitting(header, output, column);
+      if (stated !== undefined && stated !== format)
+        return [{ column, format, replaced: stated, fitting }];
+      return fitting.length === 1 ? [] : [{ column, format, fitting }];
     },
   );
 }

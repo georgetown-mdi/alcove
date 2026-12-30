@@ -32,6 +32,17 @@ test("layouts that parse equally many values are all given", () => {
   ]);
 });
 
+test("of layouts that read every value as the same date, the stated one is given, or else the first", () => {
+  const same = ["05/05/1965", "", "n/a"];
+  expect(fittingDateInputFormats(SCREENED, same)).toEqual(["MM/DD/YYYY"]);
+  expect(fittingDateInputFormats(dateOfBirthSteps("DD/MM/YYYY"), same)).toEqual(
+    ["DD/MM/YYYY"],
+  );
+  expect(fittingDateInputFormats(dateOfBirthSteps("YYYY-MM-DD"), same)).toEqual(
+    ["MM/DD/YYYY"],
+  );
+});
+
 test("a stated layout that is no candidate is tried too", () => {
   expect(CANDIDATE_DATE_FORMATS).not.toContain("DD.MM.YYYY");
   const steps = dateOfBirthSteps("DD.MM.YYYY");
