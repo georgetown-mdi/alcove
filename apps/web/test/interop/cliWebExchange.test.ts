@@ -375,7 +375,9 @@ function folderHandle(folder: string): FileSystemDirectoryHandle {
       const filePath = path.join(folder, fileName);
       if (!existsSync(filePath)) {
         if (options?.create !== true)
-          return Promise.reject(new Error("no such file"));
+          return Promise.reject(
+            new DOMException("no such entry", "NotFoundError"),
+          );
         writeFileSync(filePath, "");
       }
       return Promise.resolve({
