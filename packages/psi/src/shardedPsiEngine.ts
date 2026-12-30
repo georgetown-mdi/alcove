@@ -9,6 +9,7 @@ import {
 import { chunkRanges } from "./internal/psiChunks.ts";
 import { knownEngineMode } from "./psiEngine.ts";
 
+import type { RoundValues } from "./internal/packedValues.ts";
 import type { PsiChunkRange } from "./internal/psiChunks.ts";
 import type {
   PermutedShardPrimary,
@@ -289,7 +290,7 @@ export class ShardedPsiEngine implements PsiEngine {
   }
 
   createServerSetup(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
   ): Promise<{ setup: Uint8Array; permutation: Array<number> }> {
     return this.primary.createServerSetup(values);
   }
@@ -341,7 +342,7 @@ export class ShardedPsiEngine implements PsiEngine {
   }
 
   async createClientRequest(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     width?: number,
   ): Promise<Uint8Array> {
     this.requireUndisposed("createClientRequest");
@@ -387,7 +388,7 @@ export class ShardedPsiEngine implements PsiEngine {
   }
 
   createPermutedSetup(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     width?: number,
   ): Promise<{ setup: Uint8Array; indexTable: Int32Array }> {
     return this.primary.createPermutedSetup(values, width);

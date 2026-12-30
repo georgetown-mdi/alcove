@@ -29,6 +29,9 @@ function specMultiples(): Record<string, number> {
   return rows;
 }
 
+/** A partner message whose hand-off the spec's tables give. */
+type MeasuredFrame = "Reply" | "Request" | "Response";
+
 describe("the measured multiples of an inbound frame", () => {
   test("are the figures the spec states with their measurements", () => {
     expect(INBOUND_FRAME_MEMORY_MULTIPLES).toEqual({
@@ -41,6 +44,7 @@ describe("the measured multiples of an inbound frame", () => {
       copiedRequest: 3.5,
       copiedSetup: 3.1,
       copiedResponse: 2.2,
+      handedOverResponse: 1.4,
       copiedCountOnlyRequest: 3.8,
     });
     expect(specMultiples()).toEqual(INBOUND_FRAME_MEMORY_MULTIPLES);
@@ -51,11 +55,11 @@ describe("the measured multiples of an inbound frame", () => {
     expect(fileSyncSinglePassHandOffBytes(100, "stream")).toBe(120);
   });
 
-  // Each measured run of a reply's or a request's hand-off, read from the
+  // Each measured run of a partner message's hand-off, read from the
   // spec's tables: the frame, and the peak beyond it copied and handed over,
   // either one absent where the row states it was not measured.
   const handOffRuns = (
-    frame: "Reply" | "Request" = "Reply",
+    frame: MeasuredFrame = "Reply",
   ): Array<{
     frameBytes: number;
     copied?: number;
@@ -83,7 +87,7 @@ describe("the measured multiples of an inbound frame", () => {
 
   // The runs that measured the frame posted one way, of at least `atLeast`.
   const measuredRuns = (
-    frame: "Reply" | "Request",
+    frame: MeasuredFrame,
     way: "copied" | "handedOver",
     atLeast: number,
   ): Array<{ frameBytes: number; multiple: number }> => {
@@ -140,6 +144,17 @@ describe("the measured multiples of an inbound frame", () => {
         expect(
           webRtcSinglePassHandOffBytes(frameBytes, "decode", inParts),
         ).toBeGreaterThan(frameBytes * multiple);
+  });
+
+  test("the handed-over response's multiple is the largest measured run, and the copied one's covers each", () => {
+    const handedOver = measuredRuns("Response", "handedOver", 2);
+    expect(INBOUND_FRAME_MEMORY_MULTIPLES.handedOverResponse).toBe(
+      roundedUpToATenth(Math.max(...handedOver.map((run) => run.multiple))),
+    );
+    for (const { multiple } of measuredRuns("Response", "copied", 1))
+      expect(INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse).toBeGreaterThan(
+        multiple,
+      );
   });
 
   test("over WebRTC, a request is copied and masked, and a reply in parts is the worker's copy and what the engine builds", () => {

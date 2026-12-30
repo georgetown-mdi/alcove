@@ -12,6 +12,7 @@ import {
 
 import type {
   PsiWorkerHandle,
+  PsiWorkerPost,
   PsiWorkerRequest,
   PsiWorkerResponse,
 } from "@alcove/psi/psiWorkerEngine";
@@ -44,7 +45,10 @@ export interface PsiCryptoWorkerScope {
         data: PsiWorkerRequest | PsiKeyPortsMessage | PsiShardSplitMessage;
       }) => void)
     | null;
-  postMessage: (message: PsiWorkerResponse | PsiHelperSetupReport) => void;
+  postMessage: (
+    message: PsiWorkerResponse | PsiHelperSetupReport,
+    transfer?: Array<Transferable>,
+  ) => void;
 }
 
 /** Loads the PSI library the worker's engine runs on. */
@@ -67,8 +71,8 @@ export function runPsiCryptoWorker(
   loadLibrary: LoadPsiWorkerLibrary,
 ): void {
   const seed = decodePsiWorkerInit(scope.name);
-  const post = (response: PsiWorkerResponse): void =>
-    scope.postMessage(response);
+  const post: PsiWorkerPost = (response, transfer) =>
+    scope.postMessage(response, [...transfer]);
   let givePorts: ((ports: ReadonlyArray<MessagePort>) => void) | undefined;
   const keyPorts = new Promise<ReadonlyArray<MessagePort>>((resolve) => {
     givePorts = resolve;
@@ -81,7 +85,7 @@ export function runPsiCryptoWorker(
     seed.shard === "helper"
       ? () => startHelper(seed, loadLibrary, keyPorts, scope)
       : () => startPrimary(seed, loadLibrary, keyPorts, split, post),
-    (id, error) => post({ id, ok: false, error }),
+    (id, error) => post({ id, ok: false, error }, []),
   );
   scope.onmessage = (event) => {
     const message = event.data;
@@ -121,7 +125,7 @@ async function startPrimary(
   loadLibrary: LoadPsiWorkerLibrary,
   keyPorts: Promise<ReadonlyArray<MessagePort>>,
   split: Promise<PsiShardSplitMessage>,
-  post: (response: PsiWorkerResponse) => void,
+  post: PsiWorkerPost,
 ): Promise<(request: PsiWorkerRequest) => void> {
   let engine: InProcessPsiEngine;
   try {
@@ -184,7 +188,8 @@ function sendKey(
 // reaches, and fails that helper's call rather than escaping the handler.
 function helperOverPort(port: MessagePort): PsiWorkerHandle {
   return {
-    postMessage: (request) => port.postMessage(request),
+    postMessage: (request, transfer = []) =>
+      port.postMessage(request, [...transfer]),
     setHandlers: ({ onMessage, onError }) => {
       port.onmessage = (
         event: MessageEvent<PsiWorkerResponse | PsiHelperFault>,
@@ -248,8 +253,8 @@ async function startHelper(
     }
     // The primary sends its parts down the port the key came on, and takes
     // each answer on it.
-    const servePrimary = servePsiEngine(engine, (response) =>
-      port.postMessage(response),
+    const servePrimary = servePsiEngine(engine, (response, transfer) =>
+      port.postMessage(response, [...transfer]),
     );
     port.onmessage = (event: MessageEvent<PsiWorkerRequest>) =>
       servePrimary(event.data);

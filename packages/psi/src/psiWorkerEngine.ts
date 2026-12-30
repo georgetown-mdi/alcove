@@ -17,6 +17,8 @@ import {
   type PsiProcessedElementsReporter,
 } from "./psiEngine.ts";
 import { shardStalledError } from "./shardedPsiEngine.ts";
+import { PackedRoundValues, packValues } from "./internal/packedValues.ts";
+import type { PackedValues, RoundValues } from "./internal/packedValues.ts";
 import type { PSIParticipant } from "./participant.ts";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 
@@ -61,7 +63,7 @@ export interface PsiWorkerInit {
  * enclosing {@link PsiWorkerRequest} adds the correlation id.
  */
 type PsiWorkerRequestBody =
-  | { method: "createServerSetup"; values: ReadonlyArray<string> }
+  | { method: "createServerSetup"; values: PackedValues }
   | {
       method: "processClientRequest";
       requestBytes: Uint8Array;
@@ -70,7 +72,7 @@ type PsiWorkerRequestBody =
     }
   | {
       method: "createClientRequest";
-      values: ReadonlyArray<string>;
+      values: PackedValues;
       width?: number;
     }
   | { method: "receiveServerSetup"; setupBytes: Uint8Array }
@@ -80,7 +82,7 @@ type PsiWorkerRequestBody =
   | { method: "computeAssociationTable"; responseBytes: Uint8Array }
   | {
       method: "createPermutedSetup";
-      values: ReadonlyArray<string>;
+      values: PackedValues;
       width?: number;
     }
   | { method: "receiveIndexTable"; indexTable: Int32Array; width?: number }
@@ -158,7 +160,7 @@ export interface PsiWorkerHandle {
   /**
    * Posts `request`, moving each buffer in `transfer` to the worker rather
    * than copying it. A handle that moves none copies them, as structured
-   * clone does.
+   * clone does. Where it throws, no reply to `request` follows.
    */
   postMessage(
     request: PsiWorkerRequest,
@@ -327,16 +329,39 @@ export class WorkerPsiEngine implements PsiEngine {
         resolve: resolve as (value: unknown) => void,
         reject,
       });
-      this.handle.postMessage({ id, body, stopFlag: this.stopFlag }, transfer);
+      try {
+        this.handle.postMessage(
+          { id, body, stopFlag: this.stopFlag },
+          transfer,
+        );
+      } catch (error) {
+        // Left pending, the request would refuse every later one as concurrent.
+        this.pending.delete(id);
+        reject(error);
+        return;
+      }
       // A handle that answers within the post has left nothing to watch.
       if (this.pending.has(id)) this.watchProgress();
     });
   }
 
+  // The caller keeps `values`: the buffers that move are packed for the call.
+  // Async, so a failure to pack is a rejection, as a failed call is.
+  private async callWithValues<T>(
+    values: RoundValues,
+    body: (packed: PackedValues) => PsiWorkerRequestBody,
+  ): Promise<T> {
+    const packed = packValues(values);
+    return this.call(body(packed), [packed.bytes.buffer, packed.starts.buffer]);
+  }
+
   createServerSetup(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
   ): Promise<{ setup: Uint8Array; permutation: Array<number> }> {
-    return this.call({ method: "createServerSetup", values });
+    return this.callWithValues(values, (packed) => ({
+      method: "createServerSetup",
+      values: packed,
+    }));
   }
 
   processClientRequest(
@@ -357,10 +382,14 @@ export class WorkerPsiEngine implements PsiEngine {
   }
 
   createClientRequest(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     width?: number,
   ): Promise<Uint8Array> {
-    return this.call({ method: "createClientRequest", values, width });
+    return this.callWithValues(values, (packed) => ({
+      method: "createClientRequest",
+      values: packed,
+      width,
+    }));
   }
 
   receiveServerSetup(setupBytes: Uint8Array): Promise<void> {
@@ -396,10 +425,14 @@ export class WorkerPsiEngine implements PsiEngine {
   }
 
   createPermutedSetup(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     width?: number,
   ): Promise<{ setup: Uint8Array; indexTable: Int32Array }> {
-    return this.call({ method: "createPermutedSetup", values, width });
+    return this.callWithValues(values, (packed) => ({
+      method: "createPermutedSetup",
+      values: packed,
+      width,
+    }));
   }
 
   receiveIndexTable(indexTable: Int32Array, width?: number): Promise<void> {
@@ -433,6 +466,15 @@ export class WorkerPsiEngine implements PsiEngine {
 }
 
 /**
+ * Posts a reply to the host, moving each buffer in `transfer` rather than
+ * copying it. One that moves none copies them, as structured clone does.
+ */
+export type PsiWorkerPost = (
+  response: PsiWorkerResponse,
+  transfer: ReadonlyArray<ArrayBuffer>,
+) => void;
+
+/**
  * The worker-side dispatcher: builds an {@link InProcessPsiEngine} from `library`
  * in `init`'s mode (so the secret key -- and with it the round's disclosure -- is
  * generated inside the worker, unless `options` gives it) and returns a handler that
@@ -449,7 +491,7 @@ export class WorkerPsiEngine implements PsiEngine {
 export function servePsiWorker(
   library: PackedEngine,
   init: PsiWorkerInit,
-  post: (response: PsiWorkerResponse) => void,
+  post: PsiWorkerPost,
   /** The engine's settings. */
   options: InProcessPsiEngineOptions = {},
 ): (request: PsiWorkerRequest) => void {
@@ -468,12 +510,12 @@ export function servePsiWorker(
  */
 export function servePsiEngine(
   engine: PsiEngine,
-  post: (response: PsiWorkerResponse) => void,
+  post: PsiWorkerPost,
 ): (request: PsiWorkerRequest) => void {
   const run = (body: PsiWorkerRequestBody): Promise<unknown> => {
     switch (body.method) {
       case "createServerSetup":
-        return engine.createServerSetup(body.values);
+        return engine.createServerSetup(new PackedRoundValues(body.values));
       case "processClientRequest":
         return engine.processClientRequest(
           body.requestBytes,
@@ -481,7 +523,10 @@ export function servePsiEngine(
           body.width,
         );
       case "createClientRequest":
-        return engine.createClientRequest(body.values, body.width);
+        return engine.createClientRequest(
+          new PackedRoundValues(body.values),
+          body.width,
+        );
       case "receiveServerSetup":
         return engine.receiveServerSetup(body.setupBytes);
       case "receiveServerSetupPiece":
@@ -493,7 +538,10 @@ export function servePsiEngine(
       case "computeAssociationTable":
         return engine.computeAssociationTable(body.responseBytes);
       case "createPermutedSetup":
-        return engine.createPermutedSetup(body.values, body.width);
+        return engine.createPermutedSetup(
+          new PackedRoundValues(body.values),
+          body.width,
+        );
       case "receiveIndexTable":
         return engine.receiveIndexTable(body.indexTable, body.width);
       case "matchPermutedRound":
@@ -514,7 +562,7 @@ export function servePsiEngine(
     engine.observeProcessedElements?.((processed) => {
       if (stopFlag !== undefined && Atomics.load(stopFlag, 0) !== 0)
         throw new PsiOperationStoppedError();
-      post({ id: request.id, processed });
+      post({ id: request.id, processed }, []);
     });
     // run() may throw synchronously (an engine role guard) or reject; either way it
     // becomes a `{ ok: false }` reply, never an unhandled rejection in the worker.
@@ -522,7 +570,7 @@ export function servePsiEngine(
       .then(() => run(request.body))
       .then(
         (result) => {
-          post({ id: request.id, ok: true, result });
+          post({ id: request.id, ok: true, result }, resultBuffers(result));
           // Relieves the per-element JS<->native marshalling churn this op left
           // on the worker's heap (the dominant term in the single-pass
           // receiver's peak, per frameSize.ts) -- the worker-side counterpart
@@ -533,17 +581,37 @@ export function servePsiEngine(
           relievePsiWorkerMemory();
         },
         (error: unknown) =>
-          post({
-            id: request.id,
-            ok: false,
-            error: error instanceof Error ? error.message : String(error),
-            libraryFailure: isPsiLibraryFailure(error),
-            ...refusalOf(error),
-            stopped: error instanceof PsiOperationStoppedError,
-            shardStalled: error instanceof ShardStalledError,
-          }),
+          post(
+            {
+              id: request.id,
+              ok: false,
+              error: error instanceof Error ? error.message : String(error),
+              libraryFailure: isPsiLibraryFailure(error),
+              ...refusalOf(error),
+              stopped: error instanceof PsiOperationStoppedError,
+              shardStalled: error instanceof ShardStalledError,
+            },
+            [],
+          ),
       );
   };
+}
+
+// The buffers of an operation's result that move to the host. An array that is
+// a view of part of a buffer is copied, since moving it would take the rest of
+// the buffer from whatever holds it.
+function resultBuffers(result: unknown): Array<ArrayBuffer> {
+  const parts: Array<unknown> =
+    typeof result !== "object" || result === null || ArrayBuffer.isView(result)
+      ? [result]
+      : Object.values(result);
+  return parts.flatMap((part) =>
+    ArrayBuffer.isView(part) &&
+    part.buffer instanceof ArrayBuffer &&
+    part.byteLength === part.buffer.byteLength
+      ? [part.buffer]
+      : [],
+  );
 }
 
 type WorkerRefusal =

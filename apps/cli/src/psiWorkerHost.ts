@@ -178,7 +178,7 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     return this.#checked(
       responseBytes,
       handOff?.transfer === true
-        ? INBOUND_FRAME_MEMORY_MULTIPLES.streamedSetup
+        ? INBOUND_FRAME_MEMORY_MULTIPLES.handedOverResponse
         : INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse,
       () => super.computeAssociationTable(responseBytes, handOff),
     );
@@ -268,8 +268,13 @@ export function createWorkerThreadHandle(
       const movable = (transfer ?? []).filter(
         (buffer) => !isMarkedAsUntransferable(buffer),
       );
-      if (movable.length > 0) worker.postMessage(request, movable);
-      else worker.postMessage(request);
+      try {
+        if (movable.length > 0) worker.postMessage(request, movable);
+        else worker.postMessage(request);
+      } catch (error) {
+        inFlight.delete(request.id);
+        throw error;
+      }
     },
     setHandlers: ({ onMessage, onError }) => {
       worker.on("message", (response: PsiWorkerResponse) => {

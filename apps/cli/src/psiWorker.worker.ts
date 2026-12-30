@@ -3,10 +3,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { servePsiWorker } from "@alcove/psi/psiWorkerEngine";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type {
-  PsiWorkerRequest,
-  PsiWorkerResponse,
-} from "@alcove/psi/psiWorkerEngine";
+import type { PsiWorkerRequest } from "@alcove/psi/psiWorkerEngine";
 
 import { loadNamedCliPsiBackend, type CliPsiWorkerInit } from "./psiBackend";
 import { exposeGc } from "./util/exposeGc";
@@ -33,8 +30,8 @@ async function main(): Promise<void> {
     );
   const init = workerData as CliPsiWorkerInit;
   const library = await loadNamedCliPsiBackend(init.backend);
-  const handle = servePsiWorker(library, init, (response: PsiWorkerResponse) =>
-    port.postMessage(response),
+  const handle = servePsiWorker(library, init, (response, transfer) =>
+    port.postMessage(response, [...transfer]),
   );
   // Messages the host posted while the backend was loading were queued on the port;
   // attaching the listener now drains them in order.

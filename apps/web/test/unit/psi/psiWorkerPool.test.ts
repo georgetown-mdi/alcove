@@ -9,6 +9,7 @@ import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import PSI from "@openmined/psi.js";
 import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
+import { packValues } from "@alcove/psi/testing/packedValues";
 import { psiSetElementCount } from "@alcove/connection/psiElementScan";
 import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
 
@@ -173,6 +174,16 @@ interface InProcessWorker extends PsiCryptoWorker {
   terminated: boolean;
 }
 
+// A message as the other side of a worker boundary gets it: cloned, and each
+// buffer listed in `transfer` moved, so it is detached here. A pool message is
+// passed as it is, since a clone would drop what a test puts on its ports.
+function delivered<T extends object>(
+  message: T,
+  transfer: Array<Transferable> = [],
+): T {
+  return "kind" in message ? message : structuredClone(message, { transfer });
+}
+
 // Spawns the worker program in process: each message crosses as a later task,
 // as a worker's does, and is recorded on the way.
 function inProcessSpawner(
@@ -193,7 +204,8 @@ function inProcessSpawner(
       onmessage: null,
       onerror: null,
       onmessageerror: null,
-      postMessage: (message) => {
+      postMessage: (posted, transfer) => {
+        const message = delivered(posted, transfer);
         toWorkers.push(message);
         setTimeout(() => {
           if (!worker.terminated) scope.onmessage?.({ data: message });
@@ -206,7 +218,8 @@ function inProcessSpawner(
     const scope: PsiCryptoWorkerScope = {
       name: encodePsiWorkerInit(seed),
       onmessage: null,
-      postMessage: (message) => {
+      postMessage: (posted, transfer) => {
+        const message = delivered(posted, transfer);
         toPage.push(message);
         setTimeout(() => {
           if (!worker.terminated) worker.onmessage?.({ data: message });
@@ -328,7 +341,7 @@ describe("the PSI worker pool's key path", () => {
       });
       const request: PsiWorkerRequest = {
         id: 7,
-        body: { method: "createClientRequest", values: ["a"] },
+        body: { method: "createClientRequest", values: packValues(["a"]) },
       };
       scope.onmessage?.({ data: request });
       await vi.waitFor(() => expect(posted).toHaveLength(2));
@@ -573,7 +586,7 @@ describe("the PSI worker program's key handling", () => {
       );
       const request: PsiWorkerRequest = {
         id: 1,
-        body: { method: "createClientRequest", values: ["a"] },
+        body: { method: "createClientRequest", values: packValues(["a"]) },
       };
       if (afterRequest) scope.onmessage?.({ data: request });
       const channels = Array.from(
@@ -664,7 +677,10 @@ describe("the PSI worker program's key handling", () => {
     );
     const request = (id: number): PsiWorkerRequest => ({
       id,
-      body: { method: "createClientRequest", values: values(8) },
+      body: {
+        method: "createClientRequest",
+        values: packValues(values(8)),
+      },
     });
     const single = engineUnderKey("identifier-revealing");
     try {
@@ -969,6 +985,53 @@ describe("the PSI worker pool's shards", () => {
     expect(helper.requests).toHaveLength(0);
   });
 
+  test("a frame its caller hands over moves to the primary, and any other stays readable", async () => {
+    const { spawn } = inProcessSpawner(
+      () => () => Promise.resolve({ library: wasm, backend: "wasm" }),
+    );
+    const mode = "identifier-revealing";
+    const pool = joinerPool(spawn, mode, 1);
+    const starter = startPsiWorkerPool(
+      spawn,
+      "starter",
+      "server",
+      mode,
+      1,
+      TIMEOUT_MS,
+    );
+    const handOff = { transfer: true };
+    try {
+      const { setup } = await starter.createServerSetup(["a", "b", "c"]);
+      const request = await pool.createClientRequest(["b", "d"]);
+      await starter.processClientRequest(request);
+      expect(request.byteLength).toBe(2 * POINT_BYTES);
+      const response = await starter.processClientRequest(
+        request,
+        undefined,
+        undefined,
+        handOff,
+      );
+      expect(request.byteLength).toBe(0);
+      const copiedSetup = Uint8Array.from(setup);
+      const copiedResponse = Uint8Array.from(response);
+      await pool.receiveServerSetupPiece(setup, handOff);
+      await pool.completeServerSetup();
+      const table = await pool.computeAssociationTable(response, handOff);
+      expect([setup.byteLength, response.byteLength]).toEqual([0, 0]);
+
+      await pool.receiveServerSetupPiece(copiedSetup);
+      await pool.completeServerSetup();
+      expect(await pool.computeAssociationTable(copiedResponse)).toEqual(table);
+      expect([copiedSetup.byteLength, copiedResponse.byteLength]).toEqual([
+        3 * POINT_BYTES,
+        2 * POINT_BYTES,
+      ]);
+    } finally {
+      pool.dispose();
+      starter.dispose();
+    }
+  });
+
   test("a primary silent past the progress timeout fails the split at once", async () => {
     vi.useFakeTimers();
     try {
@@ -1064,7 +1127,7 @@ describe("the PSI worker pool's shards", () => {
       ]);
       expect(primary.requests[0]?.body).toEqual({
         method: "createClientRequest",
-        values: values(2048),
+        values: packValues(values(2048)),
       });
       primary.answer(EMPTY_REQUEST);
       await expect(done).resolves.toEqual(EMPTY_REQUEST);

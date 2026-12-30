@@ -50,6 +50,7 @@ import {
 import { PsiOperationStoppedError } from "./psiWorkerEngine.ts";
 import {
   psiSetByteBound,
+  receivedSetHandOff,
   receivePsiSet,
   receivePsiSetInPieces,
   sendPsiSet,
@@ -1112,6 +1113,7 @@ export class PSIParticipant {
           clientRequest,
           this.elementBounds.request,
         ),
+        receivedSetHandOff(conn, clientRequest),
       );
 
       this.log.debug(
@@ -1213,7 +1215,10 @@ export class PSIParticipant {
             `${this.id}: receiving server data encrypted by both by server ` +
               "and client",
           );
-          return this.computeAssociationTable(serverResponse);
+          return this.computeAssociationTable(
+            serverResponse,
+            receivedSetHandOff(conn, serverResponse),
+          );
         },
       );
       const localIndices = associationTable[0];

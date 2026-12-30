@@ -15,7 +15,7 @@ export const CHUNKED_OPEN_PEAK_BYTES = 101_023_744;
 export const INBOUND_FRAME_MEMORY_MULTIPLES = {
   /** Reading a frame and decrypting it with AES-GCM in one call (envelope version 1), the frame and its plaintext included. */
   aeadOpen: 4,
-  /** A PSI setup or response the engine takes in pieces, beyond the frame itself. */
+  /** A PSI setup the engine takes in pieces, or a reply in parts, beyond the frame itself. */
   streamedSetup: 1,
   /** The copy of a frame the PSI worker holds. */
   workerClone: 1,
@@ -50,6 +50,11 @@ export const INBOUND_FRAME_MEMORY_MULTIPLES = {
    * the worker's copy and what the match builds.
    */
   copiedResponse: 2.2,
+  /**
+   * A response handed over to the PSI worker and matched there, beyond the
+   * frame: what the match builds.
+   */
+  handedOverResponse: 1.4,
   /**
    * A count-only request copied to the PSI worker and masked there, beyond the
    * frame: as `copiedRequest`, with the response held in request order and

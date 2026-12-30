@@ -33,15 +33,16 @@ function chunkingWorkerEngine(): {
   const dispatch = servePsiWorker(
     psiLibrary,
     { role: "starter", id: "server", mode: "identifier-revealing" },
-    (response) => {
-      const cloned = structuredClone(response);
+    (response, transfer) => {
+      const cloned = structuredClone(response, { transfer: [...transfer] });
       posted.push(cloned);
       deliver(cloned);
     },
     { chunkElements: CHUNK_ELEMENTS },
   );
   const handle: PsiWorkerHandle = {
-    postMessage: (request) => dispatch(structuredClone(request)),
+    postMessage: (request, transfer = []) =>
+      dispatch(structuredClone(request, { transfer: [...transfer] })),
     setHandlers: ({ onMessage }) => {
       deliver = onMessage;
     },

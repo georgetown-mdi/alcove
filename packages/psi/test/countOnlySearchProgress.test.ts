@@ -140,7 +140,8 @@ async function receiverAtMatch(
   );
   const engine = new WorkerPsiEngine(
     {
-      postMessage: (request) => dispatch(structuredClone(request)),
+      postMessage: (request, transfer = []) =>
+        dispatch(structuredClone(request, { transfer: [...transfer] })),
       setHandlers: ({ onMessage }) => {
         deliver = onMessage;
       },

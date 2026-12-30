@@ -135,6 +135,22 @@ describe("createWorkerThreadHandle", () => {
     expect(fake.transferLists).toEqual([[owned], undefined, undefined]);
   });
 
+  test("a request the worker refuses to take is not waited for", () => {
+    const fake = new FakeWorker();
+    const refusal = new Error("the buffer has already moved");
+    fake.postMessage = () => {
+      throw refusal;
+    };
+    const handle = createWorkerThreadHandle(fake);
+    handle.setHandlers({ onMessage: vi.fn(), onError: vi.fn() });
+    expect(() =>
+      handle.postMessage({ id: 0, body: { method: "completeServerSetup" } }),
+    ).toThrow(refusal);
+    expect(handle.requestInFlight()).toBe(false);
+    handle.terminate();
+    expect(fake.terminateCalls).toBe(1);
+  });
+
   test("an expected exit after terminate() is not reported as a fault", () => {
     const fake = new FakeWorker();
     const handle = createWorkerThreadHandle(fake);
@@ -357,6 +373,7 @@ describe("the memory check before the worker takes a partner frame", () => {
     copiedRequest,
     copiedSetup,
     copiedResponse,
+    handedOverResponse,
     copiedCountOnlyRequest,
   } = INBOUND_FRAME_MEMORY_MULTIPLES;
   const checkedEngine = (
@@ -492,7 +509,7 @@ describe("the memory check before the worker takes a partner frame", () => {
       "a response",
       (engine: WorkerPsiEngine, bytes: Uint8Array) =>
         engine.computeAssociationTable(bytes, { transfer: true }),
-      FRAME_BYTES * streamedSetup,
+      FRAME_BYTES * handedOverResponse,
       [[], []],
     ],
   ] as const;

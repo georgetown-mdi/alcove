@@ -172,6 +172,47 @@ workerTest(
 );
 
 workerTest(
+  "buffers move to and from a real worker, and one that has moved is refused, not masked empty",
+  async () => {
+    const starter = spawnEngine("starter", "move-starter");
+    const joiner = spawnEngine("joiner", "move-joiner");
+    const { setup } = await starter.engine.createServerSetup(STARTER_VALUES);
+    expect(setup.byteLength).toBe(POINT_BYTES * STARTER_VALUES.length);
+    expect(setup.buffer.byteLength).toBe(setup.byteLength);
+    await joiner.engine.receiveServerSetup(setup);
+    const request = await joiner.engine.createClientRequest(JOINER_VALUES);
+    const again = Uint8Array.from(request);
+    const handOver = (bytes: Uint8Array) =>
+      starter.engine.processClientRequest(bytes, undefined, undefined, {
+        transfer: true,
+      });
+    const response = await handOver(request);
+    expect(request.byteLength).toBe(0);
+    await expect(handOver(request)).rejects.toMatchObject({
+      name: "DataCloneError",
+    });
+    expect(await handOver(again)).toEqual(response);
+
+    const [matched] = await joiner.engine.computeAssociationTable(response, {
+      transfer: true,
+    });
+    expect(response.byteLength).toBe(0);
+    expect(new Set(matched.map((index) => JOINER_VALUES[index]))).toEqual(
+      EXPECTED_MATCH_VALUES,
+    );
+    const exits = [starter, joiner].map(
+      ({ worker }) =>
+        new Promise<number>((resolve) => worker.once("exit", resolve)),
+    );
+    starter.engine.dispose();
+    joiner.engine.dispose();
+    expect(await Promise.all(exits)).toEqual([1, 1]);
+    expect([...starter.errors, ...joiner.errors]).toEqual([]);
+  },
+  30_000,
+);
+
+workerTest(
   "dispose() terminates the worker and fails subsequent calls fast",
   async () => {
     const starter = spawnEngine("starter", "dispose-starter");

@@ -13,6 +13,7 @@ import {
 import type {
   PsiEngine,
   PsiEngineMode,
+  PsiFrameHandOff,
   PsiProcessedElementsReporter,
 } from "@alcove/psi/psiEngine";
 
@@ -138,9 +139,15 @@ export class PsiWorkerPoolEngine implements PsiEngine {
     requestBytes: Uint8Array,
     declaredElements?: number,
     width?: number,
+    handOff?: PsiFrameHandOff,
   ): Promise<Uint8Array> {
     return this.splitOnPrimary(() =>
-      this.primary.processClientRequest(requestBytes, declaredElements, width),
+      this.primary.processClientRequest(
+        requestBytes,
+        declaredElements,
+        width,
+        handOff,
+      ),
     );
   }
 
@@ -157,8 +164,11 @@ export class PsiWorkerPoolEngine implements PsiEngine {
     return this.primary.receiveServerSetup(setupBytes);
   }
 
-  receiveServerSetupPiece(piece: Uint8Array): Promise<void> {
-    return this.primary.receiveServerSetupPiece(piece);
+  receiveServerSetupPiece(
+    piece: Uint8Array,
+    handOff?: PsiFrameHandOff,
+  ): Promise<void> {
+    return this.primary.receiveServerSetupPiece(piece, handOff);
   }
 
   completeServerSetup(): Promise<void> {
@@ -171,8 +181,9 @@ export class PsiWorkerPoolEngine implements PsiEngine {
 
   computeAssociationTable(
     responseBytes: Uint8Array,
+    handOff?: PsiFrameHandOff,
   ): Promise<[Array<number>, Array<number>]> {
-    return this.primary.computeAssociationTable(responseBytes);
+    return this.primary.computeAssociationTable(responseBytes, handOff);
   }
 
   createPermutedSetup(

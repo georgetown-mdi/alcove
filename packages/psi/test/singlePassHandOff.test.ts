@@ -54,8 +54,9 @@ function inThreadWorkerEngine(
     { secretKey: role === "starter" ? STARTER_KEY : JOINER_KEY },
   );
   let deliver: (response: unknown) => void = () => undefined;
-  const serve = servePsiEngine(engine, (response) => {
-    queueMicrotask(() => deliver(structuredClone(response)));
+  const serve = servePsiEngine(engine, (response, transfer) => {
+    const moved = structuredClone(response, { transfer: [...transfer] });
+    queueMicrotask(() => deliver(moved));
   });
   const handle: PsiWorkerHandle = {
     postMessage: (request, transfer) => {
@@ -189,8 +190,9 @@ test("over file-sync, the request and the reply move to the worker, the reply's 
 
 test("outside file-sync, no frame moves and the reply's setup goes whole", async () => {
   const run = await runPair(false);
+  const ownValues = ["createServerSetup", "createClientRequest"];
   for (const post of [...run.starterPosts, ...run.joinerPosts])
-    expect(post.transferred).toEqual([]);
+    if (!ownValues.includes(post.method)) expect(post.transferred).toEqual([]);
   expect(run.joinerPosts.map((post) => post.method)).toContain(
     "receiveServerSetup",
   );

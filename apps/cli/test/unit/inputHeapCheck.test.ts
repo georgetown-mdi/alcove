@@ -245,12 +245,12 @@ describe("the check of this party's own records", () => {
       runsExchange: true,
       readings: readingsOf({
         mainThreadHeapLimitBytes: 1.5e9,
-        containerLimitBytes: 4e9,
+        containerLimitBytes: 3e9,
       }),
     });
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       expect.stringMatching(
-        /^This run may run out of memory .* of memory, and this container's limit is 4\.00 GB; .* of heap, and this process's limit is 1\.50 GB\. If it does, .*, or split the input into smaller files\.$/,
+        /^This run may run out of memory .* of memory, and this container's limit is 3\.00 GB; .* of heap, and this process's limit is 1\.50 GB\. If it does, .*, or split the input into smaller files\.$/,
       ),
     );
   });
