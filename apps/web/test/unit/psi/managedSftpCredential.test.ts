@@ -16,6 +16,10 @@ import {
   openManagedSftpRunConnection,
 } from "@psi/managed/managedSftpRun";
 import {
+  ManagedSftpAccountChangedError,
+  browserSftpSignInFailure,
+} from "@psi/transport/browserSsh/browserSftpSignInRefusal";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
@@ -30,7 +34,6 @@ import {
   rememberManagedSftpCredential,
 } from "@psi/managed/managedSftpCredential";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
-import { browserSftpSignInFailure } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { failedRun } from "@psi/managed/managedRunRotate";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
@@ -377,7 +380,7 @@ describe("a run whose stored record has no SFTP run", () => {
     await expect(
       openManagedSftpRunConnection(record, {
         signal: new AbortController().signal,
-        credential: { password: PASSWORD },
+        given: { credential: { password: PASSWORD }, givenFor: record },
         onRunNotice: () => {},
       }),
     ).rejects.toThrow(MANAGED_SFTP_RECORD_REFUSALS["not-sftp"]);
@@ -398,9 +401,33 @@ describe("a run whose stored record has no SFTP run", () => {
         ),
         id: stored.id,
       };
-      expect(await runRefusal(earlier)).toMatchObject({
-        message: MANAGED_SFTP_RECORD_REFUSALS["account-changed"],
-      });
+      expect(await runRefusal(earlier)).toBeInstanceOf(
+        ManagedSftpAccountChangedError,
+      );
+    },
+  );
+
+  test.each([
+    ["server", { host: "other.example.org" }],
+    ["port", { port: 2222 }],
+    ["user name", { username: "lakeside" }],
+  ])(
+    "does not sign in with what was given for another %s, and records that nothing was given for this one",
+    async (_name, server) => {
+      const stored = await savedAs(sftpExchange());
+      const error = await openManagedSftpRunConnection(stored, {
+        signal: new AbortController().signal,
+        given: {
+          credential: { password: PASSWORD },
+          givenFor: buildManagedExchangeRecord(sftpExchange(server)),
+        },
+        onRunNotice: () => {},
+      }).then(
+        () => undefined,
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(ManagedSftpAccountChangedError);
+      expect(browserSftpSignInFailure(error)).toBe("missing");
     },
   );
 });

@@ -143,12 +143,35 @@ const SIGN_IN_KEY_STEPS: Readonly<Record<BrowserSshSignInKey, string>> = {
   "key-file": KEY_FILE_STEP,
 };
 
-/** The server refused the client's key, tagged with the
- * `sftp-sign-in-refused` cause its message states before the step. */
-export class BrowserSshAuthenticationRefusedError extends Error {
-  override readonly name = "BrowserSshAuthenticationRefusedError";
+/** A sign-in that did not succeed: what happened, then the step. */
+export abstract class BrowserSshSignInFailedError extends Error {
   constructor(
     readonly username: string,
+    private readonly happened: string,
+    step: string,
+    options?: ErrorOptions,
+  ) {
+    super(`${happened} ${step}`, options);
+    markUsername(this, username);
+  }
+
+  /** The same failure with `step` in place of its own, for a page where the
+   * step is another. */
+  withStep(step: string): Error {
+    const error = new Error(`${this.happened} ${step}`, {
+      cause: this.cause,
+    });
+    markUsername(error, this.username);
+    return error;
+  }
+}
+
+/** The server refused the client's key, tagged with the
+ * `sftp-sign-in-refused` cause its message states before the step. */
+export class BrowserSshAuthenticationRefusedError extends BrowserSshSignInFailedError {
+  override readonly name = "BrowserSshAuthenticationRefusedError";
+  constructor(
+    username: string,
     readonly credential: BrowserSshSignInKey = "key",
   ) {
     const cause: FailureCause = {
@@ -156,27 +179,26 @@ export class BrowserSshAuthenticationRefusedError extends Error {
       username,
       credential: "key",
     };
-    super(`${failureCauseSentence(cause)} ${SIGN_IN_KEY_STEPS[credential]}`);
-    markUsername(this, username);
+    super(username, failureCauseSentence(cause), SIGN_IN_KEY_STEPS[credential]);
     markFailureCause(this, cause);
   }
 }
 
 /** The server offers password sign-in and refused the password given, tagged
  * with the `sftp-sign-in-refused` cause its message states before the step. */
-export class BrowserSshPasswordRefusedError extends Error {
+export class BrowserSshPasswordRefusedError extends BrowserSshSignInFailedError {
   override readonly name = "BrowserSshPasswordRefusedError";
-  constructor(readonly username: string) {
+  constructor(username: string) {
     const cause: FailureCause = {
       kind: "sftp-sign-in-refused",
       username,
       credential: "password",
     };
     super(
-      `${failureCauseSentence(cause)} ` +
-        "Check the username and password, then run the exchange again.",
+      username,
+      failureCauseSentence(cause),
+      "Check the username and password, then run the exchange again.",
     );
-    markUsername(this, username);
     markFailureCause(this, cause);
   }
 }
@@ -190,12 +212,12 @@ export class BrowserSshPasswordRefusedError extends Error {
  * `timedOutMs` ended it, and the message says only that the connection ended,
  * with the relay's account as the `cause` link.
  */
-export class BrowserSshSignInUnfinishedError extends Error {
+export class BrowserSshSignInUnfinishedError extends BrowserSshSignInFailedError {
   override readonly name = "BrowserSshSignInUnfinishedError";
   /** Whether the server is known to have ended the connection. */
   readonly serverEnded: boolean;
   constructor(
-    readonly username: string,
+    username: string,
     readonly credential: "password" | BrowserSshSignInKey,
     {
       serverEnded = false,
@@ -218,30 +240,30 @@ export class BrowserSshSignInUnfinishedError extends Error {
           ? "."
           : `: the sign-in did not finish within ${formatWaitDuration(timedOutMs)}.`);
     super(
-      `${ended} ` +
-        (credential === "password"
-          ? "Check the username and password before you run the exchange " +
+      username,
+      ended,
+      credential === "password"
+        ? "Check the username and password before you run the exchange " +
             "again: a server can refuse a wrong one this way, and repeats can " +
             "lock the account."
-          : SIGN_IN_KEY_STEPS[credential]),
+        : SIGN_IN_KEY_STEPS[credential],
       options,
     );
     this.serverEnded = serverEnded;
-    markUsername(this, username);
     markFailureCause(this, cause);
   }
 }
 
 /** The server does not offer password sign-in, and a password was given. */
-export class BrowserSshPasswordNotOfferedError extends Error {
+export class BrowserSshPasswordNotOfferedError extends BrowserSshSignInFailedError {
   override readonly name = "BrowserSshPasswordNotOfferedError";
-  constructor(readonly username: string) {
+  constructor(username: string) {
     super(
-      `The SFTP server does not accept a password for user ${username}. ` +
-        "Choose a private key file to sign in with instead, then run the " +
+      username,
+      `The SFTP server does not accept a password for user ${username}.`,
+      "Choose a private key file to sign in with instead, then run the " +
         "exchange again. If you have none, ask the server's administrator.",
     );
-    markUsername(this, username);
   }
 }
 

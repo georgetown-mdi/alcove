@@ -57,6 +57,19 @@ export class ManagedSftpSignInMissingError extends UsageError {
   }
 }
 
+/** A run of a saved exchange was given a sign-in for another server or user
+ * name than its stored record names, refused before the relay is dialed. The
+ * change removed what was remembered, so the run has nothing to sign in with
+ * and is recorded as one. */
+export class ManagedSftpAccountChangedError extends UsageError {
+  constructor() {
+    super(
+      "This exchange's SFTP server or user name was changed in another tab, so the run did not sign in. Check them on the exchange's page, then give the sign-in again.",
+    );
+    markStatesItsOwnNextStep(this);
+  }
+}
+
 /**
  * What an alert offers for a refused sign-in: `retry` where running again
  * unchanged asks the operator again, and `change-connection` where the fix is
@@ -93,7 +106,7 @@ export function browserSftpSignInRecovery(
  * password, the server ended the connection during it, the connection ended or
  * the connect deadline passed during it and the server is not known to have
  * ended it, this browser could not sign with its key and so offered none, or a
- * saved exchange had nothing to sign in with.
+ * saved exchange had nothing to sign in with to the server it names.
  */
 export type BrowserSftpSignInFailure =
   "refused" | "server-ended" | "ended" | "key-unusable" | "missing";
@@ -103,6 +116,7 @@ const SIGN_IN_FAILURES_BY_CLASS = [
   [BrowserSshSignInKeyUnusableError, "key-unusable"],
   [BrowserSshPasswordNotOfferedError, "refused"],
   [ManagedSftpSignInMissingError, "missing"],
+  [ManagedSftpAccountChangedError, "missing"],
 ] as const;
 
 /**

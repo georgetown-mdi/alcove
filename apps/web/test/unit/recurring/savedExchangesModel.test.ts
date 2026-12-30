@@ -232,7 +232,7 @@ describe("savedExchangeRow", () => {
     ],
     [
       "sftp-sign-in-missing",
-      "this browser has no key or password saved for the SFTP server",
+      "this browser had no key or password saved for the SFTP server",
       "give one on its page",
     ],
   ] as const)(

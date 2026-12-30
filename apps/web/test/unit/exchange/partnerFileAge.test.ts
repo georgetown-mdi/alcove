@@ -160,7 +160,7 @@ async function openSaved(
   });
   return openManagedSftpRunConnection(runnableManagedExchangeOrRefuse(record), {
     signal: ended.signal,
-    credential: { password: "given at the run" },
+    given: { credential: { password: "given at the run" }, givenFor: record },
     peerWaitTimeoutMs,
     onRunNotice: (message) => notices.push(message),
   });

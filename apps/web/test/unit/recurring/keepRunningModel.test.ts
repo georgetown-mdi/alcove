@@ -78,6 +78,24 @@ describe("keepRunningChecklist", () => {
     );
   });
 
+  test.each([true, false])(
+    "names the sign-in an SFTP exchange needs saved, saved: %s",
+    (sftpSignInSaved) => {
+      const items = keepRunningChecklist({
+        installedRuntime: true,
+        folderGrantSupported: true,
+        hasWorkingFolder: true,
+        sftpSignInSaved,
+      });
+      expect(items).toHaveLength(6);
+      expect(items.find(({ id }) => id === "sftpSignIn")).toEqual({
+        id: "sftpSignIn",
+        instruction: "Save your SFTP key or password under SFTP sign-in.",
+        done: sftpSignInSaved,
+      });
+    },
+  );
+
   test("a browser without folder grants names the limit instead", () => {
     const [, , , , folder] = keepRunningChecklist({
       installedRuntime: false,

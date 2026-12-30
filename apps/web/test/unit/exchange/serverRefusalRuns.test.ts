@@ -15,6 +15,7 @@ import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTe
 
 import {
   BrowserSshConnectionsRefusedError,
+  BrowserSshPasswordRefusedError,
   BrowserSshRelayClosedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
@@ -112,6 +113,9 @@ let refusals: Array<Error | undefined>;
  * {@link HOST_KEY} once they run out. */
 let hostKeys: Array<Buffer>;
 let waits: Array<ServerRefusalWait>;
+/** How many dials the saved exchange's run had made each time it said that
+ * the server accepted its sign-in. */
+let acceptedAfter: Array<number>;
 let ended: AbortController;
 
 type HostVerifier = (blob: Buffer, verify: (ok: boolean) => void) => void;
@@ -159,6 +163,7 @@ beforeEach(() => {
   refusals = [];
   hostKeys = [];
   waits = [];
+  acceptedAfter = [];
   ended = new AbortController();
   server.dial = dialServer;
   vi.stubGlobal("indexedDB", createFakeIndexedDb().factory);
@@ -242,7 +247,11 @@ async function openSaved(
     },
     {
       signal: ended.signal,
-      credential: { password: PASSWORD },
+      given: {
+        credential: { password: PASSWORD },
+        givenFor: record,
+        onAccepted: () => acceptedAfter.push(dials.length),
+      },
       onRunNotice: () => {},
       ...(attended && { onServerRefusalWait }),
       ...(asksAboutKey && {
@@ -468,7 +477,7 @@ describe("a saved exchange's run the server refuses", () => {
           handshake: (_input, _beginKeyExchange, read) =>
             openManagedSftpRunConnection(read, {
               signal: ended.signal,
-              credential: { password: PASSWORD },
+              given: { credential: { password: PASSWORD }, givenFor: read },
               onRunNotice: () => {},
               onServerRefusalWait,
             }),
@@ -499,6 +508,29 @@ describe("a saved exchange's run the server refuses", () => {
 
       expect(outcomes()).toEqual([...refused.map(() => "refused"), "key read"]);
       expect(files.size).toBe(0);
+    },
+  );
+
+  test.each([
+    ["at its page", true],
+    ["on its schedule", false],
+  ])(
+    "says the sign-in was accepted %s only once the server has accepted it",
+    async (_name, attended) => {
+      refusals = [new BrowserSshPasswordRefusedError("ana")];
+      const refused = await openSaved(attended);
+      expect(await endOf(refused.opened)).toBeInstanceOf(
+        BrowserSshPasswordRefusedError,
+      );
+      expect(acceptedAfter).toEqual([]);
+      vi.useRealTimers();
+
+      refusals = attended ? [stated()] : [];
+      dials = [];
+      const { opened } = await openSaved(attended);
+      expect(await endOf(opened)).toBeInstanceOf(Error);
+      expect(outcomes().at(-1)).toBe("signed in");
+      expect(acceptedAfter).toEqual([dials.length]);
     },
   );
 

@@ -184,20 +184,29 @@ sign-in** on the exchange's page.
 - **Saving it is your choice, off at first.** Unless you tick **Save in this
   browser for later runs**, each run you start asks for it and nothing of it is
   kept. A scheduled run has nobody to ask, so it needs one saved.
+- **When it is saved.** With the box ticked, once the SFTP server accepts it
+  in the run you start, even if that run fails later. One the server refuses
+  is not saved and does not take the place of the one you have. **Save
+  sign-in** saves it at once, without a run, so a mistake in it shows only at
+  the next run.
 - **What is saved.** Of a private key file, the key alone, in a form the browser
   does not let any page export; the file and its passphrase are not saved. A
   password is saved as it is, and anyone who can open this browser profile can
   read it, so a private key file is safer.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
-  does an import that changes the server, its port or the username.
+  does an import that changes the server, its port or the username. If another
+  tab changes one of those after you type a password or open a key file, the
+  run stops before it signs in and asks you to check them and give it again.
 - **It stays in this browser.** Saving an exchange after a run does not save
   what that run signed in with, and a backup and an export never hold it. An
   imported exchange asks for it. An imported `alcove.yaml` that names its own
   credential keeps that for the command line, and this browser does not read it.
 - **An exchange with a key Alcove made.** An earlier version made a key in the
   browser for each SFTP exchange. An exchange that has one still signs in with
-  it, on its schedule too, until you choose **Replace** or **Forget**.
+  it, on its schedule too, until you choose **Forget** or another sign-in takes
+  its place. Either deletes that key for good, since nobody has a copy, so
+  **Forget** asks you first.
 - **A sign-in that fails.** The run stops, and nothing is sent to your partner.
   The exchange's page, the list, the run history and the notification say so.
   Replace the key or password under **SFTP sign-in**, or ask the server's
@@ -209,9 +218,10 @@ sign-in** on the exchange's page.
   app window can add an attempt, and a run you start yourself is never held back
   (see [the
   limits](spec/MANAGED_EXCHANGE_SCHEDULE.md#a-sign-in-that-failed)).
-- **Nothing saved, or a key this browser cannot use.** A scheduled run stops
-  without trying to sign in. Give your key file or password under **SFTP
-  sign-in**, and save it.
+- **Nothing saved, or a key this browser cannot use.** With nothing saved, a
+  scheduled run stops without trying to sign in. With a saved key this browser
+  cannot use, every run stops, one you start too. Give your key file or
+  password under **SFTP sign-in**, and save it.
 - **The server's key.** The exchange keeps the server key the completed run
   checked, and every run checks the server against it. If it holds none, a run
   you start on the exchange's page asks you to check the key, as the exchange
@@ -359,8 +369,9 @@ A scheduled exchange's page has a **Keep it running** section:
 - **The checklist** of what a run with nobody present needs: the installed app
   with this exchange in it, start at sign-in or the app opened before each
   window, the computer awake and online during the window, the same browser
-  profile in an ordinary window, and the exchange's folder holding `input.csv`.
-  The section marks the items the page can see (installed, folder chosen).
+  profile in an ordinary window, for an exchange over SFTP a saved key or
+  password, and the exchange's folder holding `input.csv`. The section marks
+  the items the page can see (installed, sign-in saved, folder chosen).
 - **Check readiness for next window** reports whether this page is the
   installed app, whether the folder can be read without a prompt and holds
   `input.csv`, and whether this browser can connect to the coordination server
@@ -703,8 +714,9 @@ A failed run's title is one of these:
   browser could not sign with the exchange's SFTP sign-in key, which you replace
   under **SFTP sign-in**.
 - **Could not sign in to the SFTP server.** The server refused the sign-in, the
-  connection ended before the sign-in finished, or a scheduled run found no key
-  or password saved. Give or replace it under **SFTP sign-in** on the exchange's
+  connection ended before the sign-in finished, a scheduled run found no key
+  or password saved, or the server or username was changed in another tab after
+  you gave one. Give or replace it under **SFTP sign-in** on the exchange's
   page, or ask the server's administrator.
 - **You need to settle something with your partner.** Their run refused your
   linkage terms (see [What the setup consent covers across

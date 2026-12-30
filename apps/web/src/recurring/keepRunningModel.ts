@@ -57,7 +57,13 @@ export function separateStorageNote(offer: InstallOffer): string | undefined {
 /** One line of the keep-running checklist. `done` is present only for an item
  * this page can see; the others are the operator's to keep. */
 export interface KeepRunningItem {
-  id: "install" | "startAtSignIn" | "stayAwake" | "browserProfile" | "folder";
+  id:
+    | "install"
+    | "startAtSignIn"
+    | "stayAwake"
+    | "browserProfile"
+    | "sftpSignIn"
+    | "folder";
   instruction: string;
   done?: boolean;
 }
@@ -65,12 +71,15 @@ export interface KeepRunningItem {
 /**
  * The keep-running checklist for this browser. `folderGrantSupported` is
  * whether this browser can hold a folder at all; `hasWorkingFolder` is whether
- * it holds one for this exchange.
+ * it holds one for this exchange. `sftpSignInSaved` is whether it holds what
+ * the exchange signs in to its SFTP server with, absent for one that does not
+ * run over SFTP.
  */
 export function keepRunningChecklist(options: {
   installedRuntime: boolean;
   folderGrantSupported: boolean;
   hasWorkingFolder: boolean;
+  sftpSignInSaved?: boolean;
 }): Array<KeepRunningItem> {
   return [
     {
@@ -91,6 +100,15 @@ export function keepRunningChecklist(options: {
       instruction:
         "Use this same browser profile in an ordinary window, not an Incognito or Guest window.",
     },
+    ...(options.sftpSignInSaved === undefined
+      ? []
+      : [
+          {
+            id: "sftpSignIn" as const,
+            instruction: "Save your SFTP key or password under SFTP sign-in.",
+            done: options.sftpSignInSaved,
+          },
+        ]),
     options.folderGrantSupported
       ? {
           id: "folder",

@@ -43,10 +43,11 @@ import { managedStandingConditionView } from "@recurring/managedStandingConditio
 import {
   BrowserSshAuthenticationRefusedError,
   BrowserSshConnectionsRefusedError,
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshPasswordRefusedError,
   BrowserSshRelayClosedError,
   BrowserSshSignInKeyUnusableError,
   BrowserSshSignInUnfinishedError,
-  SIGN_IN_KEY_STEP,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   ManagedInputError,
@@ -1357,7 +1358,7 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
       kind: "sftp-sign-in-missing",
       title: "Could not sign in to the SFTP server",
       message:
-        "This browser has no private key or password saved for the SFTP " +
+        "This browser had no private key or password saved for the SFTP " +
         "server, so the run did not connect. Later runs stop the same way " +
         "until this is fixed. Under SFTP sign-in on this page, give your " +
         "private key file or password. A scheduled run needs it saved in " +
@@ -1418,9 +1419,34 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
         }),
         "The connection to the SFTP server ended during the sign-in for user ana.",
       ],
+      [
+        "a refused key file",
+        new BrowserSshAuthenticationRefusedError("ana", "key-file"),
+        "The SFTP server refused the key for user ana.",
+      ],
+      [
+        "a refused password",
+        new BrowserSshPasswordRefusedError("ana"),
+        "The SFTP server refused the password for user ana.",
+      ],
+      [
+        "a server that takes no password",
+        new BrowserSshPasswordNotOfferedError("ana"),
+        "The SFTP server does not accept a password for user ana.",
+        "Before the next run, give a private key file under SFTP sign-in " +
+          "(choose Replace if a password is saved). If you have none, ask " +
+          "the server's administrator.",
+      ],
     ])(
-      "states %s with its own step, and no other",
-      (_name, error, statement) => {
+      "states %s with this page's step, and no other",
+      (
+        _name,
+        error,
+        statement,
+        step = "Before the next run, give the right key or password under " +
+          "SFTP sign-in (choose Replace if one is saved), or ask the " +
+          "server's administrator whether the account accepts it.",
+      ) => {
         const failure = classifyAgainstOneRecord(
           error,
           stored,
@@ -1433,7 +1459,9 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
           title: "Could not sign in to the SFTP server",
           recovery: "none",
         });
-        expect(failure.message).toContain(`${statement} ${SIGN_IN_KEY_STEP}`);
+        expect(failure.message.split("\n")[0]).toBe(
+          `${statement} ${step} Repeated failed sign-ins can lock the account.`,
+        );
         expect(failure.message).not.toMatch(/try again|temporary|re-invite/i);
         expect(failure.reportedCause).toBeUndefined();
         expect(managedRunReinvites(failure)).toBe(false);

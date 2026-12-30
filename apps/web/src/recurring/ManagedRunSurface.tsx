@@ -90,6 +90,11 @@ import {
   StandingConditionSection,
 } from "./ManagedRunRecovery";
 import {
+  ManagedSftpSignIn,
+  SIGN_IN_NOT_CHANGED_TITLE,
+  useManagedSftpSignIn,
+} from "./ManagedSftpSignIn";
+import {
   forgetImported,
   importedSentence,
   justImported,
@@ -101,7 +106,6 @@ import { ManagedExchangeDetail } from "./ManagedExchangeDetail";
 import { managedStandingConditionView } from "./managedStandingConditionModel";
 import { useManagedRunSurface } from "./useManagedRunSurface";
 
-import { ManagedSftpSignIn, useManagedSftpSignIn } from "./ManagedSftpSignIn";
 import {
   managedConfirmationGranted,
   managedFailureHoldsReinvite,
@@ -225,7 +229,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
   // What the press's own prompt did is carried to the run it starts, so the
   // run's read does not ask a second time after a refusal.
   const pressAsked = useRef(false);
-  const sftpSignIn = useManagedSftpSignIn(record);
+  const sftpSignIn = useManagedSftpSignIn(record, rereadRecord);
   const { start: startRun, checking: preparingRun } =
     useActionAfterNetworkCheck(
       () => run(pressAsked.current, sftpSignIn.take()),
@@ -432,6 +436,11 @@ export function ManagedRunSurface({ id }: { id: string }) {
               >
                 <div>{RUN_OUTCOME_UNSAVED_NOTE.message}</div>
                 <div>Reason: {runOutcomeUnsavedReason}.</div>
+              </Alert>
+            )}
+            {sftpSignIn.writeFailure !== undefined && (
+              <Alert color="warn" title={SIGN_IN_NOT_CHANGED_TITLE} mb="sm">
+                {sftpSignIn.writeFailure}
               </Alert>
             )}
             <RunWarningsAlert
@@ -745,6 +754,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
             <ManagedExchangeDetail
               record={load.record}
               host={host}
+              sftpSignInSaved={sftpSignIn.saved}
               accountingRead={accountingRead}
               backupLeftOutAccounting={
                 load.backupMarker?.accountingLeftOut === true

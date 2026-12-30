@@ -915,7 +915,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     describe: () => ({
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       cause:
-        "This browser has no private key or password saved for the SFTP " +
+        "This browser had no private key or password saved for the SFTP " +
         "server, so the run did not connect.",
       step:
         "Under SFTP sign-in on this page, give your private key file or " +

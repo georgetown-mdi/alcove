@@ -31,7 +31,8 @@ export const RUN_SIGN_IN_DESCRIPTION =
 
 /** The description of a password or key file given for an exchange to keep. */
 export const SAVED_SIGN_IN_DESCRIPTION =
-  "Saved in this browser for this exchange.";
+  "Saved in this browser once a run signs in with it, or when you choose " +
+  "Save sign-in.";
 
 /** The password's description at a retry, true also where the failed run
  * signed in with a key file. */
@@ -302,7 +303,7 @@ export function SftpSignInFields({
   error?: string | undefined;
   /** Whether the run before this one failed and dropped what it was given. */
   retry?: boolean;
-  /** Whether what is given is stored for later runs too. */
+  /** Whether what is given is to be stored for later runs too. */
   saved?: boolean;
   /** Whether a started exchange took the choice, so nothing changes. */
   fixed?: boolean;

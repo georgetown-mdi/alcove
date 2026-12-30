@@ -18,15 +18,16 @@ import {
   sftpDocumentNamesCredential,
 } from "@psi/managed/managedExchangeRecord";
 import { BusyButton } from "@components/BusyButton";
+import { ConfirmedActionButton } from "@components/ConfirmedActionButton";
 import { SftpSignInFields } from "@web/SftpSignInFields";
 import { StatusRegion } from "@components/StatusRegion";
 import { useAppShellUpdateHold } from "@utils/appShellUpdateHold";
 
 import styles from "@styles/app.module.css";
 
+import type { GivenSftpSignIn } from "@psi/managed/managedSftpRun";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedSftpCredential } from "@psi/managed/managedSftpCredential";
-import type { PersonSshCredential } from "@psi/transport/browserSsh/browserSshClient";
 import type { SftpSignIn } from "@exchange/sftpSignIn";
 
 /** The section's heading, which the run's alerts send the operator to. */
@@ -74,15 +75,49 @@ const UNUSABLE_SIGN_IN_TEXT =
 const READ_FAILED_TEXT =
   "The saved sign-in could not be read. Reload the page to try again.";
 const SAVE_FAILED_TEXT = "This browser could not save the sign-in. Try again.";
+const SAVE_AFTER_RUN_FAILED_TEXT =
+  "The run signed in, but this browser could not save the sign-in. Give it " +
+  "again under SFTP sign-in on the exchange's page.";
+const FORGOTTEN_TEXT = "The saved sign-in is removed from this browser.";
 const FORGET_FAILED_TEXT =
   "This browser could not remove the saved sign-in. Try again.";
-const EXCHANGE_CHANGED_TEXT =
-  "This exchange changed after this page opened, so the sign-in was not saved. Reload the page and save it again.";
+const ACCOUNT_CHANGED_TEXT =
+  "This exchange's SFTP server or user name was changed in another tab, so the " +
+  "sign-in was not saved. Check them on the exchange's page, then give the " +
+  "sign-in again.";
+
+/** The title over a change to what is remembered that did not take. */
+export const SIGN_IN_NOT_CHANGED_TITLE = "The saved sign-in did not change";
+
+/** What is asked before a key made in this browser is forgotten. The person
+ * has no copy of it, as they do of their own key file or password. */
+const FORGET_BROWSER_KEY_TEXT =
+  "Forget this key? It cannot be recovered. Runs will need your own key file " +
+  "or password.";
 
 /** What this browser remembers, as the section last read it. */
 type SavedSignIn =
   | { kind: "reading" | "none" | "unusable" | "read-failed" }
   | { kind: "held"; method: ManagedSftpCredential["method"] };
+
+/** What was typed or opened, and the record the page showed as it was begun:
+ * the sign-in is for that record's server and user name alone. */
+interface GivenAtPage {
+  signIn: SftpSignIn;
+  shown?: ManagedExchangeRecord | undefined;
+}
+
+const NOTHING_GIVEN: GivenAtPage = { signIn: NO_SFTP_SIGN_IN };
+
+/** Whether `next` continues what `before` began: more of a password, or the
+ * key of a file that was chosen. */
+function continuesGiving(before: SftpSignIn, next: SftpSignIn): boolean {
+  return next.method === "key-file"
+    ? next.keyFile !== undefined
+    : before.method === "password" &&
+        before.password !== "" &&
+        next.password !== "";
+}
 
 /** What {@link useManagedSftpSignIn} hands the page. */
 export interface ManagedSftpSignInHost {
@@ -94,19 +129,26 @@ export interface ManagedSftpSignInHost {
   /** Whether a run could sign in, showing at the fields what is missing
    * otherwise. */
   ready: () => boolean;
-  /** What was given for the run that starts, dropped from the page and
-   * remembered where that was chosen; undefined where the run signs in with
-   * what is remembered. */
-  take: () => PersonSshCredential | undefined;
+  /** What was given for the run that starts, dropped from the page, and
+   * remembered once the server accepts it where that was chosen; undefined
+   * where the run signs in with what is remembered. */
+  take: () => GivenSftpSignIn | undefined;
+  /** Whether something is remembered, absent while that is not known and for
+   * an exchange that does not run over SFTP here. */
+  saved: boolean | undefined;
+  /** Why the last change to what is remembered did not take. */
+  writeFailure: string | undefined;
 }
 
 /**
  * What `record`'s exchange signs in to its SFTP server with, on its page: what
  * this browser remembers, and what the operator gives for the next run. What is
  * given stays in this page's memory until a run takes it or it is remembered.
+ * `rereadRecord` shows the record another tab changed.
  */
 export function useManagedSftpSignIn(
   record: ManagedExchangeRecord | undefined,
+  rereadRecord: () => void,
 ): ManagedSftpSignInHost {
   const sftp =
     record !== undefined && managedSftpRunTarget(record) !== undefined
@@ -114,7 +156,8 @@ export function useManagedSftpSignIn(
       : undefined;
   const [saved, setSaved] = useState<SavedSignIn>({ kind: "reading" });
   const [replacing, setReplacing] = useState(false);
-  const [given, setGiven] = useState<SftpSignIn>(NO_SFTP_SIGN_IN);
+  const [{ signIn: given, shown }, setGiven] =
+    useState<GivenAtPage>(NOTHING_GIVEN);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState<string>();
   const [writing, setWriting] = useState(false);
@@ -145,20 +188,18 @@ export function useManagedSftpSignIn(
   useAppShellUpdateHold(step === undefined, "edits");
   const asks = saved.kind === "none" || replacing;
 
-  function reset() {
-    setGiven(NO_SFTP_SIGN_IN);
-    setRemember(false);
+  function dropGiven() {
+    setGiven(NOTHING_GIVEN);
     setReplacing(false);
     setError(undefined);
   }
 
-  /** Run `write`, and show `success`, or why it failed. Returns whether it
-   * succeeded. */
+  /** Run `write`, and show `success`, or why it failed, which it returns. */
   async function store(
     write: () => Promise<string | undefined>,
     success: string,
     failed: string,
-  ): Promise<boolean> {
+  ): Promise<string | undefined> {
     setWriting(true);
     setWriteFailure(undefined);
     setDone(undefined);
@@ -167,21 +208,23 @@ export function useManagedSftpSignIn(
     setWriting(false);
     setWriteFailure(refusal);
     if (refusal === undefined) setDone(success);
-    return refusal === undefined;
+    return refusal;
   }
 
   async function saveGiven(
-    shown: ManagedExchangeRecord,
-    credential: PersonSshCredential,
-  ): Promise<boolean> {
-    return await store(
+    { credential, givenFor }: GivenSftpSignIn,
+    failed: string,
+  ): Promise<string | undefined> {
+    const refusal = await store(
       async () =>
-        (await rememberManagedSftpCredential(shown, credential))
+        (await rememberManagedSftpCredential(givenFor, credential))
           ? undefined
-          : EXCHANGE_CHANGED_TEXT,
+          : ACCOUNT_CHANGED_TEXT,
       "The sign-in is saved.",
-      SAVE_FAILED_TEXT,
+      failed,
     );
+    if (refusal === undefined) setRemember(false);
+    return refusal;
   }
 
   function complete(): boolean {
@@ -193,14 +236,29 @@ export function useManagedSftpSignIn(
 
   return {
     reading: sftp !== undefined && saved.kind === "reading",
-    ready: () => sftp === undefined || saved.kind !== "none" || complete(),
+    ready: () => sftp === undefined || !asks || complete(),
     take: () => {
-      if (sftp === undefined || !asks || step !== undefined) return undefined;
-      const credential = sftpCredential(given);
-      if (replacing || remember) void saveGiven(sftp, credential);
-      reset();
-      return credential;
+      setWriteFailure(undefined);
+      setDone(undefined);
+      if (!asks || step !== undefined || shown === undefined) return undefined;
+      const signIn: GivenSftpSignIn = {
+        credential: sftpCredential(given),
+        givenFor: shown,
+      };
+      dropGiven();
+      return replacing || remember
+        ? {
+            ...signIn,
+            onAccepted: () =>
+              void saveGiven(signIn, SAVE_AFTER_RUN_FAILED_TEXT),
+          }
+        : signIn;
     },
+    saved:
+      sftp === undefined || saved.kind === "reading"
+        ? undefined
+        : saved.kind === "held",
+    writeFailure,
     section:
       sftp === undefined || saved.kind === "reading"
         ? undefined
@@ -222,7 +280,12 @@ export function useManagedSftpSignIn(
               firstField.current = node;
             },
             onGiven: (next) => {
-              setGiven(next);
+              setGiven((before) => ({
+                signIn: next,
+                shown: continuesGiving(before.signIn, next)
+                  ? before.shown
+                  : sftp,
+              }));
               setError(undefined);
             },
             onRemember: setRemember,
@@ -232,14 +295,19 @@ export function useManagedSftpSignIn(
               heading.current?.focus();
             },
             onKeep: () => {
-              reset();
+              dropGiven();
+              setRemember(false);
               heading.current?.focus();
             },
             onSave: () => {
-              if (!complete()) return;
-              void saveGiven(sftp, sftpCredential(given)).then((stored) => {
-                if (!stored) return;
-                reset();
+              if (!complete() || shown === undefined) return;
+              void saveGiven(
+                { credential: sftpCredential(given), givenFor: shown },
+                SAVE_FAILED_TEXT,
+              ).then((refusal) => {
+                if (refusal === SAVE_FAILED_TEXT) return;
+                if (refusal !== undefined) rereadRecord();
+                dropGiven();
                 heading.current?.focus();
               });
             },
@@ -249,7 +317,9 @@ export function useManagedSftpSignIn(
                   await forgetManagedSftpCredential(sftp.id);
                   return undefined;
                 },
-                "The saved sign-in is removed from this browser.",
+                sftp.schedule === undefined
+                  ? FORGOTTEN_TEXT
+                  : `${FORGOTTEN_TEXT} Scheduled runs will stop until you save one.`,
                 FORGET_FAILED_TEXT,
               ).then(() => heading.current?.focus()),
           },
@@ -381,9 +451,16 @@ export function ManagedSftpSignIn({
             <Button variant="default" disabled={held} onClick={onReplace}>
               Replace
             </Button>
-            <Button variant="default" disabled={held} onClick={onForget}>
-              Forget
-            </Button>
+            <ConfirmedActionButton
+              label="Forget"
+              variant="default"
+              disabled={held}
+              asksFirst={
+                saved.kind === "held" && saved.method === "browser-key"
+              }
+              statement={FORGET_BROWSER_KEY_TEXT}
+              onConfirm={onForget}
+            />
           </Group>
         )
       )}
@@ -391,7 +468,7 @@ export function ManagedSftpSignIn({
         <Alert
           role="alert"
           color="error"
-          title="The saved sign-in did not change"
+          title={SIGN_IN_NOT_CHANGED_TITLE}
           mt="sm"
         >
           {writeFailure}

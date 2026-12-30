@@ -34,6 +34,10 @@ import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import {
+  BrowserSshPasswordNotOfferedError,
+  BrowserSshSignInFailedError,
+} from "@psi/transport/browserSsh/browserSshErrors";
+import {
   CHANGE_SAVED_SERVER_REMEDY,
   OWN_LEFTOVER_FILES_STEP,
   RAN_ELSEWHERE_IMPORT_REMEDY,
@@ -55,6 +59,10 @@ import {
   ManagedInputFileMissingError,
   ManagedInputFileTooLargeError,
 } from "@psi/managed/managedInputGuard";
+import {
+  ManagedSftpAccountChangedError,
+  browserSftpSignInFailure,
+} from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import {
   ProviderTurnMintError,
   turnKeyFailureOf,
@@ -92,7 +100,6 @@ import { HandlePermissionError } from "@psi/managed/managedInputHandle";
 import { ManagedSignalingEndpointRefusedError } from "@psi/managed/managedRendezvous";
 import { ManagedSigningIdentityMissingError } from "@psi/managed/managedSigningIdentity";
 import { blankColumnsStoppedOver } from "@psi/blankColumns";
-import { browserSftpSignInFailure } from "@psi/transport/browserSsh/browserSftpSignInRefusal";
 import { canReinviteFromRecord } from "@psi/managed/managedReinvite";
 import { failedWithDefaultRelayOff } from "@psi/transport/iceGathering";
 import { meetingPointFromSecret } from "@psi/managed/managedMeetingPoint";
@@ -194,6 +201,31 @@ function failureState(
  * step. */
 function wholeMessage(message: string): ManagedFailureText {
   return { cause: message, step: "", recurs: false };
+}
+
+const LOCKED_ACCOUNT_RISK = "Repeated failed sign-ins can lock the account.";
+
+/** The text of a sign-in the SFTP server did not accept: what happened, with
+ * the step of this page, where a saved sign-in shows no field until Replace. */
+function signInFailedText(error: unknown): ManagedFailureText {
+  let failed: BrowserSshSignInFailedError | undefined;
+  causeChainSome(error, (link) => {
+    if (!(link instanceof BrowserSshSignInFailedError)) return false;
+    failed = link;
+    return true;
+  });
+  if (failed === undefined) return wholeMessage(webFailureMessage(error));
+  const step =
+    failed instanceof BrowserSshPasswordNotOfferedError
+      ? "Before the next run, give a private key file under SFTP sign-in " +
+        "(choose Replace if a password is saved). If you have none, ask the " +
+        "server's administrator."
+      : "Before the next run, give the right key or password under SFTP " +
+        "sign-in (choose Replace if one is saved), or ask the server's " +
+        "administrator whether the account accepts it.";
+  return wholeMessage(
+    sanitizeErrorForDisplay(failed.withStep(`${step} ${LOCKED_ACCOUNT_RISK}`)),
+  );
 }
 
 /** The text of a run refused over another run's files, or `undefined` for any
@@ -1002,11 +1034,16 @@ function classifyLaunchState(
       : undefined;
   if (signInFailure === "key-unusable")
     return recorded("sftp-sign-in-key-unusable");
+  if (error instanceof ManagedSftpAccountChangedError)
+    return failureState("sftp-sign-in-missing", {
+      title: SFTP_SIGN_IN_REFUSED_TITLE,
+      ...wholeMessage(webFailureMessage(error)),
+    });
   if (signInFailure === "missing") return recorded("sftp-sign-in-missing");
   if (signInFailure !== undefined)
     return failureState("sftp-sign-in", {
       title: SFTP_SIGN_IN_REFUSED_TITLE,
-      ...wholeMessage(webFailureMessage(error)),
+      ...signInFailedText(error),
     });
   if (liveTransport && cause?.kind === "role-taken")
     return failureState(cause.kind, {

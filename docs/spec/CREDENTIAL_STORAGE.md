@@ -850,17 +850,24 @@ choose to save it. The code is
   which keeps it non-extractable, and WebCrypto refuses `exportKey` and
   `wrapKey` on it. A stored private key that is extractable, or a value of
   another shape, is refused rather than used.
-- **When it is written.** By **Save sign-in** on the exchange's page, or as a
-  run starts with the choice to save ticked. `rememberManagedSftpCredential`
-  writes only while the stored record still runs over SFTP and signs in to the
-  same host, port and username as the record the page showed
-  (`sameSftpAccount`). Saving an exchange after a one-off run writes none, and
+- **When it is written.** By **Save sign-in** on the exchange's page, at once;
+  or, for one given to a run with the choice to save ticked or **Replace** open,
+  when the server has accepted it (`onSignedIn` in `openSftpRunConnection`,
+  called as the run's connection opens). A refused sign-in writes nothing, and a
+  run that fails after that point leaves it saved. A server that accepts the
+  sign-in and then starts no SFTP session does not count as having accepted it.
+  `rememberManagedSftpCredential` writes only while the stored record still runs
+  over SFTP and signs in to the same host, port and username as the record the
+  page showed when it was given (`sameSftpAccount`). Saving an exchange after a one-off run writes none, and
   neither does an import.
 - **When it is read.** `openManagedSftpRunConnection`
   (`apps/web/src/psi/managed/managedSftpRun.ts`) signs in with what the person
   gave for the run, or else with what is stored, read in one transaction with the
-  record. It is refused where the stored record names another account than the
-  record the run started from, so neither goes to a server it was not given for.
+  record. A given one travels with the record the page showed when it was given
+  (`GivenSftpSignIn`), and the run is refused before it dials where the stored
+  record names another account than that one (`ManagedSftpAccountChangedError`).
+  A stored one is refused where the stored record names another account than the
+  record the run started from. So neither goes to a server it was not given for.
 - **Not in the record.** Neither the record, the export artifact nor the
   command-line export holds any of it
   ([MANAGED_EXCHANGE_RECORD.md](MANAGED_EXCHANGE_RECORD.md#a-record-that-runs-over-sftp)).
@@ -887,7 +894,10 @@ use, the removals above, none written by a restore, and no run for another
 account); `apps/web/test/browser/managedSftpSignIn.test.ts` (against OpenSSH's
 sshd in Chromium: an exchange run to its end with a key saved from an encrypted
 file after the page is opened anew, with a password given for one run, and on a
-schedule with each saved kind; no export of the stored key; the file's text, its
+schedule with each saved kind; one given for a run saved once the server accepts
+it, though the run fails later, and a refused one neither saved nor put in the
+place of a saved one; one given on the page sent to neither server where another
+tab changed the record; no export of the stored key; the file's text, its
 name, the passphrase and an unsaved password in no browser storage, backup or
 export; a schedule with nothing saved opening no connection; and no connection
 sending the two encrypted packets a sign-in takes at least to a server whose key

@@ -217,7 +217,7 @@ const TIERS: Record<
   "sftp-sign-in-missing": [
     ["Could not sign in to the SFTP server", "none"],
     ["failed", "missed"],
-    "This browser has no private key or password saved for the SFTP server, " +
+    "This browser had no private key or password saved for the SFTP server, " +
       "so the run did not connect. Open this app and save your private key or " +
       "password under SFTP sign-in on the exchange's page. Later runs stop " +
       "the same way until this is fixed.",

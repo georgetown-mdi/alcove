@@ -20,6 +20,7 @@ import {
   clearManagedExchanges,
   createManagedExchange,
   getManagedExchange,
+  replaceManagedExchangeFromImport,
   updateManagedExchangeLocalFields,
 } from "@psi/managed/managedExchangeStore";
 import {
@@ -38,14 +39,13 @@ import {
 } from "@psi/managed/managedSftpCredential";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { MANAGED_INPUT_FILE_NAME } from "@psi/managed/managedInputHandle";
-import { MANAGED_SFTP_RECORD_REFUSALS } from "@psi/managed/managedSftpRun";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
+import { SFTP_SIGN_IN_REFUSED_TITLE } from "@psi/managed/managedFailureCopy";
 import { browserScheduleTickSeams } from "@psi/managed/managedScheduleRuntime";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { generateInvitation } from "@psi/invitation";
 import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
-import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 import { tickManagedSchedules } from "@psi/managed/managedScheduleRunner";
 
@@ -240,6 +240,25 @@ async function stored(id: string): Promise<ManagedExchangeRecord> {
   return record;
 }
 
+/** Put `replacement` in the place of `record`, as an import in another tab
+ * does. */
+async function replaceFromImport(
+  { id, sharedSecret }: ManagedExchangeRecord,
+  replacement: ManagedExchangeRecord,
+): Promise<void> {
+  const { kind } = await replaceManagedExchangeFromImport(
+    id,
+    sharedSecret,
+    new Date().toISOString(),
+    runnableManagedExchangeOrRefuse({
+      ...replacement,
+      workingDirectoryHandle: undefined,
+    }),
+    "command-line",
+  );
+  expect(kind).toBe("replaced");
+}
+
 /** Open the exchange's page anew, as a reload does: all it had in memory is
  * gone. */
 async function openPage(id: string): Promise<void> {
@@ -251,6 +270,11 @@ async function openPage(id: string): Promise<void> {
     .toBeInTheDocument();
 }
 
+const saveButton = () => page.getByRole("button", { name: "Save sign-in" });
+const replaceButton = () => page.getByRole("button", { name: "Replace" });
+const forgetButton = () => page.getByRole("button", { name: "Forget" });
+const rememberChoice = () =>
+  page.getByRole("checkbox", { name: REMEMBER_SIGN_IN_LABEL });
 const runButton = () => page.getByRole("button", { name: "Run exchange" });
 const passwordField = () =>
   page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true });
@@ -355,13 +379,10 @@ describe("a saved exchange's SFTP sign-in", () => {
       await expect
         .element(page.getByText(NO_SAVED_SIGN_IN_TEXT))
         .toBeInTheDocument();
-      const remember = page.getByRole("checkbox", {
-        name: REMEMBER_SIGN_IN_LABEL,
-      });
-      await expect.element(remember).not.toBeChecked();
+      await expect.element(rememberChoice()).not.toBeChecked();
       await signInWithKeyFile(file.text, KEY_FILE_PASSPHRASE);
-      await remember.click();
-      await page.getByRole("button", { name: "Save sign-in" }).click();
+      await rememberChoice().click();
+      await saveButton().click();
       await expect
         .element(page.getByText(SAVED_SIGN_IN_TEXT["key-file"]))
         .toBeInTheDocument();
@@ -432,9 +453,7 @@ describe("a saved exchange's SFTP sign-in", () => {
 
       await openPage(record.id);
       await userEvent.fill(passwordField(), PASSWORD);
-      await page
-        .getByRole("checkbox", { name: REMEMBER_SIGN_IN_LABEL })
-        .click();
+      await rememberChoice().click();
       await completeAtPage(record.id, cliId);
       expect(await storedSignIn(record.id)).toEqual({
         method: "password",
@@ -458,7 +477,7 @@ describe("a saved exchange's SFTP sign-in", () => {
       await expect
         .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
         .toBeInTheDocument();
-      await page.getByRole("button", { name: "Forget" }).click();
+      await forgetButton().click();
       await expect
         .element(page.getByText(NO_SAVED_SIGN_IN_TEXT))
         .toBeInTheDocument();
@@ -518,7 +537,7 @@ describe("a saved exchange's SFTP sign-in", () => {
         .element(page.getByText(SAVED_SIGN_IN_TEXT["browser-key"]))
         .toBeInTheDocument();
       expect(app.container.textContent).not.toContain("authorized_keys");
-      await page.getByRole("button", { name: "Replace" }).click();
+      await replaceButton().click();
       await signInWithKeyFile(file.text, KEY_FILE_PASSPHRASE);
       await commands.rerunCliSftpParty(cliId);
       await completeAtPage(record.id, cliId);
@@ -543,9 +562,9 @@ describe("a saved exchange's SFTP sign-in", () => {
     await expect
       .element(page.getByText(/cannot use the sign-in saved/))
       .toBeInTheDocument();
-    await page.getByRole("button", { name: "Replace" }).click();
+    await replaceButton().click();
     await userEvent.fill(passwordField(), PASSWORD);
-    await page.getByRole("button", { name: "Save sign-in" }).click();
+    await saveButton().click();
     await expect
       .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
       .toBeInTheDocument();
@@ -555,23 +574,189 @@ describe("a saved exchange's SFTP sign-in", () => {
     });
   });
 
-  test("does not send a password given for one server to another the record names since", async () => {
+  passwordTest.each([
+    ["with the page as it was", false],
+    ["with the page showing the change", true],
+  ])(
+    "sends a password given for one server to neither it nor the one another tab put in its place, %s",
+    async (_name, refreshed) => {
+      const options = { password: PASSWORD, captureRelayBytes: true };
+      const [target, other] = [
+        await startTarget(options),
+        await startTarget(options),
+      ];
+      const { record } = await savedOver(target);
+      const { record: replacement } = await savedOver(other);
+
+      await openPage(record.id);
+      await userEvent.fill(passwordField(), PASSWORD);
+      await replaceFromImport(record, replacement);
+      if (refreshed) {
+        window.dispatchEvent(new Event("focus"));
+        await expect
+          .poll(() => app.container.textContent)
+          .toContain(String(other.serverPort));
+      }
+      const since = Date.now();
+      await runButton().click();
+
+      await expect
+        .element(
+          page
+            .getByLabelText(SFTP_SIGN_IN_REFUSED_TITLE)
+            .getByText(
+              /was changed in another tab, so the run did not sign in\. Check them on the exchange's page, then give the sign-in again\./,
+            ),
+          { timeout: 30_000 },
+        )
+        .toBeInTheDocument();
+      expect((await recordedRun(record.id, since)).failureKind).toBe(
+        "sftp-sign-in-missing",
+      );
+      for (const { id } of [target, other])
+        expect((await commands.relayForwardedBytes(id)).towardServer).toBe("");
+      await expect.element(passwordField()).toHaveValue("");
+    },
+    RUN_TEST_TIMEOUT_MS,
+  );
+
+  test("saves a password only for the server the page showed as it was typed", async () => {
     const record = await createManagedExchange(offlineExchange());
-    const shown = runnableManagedExchangeOrRefuse(
-      offlineRecordOn(record, "other.example.org"),
+    await openPage(record.id);
+    await userEvent.fill(passwordField(), PASSWORD);
+    await rememberChoice().click();
+    await replaceFromImport(
+      record,
+      buildManagedExchangeRecord(offlineExchange("other.example.org")),
     );
-    await expect(
-      runManagedExchangeInBrowser({
-        record: shown,
-        source: {
-          kind: "file",
-          file: new File([BROWSER_CSV], "input.csv", { type: "text/csv" }),
-        },
-        sftpCredential: { password: PASSWORD },
-        signal: new AbortController().signal,
-        urls: { create: () => "blob:never", revoke: () => undefined },
-      }),
-    ).rejects.toThrow(MANAGED_SFTP_RECORD_REFUSALS["account-changed"]);
+    await saveButton().click();
+    await expect
+      .element(page.getByText(/so the sign-in was not saved\. Check them/))
+      .toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toBeUndefined();
+    await expect.element(passwordField()).toHaveValue("");
+    await expect
+      .poll(() => app.container.textContent)
+      .toContain("other.example.org");
+
+    await userEvent.fill(passwordField(), PASSWORD);
+    await saveButton().click();
+    await expect
+      .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
+      .toBeInTheDocument();
+  });
+
+  passwordTest(
+    "saves a password given for a run once the server accepts it, though the run fails later, and never one it refuses",
+    async () => {
+      const target = await startTarget({
+        password: PASSWORD,
+        captureRelayBytes: true,
+      });
+      const { record } = await savedOver(target);
+
+      async function refusedAtPage(): Promise<void> {
+        const since = Date.now();
+        await userEvent.fill(passwordField(), "not-the-password");
+        await runButton().click();
+        expect((await recordedRun(record.id, since)).failureKind).toBe(
+          "sftp-sign-in",
+        );
+        await expect
+          .element(
+            page
+              .getByLabelText(SFTP_SIGN_IN_REFUSED_TITLE)
+              .getByText(/\(choose Replace if one is saved\)/),
+          )
+          .toBeInTheDocument();
+      }
+
+      await openPage(record.id);
+      await rememberChoice().click();
+      await refusedAtPage();
+      expect(await storedSignIn(record.id)).toBeUndefined();
+      await expect.element(rememberChoice()).toBeChecked();
+
+      const since = Date.now();
+      await userEvent.fill(passwordField(), PASSWORD);
+      await runButton().click();
+      await commands.waitForSharedDirectoryHello(target.id);
+      await commands.dropRelayedSessions(target.id);
+      expect((await recordedRun(record.id, since)).failureKind).toBe(
+        "transport",
+      );
+      const kept = { method: "password", password: PASSWORD };
+      expect(await storedSignIn(record.id)).toEqual(kept);
+      await expect
+        .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
+        .toBeInTheDocument();
+
+      await replaceButton().click();
+      await refusedAtPage();
+      expect(await storedSignIn(record.id)).toEqual(kept);
+      await expect
+        .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
+        .toBeInTheDocument();
+    },
+    2 * RUN_TEST_TIMEOUT_MS,
+  );
+
+  test("holds a run while a replacement is begun and not given", async () => {
+    const record = await createManagedExchange({
+      ...offlineExchange(),
+      workingDirectoryHandle: await workingFolder(),
+    });
+    await rememberManagedSftpCredential(record, { password: PASSWORD });
+    await openPage(record.id);
+    await replaceButton().click();
+    await runButton().click();
+    await expect
+      .element(page.getByText("Enter the password for the SFTP account."))
+      .toBeInTheDocument();
+    await expect.element(passwordField()).toHaveFocus();
+    expect((await stored(record.id)).lastRun).toBeUndefined();
+  });
+
+  test("asks before it forgets a key made here, and says what a schedule then does", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await updateManagedExchangeLocalFields(record.id, {
+      schedule: {
+        ...openWindow(),
+        nextWindow: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    });
+    await storeBrowserMadeKey(record.id);
+    await openPage(record.id);
+    const checklistItem = page
+      .getByRole("listitem")
+      .filter({ hasText: "Save your SFTP key or password" });
+    await expect.element(checklistItem.getByText("Done.")).toBeInTheDocument();
+
+    const dialog = page.getByRole("dialog", { name: "Forget?" });
+    await forgetButton().click();
+    await expect
+      .element(dialog.getByText(/^Forget this key\? It cannot be recovered\./))
+      .toBeInTheDocument();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toBeDefined();
+
+    await forgetButton().click();
+    await dialog.getByRole("button", { name: "Forget" }).click();
+    await expect
+      .element(
+        page.getByText(
+          "The saved sign-in is removed from this browser. Scheduled runs will stop until you save one.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toBeUndefined();
+    await expect
+      .element(checklistItem.getByText("Not yet."))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("heading", { name: SFTP_SIGN_IN_HEADING }))
+      .toHaveFocus();
   });
 
   test("a database an earlier build created takes a sign-in and keeps its records", async () => {
@@ -607,14 +792,16 @@ describe("a saved exchange's SFTP sign-in", () => {
 });
 
 /** A saved SFTP exchange whose relay no test reaches. */
-function offlineExchange(): Parameters<typeof createManagedExchange>[0] {
+function offlineExchange(
+  host = "sftp.example.org",
+): Parameters<typeof createManagedExchange>[0] {
   return {
     label: "",
     exchangeFile: composeManagedExchangeFile({
       connection: {
         channel: "sftp",
         server: {
-          host: "sftp.example.org",
+          host,
           path: "/exchange",
           username: "riverbend",
         },
@@ -627,22 +814,6 @@ function offlineExchange(): Parameters<typeof createManagedExchange>[0] {
     side: "acceptor",
     sharedSecret: generateSharedSecret(),
     sftpRelayUrl: RELAY,
-  };
-}
-
-/** `record` as a page that opened when it named `host` still shows it. */
-function offlineRecordOn(
-  record: ManagedExchangeRecord,
-  host: string,
-): ManagedExchangeRecord {
-  const { connection } = record.exchangeFile;
-  if (connection.channel !== "sftp") throw new Error("not an SFTP exchange");
-  return {
-    ...record,
-    exchangeFile: {
-      ...record.exchangeFile,
-      connection: { ...connection, server: { ...connection.server, host } },
-    },
   };
 }
 

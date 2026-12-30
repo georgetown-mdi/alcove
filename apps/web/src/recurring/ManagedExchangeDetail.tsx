@@ -179,6 +179,7 @@ import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
 export function ManagedExchangeDetail({
   record,
   host,
+  sftpSignInSaved,
   accountingRead,
   backupLeftOutAccounting = false,
   unfiledDisclosureRead,
@@ -213,6 +214,9 @@ export function ManagedExchangeDetail({
     | "reinviting"
     | "invitationTaken"
   >;
+  /** Whether this browser holds what an SFTP exchange signs in with; absent
+   * while that is read and for any other exchange. */
+  sftpSignInSaved?: boolean | undefined;
   /** How reading this exchange's accounting of disclosures turned out;
    * `undefined` while the read is in flight. One classified outcome rather than an
    * accounting beside flags, so a failed read can never render as "nothing was
@@ -298,7 +302,9 @@ export function ManagedExchangeDetail({
   return (
     <>
       <RunSchedule record={record} resultSizeWarning={resultSizeWarning} />
-      {scheduled && !isConsoleBuild() && <KeepRunningSection record={record} />}
+      {scheduled && !isConsoleBuild() && (
+        <KeepRunningSection record={record} sftpSignInSaved={sftpSignInSaved} />
+      )}
       <RunHistory record={record} />
       <ParkedResultsView
         read={parkedResultsRead}

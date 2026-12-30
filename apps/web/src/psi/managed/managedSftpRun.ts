@@ -11,35 +11,41 @@
 
 import { UsageError } from "@alcove/errors/errors";
 
+import {
+  ManagedSftpAccountChangedError,
+  ManagedSftpSignInMissingError,
+} from "../transport/browserSsh/browserSftpSignInRefusal";
 import { BrowserSshSignInKeyUnusableError } from "../transport/browserSsh/browserSshErrors";
-import { ManagedSftpSignInMissingError } from "../transport/browserSsh/browserSftpSignInRefusal";
 import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "../runWarnings";
 import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHostKeyTrust";
 import { serverRefusalRetry } from "../transport/serverRefusalRetry";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
+import { managedSftpRunTarget, sameSftpAccount } from "./managedExchangeRecord";
 import {
   managedSshCredential,
   readManagedSftpCredential,
 } from "./managedSftpCredential";
 import { ManagedExchangeExpiredError } from "./managedExpiry";
-import { managedSftpRunTarget } from "./managedExchangeRecord";
 import { persistManagedExchangeHostKeyPin } from "./managedExchangeStore";
 
 import type {
   BrowserSshCredential,
   PersonSshCredential,
 } from "../transport/browserSsh/browserSshClient";
+import type {
+  ManagedExchangeRecord,
+  RunnableManagedExchangeRecord,
+} from "./managedExchangeRecord";
 import type { BrowserHostKeyTrustDeps } from "../transport/browserSsh/browserHostKeyTrust";
 import type { ManagedSftpRecordRefusal } from "./managedSftpCredential";
 import type { OnServerRefusalWait } from "../transport/serverRefusalRetry";
 import type { RunConnection } from "../transport/runConnection";
-import type { RunnableManagedExchangeRecord } from "./managedExchangeRecord";
 
 /** The refusal of a run whose stored record has no SFTP run to sign in for, for
  * each reason {@link readManagedSftpCredential} gives. */
 export const MANAGED_SFTP_RECORD_REFUSALS: Record<
-  ManagedSftpRecordRefusal["kind"],
+  Exclude<ManagedSftpRecordRefusal["kind"], "account-changed">,
   string
 > = {
   "not-stored":
@@ -55,10 +61,17 @@ export const MANAGED_SFTP_RECORD_REFUSALS: Record<
     "This exchange's saved settings changed after the run started, and it " +
     "no longer runs over SFTP in this browser. Reload this page and run it " +
     "again.",
-  "account-changed":
-    "This exchange's SFTP server or user name changed after this page opened, " +
-    "so the run did not sign in. Reload this page and run it again.",
 };
+
+/** What the person at the page gave a run to sign in with. */
+export interface GivenSftpSignIn {
+  credential: PersonSshCredential;
+  /** The record the page showed as they gave it, whose server and user name
+   * it is for. */
+  givenFor: ManagedExchangeRecord;
+  /** Called once the server has accepted it. */
+  onAccepted?: () => void;
+}
 
 /** What {@link openManagedSftpRunConnection} takes beside the record. */
 export interface ManagedSftpRunOptions {
@@ -67,9 +80,9 @@ export interface ManagedSftpRunOptions {
   /** How long the run waits for the partner in the exchange's folders;
    * absent, the connection's own wait. */
   peerWaitTimeoutMs?: number;
-  /** What the person at the page gave for this run alone. Absent, as on a
+  /** What the person at the page gave for this run. Absent, as on a
    * scheduled run, the run signs in with what this browser remembers. */
-  credential?: PersonSshCredential;
+  given?: GivenSftpSignIn;
   /** Asks the person at the page whether to trust a server key seen for the
    * first time. Absent, the run is unattended, and a record with no pin is
    * refused. */
@@ -85,21 +98,25 @@ export interface ManagedSftpRunOptions {
 /** What the run of `record`'s exchange signs in with. */
 async function runCredential(
   record: RunnableManagedExchangeRecord,
-  given: PersonSshCredential | undefined,
+  given: GivenSftpSignIn | undefined,
 ): Promise<BrowserSshCredential> {
+  if (given !== undefined && !sameSftpAccount(given.givenFor, record))
+    throw new ManagedSftpAccountChangedError();
   const read = await readManagedSftpCredential(record);
   switch (read.kind) {
     case "held":
-      return given ?? (await managedSshCredential(read.credential));
+      return given?.credential ?? (await managedSshCredential(read.credential));
     case "none":
       if (given === undefined) throw new ManagedSftpSignInMissingError();
-      return given;
+      return given.credential;
     case "unusable":
       if (given === undefined)
         throw new BrowserSshSignInKeyUnusableError({
           cause: new Error("The remembered SFTP sign-in is not one."),
         });
-      return given;
+      return given.credential;
+    case "account-changed":
+      throw new ManagedSftpAccountChangedError();
     default:
       throw new UsageError(MANAGED_SFTP_RECORD_REFUSALS[read.kind]);
   }
@@ -115,6 +132,8 @@ async function runCredential(
  *
  * @throws {UsageError} where the record holds no SFTP run, or the stored
  *   record has none ({@link MANAGED_SFTP_RECORD_REFUSALS}).
+ * @throws {ManagedSftpAccountChangedError} where what was given, or `record`,
+ *   names another server or user name than the stored record does.
  * @throws {ManagedSftpSignInMissingError} where nothing was given and nothing
  *   is remembered.
  * @throws {BrowserSshSignInKeyUnusableError} where nothing was given and what
@@ -131,7 +150,7 @@ export async function openManagedSftpRunConnection(
   const target = managedSftpRunTarget(record);
   if (target === undefined)
     throw new UsageError("this exchange does not run over SFTP here");
-  const credential = await runCredential(record, options.credential);
+  const credential = await runCredential(record, options.given);
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("../transport/sftpRunConnection");
   const endpoint = { relayUrl: target.relayUrl, ...credential };
@@ -166,6 +185,7 @@ export async function openManagedSftpRunConnection(
           ? connection
           : withRunPeerWait(connection, peerWaitTimeoutMs),
       signal,
+      onSignedIn: options.given?.onAccepted,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
     }),
   );
