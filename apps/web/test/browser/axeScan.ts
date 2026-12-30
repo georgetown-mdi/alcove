@@ -3,7 +3,7 @@ import { expect } from "vitest";
 
 import { userEvent } from "vitest/browser";
 
-import { finishTransitions } from "./contrastSweep";
+import { settled } from "./reflowChecks";
 
 /**
  * axe-core's WCAG 2.1 Level A and AA rules over a rendered surface, run in the
@@ -71,7 +71,7 @@ export async function settlePage(root: Element): Promise<() => void> {
   try {
     await userEvent.hover(park);
     await expect.poll(() => root.querySelector(":hover, :active")).toBeNull();
-    finishTransitions(document.documentElement);
+    await settled(document.documentElement);
   } catch (error) {
     park.remove();
     throw error;
