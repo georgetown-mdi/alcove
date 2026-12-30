@@ -27,6 +27,7 @@ import {
 import { BrowserSshConnectionsRefusedError } from "@psi/transport/browserSsh/browserSshErrors";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { SavedExchanges } from "@recurring/SavedExchanges";
+import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
 
 import { SFTP_RECORD_FIELDS } from "../utils/sftpNoShow";
 
@@ -86,6 +87,8 @@ async function visitAfter(
     sharedSecret: generateSharedSecret(),
     workingDirectoryHandle: await workingFolder(),
   });
+  // Without a sign-in, a press asks for one and starts no run.
+  await rememberManagedSftpCredential(created, { password: "remembered" });
   await recordManagedExchangeLastRun(
     created.id,
     { at: "2026-07-14T09:00:00.000Z", outcome: "failed", failureKind },
