@@ -1197,8 +1197,10 @@ anywhere.
   `apps/web/src/exchange/pendingInvitationSftp.ts`); an entry read back with
   any other member is removed. The offer asks for the password or the key file
   again, and drops it when the invitation is discarded or left, or expires
-  while it is offered. Resuming the invitation drops a password or key given at
-  the review step of a new one.
+  while it is offered. An expiry while another step is shown drops it only once
+  the person returns to the offer, creates an invitation that runs in this
+  browser, or leaves the page. Resuming the invitation drops a password or key
+  given at the review step of a new one.
 - **The field.** It is a password input with `autocomplete="new-password"`, as
   the console's pasted credential field is, since the value is the SFTP
   server's password and never one the browser saved for this site. Whether a
