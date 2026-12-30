@@ -634,7 +634,9 @@ still exchanging; one that had already finished exchanging still writes its file
 to the folder. Where the folder does not take the results or the signed receipt,
 or no grant is held, the browser keeps no copy of either: it leaves one
 files-not-kept entry, below, which names what is missing and holds nothing of it.
-Where the record files alone were refused, it leaves the record-not-written
+The entry is written only where the page was already left when the run resolved
+or its folder writes settled. A page left after that, without downloading, leaves
+none. Where the record files alone were refused, it leaves the record-not-written
 entry. A run with no grant that built neither results nor a receipt leaves no
 entry: its record is in the accounting.
 

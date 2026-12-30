@@ -630,9 +630,12 @@ completion screen says so and still offers the download.
 **If you leave the page of a run you started** before its files are written, and
 the folder does not take the results or the signed receipt, they are lost: this
 browser keeps no copy. The exchange's page says so at your next visit, with the
-cause and what to do. It says the same where the exchange has no folder. If you
-have no copy of the results, run the exchange again with your partner. The clear
-control removes the note.
+cause and what to do. It says the same where the exchange has no folder and you
+left before the completion screen appeared. If you have no copy of the results,
+run the exchange again with your partner. The clear control removes the note.
+Once the completion screen has said that the folder did not take a file, or has
+offered the downloads of an exchange with no folder, leaving the page leaves no
+note, and a file you did not download is lost.
 
 ### The between-visit notification
 
@@ -2089,8 +2092,10 @@ above the entries:
   a newer version wrote names its run after a reload to the current version,
   or once the newer version is deployed again.
 - **It is removed with the exchange**, and it is not in the backup file. While
-  a run's record is missing, or may be, the page says beside each backup download
-  that the backup does not contain that disclosure, or may not.
+  the note says that a run's record is missing, or may be, the page says beside
+  each backup download that the backup does not contain that disclosure, or may
+  not. For a run that only the marker below reports, it says so only on the visit
+  that shows the marker.
 
 A run whose tab or browser closed after it was about to send your columns may
 file no record either, and this browser cannot tell whether your partner

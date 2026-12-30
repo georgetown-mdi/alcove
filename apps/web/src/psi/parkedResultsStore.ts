@@ -285,7 +285,7 @@ export async function recordRunFilesNotWritten(
 }
 
 /**
- * Remove everything this exchange's scheduled runs left here, in one transaction:
+ * Remove everything this exchange's runs left here, in one transaction:
  * the parked rows, the notes saying where results were written, and the states
  * recorded where results were not kept. The key itself goes, so no envelope is
  * left at rest either.

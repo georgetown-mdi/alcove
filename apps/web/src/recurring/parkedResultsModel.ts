@@ -116,7 +116,7 @@ export const UNREADABLE_PARKED_RESULTS_NOTE =
  * of the store open), so it names reading again rather than a page reload, which
  * would end a run in progress. */
 export const UNAVAILABLE_PARKED_RESULTS_NOTE =
-  "Whether a scheduled run left results here could not be read from this " +
+  "Whether an earlier run left results here could not be read from this " +
   "browser's storage. Nothing kept here has been changed or deleted. A tab " +
   "running an older version of this app can hold that storage for a while; " +
   "close any other tab this app is open in, then try again.";
@@ -280,7 +280,9 @@ function filesNotKeptSummary(entry: RunFilesNotKept): string {
           ? "this browser did not allow writing to the folder you chose"
           : "writing to the folder you chose failed");
   return [
-    LEFT_BEFORE_WRITTEN,
+    fallback === undefined
+      ? "You started this run and left its page before downloading its files."
+      : LEFT_BEFORE_WRITTEN,
     `The run completed, but ${lost}.`,
     ...(resultsNotKept === true
       ? [
@@ -386,7 +388,7 @@ export function projectedResultSizeWarning(
  * it. It says everything goes, because a note of a result written to the
  * granted folder goes with the rows it is not holding. */
 export const CLEAR_PARKED_RESULTS_NOTE =
-  "This clears everything scheduled runs left here, including results and " +
+  "This clears everything earlier runs left here, including results and " +
   "signed receipts kept in this browser. Files in your folder and the " +
   "accounting of disclosures stay. It cannot be undone.";
 

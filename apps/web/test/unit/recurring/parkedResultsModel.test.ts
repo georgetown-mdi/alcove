@@ -257,9 +257,10 @@ describe("the rows a returning operator reads", () => {
     })
       .map((row) => row.summary)
       .reverse();
+    const completed = "The run completed, but ";
     const left =
       "You started this run and left its page before its files were written. " +
-      "The run completed, but ";
+      completed;
     expect(summaries).toEqual([
       left +
         "its results and signed receipt were not kept: this browser did not " +
@@ -273,7 +274,8 @@ describe("the rows a returning operator reads", () => {
         "its signed receipt was not kept: writing to the folder you chose " +
         "failed. Check that the folder still exists and has room, or choose a " +
         "different one.",
-      left +
+      "You started this run and left its page before downloading its files. " +
+        completed +
         "its files were not kept: this browser has no folder for this " +
         "exchange. If you have no copy of the results, run the exchange again " +
         "with your partner. Next time, keep the page open until you have " +
@@ -630,7 +632,7 @@ describe("what the operator is told about keeping results here", () => {
 
   test("the clear statement names everything that goes and what stays", () => {
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
-      "everything scheduled runs left here",
+      "everything earlier runs left here",
     );
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
       "results and signed receipts kept in this browser",

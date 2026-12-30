@@ -783,7 +783,8 @@ describe("an attended run that completes after its page was left", () => {
 
     await expectNoteAtNextVisit(
       id,
-      "The run completed, but its files were not kept: this browser has no " +
+      "left its page before downloading its files. The run completed, but its " +
+        "files were not kept: this browser has no " +
         "folder for this exchange.",
     );
     expect(await stub.written).toEqual({ kind: "no-folder" });

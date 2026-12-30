@@ -1131,7 +1131,7 @@ export function useManagedRunSurface(
     }
   }
 
-  // Remove everything this exchange's scheduled runs left in this browser, then
+  // Remove everything this exchange's runs left in this browser, then
   // read the store again: what the section shows afterwards is what the store
   // holds, not an assumption that the delete took. A rejection reaches the
   // control, which keeps its confirm open and states the failure.
