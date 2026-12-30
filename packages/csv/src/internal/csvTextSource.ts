@@ -3,7 +3,8 @@ import type { LocalFile } from "papaparse";
 import {
   SPREADSHEET_SIGNATURE_BYTES,
   SpreadsheetFileError,
-  hasSpreadsheetSignature,
+  isSpreadsheetFileName,
+  spreadsheetSignature,
 } from "../spreadsheetFile.ts";
 
 /**
@@ -51,7 +52,7 @@ interface TextSourceDriver {
  * last-column value of a CRLF file. The held text is bounded by the caller's
  * single-line byte ceiling.
  *
- * A source whose first bytes are a spreadsheet's fails with
+ * A source whose first bytes are a spreadsheet's or a zip file's fails with
  * {@link SpreadsheetFileError} before any text of it is delivered.
  */
 export class DecodedCSVTextSource {
@@ -67,8 +68,11 @@ export class DecodedCSVTextSource {
   private started = false;
   private released = false;
 
-  constructor(driver: TextSourceDriver) {
+  private readonly namedSpreadsheet: boolean;
+
+  constructor(driver: TextSourceDriver, namedSpreadsheet = false) {
     this.driver = driver;
+    this.namedSpreadsheet = namedSpreadsheet;
   }
 
   /** Part of the `Readable` shape PapaParse checks for; data arrives by event. */
@@ -121,8 +125,10 @@ export class DecodedCSVTextSource {
       this.head.push(
         ...chunk.subarray(0, SPREADSHEET_SIGNATURE_BYTES - this.head.length),
       );
-      if (hasSpreadsheetSignature(this.head)) {
-        this.fail(new SpreadsheetFileError());
+      const signature = spreadsheetSignature(this.head);
+      if (signature !== undefined) {
+        const orZip = signature === "zip" && !this.namedSpreadsheet;
+        this.fail(new SpreadsheetFileError({ orZip }));
         this.release();
         return;
       }
@@ -261,7 +267,14 @@ function blobDriver(source: BlobByteSource) {
 export function decodedCSVTextSource(
   file: LocalFile,
 ): DecodedCSVTextSource | undefined {
-  if (isNodeByteSource(file)) return new DecodedCSVTextSource(nodeDriver(file));
+  if (isNodeByteSource(file)) {
+    // A file stream's `path` chooses the refusal's words and refuses nothing.
+    const { path } = file as { path?: unknown };
+    return new DecodedCSVTextSource(
+      nodeDriver(file),
+      typeof path === "string" && isSpreadsheetFileName(path),
+    );
+  }
   if (isBlobByteSource(file)) return new DecodedCSVTextSource(blobDriver(file));
   return undefined;
 }

@@ -337,6 +337,7 @@ describe("fetchJobInputProfile", () => {
     for (const reason of [
       "too_large",
       "spreadsheet",
+      "spreadsheet_or_zip",
       "not_a_csv",
       "parse_failed",
     ] as const) {

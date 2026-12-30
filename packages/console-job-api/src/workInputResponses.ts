@@ -4,13 +4,20 @@
  * file content, path, or raw error object riding the wire:
  * - `too_large`: a header, field, or unterminated line exceeded the CSV single-line
  *   byte ceiling, so the file cannot be profiled in bounded memory.
- * - `spreadsheet`: the file's name or first bytes are a spreadsheet's.
+ * - `spreadsheet`: the file's name is a spreadsheet's, or its first bytes are an
+ *   OLE compound file's.
+ * - `spreadsheet_or_zip`: its first bytes are a zip's and its name is not a
+ *   spreadsheet's.
  * - `not_a_csv`: the parse produced no columns -- an empty file or one with no header.
  * - `parse_failed`: any other read or parse fault (a mid-read I/O error, a malformed
  *   structure the parser rejected).
  */
 export type JobInputProfileErrorCode =
-  "too_large" | "spreadsheet" | "not_a_csv" | "parse_failed";
+  | "too_large"
+  | "spreadsheet"
+  | "spreadsheet_or_zip"
+  | "not_a_csv"
+  | "parse_failed";
 
 /** One file in the listing response: an admissible name and its size/mtime. */
 export interface JobInputFileEntry {

@@ -28,7 +28,7 @@ function rejectedFile(name: string, ...codes: Array<string>): FileRejection {
 }
 
 const SPREADSHEET_REFUSAL =
-  "That file is a spreadsheet, not a CSV. Save it as CSV from the program it came from (in Excel: File, Save As, CSV), and check in the saved file that ID numbers and ZIP codes still show their leading zeros.";
+  "That file is a spreadsheet, not a CSV. Save it as CSV from the program it came from (in Excel: File, Save As, CSV). Then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.";
 
 function silentLog() {
   return { warn: vi.fn() };

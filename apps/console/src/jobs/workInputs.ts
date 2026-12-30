@@ -12,6 +12,7 @@ import {
 import {
   isSpreadsheetFileError,
   isSpreadsheetFileName,
+  isSpreadsheetOrZipFileError,
 } from "@alcove/csv/spreadsheetFile";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
@@ -280,6 +281,8 @@ export function isSeparateInputDir(
  * fault embedding the mounted path, or a parser error holding cell bytes) is
  * never exposed. A ceiling trip is the one distinguishable non-generic case. */
 function csvReadFault(error: unknown): JobInputProfileError {
+  if (isSpreadsheetOrZipFileError(error))
+    return new JobInputProfileError("spreadsheet_or_zip");
   if (isSpreadsheetFileError(error))
     return new JobInputProfileError("spreadsheet");
   return new JobInputProfileError(

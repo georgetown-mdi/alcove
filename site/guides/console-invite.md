@@ -24,7 +24,7 @@ Screen: Step 1 of 3 - Your file
 
 Enter **Your name or agency**. Your partner sees it in the terms.
 Leave **How your file separates fields** at **Comma** unless your file uses tabs, pipes or semicolons.
-Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV) and check in the saved file that ID numbers and ZIP codes still show their leading zeros. **Show the first rows** shows how the file was read. Then choose **Use this file**.
+Under **Choose a file from your folder**, choose **Select** beside your CSV file and check its columns. From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. **Show the first rows** shows how the file was read. Then choose **Use this file**.
 Choose **Continue to matching & sharing**.
 
 ### 3. Matching & sharing

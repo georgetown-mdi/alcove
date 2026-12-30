@@ -213,7 +213,7 @@ An `INPUT_FILE` is checked as it is read, before any credential, terms, or data 
 
 - **A row that cannot be parsed** -- an unterminated quote, or a row whose field count differs from the header -- stops the command with a usage error (exit 64) naming the data row and the reason. Such a file would otherwise reach your partner as a smaller dataset than you meant to send.
 - **A CSV with no data rows** -- an empty file, or a header with nothing under it -- stops the same way. Otherwise an unattended run would exchange nothing, rotate the shared secret, and exit 0.
-- **A spreadsheet file** -- one that starts as an Excel, OpenDocument, or Numbers file does, whatever its name -- stops the same way, and the message says to save it as CSV. A zip file starts the same way and gets the same message.
+- **A spreadsheet file** -- one that starts as an Excel, OpenDocument, or Numbers file does, whatever its name -- stops the same way, and the message says to save it as CSV. A zip file starts as some of these do, so where the name is not a spreadsheet's the message says "a spreadsheet or a zip file".
 
 Nothing is disclosed, no configuration or key file is written, and the shared secret does not rotate. Correct the file and run the command again.
 

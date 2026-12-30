@@ -342,10 +342,13 @@ export function oversizedInputText(): ManagedFailureText {
   };
 }
 
-/** The input file is a spreadsheet, by its name or its first bytes. */
-export function spreadsheetInputText(): ManagedFailureText {
+/** The input file is a spreadsheet, by its name or its first bytes, or where
+ * `orZip`, starts as a zip file does under another name. */
+export function spreadsheetInputText(orZip: boolean): ManagedFailureText {
   return {
-    cause: "Your input file is a spreadsheet, not a CSV.",
+    cause: orZip
+      ? "Your input file is a spreadsheet or a zip file, not a CSV."
+      : "Your input file is a spreadsheet, not a CSV.",
     step: SPREADSHEET_FILE_STEP,
     sent: "nothing-left",
     tag: "spreadsheet",

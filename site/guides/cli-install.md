@@ -7,7 +7,7 @@ next: "[Invite a partner](./cli-invite.md) or [Accept an invitation](./cli-accep
 # Install and run
 
 Install the Alcove image, learn the one command form every page uses, and know how long a run takes and what it leaves behind.
-From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV) and check in the saved file that ID numbers and ZIP codes still show their leading zeros.
+From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 
 ## Install
 

@@ -40,7 +40,7 @@ It fills in this exchange's settings, and shows paths on the scheduling machine 
 If the scheduling machine is the console's own computer, use your working folder as the exchange folder, and do not copy `alcove.yaml` or `.alcove.key`. Otherwise, make one folder on the scheduling machine for this exchange, such as `C:\alcove\state-county` or `/srv/alcove/state-county`. Then put these in the exchange folder:
 
 - **The configuration and the shared secret.** For a new folder, copy `alcove.yaml` and `.alcove.key` from your working folder, as they stand after your last run here, and make `.alcove.key` readable only by you.
-- **Your input file**, under the name the panel gives in **Put your input file in that folder as**. Replace it with current data before each run. From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV) and check in the saved file that ID numbers and ZIP codes still show their leading zeros. Whatever produces your extract must save it there before the scheduled time; Alcove does not fetch it. A run with no input file exits 66 (`0x42` in Task Scheduler).
+- **Your input file**, under the name the panel gives in **Put your input file in that folder as**. Replace it with current data before each run. From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. Whatever produces your extract must save it there before the scheduled time; Alcove does not fetch it. A run with no input file exits 66 (`0x42` in Task Scheduler).
 
 ### 3. Set the paths under Before you schedule it
 

@@ -205,7 +205,9 @@ Every streamed CSV read refuses a source whose first bytes are a spreadsheet's, 
 - `D0 CF 11 E0 A1 B1 1A E1`, an OLE compound file: `.xls`, and a password-protected `.xlsx`.
 
 A browser `File` is also refused unread where its name ends `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`, or `.numbers`, in any case of letters.
-A Node stream has no name, so the CLI decides by the bytes alone.
+A Node stream is refused by its bytes alone.
+
+The message says "a spreadsheet or a zip file" for the zip signature where neither a `File`'s name nor a file stream's path ends as above, and "a spreadsheet" otherwise.
 
 This is a message for the operator about their own file, not a control against an adversary.
 

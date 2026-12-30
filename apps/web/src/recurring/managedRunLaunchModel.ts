@@ -27,8 +27,11 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
+import {
+  isSpreadsheetFileError,
+  isSpreadsheetOrZipFileError,
+} from "@alcove/csv/spreadsheetFile";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
 import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -351,7 +354,8 @@ function liveInputText(error: unknown): ManagedFailureText | undefined {
         };
   if (cause instanceof ManagedInputFileTooLargeError)
     return oversizedInputText();
-  if (isSpreadsheetFileError(cause)) return spreadsheetInputText();
+  if (isSpreadsheetFileError(cause))
+    return spreadsheetInputText(isSpreadsheetOrZipFileError(cause));
   if (!(cause instanceof ManagedInputFileMissingError)) return undefined;
   const { fileName, folderName } = cause;
   return {

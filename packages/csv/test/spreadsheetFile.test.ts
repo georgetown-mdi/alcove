@@ -10,6 +10,7 @@ import {
 } from "../src/file.ts";
 import {
   SPREADSHEET_FILE_MESSAGE,
+  SPREADSHEET_OR_ZIP_FILE_MESSAGE,
   SpreadsheetFileError,
   isSpreadsheetFileName,
 } from "../src/spreadsheetFile.ts";
@@ -42,21 +43,36 @@ const reads = {
 
 describe.each(Object.entries(reads))("%s", (_name, read) => {
   test.each([
-    ["zip", ZIP],
-    ["OLE", OLE],
-  ])("refuses a stream that starts as a %s file does", async (_, signature) => {
-    for (const pieceSize of [1, 3, 64]) {
-      const source = stream(spreadsheetBytes(signature), pieceSize);
-      await expect(read(source as never)).rejects.toThrow(SpreadsheetFileError);
-    }
+    ["zip", ZIP, SPREADSHEET_OR_ZIP_FILE_MESSAGE],
+    ["OLE", OLE, SPREADSHEET_FILE_MESSAGE],
+  ])(
+    "refuses a stream that starts as a %s file does",
+    async (_, signature, message) => {
+      for (const pieceSize of [1, 3, 64]) {
+        const source = stream(spreadsheetBytes(signature), pieceSize);
+        const refused = read(source as never);
+        await expect(refused).rejects.toThrow(SpreadsheetFileError);
+        await expect(refused).rejects.toThrow(message);
+      }
+    },
+  );
+
+  test("calls a zip a spreadsheet where the stream's path names one", async () => {
+    const source = Object.assign(stream(spreadsheetBytes(ZIP)), {
+      path: "/data/cohort.xlsx",
+    });
+    await expect(read(source as never)).rejects.toThrow(
+      SPREADSHEET_FILE_MESSAGE,
+    );
   });
 
   test("refuses a browser File by its bytes, under a .csv name", async () => {
-    for (const signature of [ZIP, OLE]) {
+    for (const [signature, message] of [
+      [ZIP, SPREADSHEET_OR_ZIP_FILE_MESSAGE],
+      [OLE, SPREADSHEET_FILE_MESSAGE],
+    ] as const) {
       const file = new File([spreadsheetBytes(signature)], "data.csv");
-      await expect(read(file as never)).rejects.toThrow(
-        SPREADSHEET_FILE_MESSAGE,
-      );
+      await expect(read(file as never)).rejects.toThrow(message);
     }
   });
 

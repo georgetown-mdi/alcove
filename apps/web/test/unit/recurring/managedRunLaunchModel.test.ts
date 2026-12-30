@@ -414,23 +414,27 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
     expect(recorded.message).not.toContain("maximum");
   });
 
-  test("a spreadsheet as the input file says to save it as CSV", () => {
-    const failure = classifyAgainstOneRecord(
-      new ManagedInputError({
-        reason: "acquire",
-        cause: new SpreadsheetFileError(),
-      }),
-      record(),
-      undefined,
-      NOW,
-      false,
-    );
-    expect(failure.kind).toBe("input");
-    expect(failure.message).toContain(
-      "Your input file is a spreadsheet, not a CSV.",
-    );
-    expect(failure.message).toContain(SPREADSHEET_FILE_STEP);
-  });
+  test.each([
+    [false, "Your input file is a spreadsheet, not a CSV."],
+    [true, "Your input file is a spreadsheet or a zip file, not a CSV."],
+  ])(
+    "a spreadsheet as the input file says to save it as CSV, zip %s",
+    (orZip, cause) => {
+      const failure = classifyAgainstOneRecord(
+        new ManagedInputError({
+          reason: "acquire",
+          cause: new SpreadsheetFileError({ orZip }),
+        }),
+        record(),
+        undefined,
+        NOW,
+        false,
+      );
+      expect(failure.kind).toBe("input");
+      expect(failure.message).toContain(cause);
+      expect(failure.message).toContain(SPREADSHEET_FILE_STEP);
+    },
+  );
 
   test("a refused folder permission says the site was not allowed to edit the folder, and a parse failure keeps the fixed copy", () => {
     // A refused permission leaves the input unread; the fixed copy would send

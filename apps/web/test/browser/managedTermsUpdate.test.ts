@@ -3,6 +3,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
+  SPREADSHEET_FILE_MESSAGE,
+  SPREADSHEET_OR_ZIP_FILE_MESSAGE,
+} from "@alcove/csv/spreadsheetFile";
+import {
   decodeTermsUpdate,
   encodeTermsUpdate,
   termsUpdateFor,
@@ -602,6 +606,16 @@ describe("sending a column new in the input file", () => {
       .element(page.getByText(NEW_COLUMNS_FILE_UNREADABLE_TEXT))
       .toBeVisible();
     await expect.element(newColumn("county")).toBeEnabled();
+  });
+
+  test.each([
+    ["march.xlsx", `${HEADER}\n`, SPREADSHEET_FILE_MESSAGE],
+    ["march.csv", "PK\u0003\u0004\n", SPREADSHEET_OR_ZIP_FILE_MESSAGE],
+  ])("says %s is no CSV and how to make one", async (name, content, said) => {
+    renderSection(savedRecord());
+    await chooseInputFile(new File([content], name));
+    expect(await regionSaying(said)).toHaveTextContent(said);
+    expect(page.getByText(NEW_COLUMNS_FILE_UNREADABLE_TEXT).query()).toBeNull();
   });
 
   test("a folder with no input file shows the declared columns and no error", async () => {

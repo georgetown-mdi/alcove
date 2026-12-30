@@ -101,7 +101,7 @@ After a run you start yourself, the page may offer **Download updated backup**. 
 
 ### 1. Each of you: put the new file in the folder
 
-Before each window, save the period's data in the folder as `input.csv`, replacing the last period's file. From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV) and check in the saved file that ID numbers and ZIP codes still show their leading zeros. Every run reads `input.csv` and leaves it in place.
+Before each window, save the period's data in the folder as `input.csv`, replacing the last period's file. From a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros. Every run reads `input.csv` and leaves it in place.
 
 ### 2. Both of you: leave the app running through the window
 
