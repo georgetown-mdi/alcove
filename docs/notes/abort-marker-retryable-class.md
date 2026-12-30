@@ -88,7 +88,7 @@ FILE_SYNC.md, Abort-marker lifetime, the Written bullet: append "under the label
 
 > The marker states that the partner ended the exchange and whether a retry may clear the partner's fault, and nothing else. A final marker exits 76: retrying alone does not help until the partner acts. A retryable marker -- the partner's own transport stall or drop -- exits 69, the code the partner's run reports for the same fault. The partner writes a retryable marker only for a fault it has classified as transient, and a final marker for every other fault.
 
-The exit-code rows for 69 and 76 in docs/CLI.md and the partner-refusal code in CLI_EVENTS.md would change in the same work.
+The exit-code rows for 69 and 76 in docs/WHEN_A_RUN_FAILS.md and the partner-refusal code in CLI_EVENTS.md would change in the same work.
 
 ## Build precondition: an observed base rate
 

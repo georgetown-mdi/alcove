@@ -68,7 +68,7 @@ The step-by-step guides are [Invite with the web app](https://alcoveproject.org/
 
 The command below runs a quick exchange. An administrator of the SFTP server can read the columns you send, and could stand in for your partner. For an exchange protected by a shared secret, and for any recurring one, follow [Invite a partner](https://alcoveproject.org/cli-invite) and [Accept an invitation](https://alcoveproject.org/cli-accept).
 
-[Install Docker and pull the image](https://alcoveproject.org/cli-install#install), make a new folder holding your input file (`clients.csv`) and a file with the SFTP account's password (`passwd`), and run this from that folder (on Windows, in PowerShell):
+[Install Docker and pull the image](https://alcoveproject.org/cli-install#install), make a new folder holding your input file (`clients.csv`) and a file with the SFTP account's password (`passwd`), and run this from that folder (on Windows, in PowerShell), with your SFTP username, server, and the directory you and your partner share in the address:
 
 ```sh
 docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcove:latest sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b --server-password=@passwd clients.csv matches/
