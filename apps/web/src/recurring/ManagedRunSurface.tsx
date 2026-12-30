@@ -378,6 +378,13 @@ export function ManagedRunSurface({ id }: { id: string }) {
     AFTER_OTHER_LINES_MS,
   );
 
+  // Shown by the views that leave out the sign-in section, which states it itself.
+  const signInNotChanged = sftpSignIn.writeFailure !== undefined && (
+    <Alert color="warn" title={SIGN_IN_NOT_CHANGED_TITLE} mb="sm">
+      {sftpSignIn.writeFailure}
+    </Alert>
+  );
+
   return (
     <AppPage>
       <main className={styles.lobby} ref={surfaceRef}>
@@ -392,6 +399,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               This exchange&apos;s browser copy was not found. It may have been
               deleted or cleared.
             </p>
+            {signInNotChanged}
             <SavedExchangesFoot />
           </>
         ) : load.kind === "unloadable" ? (
@@ -438,11 +446,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 <div>Reason: {runOutcomeUnsavedReason}.</div>
               </Alert>
             )}
-            {sftpSignIn.writeFailure !== undefined && (
-              <Alert color="warn" title={SIGN_IN_NOT_CHANGED_TITLE} mb="sm">
-                {sftpSignIn.writeFailure}
-              </Alert>
-            )}
+            {signInNotChanged}
             <RunWarningsAlert
               warnings={shownWarnings}
               notices={runNotices}

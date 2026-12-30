@@ -48,7 +48,8 @@ export type ManagedSftpCredential =
  * What this browser remembers for an exchange: a sign-in, none, or a value no
  * run can use. Where the stored record itself cannot run over SFTP here, why:
  * none is stored, a later build wrote it, it does not parse, it does not run
- * over SFTP, or it signs in to another account than the record read for.
+ * over SFTP, or it names another host, port, user name or relay than the record
+ * read for.
  */
 export type ManagedSftpCredentialRead =
   | { kind: "held"; credential: ManagedSftpCredential }
@@ -143,13 +144,13 @@ export async function readManagedSftpCredential(
 /**
  * Remember `given` for `record`'s exchange, in place of what was remembered
  * before. Only the key's parts are stored, never its file or passphrase.
- * Returns false, storing nothing, where the stored record is gone or names
- * another host, port, user name or relay than `record`.
+ * Returns why nothing was stored where the stored record has no SFTP run or
+ * names another host, port, user name or relay than `record`.
  */
 export async function rememberManagedSftpCredential(
   record: ManagedExchangeRecord,
   given: PersonSshCredential,
-): Promise<boolean> {
+): Promise<ManagedSftpRecordRefusal | undefined> {
   const value: ManagedSftpCredential =
     given.key === undefined
       ? { method: "password", password: given.password }
@@ -165,18 +166,16 @@ export async function rememberManagedSftpCredential(
     [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME],
     "readwrite",
     ({ store, readEach }) => {
-      let remembered = false;
+      let refusal: ManagedSftpRecordRefusal | undefined;
       readEach(
         [store(MANAGED_EXCHANGE_STORE_NAME).get(record.id)] as const,
         ([raw]) => {
-          const stored = safeParseManagedExchangeRecord(raw);
-          if (!stored.success || !sameSftpAccountAndRelay(stored.data, record))
-            return;
-          store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).put(value, record.id);
-          remembered = true;
+          refusal = recordRefusal(raw, record);
+          if (refusal === undefined)
+            store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).put(value, record.id);
         },
       );
-      return () => remembered;
+      return () => refusal;
     },
   );
 }

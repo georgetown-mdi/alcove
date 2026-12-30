@@ -157,7 +157,9 @@ describe("what this browser remembers for an exchange", () => {
       const record = await createManagedExchange(sftpExchange());
       const { key, publicKey } = await openedKeyFile(kind);
 
-      expect(await rememberManagedSftpCredential(record, { key })).toBe(true);
+      expect(
+        await rememberManagedSftpCredential(record, { key }),
+      ).toBeUndefined();
 
       const stored = (await storedSignIn(record.id)) as Record<string, unknown>;
       expect(Object.keys(stored).sort()).toEqual([
@@ -272,12 +274,16 @@ describe("what this browser remembers for an exchange", () => {
     const shown = await createManagedExchange(sftpExchange());
     const gone = buildManagedExchangeRecord(sftpExchange());
     const given = { password: PASSWORD };
-    expect(await rememberManagedSftpCredential(gone, given)).toBe(false);
+    expect(await rememberManagedSftpCredential(gone, given)).toEqual({
+      kind: "not-stored",
+    });
     expect(await storedSignIn(gone.id)).toBeUndefined();
 
     const elsewhere = sftpExchange({ host: "other.example.org" });
     storedRecord(shown.id).exchangeFile = elsewhere.exchangeFile;
-    expect(await rememberManagedSftpCredential(shown, given)).toBe(false);
+    expect(await rememberManagedSftpCredential(shown, given)).toEqual({
+      kind: "account-changed",
+    });
     expect(await storedSignIn(shown.id)).toBeUndefined();
   });
 });
@@ -393,14 +399,15 @@ describe("a run whose stored record has no SFTP run", () => {
     ["server", { host: "other.example.org" }],
     ["port", { port: 2222 }],
     ["user name", { username: "lakeside" }],
+    ["relay", {}, OTHER_RELAY],
   ])(
     "does not sign in to the %s it no longer names with what is remembered for the stored one",
-    async (_name, server) => {
+    async (_name, server, relay?: string) => {
       const stored = await savedAs(sftpExchange());
       await rememberManagedSftpCredential(stored, { password: PASSWORD });
       const earlier = {
         ...runnableManagedExchangeOrRefuse(
-          buildManagedExchangeRecord(sftpExchange(server)),
+          buildManagedExchangeRecord(sftpExchange(server, relay)),
         ),
         id: stored.id,
       };
@@ -473,26 +480,6 @@ describe("removing what is remembered", () => {
     const record = await remembered();
     await clearManagedExchanges();
     expect(await storedSignIn(record.id)).toBeUndefined();
-  });
-
-  test("an import that changes the relay removes it before the next changes the server key", async () => {
-    const record = await remembered();
-    let { sharedSecret } = record;
-    for (const imported of [
-      sftpExchange({}, OTHER_RELAY),
-      { ...OTHER_KEY, sftpRelayUrl: OTHER_RELAY },
-    ]) {
-      const { kind } = await replaceManagedExchangeFromImport(
-        record.id,
-        sharedSecret,
-        new Date().toISOString(),
-        runnableManagedExchangeOrRefuse(buildManagedExchangeRecord(imported)),
-        "command-line",
-      );
-      expect(kind).toBe("replaced");
-      expect(await storedSignIn(record.id)).toBeUndefined();
-      sharedSecret = imported.sharedSecret;
-    }
   });
 
   test.each([

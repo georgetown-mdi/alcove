@@ -26,6 +26,7 @@ import {
   MANAGED_EXCHANGE_STORE_NAME,
   clearManagedExchanges,
   createManagedExchange,
+  deleteManagedExchange,
   getManagedExchange,
   replaceManagedExchangeFromImport,
   updateManagedExchangeLocalFields,
@@ -610,7 +611,7 @@ describe("a saved exchange's SFTP sign-in", () => {
           page
             .getByLabelText(SFTP_SIGN_IN_REFUSED_TITLE)
             .getByText(
-              /was replaced by an import, so the run did not sign in\. If the import was yours, give the sign-in again\./,
+              "An import replaced this exchange with one for another server, user name or relay, so the run did not sign in. If the import was yours, give the sign-in again. If it was not, remove the exchange and import your own backup.",
             ),
           { timeout: 30_000 },
         )
@@ -636,7 +637,11 @@ describe("a saved exchange's SFTP sign-in", () => {
     );
     await saveButton().click();
     await expect
-      .element(page.getByText(/by an import, so the sign-in was not saved\./))
+      .element(
+        page.getByText(
+          "An import replaced this exchange with one for another server, user name or relay, so the sign-in was not saved. If the import was yours, give the sign-in again. If it was not, remove the exchange and import your own backup.",
+        ),
+      )
       .toBeInTheDocument();
     expect(await storedSignIn(record.id)).toBeUndefined();
     await expect.element(passwordField()).toHaveValue("");
@@ -649,6 +654,26 @@ describe("a saved exchange's SFTP sign-in", () => {
     await expect
       .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
       .toBeInTheDocument();
+  });
+
+  test("says that a password was not saved for an exchange another tab removed", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await openPage(record.id);
+    await userEvent.fill(passwordField(), PASSWORD);
+    await rememberChoice().click();
+    await deleteManagedExchange(record.id);
+    await saveButton().click();
+    await expect
+      .element(page.getByRole("heading", { name: "Exchange not found" }))
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "This exchange is no longer saved in this browser, so the sign-in was not saved.",
+        ),
+      )
+      .toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toBeUndefined();
   });
 
   passwordTest(
@@ -858,7 +883,7 @@ describe("a saved exchange's SFTP sign-in", () => {
     expect(await getManagedExchange(made.id)).toEqual(made);
     expect(
       await rememberManagedSftpCredential(made, { password: PASSWORD }),
-    ).toBe(true);
+    ).toBeUndefined();
   });
 });
 

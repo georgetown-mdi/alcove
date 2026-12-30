@@ -198,7 +198,8 @@ sign-in** on the exchange's page.
   does an import that changes the server, its port, the username or the SFTP
   relay. If you import one in another tab after you type a password or open a
   key file, the run stops before it signs in and says that an import replaced
-  the exchange. Give the sign-in again if the import was yours.
+  the exchange. Give the sign-in again if the import was yours. If it was not,
+  remove the exchange and import your own backup.
 - **It stays in this browser.** Saving an exchange after a run does not save
   what that run signed in with, and a backup and an export never hold it. An
   imported exchange asks for it. An imported `alcove.yaml` that names its own

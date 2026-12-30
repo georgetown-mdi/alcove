@@ -65,7 +65,7 @@ export class ManagedSftpSignInMissingError extends UsageError {
 export class ManagedSftpAccountChangedError extends UsageError {
   constructor() {
     super(
-      "This exchange was replaced by an import, so the run did not sign in. If the import was yours, give the sign-in again.",
+      "An import replaced this exchange with one for another server, user name or relay, so the run did not sign in. If the import was yours, give the sign-in again. If it was not, remove the exchange and import your own backup.",
     );
     markStatesItsOwnNextStep(this);
   }

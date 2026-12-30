@@ -81,9 +81,14 @@ const SAVE_AFTER_RUN_FAILED_TEXT =
 const FORGOTTEN_TEXT = "The saved sign-in is removed from this browser.";
 const FORGET_FAILED_TEXT =
   "This browser could not remove the saved sign-in. Try again.";
+const NO_LONGER_SAVED_TEXT =
+  "This exchange is no longer saved in this browser, so the sign-in was not " +
+  "saved.";
 const ACCOUNT_CHANGED_TEXT =
-  "This exchange was replaced by an import, so the sign-in was not saved. If " +
-  "the import was yours, give the sign-in again.";
+  "An import replaced this exchange with one for another server, user name " +
+  "or relay, so the sign-in was not saved. If the import was yours, give the " +
+  "sign-in again. If it was not, remove the exchange and import your own " +
+  "backup.";
 
 /** The title over a change to what is remembered that did not take. */
 export const SIGN_IN_NOT_CHANGED_TITLE = "The saved sign-in did not change";
@@ -220,10 +225,23 @@ export function useManagedSftpSignIn(
     failed: string,
   ): Promise<string | undefined> {
     const refusal = await store(
-      async () =>
-        (await rememberManagedSftpCredential(givenFor, credential))
-          ? undefined
-          : ACCOUNT_CHANGED_TEXT,
+      async () => {
+        const refused = await rememberManagedSftpCredential(
+          givenFor,
+          credential,
+        );
+        switch (refused?.kind) {
+          case undefined:
+            return undefined;
+          case "not-stored":
+            return NO_LONGER_SAVED_TEXT;
+          case "account-changed":
+          case "not-sftp":
+            return ACCOUNT_CHANGED_TEXT;
+          default:
+            return failed;
+        }
+      },
       "The sign-in is saved.",
       failed,
     );
