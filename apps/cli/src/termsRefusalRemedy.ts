@@ -77,8 +77,9 @@ export const TERMS_REFUSAL_NEXT_STEPS: {
     "input file and --linkage-strategy, so you both pass the same " +
     "--linkage-strategy. A phone, email, street number, ZIP, state, or " +
     "county column in only one of the two files makes the terms differ: the " +
-    "party whose file has it removes that column. Or agree on the terms " +
-    "through an invitation (alcove invite, then alcove accept).",
+    "party whose file has it removes that column. If you run different " +
+    "versions of Alcove, update both. Or agree on the terms through an " +
+    "invitation (alcove invite, then alcove accept).",
 };
 
 const TERMS_REFUSAL_RUN = annotationKey<TermsRefusalRun>("terms refusal run");

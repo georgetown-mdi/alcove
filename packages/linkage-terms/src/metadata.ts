@@ -31,8 +31,8 @@ import type { SemanticType } from "./semanticType.ts";
  *   payload, regardless of `isPayload`. {@link inferMetadata} assigns it only
  *   under the `direct` mode, to an identifier-typed column after the first,
  *   to a short name column beside a fuller one
- *   ({@link TypeMeta.shortAliases}), and to a person-identifying name behind
- *   a `#` ({@link typeMetaBehindNumberSign});
+ *   ({@link TypeMeta.shortAliases}), and to a person-identifying or address
+ *   name behind a `#` ({@link typeMetaBehindNumberSign});
  *   {@link inferMetadataForEveryColumn} assigns it to the first two in both
  *   modes, to the third under `direct`, and to each column that inference
  *   does not recognize outside the `direct` mode.
@@ -1177,9 +1177,10 @@ function assertColumnNamesNonEmpty(
  *
  * Under both, no identifier-typed column (`id`, `identifier`, or a name
  * {@link isUnlistedIdentifierColumn} accepts) is sent, and a linkage-key alias
- * is never sent and is matched on only where a linkage key reads it. Under
- * `direct`, neither is an identifier's name behind a `#`
- * ({@link typeMetaBehindNumberSign}).
+ * is never sent and is matched on only where a linkage key reads it. Nor is an
+ * SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}). Under `direct`,
+ * another identifier's or an address name behind a `#` is neither sent nor
+ * matched on ({@link typeMetaBehindNumberSign}).
  */
 export type MetadataInferenceMode = "declaredOnly" | "direct";
 
@@ -1192,7 +1193,8 @@ export interface InferMetadataOptions {
 /**
  * Assigns default roles to the columns inference recognizes by name: a name
  * whose {@link columnNameLookupKey} is a key of {@link ALIAS_TYPE_META_MAP},
- * or a name {@link isUnlistedIdentifierColumn} accepts, which may become
+ * an SSN name behind a `#` ({@link ssnTypeMetaBehindNumberSign}), or a name
+ * {@link isUnlistedIdentifierColumn} accepts, which may become
  * this party's identifier. Each column keeps its raw header as its
  * name. Under the default `declaredOnly` mode every other column is left
  * out, so it is not declared and never sent
@@ -1321,8 +1323,9 @@ function isRecordNumberOnly(name: string): boolean {
 
 /**
  * The type, role and payload default inference gives a column name, or
- * `undefined` for a name it does not recognize. An identifier name outside
- * {@link ALIAS_TYPE_META_MAP} takes the `identifier` row's.
+ * `undefined` for a name it does not recognize. An SSN name behind a `#` takes
+ * the `ssn` row's, and an identifier name outside {@link ALIAS_TYPE_META_MAP}
+ * the `identifier` row's.
  */
 function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
   const lookupName = columnNameLookupKey(name);
@@ -1330,19 +1333,35 @@ function recognizedTypeMeta(name: string): TypeMetaMapped | undefined {
   // `constructor` and `__proto__`, which have no entry.
   if (Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName))
     return ALIAS_TYPE_META_MAP[lookupName];
-  return isUnlistedIdentifierColumn(name, lookupName)
-    ? ALIAS_TYPE_META_MAP.identifier
+  return (
+    ssnTypeMetaBehindNumberSign(name) ??
+    (isUnlistedIdentifierColumn(name, lookupName)
+      ? ALIAS_TYPE_META_MAP.identifier
+      : undefined)
+  );
+}
+
+/**
+ * The `ssn` row's type, role and payload default for a name that row lists
+ * once a `#` before it is left out (`#ssn`, `#SSN_No`), or `undefined`.
+ */
+function ssnTypeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
+  const bareName = nameAfterNumberSign(name);
+  if (bareName === undefined) return undefined;
+  const lookupName = columnNameLookupKey(bareName);
+  return Object.hasOwn(ALIAS_TYPE_META_MAP, lookupName) &&
+    ALIAS_TYPE_META_MAP[lookupName].type === "ssn"
+    ? ALIAS_TYPE_META_MAP[lookupName]
     : undefined;
 }
 
 /**
- * The semantic types whose value identifies a person, so a column named for
- * one behind a `#` is not sent. The address types are left out: `# Unit` and
- * `#City` are as often counts.
+ * The semantic types other than `ssn` whose value identifies a person, so a
+ * column named for one behind a `#` is not sent. The address types other than
+ * `zip_code` are left out: `# Unit` and `#City` are as often counts.
  */
 const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
   new Set<SemanticType>([
-    "ssn",
     "ssn4",
     "common_id",
     "first_name",
@@ -1350,21 +1369,33 @@ const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
     "date_of_birth",
     "phone_number",
     "email_address",
+    "zip_code",
   ]);
 
 /**
+ * Lookup keys of the whole-address names, which have no semantic type, that
+ * `direct` inference holds back behind a `#` (`#address`).
+ */
+const ADDRESS_LINE_LOOKUP_KEYS: ReadonlySet<string> = new Set(
+  wordSpellings(["address", "addr", "street_address"]),
+);
+
+/**
  * What `direct` inference gives a name it recognizes only once a `#` before it
- * is left out (`#ssn`, `#RECORDNO`), or `undefined` where that name is no
- * identifier. An identifier-typed name takes its own type, so it can label the
- * rows. One of {@link PERSON_IDENTIFYING_TYPES} is held back and not matched
- * on, so the linkage terms do not depend on the `#`.
+ * is left out (`#phone`, `#RECORDNO`), or `undefined` where that name is sent.
+ * An identifier-typed name takes its own type, so it can label the rows. One
+ * of {@link PERSON_IDENTIFYING_TYPES} or {@link ADDRESS_LINE_LOOKUP_KEYS} is
+ * held back and not matched on, so the linkage terms do not depend on the `#`.
  */
 function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
   const bareName = nameAfterNumberSign(name);
   if (bareName === undefined) return undefined;
   const typeMeta = recognizedTypeMeta(bareName);
-  if (typeMeta === undefined || typeMeta.type === "identifier") return typeMeta;
-  return PERSON_IDENTIFYING_TYPES.has(typeMeta.type)
+  if (typeMeta?.type === "identifier") return typeMeta;
+  const heldBack =
+    ADDRESS_LINE_LOOKUP_KEYS.has(columnNameLookupKey(bareName)) ||
+    (typeMeta !== undefined && PERSON_IDENTIFYING_TYPES.has(typeMeta.type));
+  return heldBack
     ? { type: "other", role: "ignored", isPayload: false }
     : undefined;
 }

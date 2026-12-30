@@ -13,6 +13,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 - The engine for transform regular expressions, re2js, is updated to 2.12.0, which refuses a pattern with groups nested more than 250 deep. It also corrects how it measures very large patterns, so a few with large counted repeats change between accepted and refused. See `docs/spec/TRANSFORM_REGEX_DIALECT.md`.
 - A quick exchange sends fewer columns: id columns written as one word, such as `CaseID` or `StudentID`, are held back. Any run that infers your columns from the file can label your rows with one. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 - Recurring exchanges in the web app: each run writes its exchange record, the record's verification keys and the agreed terms into the exchange's folder, where it has one. Protect that folder as you protect the results. A backup now holds the accounting of disclosures. See `docs/MANAGED_EXCHANGE.md`.
+- A column named `#ssn` is matched on, as `SSN #` is, and a quick exchange no longer sends `#ssn`, `#address`, `#street_address`, or a ZIP code column such as `#zip`. If a file has a `#ssn` column, both parties update: an earlier version does not match on it and reads it as a column to send in a quick exchange. See `docs/spec/DEFAULT_STANDARDIZATION.md`.
 
 ## [0.9.0-beta.3] - 2026-12-28
 

@@ -276,12 +276,12 @@ describe("previewInferredTerms", () => {
 
   test("the confirm notice names examples that are never sent, and states no rule", () => {
     expect(DIRECT_RECOGNIZED_COLUMNS_NOTICE).toBe(
-      "Alcove never sends a column it recognizes as a linkage key or an id, " +
-        "such as ssn, #ssn, phone, id, or case_number. Every other column is " +
+      "This run never sends a column whose name Alcove recognizes, " +
+        "such as ssn, #ssn, #zip, phone, id, or case_number. Every other column is " +
         "sent for each matched record.",
     );
     const metadata = inferMetadata(
-      ["ssn", "#ssn", "phone", "id", "case_number", "notes"],
+      ["ssn", "#ssn", "#zip", "phone", "id", "case_number", "notes"],
       [],
       { mode: "direct" },
     );
