@@ -20,10 +20,14 @@ import { RUN_IN_FLIGHT_EXPORT_NOTE } from "@recurring/managedCronExportModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { runResultsFileName } from "@psi/parkedResults";
 
+import { builtDisclosure } from "../utils/disclosureFixtures";
+
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
 import { expectConsole } from "./expectedConsole";
 import { holdRunLockElsewhere } from "./runLockReadings";
+
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 
 import type * as WorkingDirectory from "@psi/managed/managedWorkingDirectory";
 
@@ -32,8 +36,10 @@ import type { RunResultsFolderWrite } from "@psi/managed/managedWorkingDirectory
 
 // An attended run of a recurring exchange writes its results into the working
 // folder the operator granted, under the name a scheduled run would use, and
-// still offers the download. A write that does not land is reported beside the
-// download, which stays. An exchange holding no folder grant writes nothing.
+// still offers the download, and writes its exchange record there with the
+// record's keys and agreed terms, as a run that stopped after it sent does. A
+// write that does not land is reported beside the download, which stays. An
+// exchange holding no folder grant writes nothing.
 
 const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
 const RUN_AT = "2026-03-01T14:00:00.000Z";
@@ -53,7 +59,8 @@ const log = getLogger("ManagedRunSurface");
 // false builds the results URL outside the caller's allocation; a `hold` keeps
 // the folder write from starting until the test releases it, and `written` is
 // the write's own outcome once it has run. `refuseBytes` has the write's stream
-// refuse the bytes after the results entry is created.
+// refuse the bytes after the results entry is created. `audit` is the record the
+// run reports, and `fails` has it stop with that error afterwards.
 const stub = vi.hoisted(() => ({
   allocated: true,
   hold: undefined as Promise<void> | undefined,
@@ -61,6 +68,8 @@ const stub = vi.hoisted(() => ({
   written: undefined as Promise<unknown> | undefined,
   refuseBytes: false,
   intersectionCount: undefined as number | undefined,
+  audit: undefined as BuiltExchangeRecord | undefined,
+  fails: undefined as Error | undefined,
 }));
 
 // The driver is stubbed to a completed run: its results file built through the
@@ -72,7 +81,10 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
     ...actual,
     runManagedExchangeInBrowser: (config: {
       urls: { create: (blob: Blob) => string };
+      onDisclosureRecord?: (audit: BuiltExchangeRecord) => void;
     }) => {
+      if (stub.audit !== undefined) config.onDisclosureRecord?.(stub.audit);
+      if (stub.fails !== undefined) return Promise.reject(stub.fails);
       const blob = new Blob([RESULTS_CSV], { type: "text/csv" });
       return Promise.resolve({
         exchange:
@@ -193,9 +205,10 @@ async function expectNotWrittenBesideDownload(): Promise<void> {
     .toBeInTheDocument();
   await expect
     .element(
-      page.getByText("the write failed. Download them above instead", {
-        exact: false,
-      }),
+      page.getByText(
+        "the write failed. Download what is missing on this page",
+        { exact: false },
+      ),
     )
     .toBeInTheDocument();
   await expect
@@ -228,6 +241,8 @@ afterEach(async () => {
   stub.written = undefined;
   stub.refuseBytes = false;
   stub.intersectionCount = undefined;
+  stub.audit = undefined;
+  stub.fails = undefined;
   await clearManagedExchanges();
   const root = await navigator.storage.getDirectory();
   for (const name of FOLDER_NAMES.splice(0))
@@ -290,6 +305,125 @@ describe("an attended run of an exchange holding a folder grant", () => {
     await expectNotWrittenBesideDownload();
     expect(await stub.written).toMatchObject({ kind: "write-failed" });
     expect(await entryNames(folder)).toEqual([]);
+  });
+});
+
+describe("the exchange record of an attended run holding a folder grant", () => {
+  const CREATED_AT = "2026-03-01T13:59:58.000Z";
+  const STAMP = "2026-03-01T13-59-58-000Z";
+  const RECORD_FILES = [
+    `alcove-record-${STAMP}.json`,
+    `alcove-record-${STAMP}.keys.json`,
+    `alcove-record-${STAMP}.terms.json`,
+  ];
+
+  async function renderWith(
+    folder: FileSystemDirectoryHandle | undefined,
+  ): Promise<void> {
+    const created = await createManagedExchange(
+      newExchange(
+        folder === undefined ? {} : { workingDirectoryHandle: folder },
+      ),
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+  }
+
+  async function runToFailure(): Promise<void> {
+    const runButton = page.getByRole("button", { name: "Run exchange" });
+    await expect.element(runButton).toBeEnabled();
+    await runButton.click();
+  }
+
+  test("goes in the folder beside the results, on one stamp", async () => {
+    stub.audit = await builtDisclosure({ createdAt: CREATED_AT });
+    const folder = await opfsFolder("attended-record");
+    await renderWith(folder);
+
+    await runToCompletion();
+
+    await expect
+      .element(
+        page.getByText("agreed terms were written to that folder", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    expect(await entryNames(folder)).toEqual([
+      ...RECORD_FILES,
+      runResultsFileName(LABEL, CREATED_AT),
+    ]);
+  });
+
+  test("is stated for a count-only run, which has no results file", async () => {
+    stub.audit = await builtDisclosure({ createdAt: CREATED_AT });
+    stub.intersectionCount = 3;
+    const folder = await opfsFolder("attended-record-count-only");
+    await renderWith(folder);
+
+    await runToCompletion();
+
+    await expect
+      .element(
+        page.getByText(
+          "agreed terms were written to the folder you chose (attended-record-count-only)",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(await entryNames(folder)).toEqual(RECORD_FILES);
+  });
+
+  test("goes in the folder for a run that stopped after it sent, beside its failure", async () => {
+    expectConsole("error", "Error: the channel dropped");
+    stub.audit = await builtDisclosure({
+      createdAt: CREATED_AT,
+      outcome: "receipt-swap-terminated",
+    });
+    stub.fails = new Error("the channel dropped");
+    const folder = await opfsFolder("attended-record-stopped");
+    await renderWith(folder);
+
+    await runToFailure();
+
+    await expect
+      .element(
+        page.getByText("agreed terms were written to the folder you chose", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    expect(await entryNames(folder)).toEqual(RECORD_FILES);
+    const record = JSON.parse(
+      await (
+        await (await folder.getFileHandle(RECORD_FILES[0])).getFile()
+      ).text(),
+    ) as { outcome: string };
+    expect(record.outcome).toBe("receipt-swap-terminated");
+  });
+
+  test("warns where a stopped run's record is already held under its name, and leaves that file", async () => {
+    expectConsole(
+      "error",
+      `Error: the folder already holds ${RECORD_FILES[1]}`,
+    );
+    expectConsole("error", "Error: the channel dropped");
+    stub.audit = await builtDisclosure({ createdAt: CREATED_AT });
+    stub.fails = new Error("the channel dropped");
+    const folder = await opfsFolder("attended-record-held");
+    await folder.getFileHandle(RECORD_FILES[1], { create: true });
+    await renderWith(folder);
+
+    await runToFailure();
+
+    await expect
+      .element(
+        page.getByText(
+          "The accounting of disclosures shows what the run disclosed.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(await entryNames(folder)).toEqual([RECORD_FILES[1]]);
   });
 });
 
@@ -361,7 +495,7 @@ describe("an attended run whose surface is torn down during the folder write", (
     await runToCompletion();
     await started;
     await expect
-      .element(page.getByText("Writing the results to", { exact: false }))
+      .element(page.getByText("Writing this run's files to", { exact: false }))
       .toBeInTheDocument();
     app.unmount();
     release();
@@ -422,7 +556,7 @@ describe("the completion screen while the folder write is under way", () => {
     await runToCompletion();
     await started;
     await expect
-      .element(page.getByText("Writing the results to", { exact: false }))
+      .element(page.getByText("Writing this run's files to", { exact: false }))
       .toBeInTheDocument();
     return { id: created.id, releaseWrite: release };
   }
@@ -485,8 +619,8 @@ describe("an attended run whose results file the surface did not allocate", () =
 
     expect(error).toHaveBeenCalledWith(
       `managed exchange ${created.id}: the run's results file was not built ` +
-        `through this runtime's own allocation, so nothing was written to ` +
-        `the working folder`,
+        `through this runtime's own allocation, so no results were written ` +
+        `to the working folder`,
     );
     expect(stub.written).toBeUndefined();
     expect(app.container.textContent).not.toContain("folder you chose");

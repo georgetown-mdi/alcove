@@ -142,6 +142,40 @@ describe("what a stored set of parked results admits", () => {
     ).toThrow();
   });
 
+  test("round-trips why the folder does not hold a run's record, on any shape of entry", () => {
+    const entries: ParkedResults["entries"] = [
+      {
+        kind: "written",
+        runAt: "2026-03-01T09:00:00.000Z",
+        fileName: "alcove-results.csv",
+        directoryName: "Riverbend results",
+        recordNotWritten: "write-failed",
+      },
+      {
+        kind: "storage-refused",
+        runAt: "2026-03-02T09:00:00.000Z",
+        recordNotWritten: "ungranted",
+      },
+      {
+        kind: "record-not-written",
+        runAt: "2026-03-03T09:00:00.000Z",
+        recordNotWritten: "write-failed",
+        stopped: true,
+      },
+    ];
+    expect(parseParkedResults(results(...entries))).toEqual(
+      results(...entries),
+    );
+    expect(() =>
+      parseParkedResults({
+        version: PARKED_RESULTS_VERSION,
+        entries: [
+          { kind: "record-not-written", runAt: "2026-03-03T09:00:00.000Z" },
+        ],
+      }),
+    ).toThrow();
+  });
+
   test("rejects a written entry that names no folder to have written to", () => {
     expect(() =>
       parseParkedResults({

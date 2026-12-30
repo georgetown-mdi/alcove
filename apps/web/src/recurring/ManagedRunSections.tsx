@@ -157,8 +157,8 @@ interface FolderWriteNoteProps {
   write: AttendedFolderWrite;
 }
 
-/** What became of the copy of a completed run's results written into the
- * working folder, directly under the result download it does not replace. */
+/** What became of the copies of a completed run's files written into the
+ * working folder, directly under the result download they do not replace. */
 export function FolderWriteNote({ write }: FolderWriteNoteProps) {
   const note = attendedFolderWriteNote(write);
   return note.failed ? (

@@ -2,15 +2,12 @@ import {
   countIsPartnerReported,
   undeclaredColumnsForOwnResult,
 } from "@alcove/core/exchange";
-import {
-  serializeExchangeRecord,
-  serializeVerificationKeys,
-} from "@alcove/records/exchangeRecord";
 import { buildOutputTableRows } from "@alcove/core/payloadExchange";
 import { recordFileStamp } from "@alcove/records/recordFileStamp";
 import { resultCsvDelimiter } from "@alcove/csv/csvDelimiter";
-import { serializeAgreedTerms } from "@alcove/records/agreedTerms";
 import { serializeDualSignedRecord } from "@alcove/records/signedReceipt";
+
+import { exchangeRecordFiles } from "./exchangeRecordFiles";
 
 import type { ExchangeOutputs, RecordDownloads } from "./exchangeLifecycle";
 import type { ExchangeResult, PreparedExchange } from "@alcove/core/exchange";
@@ -187,16 +184,13 @@ function recordDownloadsFor(
   audit: BuiltExchangeRecord,
   jsonUrl: (text: string) => string,
 ): RecordDownloads {
-  const stamp = recordFileStamp(audit.record.createdAt);
+  const { record, keys, terms } = exchangeRecordFiles(audit);
   return {
-    recordUrl: jsonUrl(serializeExchangeRecord(audit.record)),
-    recordFileName: `alcove-record-${stamp}.json`,
-    keysUrl: jsonUrl(serializeVerificationKeys(audit.keys)),
-    keysFileName: `alcove-record-${stamp}.keys.json`,
-    terms: {
-      url: jsonUrl(serializeAgreedTerms(audit.agreedTerms)),
-      fileName: `alcove-record-${stamp}.terms.json`,
-    },
+    recordUrl: jsonUrl(record.content),
+    recordFileName: record.fileName,
+    keysUrl: jsonUrl(keys.content),
+    keysFileName: keys.fileName,
+    terms: { url: jsonUrl(terms.content), fileName: terms.fileName },
   };
 }
 

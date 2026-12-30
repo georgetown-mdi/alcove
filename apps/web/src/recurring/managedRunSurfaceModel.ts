@@ -86,8 +86,8 @@ export interface ManagedRunCompletion {
   finishedAt: Date;
   /** Why the store refused the run's success stamp, where it did. */
   unsavedReason: string | undefined;
-  /** The copy of the results written into the working folder, absent where the
-   * record holds no folder grant or the run left no file. */
+  /** The copies of the run's files written into the working folder, absent where
+   * the record holds no folder grant or the run left no file. */
   folderWrite: AttendedFolderWrite | undefined;
 }
 

@@ -47,9 +47,11 @@ import { stopWaitingManagedWindowRun } from "@psi/managed/managedWindowRuns";
 
 import {
   chooseManagedWorkingDirectory,
+  runFilesStamp,
   storedWorkingDirectoryUsable,
   unallocatedResultsMessage,
   workingDirectoryGrantSupported,
+  writeRunRecordToWorkingFolder,
   writeRunResultsToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
 
@@ -77,6 +79,7 @@ import {
   classifyManagedRunFailure,
   termsChangeTakenOnFailure,
 } from "./managedRunLaunchModel";
+import { stoppedRunRecordNote } from "./attendedFolderWriteModel";
 import { termsProposalFailureText } from "./managedTermsChangeModel";
 import { useManagedRunInFlight } from "./useManagedRunInFlight";
 
@@ -99,7 +102,9 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
+import type { AttendedFolderDeliveries } from "./attendedFolderWriteModel";
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
@@ -405,6 +410,21 @@ export function useManagedRunSurface(
       // run's own bookkeeping stamp cannot be in it. A rejected read, or one that
       // finds no record, leaves the surface's held record standing in for this run.
       let launched: RunnableManagedExchangeRecord = record;
+      const disclosed: { audit?: BuiltExchangeRecord } = {};
+      // Every run that disclosed leaves its record in the folder, one whose
+      // surface was torn down included.
+      const writeRecord = async (): Promise<
+        AttendedFolderDeliveries["record"]
+      > => {
+        if (disclosed.audit === undefined) return undefined;
+        const write = await writeRunRecordToWorkingFolder(
+          launched,
+          disclosed.audit,
+        );
+        if (write.kind === "write-failed")
+          whenDiagnostic(() => console.error(write.error));
+        return write.kind === "no-folder" ? undefined : write;
+      };
       try {
         const reread = await getManagedExchange(record.id).catch(
           () => undefined,
@@ -457,6 +477,9 @@ export function useManagedRunSurface(
             const [escapedNotice] = appendSanitizedRunWarning([], message);
             dispatchSurface({ type: "notice-raised", escapedNotice });
           },
+          onDisclosureRecord: (audit) => {
+            disclosed.audit = audit;
+          },
           onPartnerReached: () => dispatchSurface({ type: "partner-reached" }),
           onResolvedMatching: (resolved) =>
             dispatchSurface({ type: "matching-resolved", matching: resolved }),
@@ -494,7 +517,10 @@ export function useManagedRunSurface(
         // across the await even though the launch check above narrowed it (ESLint
         // models the getter as a literal, hence the disable).
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          await writeRecord();
+          return;
+        }
         dispatchSurface({
           type: "run-completed",
           outputs: result.exchange,
@@ -503,45 +529,69 @@ export function useManagedRunSurface(
             ? undefined
             : result.lastRunNotSavedReason,
         });
-        if (result.exchange.kind !== "matched") return;
         const directory = launched.workingDirectoryHandle;
         if (directory === undefined || !storedWorkingDirectoryUsable(directory))
           return;
-        const csv = created.get(result.exchange.resultsUrl);
-        if (csv === undefined) {
+        const csv =
+          result.exchange.kind === "matched"
+            ? created.get(result.exchange.resultsUrl)
+            : undefined;
+        if (result.exchange.kind === "matched" && csv === undefined)
           log.error(
             unallocatedResultsMessage(
               `managed exchange ${launched.id}`,
-              "nothing was written to the working folder",
+              "no results were written to the working folder",
             ),
           );
-          return;
-        }
+        if (csv === undefined && disclosed.audit === undefined) return;
         dispatchSurface({
           type: "folder-write-started",
           directoryName: directory.name,
         });
-        // Once started, the write completes even if the surface is torn down:
-        // every run's results reach the folder. Only what follows it is gated.
-        const delivery = await writeRunResultsToWorkingFolder(
-          launched,
-          result.lastRun.at,
-          csv,
-        );
+        // Once started, the writes complete even if the surface is torn down:
+        // every run's files reach the folder. Only what follows them is gated.
+        const recordWrite = await writeRecord();
+        const resultsWrite =
+          csv === undefined
+            ? undefined
+            : await writeRunResultsToWorkingFolder(
+                launched,
+                runFilesStamp(disclosed.audit, result.lastRun.at),
+                csv,
+              );
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (controller.signal.aborted) return;
-        if (delivery.kind === "no-folder") {
+        if (resultsWrite?.kind === "write-failed")
+          whenDiagnostic(() => console.error(resultsWrite.error));
+        const deliveries: AttendedFolderDeliveries = {
+          ...(resultsWrite !== undefined && resultsWrite.kind !== "no-folder"
+            ? { results: resultsWrite }
+            : {}),
+          ...(recordWrite !== undefined ? { record: recordWrite } : {}),
+        };
+        if (Object.keys(deliveries).length === 0) {
           dispatchSurface({ type: "folder-write-skipped" });
           return;
         }
-        if (delivery.kind === "write-failed")
-          whenDiagnostic(() => console.error(delivery.error));
         dispatchSurface({
           type: "folder-write-finished",
-          write: { directoryName: directory.name, delivery },
+          write: { directoryName: directory.name, deliveries },
         });
       } catch (error) {
+        const recordWrite = await writeRecord();
         if (controller.signal.aborted) return;
+        if (recordWrite !== undefined) {
+          const note = stoppedRunRecordNote(
+            launched.workingDirectoryHandle?.name ?? "",
+            recordWrite,
+          );
+          const [escaped] = appendSanitizedRunWarning([], note.message);
+          dispatchSurface(
+            note.failed
+              ? { type: "warning-raised", escapedWarning: escaped }
+              : { type: "notice-raised", escapedNotice: escaped },
+          );
+        }
         // The raw error can embed partner-/server-controlled bytes and displays as an
         // internal message, so it stays in the dev-gated console; the surface shows
         // the classified copy, and the escaped error where the state's placement

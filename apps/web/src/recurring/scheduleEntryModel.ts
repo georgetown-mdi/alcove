@@ -603,7 +603,7 @@ export const SECRET_EXPIRES_BETWEEN_RUNS_TITLE =
 /**
  * The exchange's working folder, as the surfaces offer it: a folder this operator
  * granted, no grant yet, or a browser that cannot take one. Each run reads its
- * input from the folder, and a scheduled run writes its results into it.
+ * input from the folder, and writes its results and its record into it.
  */
 export type WorkingFolderGrant =
   /** A folder is granted, named as the picker reported it. */
@@ -632,8 +632,9 @@ export function workingFolderGrant(
  * to be taken while the operator is here rather than when the run happens. */
 export const WORKING_FOLDER_GRANT_NOTE =
   `Each run reads ${MANAGED_INPUT_FILE_NAME} from this folder, and runs ` +
-  `with nobody present write their results there. Your browser lets you ` +
-  `choose the folder only while you are on this page.`;
+  `with nobody present write their results there. Each run also leaves its ` +
+  `record there, with the keys and agreed terms that check it. Your browser ` +
+  `lets you choose the folder only while you are on this page.`;
 
 /** What the operator is told where this browser cannot take a folder grant at
  * all, so the choice is not presented as one they declined to make. */
@@ -647,7 +648,8 @@ export const WORKING_FOLDER_UNSUPPORTED_NOTE =
 export function workingFolderGrantedNote(name: string): string {
   return (
     `Runs read ${MANAGED_INPUT_FILE_NAME} from ${name} and write results ` +
-    `there, and this site can read and write every file in it. Each ` +
+    `there, each with the run's record and the keys and agreed terms that ` +
+    `check it. This site can read and write every file in the folder. Each ` +
     `successful scheduled run also saves a backup there with the shared ` +
     `secret, so keep the folder readable only by you, holding nothing else. ` +
     `Removing this exchange ends this site's access to it.`

@@ -623,16 +623,44 @@ the run's outcome: it rotated, disclosed, and succeeded before any of this.
 an exchange holding a grant writes its results into the folder through the same
 writer, under the same name, with the same queried-never-requested permission:
 the write follows the run, past the gesture a prompt would need. It still offers
-the download, and its completion surface states where the file went or why it
+the download, and its completion surface states where the files went or why one
 did not land. It leaves no entry here, neither the results nor a written note:
 the operator is present, holds the download, and has read the outcome. An
 attended run of an exchange holding no grant writes nothing and offers the
 download alone.
 
-**What an entry holds.** One entry per run, in run order, as one of five shapes.
-Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp) and an
+**The run's record goes into the folder with the results.** Every run that holds
+a folder grant and built an [exchange record](EXCHANGE_RECORD.md) writes three
+files there: the verification keys, the record, and the agreed terms, in that
+order, under the names the command line gives them ([Record and verification-keys
+files](EXCHANGE_RECORD.md#record-and-verification-keys-files)). That is a
+scheduled run and an attended one, a run that completed, with a results file or
+without, and one that stopped after it sent, whose record states that in its
+`outcome`.
+
+- **One stamp per run.** The results file and the signed receipt are stamped with
+  the record's `createdAt`, as the record files are, so a run's files sort and
+  pair by name. A run that built no record stamps them with its own `runAt`.
+- **When it is written.** After the run has settled and the accounting has taken
+  the record or refused it, under the same queried-never-requested permission as
+  the results. A scheduled run writes it before the results.
+- **It is never replaced and never removed.** A name the folder already holds is a
+  failed write. No rule of this app deletes from the folder except the removal of
+  the previous automatic backup, by the name its marker recorded.
+- **A write that fails** changes neither the run's outcome, its results, nor its
+  entry in the accounting. Files that landed before the failure stay. The entry
+  below states it as `recordNotWritten`, and an attended run's surface states it.
+- **The keys sit beside the results on purpose.** The keys and the record together
+  open the commitments to the matched data, which a holder of the folder already
+  has in the results and the input. They are never parked here: a run whose folder
+  refused them has lost them.
+
+**What an entry holds.** One entry per run, in run order, as one of six shapes.
+Every shape holds `runAt` (ISO 8601 UTC, the run's own bookkeeping stamp), an
 optional `pairTableFactors`, the two declared record counts described under
-"What a run projects and what it keeps" below:
+"What a run projects and what it keeps" below, and an optional
+`recordNotWritten` (`"ungranted"` \| `"write-failed"`), present where the folder
+did not take all of the run's record files:
 
 | Shape | Further fields | What it means |
 | --- | --- | --- |
@@ -641,6 +669,7 @@ optional `pairTableFactors`, the two declared record counts described under
 | Storage refused | `kind: "storage-refused"`, optional `receipt`, optional `receiptNotKept` (`true`) | This browser would not store that run's results; the rows are gone and the run itself completed. `receiptNotKept` is present where the run's signed receipt was to be kept here and this browser would not store it either |
 | Too large | `kind: "too-large"`, `resultBytes` (what the results file weighed), optional `matchedRecordCount`, optional `fallback` (`"ungranted"` \| `"write-failed"`), optional `receipt` | The run's results were above the size this browser keeps; none of them are here, none were shortened to fit, and the run itself stands. `fallback` names which folder outcome preceded the bound, on the same values the results shape holds, and is absent where no grant was held |
 | Receipt | `kind: "receipt"`, `receipt` | The run signed a receipt and produced no results file |
+| Record not written | `kind: "record-not-written"`, `recordNotWritten` (always present), optional `stopped` (`true`) | The run left neither results nor a receipt here, and the folder did not take its record. `stopped` is present where the run stopped after it sent, and `runAt` is then the record's `createdAt`, since such a run has no success stamp |
 
 **A signed receipt is filed by the rule its results follow.** A scheduled run of
 an exchange that signs files its signed receipt as it files its results, under
@@ -666,12 +695,14 @@ linkage terms ([EXCHANGE_RECORD.md](EXCHANGE_RECORD.md#signed-receipt-file),
 "Contents and custody").
 
 The results CSV and the run's signed receipt are the whole of what is parked. The
-run's exchange record and its verification keys are not: the record is already
+run's exchange record, its verification keys and its agreed terms are not: they go
+to the folder alone, and the record is already
 filed to [the accounting of disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures), and
 parking a second copy of it beside the rows would put the same artifact in two
 stores with two lifetimes. A run that produced no result table -- a count-only
 run, or one whose agreed terms give this party no output -- parks nothing but its
-signed receipt, where it signed one.
+signed receipt, where it signed one, and the state of its record, where the folder
+did not take it.
 
 **What a run projects and what it keeps.** Two sizes, one measurement.
 
@@ -757,7 +788,7 @@ either leaves only a diagnostic-log line; nothing else is claimed.
 
 **Reader-rejects-unknown, with no recovery arm.** The stored value carries its
 own format literal (`alcove-parked-results/v2`), and a reader refuses an
-unrecognized version, an unknown key, or an entry that is not one of the five
+unrecognized version, an unknown key, or an entry that is not one of the six
 shapes, rather than loading a shortened set. The refused value is left exactly
 where it is, and neither recovery arm the accounting offers is offered here: no
 export, because the bytes are matched rows no reading of which this build can
@@ -772,7 +803,8 @@ value.
 **What the format literal does and does not decide.** An optional field added to
 a shape -- `fallback` on the results and too-large shapes, `receipt` on those and
 the written and storage-refused shapes, `receiptNotKept` on the storage-refused
-shape -- or a shape added beside them, as the receipt shape is, leaves
+shape, `recordNotWritten` on every shape -- or a shape added beside them, as the
+receipt and record-not-written shapes are, leaves
 `alcove-parked-results/v2` where it is. Moving it would refuse every entry an
 operator has not collected yet, which is the loss the reader-rejects-unknown rule
 exists to bound rather than to cause. A newer build reads an entry holding no

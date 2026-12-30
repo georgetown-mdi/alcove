@@ -36,6 +36,7 @@ import type {
   ParkedRunResults,
   RefusedRunResults,
   RunReceiptOnly,
+  RunRecordNotWritten,
   TooLargeRunResults,
   WrittenRunResults,
 } from "./parkedResults";
@@ -264,6 +265,21 @@ export async function recordRunReceipt(
   now: number = Date.now(),
 ): Promise<void> {
   await appendEntry(id, receipt, now);
+}
+
+/**
+ * Record that the working folder did not take the exchange record of a run that
+ * left nothing else here, so the next visit says so.
+ *
+ * @throws if the entry cannot be written; the caller reports it to the
+ *   diagnostic log.
+ */
+export async function recordRunRecordNotWritten(
+  id: string,
+  entry: RunRecordNotWritten,
+  now: number = Date.now(),
+): Promise<void> {
+  await appendEntry(id, entry, now);
 }
 
 /**

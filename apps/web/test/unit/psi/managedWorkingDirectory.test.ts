@@ -1,14 +1,24 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
+  parseExchangeRecord,
+  parseVerificationKeys,
+} from "@alcove/records/exchangeRecord";
+import { parseAgreedTerms } from "@alcove/records/agreedTerms";
+
+import {
   chooseManagedWorkingDirectory,
   removeBackupFromWorkingFolder,
+  runFilesStamp,
   storedWorkingDirectoryUsable,
   workingDirectoryGrantSupported,
   writeResultsToWorkingDirectory,
+  writeRunRecordToWorkingFolder,
   writeRunResultsToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
 import { runResultsFileName } from "@psi/parkedResults";
+
+import { builtDisclosure } from "../../utils/disclosureFixtures";
 
 import type { HandlePermissionQuery } from "@psi/managed/managedInputHandle";
 
@@ -453,5 +463,90 @@ describe("removing the previous automatic backup from the folder", () => {
     ).resolves.toMatchObject({ kind: "remove-failed" });
     expect(ungranted.names.has(PREVIOUS)).toBe(true);
     expect(permission.requested).toBe(false);
+  });
+});
+
+describe("a run's record in its working folder", () => {
+  const STEM = "alcove-record-2026-07-01T09-00-00-000Z";
+
+  function holding(folder: ReturnType<typeof fakeFolder>) {
+    vi.stubGlobal("FileSystemDirectoryHandle", class {});
+    return { workingDirectoryHandle: folder.handle };
+  }
+
+  test("goes in under the command line's names, keys first, never prompting", async () => {
+    const audit = await builtDisclosure({ outcome: "receipt-swap-terminated" });
+    const folder = fakeFolder();
+    const permission = fakePermission("granted");
+
+    await expect(
+      writeRunRecordToWorkingFolder(holding(folder), audit, permission),
+    ).resolves.toEqual({
+      kind: "written",
+      directoryName: "Riverbend results",
+    });
+
+    expect(folder.written.map((file) => file.fileName)).toEqual([
+      `${STEM}.keys.json`,
+      `${STEM}.json`,
+      `${STEM}.terms.json`,
+    ]);
+    const [keys, record, terms] = folder.written.map(
+      (file) => JSON.parse(file.text) as unknown,
+    );
+    expect(parseVerificationKeys(keys)).toEqual(audit.keys);
+    expect(parseExchangeRecord(record)).toEqual(audit.record);
+    expect(parseExchangeRecord(record).outcome).toBe("receipt-swap-terminated");
+    expect(parseAgreedTerms(terms)).toEqual(audit.agreedTerms);
+    expect(permission.requested).toBe(false);
+    expect(new Set(permission.modes)).toEqual(new Set(["readwrite"]));
+  });
+
+  test("replaces no record the folder already holds", async () => {
+    const folder = fakeFolder(undefined, [`${STEM}.json`]);
+    const write = await writeRunRecordToWorkingFolder(
+      holding(folder),
+      await builtDisclosure(),
+      fakePermission("granted"),
+    );
+    expect(write.kind).toBe("write-failed");
+    expect(folder.written.map((file) => file.fileName)).toEqual([
+      `${STEM}.keys.json`,
+    ]);
+    expect(folder.names.has(`${STEM}.json`)).toBe(true);
+  });
+
+  test("classifies each way it can fail rather than rejecting", async () => {
+    const audit = await builtDisclosure();
+    await expect(
+      writeRunRecordToWorkingFolder({}, audit, fakePermission("granted")),
+    ).resolves.toEqual({ kind: "no-folder" });
+
+    const ungranted = fakeFolder();
+    const permission = fakePermission("prompt");
+    await expect(
+      writeRunRecordToWorkingFolder(holding(ungranted), audit, permission),
+    ).resolves.toEqual({ kind: "ungranted", state: "prompt" });
+    expect(permission.requested).toBe(false);
+    expect(ungranted.opened).toEqual([]);
+
+    const full = fakeFolder(new Error("the disk is full"));
+    await expect(
+      writeRunRecordToWorkingFolder(
+        holding(full),
+        audit,
+        fakePermission("granted"),
+      ),
+    ).resolves.toMatchObject({ kind: "write-failed" });
+    expect([...full.names]).toEqual([]);
+  });
+
+  test("shares its stamp with the run's results, which take the run's own instant without it", async () => {
+    const runAt = "2026-07-01T09:00:07.000Z";
+    const audit = await builtDisclosure();
+    expect(runResultsFileName("Riverbend", runFilesStamp(audit, runAt))).toBe(
+      "alcove-results-Riverbend-2026-07-01T09-00-00-000Z.csv",
+    );
+    expect(runFilesStamp(undefined, runAt)).toBe(runAt);
   });
 });

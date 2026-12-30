@@ -288,6 +288,12 @@ export interface ManagedRunDriverConfig {
    * produce ({@link ../resultSizeProjection.ts}). Optional: an attended run has the
    * operator present when its own result arrives and omits it. */
   onPairTableFactors?: (factors: PairTableFactors) => void;
+  /** The exchange record the run built, with its private verification keys and
+   * agreed terms: once at most, on a run that completed or one that stopped
+   * after it sent. It is reported whether or not the accounting took it, before
+   * the run settles, so a caller writes it to the working folder afterwards.
+   * Optional: a caller with no folder omits it, and the keys are dropped. */
+  onDisclosureRecord?: (audit: BuiltExchangeRecord) => void;
   /** What the run's enrollment at the default relay came to, once it ends:
    * the refusal where it failed, `undefined` where it confirmed. Optional: an
    * attended run shows the refusal as a notice and omits it, and a scheduled
@@ -353,6 +359,7 @@ export function runManagedExchangeInBrowser(
     onPartnerReached,
     onResolvedMatching,
     onPairTableFactors,
+    onDisclosureRecord,
     onDefaultRelayEnrollment,
     peerWaitTimeoutMs,
     decideTermsChange,
@@ -741,6 +748,7 @@ export function runManagedExchangeInBrowser(
             result,
             takeMayHaveSentAt(),
             onWarning,
+            onDisclosureRecord,
           );
           if (previousSecretKept.current)
             emitRunNotice(PREVIOUS_SECRET_KEPT_RUN_NOTICE);
@@ -781,6 +789,7 @@ export function runManagedExchangeInBrowser(
             error,
             takeMayHaveSentAt(),
             onWarning,
+            onDisclosureRecord,
           );
           if (exchangeCompleted && isPartnerProtocolRefusal(error))
             throw new ManagedPartnerDataUnusableError({ cause: error });
@@ -1108,6 +1117,7 @@ async function appendDisclosure(
   result: Pick<ExchangeResult, "audit" | "recordOwedButUnbuilt">,
   mayHaveSentAt: string | undefined,
   onWarning: ((message: string) => void) | undefined,
+  onDisclosureRecord: ((audit: BuiltExchangeRecord) => void) | undefined,
 ): Promise<void> {
   const { audit } = result;
   if (audit === undefined) {
@@ -1117,6 +1127,7 @@ async function appendDisclosure(
     } else await dropRunMayHaveSent(id, mayHaveSentAt);
     return;
   }
+  onDisclosureRecord?.(audit);
   try {
     await appendDisclosureRecordToStore(id, audit.record);
   } catch (error) {
@@ -1169,6 +1180,7 @@ async function fileTerminatedDisclosure(
   error: unknown,
   mayHaveSentAt: string | undefined,
   onWarning: ((message: string) => void) | undefined,
+  onDisclosureRecord: ((audit: BuiltExchangeRecord) => void) | undefined,
 ): Promise<void> {
   let audit: BuiltExchangeRecord | undefined;
   let owedButUnbuilt = false;
@@ -1190,6 +1202,7 @@ async function fileTerminatedDisclosure(
     } else await dropRunMayHaveSent(id, mayHaveSentAt);
     return;
   }
+  onDisclosureRecord?.(audit);
   try {
     await appendDisclosureRecordToStore(id, audit.record);
   } catch (failure) {

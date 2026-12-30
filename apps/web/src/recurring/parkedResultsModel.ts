@@ -35,6 +35,7 @@ import type {
   ParkedResultsFallback,
   ParkedRunResults,
   RunReceiptDelivery,
+  RunRecordNotWritten,
   TooLargeRunResults,
   WrittenRunResults,
 } from "@psi/parkedResults";
@@ -219,8 +220,43 @@ function resultsSummary(entry: ParkedResultsEntry): string {
     case "results":
       return parkedSummary(entry);
     case "receipt":
-      return "This run left no results file for you.";
+      return NO_RESULTS_FILE;
+    case "record-not-written":
+      return recordOnlySummary(entry);
   }
+}
+
+const NO_RESULTS_FILE = "This run left no results file for you.";
+
+/** What a row says about a run that left nothing but the state of its record. */
+function recordOnlySummary(entry: RunRecordNotWritten): string {
+  return entry.stopped === true
+    ? "This run sent your columns and then stopped."
+    : NO_RESULTS_FILE;
+}
+
+/** The step that answers a folder that did not take a run's record. */
+const RECORD_FOLDER_REMEDY: Record<ParkedResultsFallback, string> = {
+  ungranted: "Choose the folder again so later runs can write there.",
+  "write-failed":
+    "Check that the folder still exists and has room, or choose a different " +
+    "one.",
+};
+
+/** What a row says about a run whose record the folder did not take whole: what
+ * that costs, where else the disclosure is shown, and the remedy, unless the
+ * results met the same folder outcome and the row already states it. */
+function recordNotWrittenSummary(
+  entry: ParkedResultsEntry,
+  cause: ParkedResultsFallback,
+): string {
+  const stated =
+    "Its record, the record's keys and the agreed terms were not all written " +
+    "to the folder you chose, so you may be unable to check this run later. " +
+    "The accounting of disclosures shows what the run disclosed.";
+  return "fallback" in entry && entry.fallback === cause
+    ? stated
+    : `${stated} ${RECORD_FOLDER_REMEDY[cause]}`;
 }
 
 /** What a row says about the run's signed receipt: where it was written, or
@@ -232,14 +268,17 @@ function receiptSummary(receipt: RunReceiptDelivery): string {
     : "Its signed receipt is ready to download.";
 }
 
-/** What a row says about a run: its results, and its signed receipt where the
- * run signed one. */
+/** What a row says about a run: its results, its signed receipt where the run
+ * signed one, and its record where the folder did not take it. */
 function rowSummary(entry: ParkedResultsEntry): string {
-  const results = resultsSummary(entry);
   const receipt = "receipt" in entry ? entry.receipt : undefined;
-  return receipt === undefined
-    ? results
-    : `${results} ${receiptSummary(receipt)}`;
+  return [
+    resultsSummary(entry),
+    ...(receipt === undefined ? [] : [receiptSummary(receipt)]),
+    ...(entry.recordNotWritten === undefined
+      ? []
+      : [recordNotWrittenSummary(entry, entry.recordNotWritten)]),
+  ].join(" ");
 }
 
 /** The declared counts the most recent run that reported any left here, or

@@ -679,8 +679,8 @@ export const AGREED_TERMS_DOWNLOAD_LABEL =
  * its completion heading passes none and gets no heading. The caller decides
  * WHEN the block appears -- each surface reads completion off its own state.
  *
- * `resultNote` is shown directly under the result download, and only where
- * there is one: what else became of the result file, such as a copy written
+ * `resultNote` is shown directly under the result download, or under the inset
+ * in its place: what else became of the run's files, such as the copies written
  * into a recurring exchange's working folder.
  *
  * `onDownload` is told which file the operator followed a link to, for a
@@ -714,7 +714,10 @@ export function RunDownloads({
           {resultNote}
         </>
       ) : (
-        <NoResultFileInset outputs={outputs} />
+        <>
+          <NoResultFileInset outputs={outputs} />
+          {resultNote}
+        </>
       )}
       {outputs.record !== undefined && (
         <>

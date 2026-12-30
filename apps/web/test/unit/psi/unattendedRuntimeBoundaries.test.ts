@@ -782,6 +782,10 @@ function appSymbolSites(symbol: string): Array<string> {
 const RUN_RESULTS_WRITER = "writeRunResultsToWorkingFolder";
 const FOLDER_WRITE = "writeResultsToWorkingDirectory";
 
+/** The writer both runs of a recurring exchange write their exchange record
+ * through, which never replaces a record the folder already holds. */
+const RUN_RECORD_WRITER = "writeRunRecordToWorkingFolder";
+
 /** The writer the backup a scheduled run takes after its rotation goes
  * through, which never replaces a name the folder already holds. */
 const BACKUP_WRITER = "writeBackupToWorkingFolder";
@@ -827,6 +831,13 @@ describe("writing a run's results into the granted folder", () => {
     ]);
   });
 
+  test("writes the exchange record there from both runs, and from nowhere else", () => {
+    expect(appSymbolSites(RUN_RECORD_WRITER)).toEqual([
+      "psi/managed/managedScheduleRuntime.ts: writeUnattendedRecordToFolder",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeRecord",
+    ]);
+  });
+
   test("writes a backup there only from the scheduled run's backup step", () => {
     expect(appSymbolSites(BACKUP_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: browserFolderBackupDeps.writeToFolder",
@@ -838,6 +849,7 @@ describe("writing a run's results into the granted folder", () => {
       [
         ...appSymbolSites(RUN_RESULTS_WRITER),
         ...appSymbolSites(FOLDER_WRITE),
+        ...appSymbolSites(RUN_RECORD_WRITER),
         ...appSymbolSites(BACKUP_WRITER),
       ].map((site) => site.slice(0, site.indexOf(":"))),
     );

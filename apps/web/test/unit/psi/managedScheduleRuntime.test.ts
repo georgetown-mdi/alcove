@@ -49,8 +49,13 @@ import {
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
   recordRunReceipt,
+  recordRunRecordNotWritten,
 } from "../../../src/psi/parkedResultsStore.js";
 import { MAX_PARKED_RESULT_BYTES } from "../../../src/psi/resultSizeProjection.js";
+
+import { builtDisclosure } from "../../utils/disclosureFixtures.js";
+
+import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 
 import type {
   DualSignedRecord,
@@ -104,6 +109,7 @@ vi.mock("../../../src/psi/parkedResultsStore.js", () => ({
   recordResultsTooLarge: vi.fn(),
   recordResultsWrittenToFolder: vi.fn(),
   recordRunReceipt: vi.fn(),
+  recordRunRecordNotWritten: vi.fn(),
 }));
 
 // The record store is IndexedDB too. The backup a completed run takes reads the
@@ -136,6 +142,7 @@ const mockedRefusal = vi.mocked(recordParkedResultsRefusal);
 const mockedWrittenNote = vi.mocked(recordResultsWrittenToFolder);
 const mockedTooLarge = vi.mocked(recordResultsTooLarge);
 const mockedReceipt = vi.mocked(recordRunReceipt);
+const mockedRecordNote = vi.mocked(recordRunRecordNotWritten);
 
 const RECORD = {
   id: "record-under-test",
@@ -151,24 +158,28 @@ function grantedFolder({
   write,
 }: {
   permission?: "granted" | "denied" | "prompt";
-  write?: () => Promise<never>;
+  write?: (fileName: string) => Promise<void>;
 } = {}) {
   const written: Array<{ fileName: string; text: string }> = [];
   const handle = {
     name: "Riverbend results",
     queryPermission: () => Promise.resolve(permission),
-    getFileHandle: (fileName: string) =>
-      Promise.resolve({
-        createWritable: () =>
-          Promise.resolve({
-            write: async (blob: Blob) => {
-              if (write !== undefined) await write();
-              written.push({ fileName, text: await blob.text() });
-            },
-            close: () => Promise.resolve(),
-            abort: () => Promise.resolve(),
+    getFileHandle: (fileName: string, options?: { create?: boolean }) =>
+      options?.create !== true &&
+      !written.some((file) => file.fileName === fileName)
+        ? Promise.reject(new Error("this folder holds no such entry"))
+        : Promise.resolve({
+            createWritable: () =>
+              Promise.resolve({
+                write: async (blob: Blob) => {
+                  if (write !== undefined) await write(fileName);
+                  written.push({ fileName, text: await blob.text() });
+                },
+                close: () => Promise.resolve(),
+                abort: () => Promise.resolve(),
+              }),
           }),
-      }),
+    removeEntry: () => Promise.resolve(),
   };
   return {
     written,
@@ -605,6 +616,169 @@ describe("where a completed unattended run's results go", () => {
     expect(mockedPark).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe("the exchange record of a scheduled run", () => {
+  const STAMP = "2026-03-01T08-59-58-000Z";
+  const RECORD_FILES = [
+    `alcove-record-${STAMP}.keys.json`,
+    `alcove-record-${STAMP}.json`,
+    `alcove-record-${STAMP}.terms.json`,
+  ];
+  let audit: BuiltExchangeRecord;
+
+  beforeEach(async () => {
+    for (const store of [
+      mockedPark,
+      mockedRefusal,
+      mockedWrittenNote,
+      mockedReceipt,
+      mockedRecordNote,
+    ])
+      store.mockResolvedValue(undefined);
+    audit = await builtDisclosure({ createdAt: "2026-03-01T08:59:58.000Z" });
+  });
+
+  /** The driver reporting its record, then settling as `settle` does. */
+  function disclosing(
+    settle: (
+      config: ManagedRunDriverConfig,
+    ) => Promise<ManagedExchangeRunResult<RunOutputs>>,
+  ) {
+    mockedRun.mockImplementation((config) => {
+      config.onDisclosureRecord?.(audit);
+      return settle(config);
+    });
+  }
+
+  function runAttempt(record: RunnableManagedExchangeRecord) {
+    return browserScheduleTickSeams(new AbortController().signal).runAttempt(
+      attemptFor(record),
+    );
+  }
+
+  const recordFilesRefused = (fileName: string) =>
+    fileName.startsWith("alcove-record-")
+      ? Promise.reject(new Error("the disk is full"))
+      : Promise.resolve();
+
+  test("goes in the folder with its keys and terms, stamped as the results are", async () => {
+    const folder = grantedFolder();
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+
+    await runAttempt(folder.record);
+
+    expect(folder.written.map((file) => file.fileName)).toEqual([
+      ...RECORD_FILES,
+      `alcove-results-Riverbend-quarterly-${STAMP}.csv`,
+    ]);
+    expect(mockedWrittenNote.mock.calls[0][1]).not.toHaveProperty(
+      "recordNotWritten",
+    );
+    expect(mockedRecordNote).not.toHaveBeenCalled();
+  });
+
+  test("goes in the folder for a run with no results file, leaving no entry", async () => {
+    const folder = grantedFolder();
+    disclosing(() => Promise.resolve(completedRun()));
+
+    await runAttempt(folder.record);
+
+    expect(folder.written.map((file) => file.fileName)).toEqual(RECORD_FILES);
+    expect(mockedRecordNote).not.toHaveBeenCalled();
+  });
+
+  test("goes in the folder for a run that stopped after it sent, which still fails", async () => {
+    const folder = grantedFolder();
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+
+    await expect(runAttempt(folder.record)).rejects.toThrow(
+      "the channel dropped",
+    );
+
+    expect(folder.written.map((file) => file.fileName)).toEqual(RECORD_FILES);
+    expect(mockedRecordNote).not.toHaveBeenCalled();
+  });
+
+  test("costs the run neither its results nor its outcome where the folder refuses it, and the entry says so", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const folder = grantedFolder({ write: recordFilesRefused });
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+
+    await expect(runAttempt(folder.record)).resolves.toMatchObject({
+      lastRun: { at: RUN_AT, outcome: "succeeded" },
+    });
+
+    expect(folder.written.map((file) => file.fileName)).toEqual([
+      `alcove-results-Riverbend-quarterly-${STAMP}.csv`,
+    ]);
+    expect(mockedWrittenNote.mock.calls[0][1]).toMatchObject({
+      kind: "written",
+      runAt: RUN_AT,
+      recordNotWritten: "write-failed",
+    });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test("is stated on the entry of results kept in this browser, and on the refused state", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const folder = grantedFolder({ permission: "prompt" });
+    disclosing((config) => Promise.resolve(matchedRun(config)));
+    mockedPark.mockRejectedValue(new Error("quota exceeded"));
+
+    await runAttempt(folder.record);
+
+    expect(mockedPark.mock.calls[0][1]).toMatchObject({
+      fallback: "ungranted",
+      recordNotWritten: "ungranted",
+    });
+    expect(mockedRefusal.mock.calls[0][1]).toEqual({
+      kind: "storage-refused",
+      runAt: RUN_AT,
+      recordNotWritten: "ungranted",
+    });
+    warn.mockRestore();
+  });
+
+  test("leaves an entry of its own where the run left nothing else", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const folder = grantedFolder({ write: recordFilesRefused });
+    disclosing(() => Promise.resolve(completedRun()));
+    await runAttempt(folder.record);
+    expect(mockedRecordNote).toHaveBeenLastCalledWith(RECORD.id, {
+      kind: "record-not-written",
+      runAt: RUN_AT,
+      recordNotWritten: "write-failed",
+    });
+
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+    await expect(runAttempt(folder.record)).rejects.toThrow(
+      "the channel dropped",
+    );
+    expect(mockedRecordNote).toHaveBeenLastCalledWith(RECORD.id, {
+      kind: "record-not-written",
+      runAt: audit.record.createdAt,
+      recordNotWritten: "write-failed",
+      stopped: true,
+    });
+    warn.mockRestore();
+  });
+
+  test("reports the run's own failure where the note is refused too", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
+    const folder = grantedFolder({ write: recordFilesRefused });
+    disclosing(() => Promise.reject(new Error("the channel dropped")));
+    mockedRecordNote.mockRejectedValue(new Error("the store is gone"));
+
+    await expect(runAttempt(folder.record)).rejects.toThrow(
+      "the channel dropped",
+    );
+    expect(error).toHaveBeenCalled();
+    warn.mockRestore();
+    error.mockRestore();
   });
 });
 
