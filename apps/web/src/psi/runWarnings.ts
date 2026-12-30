@@ -63,13 +63,14 @@ export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
   "run, so this run is waiting for a new one. Ask your partner to start their " +
   "run again.";
 
-/** The notice a browser SFTP run raises where the page was reloaded after the
- * partner had met the run before it, which can no longer go on. The partner's
+/** The notice a browser SFTP run raises where a reload or a lost connection cut
+ * the run before it after the partner had met it, so it can no longer go on. The partner's
  * app reports a failed key exchange, whose step is a new invitation. */
 export const PARTNER_RUN_ENDED_RUN_NOTICE =
   "Your partner had already started this exchange when this page was " +
-  "reloaded, so their run was ended. Ask your partner to start their run " +
-  "again with the same invitation, even if their app says to get a new one.";
+  "reloaded or lost its connection, so their run was ended. Ask your partner " +
+  "to start their run again with the same invitation, even if their app says " +
+  "to get a new one.";
 
 /** What a WebRTC run states, once, when the coordination server first refuses
  * its registration because it still holds this side's id. The run withdraws it

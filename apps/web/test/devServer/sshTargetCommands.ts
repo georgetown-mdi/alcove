@@ -301,6 +301,16 @@ async function sharedDirectoryFiles(
   );
 }
 
+/** Cut every connection between the relay and the server, as a network that
+ * drops does. A party that dials the server itself keeps its own. */
+function dropRelayedSessions(id: number): void {
+  const { capture } = running(id);
+  if (capture === undefined)
+    throw new Error(`target ${id} started without captureRelayBytes`);
+  for (const socket of capture.sockets) socket.destroy();
+  capture.sockets.clear();
+}
+
 async function stopTarget(id: number): Promise<void> {
   const target = targets.get(id);
   if (target === undefined) return;
@@ -326,6 +336,8 @@ export const sshTargetCommands = {
   ): Promise<SshTarget> => startTarget(options),
   relayForwardedBytes: (_context: unknown, id: number): RelayForwardedBytes =>
     relayForwardedBytes(id),
+  dropRelayedSessions: (_context: unknown, id: number): void =>
+    dropRelayedSessions(id),
   authorizeSshKey: (
     _context: unknown,
     id: number,

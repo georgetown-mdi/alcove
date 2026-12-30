@@ -14,9 +14,7 @@ import {
   LOCK_SUFFIX,
   ackMarkerName,
   isAbortMarkerName,
-  isMessageName,
   isProtocolGrammarName,
-  isProtocolTempName,
   parseSizedControlName,
   parseTimestampedMessageNNN,
   peerIdFromControlName,
@@ -32,8 +30,9 @@ import type { getLoggerForVerbosity } from "@alcove/untrusted-text/logger";
 export interface InterruptedRun {
   /** The id that run wrote its files under. */
   id: string;
-  /** Whether that run is known to have met the partner. */
-  partnerArrived: boolean;
+  /** The id the partner that run met names its files by; absent where it is not
+   * known to have met one. */
+  partnerId?: string;
   /** The message that ends the partner's run, which its key exchange reads as
    * this party's abort. */
   stopMessage: object;
@@ -65,6 +64,24 @@ export interface InterruptedRunDeps {
 }
 
 const stemOf = (name: string): string => name.slice(0, -".json".length);
+
+// A message the run `id` wrote: nothing but digits, or the compact timestamp,
+// counter and size (messageFilename), follows the id.
+const isMessageOf = (name: string, id: string): boolean =>
+  name.startsWith(`${id}-`) &&
+  /^(?:\d{8}T\d{6}-\d+-)?\d+\.json$/.test(name.slice(id.length + 1));
+
+/**
+ * Whether `name` is a file the run `id` leaves for a later one to clear: any
+ * protocol file it names itself by, but for its abort marker, which stays for
+ * the partner and stands in no later run's way.
+ *
+ * @internal
+ */
+export const isRunFile = (name: string, id: string): boolean =>
+  isProtocolGrammarName(name) &&
+  !isAbortMarkerName(name) &&
+  (name.startsWith(`${id}-`) || name.endsWith(`-${id}${LOCK_SUFFIX}`));
 
 /** @internal */
 export async function clearInterruptedRun(
@@ -156,11 +173,11 @@ async function clearRetained(
       name.endsWith(answerSuffix) &&
       name.length > answerSuffix.length,
   );
-  if (answer === undefined) {
+  if (answer === undefined && run.partnerId === undefined) {
     if (!own.includes(ownAck)) await publish(deps, ownAck, Buffer.alloc(0));
     return "cleared";
   }
-  const partnerId = answer.slice(0, -answerSuffix.length);
+  const partnerId = run.partnerId ?? answer!.slice(0, -answerSuffix.length);
   const partnerHello = inbound.find(
     (name) => peerIdFromControlName(name, "hello") === partnerId,
   );
@@ -169,7 +186,7 @@ async function clearRetained(
     if (!own.includes(helloAck)) await publish(deps, helloAck, Buffer.alloc(0));
   }
   const sent = own
-    .filter((name) => name.startsWith(`${run.id}-`) && isMessageName(name))
+    .filter((name) => isMessageOf(name, run.id))
     .map((name) => parseTimestampedMessageNNN(name) ?? -1);
   const stop = await publishStop(deps, run, Math.max(-1, ...sent) + 1);
   return (await acknowledgeStoppedPartner(deps, run, partnerId, stop))
@@ -195,9 +212,7 @@ async function acknowledgeStoppedPartner(
   do {
     const inbound = await namesIn(deps, deps.inboundPath);
     read ||= inbound.includes(stopAck);
-    const messages = inbound.filter(
-      (name) => name.startsWith(`${partnerId}-`) && isMessageName(name),
-    );
+    const messages = inbound.filter((name) => isMessageOf(name, partnerId));
     for (const name of messages) {
       const ack = ackMarkerName(run.id, stemOf(name));
       if (own.has(ack)) continue;
@@ -217,36 +232,27 @@ async function clearDeleting(
   deps: InterruptedRunDeps,
   run: InterruptedRun,
 ): Promise<InterruptedRunOutcome> {
-  const { client, inboundPath: path } = deps;
-  const at = (name: string) => joinFileSyncPath(path, name);
-  const isOwn = (name: string): boolean =>
-    isProtocolGrammarName(name) &&
-    (name.startsWith(`${run.id}-`) ||
-      name.endsWith(`-${run.id}${LOCK_SUFFIX}`));
-  const isPartners = (name: string): boolean =>
-    isProtocolGrammarName(name) &&
-    !isProtocolTempName(name) &&
-    !isAbortMarkerName(name) &&
-    !isOwn(name);
-
+  const { client, outboundPath: path } = deps;
   let listed = await namesIn(deps, path);
-  while (!run.partnerArrived && !listed.some(isPartners)) {
-    const own = listed.filter(isOwn);
+  let partnerId = run.partnerId ?? partnerNamedIn(listed, run.id);
+  while (partnerId === undefined) {
+    const own = listed.filter((name) => isRunFile(name, run.id));
     if (own.length === 0) return "cleared";
     const [hello] = own;
     if (own.length > 1 || parseSizedControlName(hello)?.type !== "hello") break;
     try {
-      await client.delete(at(hello));
+      await client.delete(joinFileSyncPath(path, hello));
       return "cleared";
     } catch (err) {
       // A partner that joined since the listing deletes the hello itself.
       listed = await namesIn(deps, path);
       if (listed.includes(hello)) throw err;
+      partnerId = partnerNamedIn(listed, run.id);
     }
   }
 
   for (const name of listed)
-    if (isOwn(name) && isMessageName(name)) await client.safeDelete(at(name));
+    if (isMessageOf(name, run.id)) await deleteOwn(deps, name);
   const stop = await publishStop(deps, run, 0);
   let stopped = false;
   try {
@@ -257,17 +263,55 @@ async function clearDeleting(
       listed = await namesIn(deps, path);
       stopped = !listed.includes(stop);
       if (!stopped) listed.forEach((name) => seen.add(name));
+      partnerId ??= partnerNamedIn(listed, run.id);
     }
-    if (stopped) await drainStoppedPartner(deps, listed, seen, isPartners);
-  } finally {
-    // The partner's run reads the hello and the lock before the stop message,
-    // so they go only once the wait for that read is over.
+    if (stopped && partnerId !== undefined)
+      await drainStoppedPartner(deps, partnerId, listed, seen);
+  } catch (err) {
     const left = await client.list(path).catch(() => []);
     for (const { name } of left)
-      if (isOwn(name) && !isAbortMarkerName(name))
-        await client.safeDelete(at(name));
+      if (isRunFile(name, run.id))
+        await client.safeDelete(joinFileSyncPath(path, name));
+    throw err;
   }
+  // The partner's run reads the hello and the lock before the stop message, so
+  // they go only once the wait for that read is over.
+  for (const name of await namesIn(deps, path))
+    if (isRunFile(name, run.id)) await deleteOwn(deps, name);
   return stopped ? "partner-stopped" : "cleared";
+}
+
+// A delete that fails for any reason but the file being gone ends the clearing,
+// so that the run is not taken for cleared.
+async function deleteOwn(deps: InterruptedRunDeps, name: string) {
+  try {
+    await deps.client.delete(joinFileSyncPath(deps.outboundPath, name));
+  } catch (err) {
+    if ((await namesIn(deps, deps.outboundPath)).includes(name)) throw err;
+  }
+}
+
+// The partner of the run `id`, by the files in its folder: the other id of a
+// lock that names the run, else the one other writer of a hello or a joining
+// sentinel. Undefined where they name none, or more than one.
+function partnerNamedIn(
+  names: readonly string[],
+  id: string,
+): string | undefined {
+  const ids = new Set<string>();
+  for (const name of names) {
+    if (name.endsWith(LOCK_SUFFIX)) {
+      const pair = name.slice(0, -LOCK_SUFFIX.length);
+      if (pair.startsWith(`${id}-`)) return pair.slice(id.length + 1);
+      if (pair.endsWith(`-${id}`)) return pair.slice(0, -id.length - 1);
+    }
+    const writer =
+      peerIdFromControlName(name, "hello") ??
+      peerIdFromControlName(name, "joining");
+    if (writer !== undefined && writer !== id) ids.add(writer);
+  }
+  const [only] = ids;
+  return ids.size === 1 ? only : undefined;
 }
 
 // A stopped partner closes its connection only once its last message is read,
@@ -276,22 +320,22 @@ async function clearDeleting(
 // run's.
 async function drainStoppedPartner(
   deps: InterruptedRunDeps,
+  partnerId: string,
   first: string[],
   seenBefore: ReadonlySet<string>,
-  isPartners: (name: string) => boolean,
 ): Promise<void> {
   const until = Date.now() + deps.partnerReadMs;
   let listed = first;
   while (Date.now() < until) {
     const left = listed.filter(
       (name) =>
-        isPartners(name) &&
+        isRunFile(name, partnerId) &&
         (peerIdFromControlName(name, "hello") === undefined ||
           seenBefore.has(name)),
     );
     if (left.length === 0) return;
     for (const name of left)
-      if (isMessageName(name))
+      if (isMessageOf(name, partnerId))
         await deps.client.safeDelete(joinFileSyncPath(deps.inboundPath, name));
     await deps.wait(deps.options.pollingFrequency);
     listed = await namesIn(deps, deps.inboundPath);

@@ -710,6 +710,7 @@ describe("an SFTP invitation kept for a resume", () => {
     };
     const minted = await mintOver(hostedSftp());
     const writesFor = async (password: string) => {
+      keptSftpRunRecord(minted.encoded).nothingLeft(RUN_ID);
       storage = watched();
       vi.stubGlobal("sessionStorage", storage);
       vi.stubGlobal("localStorage", watched());
@@ -726,7 +727,7 @@ describe("an SFTP invitation kept for a resume", () => {
       writePendingInvitation(minted, { ...context, hostedSftp: typed });
       const record = keptSftpRunRecord(minted.encoded);
       record.began(RUN_ID);
-      record.partnerArrived(RUN_ID);
+      record.partnerMet(RUN_ID, "partner");
       writePendingInvitation(minted, { ...context, hostedSftp: typed });
       await readPendingInvitation(new Date());
       return [...written];
@@ -744,19 +745,41 @@ describe("an SFTP invitation kept for a resume", () => {
     const record = keptSftpRunRecord(minted.encoded);
     expect(record.interrupted()).toBeUndefined();
     record.began(RUN_ID);
-    expect(record.interrupted()).toEqual({ id: RUN_ID, partnerArrived: false });
-    record.partnerArrived(RUN_ID);
+    expect(record.interrupted()).toEqual({ id: RUN_ID });
+    record.partnerMet(RUN_ID, "partner");
     writePendingInvitation(minted, { ...context, hostedSftp: run });
-    expect(record.interrupted()).toEqual({ id: RUN_ID, partnerArrived: true });
+    expect(record.interrupted()).toEqual({ id: RUN_ID, partnerId: "partner" });
+    expect(entry().sftp.run).toEqual({ id: RUN_ID, partnerId: "partner" });
     expect((await readPendingInvitation(new Date()))?.hostedSftp).toEqual(run);
+  });
+
+  test("drops a run only on word of that run", async () => {
+    const minted = await keep(hostedSftp());
+    const record = keptSftpRunRecord(minted.encoded);
+    record.began(RUN_ID);
+    record.nothingLeft("8e0c0b1e-6c0a-4f5e-9d43-0a5a3f0f8f10");
+    expect(record.interrupted()).toEqual({ id: RUN_ID });
+    record.nothingLeft(RUN_ID);
+    expect(record.interrupted()).toBeUndefined();
+    expect(entry().sftp).not.toHaveProperty("run");
+  });
+
+  test("holds the last run for a retry on the page where storage refuses the entry", async () => {
+    vi.stubGlobal("sessionStorage", {
+      ...memoryStorage(),
+      setItem: () => {
+        throw new Error("storage refused");
+      },
+    });
+    const { encoded } = await mintOver(hostedSftp());
+    keptSftpRunRecord(encoded).began(RUN_ID);
+    expect(keptSftpRunRecord(encoded).interrupted()).toEqual({ id: RUN_ID });
   });
 
   test("another invitation's run is neither read nor written over it", async () => {
     await keep(hostedSftp());
     const before = storage.getItem(STORAGE_KEY);
-    const other = keptSftpRunRecord((await mint()).encoded);
-    other.began(RUN_ID);
-    expect(other.interrupted()).toBeUndefined();
+    keptSftpRunRecord((await mint()).encoded).began(RUN_ID);
     expect(storage.getItem(STORAGE_KEY)).toBe(before);
   });
 

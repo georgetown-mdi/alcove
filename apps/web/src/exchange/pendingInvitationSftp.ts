@@ -2,12 +2,13 @@
  * What a kept invitation (`./pendingInvitation`) holds of an SFTP run beside
  * the invitation, which itself names the server, port, folders, relay and file
  * handling: the username, the server fingerprint where one was typed, and the
- * id the last run wrote its files under. No password is among the fields, and
- * none is read from what they are built from.
+ * ids the last run and the partner it met named their files by. No password is
+ * among the fields, and none is read from what they are built from.
  */
 
 import { z } from "zod";
 
+import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
 import { invitationRequiresRetainedFiles } from "@alcove/core/config/invitationFileHandling";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
@@ -30,8 +31,12 @@ const KeptFieldSchema = z
 const StoredSftpRunSchema = z.strictObject({
   /** The id its files on the server are named by. */
   id: z.uuidv4(),
-  /** Set once it met the partner. */
-  partnerArrived: z.literal(true).optional(),
+  /** The id the partner it met names its files by. */
+  partnerId: z
+    .string()
+    .min(1)
+    .check(maxCodeUnits(MAX_FILE_NAME_BYTES))
+    .optional(),
 });
 
 const StoredSftpSchema = z.strictObject({

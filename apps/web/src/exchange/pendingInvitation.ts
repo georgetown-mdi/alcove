@@ -194,7 +194,7 @@ function sftpToWrite(
   encoded: string,
   hostedSftp: CommittedHostedSftp,
 ): StoredSftp {
-  const run = keptSftpEntry(encoded)?.sftp.run;
+  const run = lastSftpRun(encoded);
   return {
     ...sftpFieldsToKeep(hostedSftp.connection),
     ...(run !== undefined ? { run } : {}),
@@ -218,7 +218,18 @@ function keptSftpEntry(
   }
 }
 
+/** The SFTP runs of this page that may have left something on the server, by
+ * encoded invitation: what the next run clears where storage refused the
+ * entry. */
+const runsOfThisPage = new Map<string, StoredSftpRun>();
+
+function lastSftpRun(encoded: string): StoredSftpRun | undefined {
+  return runsOfThisPage.get(encoded) ?? keptSftpEntry(encoded)?.sftp.run;
+}
+
 function keepSftpRun(encoded: string, run: StoredSftpRun | undefined): void {
+  if (run === undefined) runsOfThisPage.delete(encoded);
+  else runsOfThisPage.set(encoded, run);
   const kept = keptSftpEntry(encoded);
   if (kept === undefined) return;
   const { run: _earlier, ...fields } = kept.sftp;
@@ -230,37 +241,22 @@ function keepSftpRun(encoded: string, run: StoredSftpRun | undefined): void {
   }
 }
 
-/** The ids of the SFTP runs this page started. */
-const runsOfThisPage = new Set<string>();
-
 /**
- * The record of the SFTP run in progress on the invitation `encoded`, held in
- * its kept entry so that a run after a reload can clear what this one left on
- * the server. Without a kept entry for that invitation it holds nothing.
+ * The record of the last SFTP run on the invitation `encoded`, held in this
+ * page and in the invitation's kept entry, so that the next run, on this page
+ * or after a reload, can clear what it left on the server. A run is dropped
+ * only once its own close found nothing left to clear; whatever else ended it,
+ * it stays until a later run takes its place, having cleared it.
  */
 export function keptSftpRunRecord(encoded: string): SftpRunRecord {
   return {
-    interrupted: () => {
-      const run = keptSftpEntry(encoded)?.sftp.run;
-      return run === undefined
-        ? undefined
-        : { id: run.id, partnerArrived: run.partnerArrived === true };
+    interrupted: () => lastSftpRun(encoded),
+    began: (id) => keepSftpRun(encoded, { id }),
+    partnerMet: (id, partnerId) => keepSftpRun(encoded, { id, partnerId }),
+    nothingLeft: (id) => {
+      if (lastSftpRun(encoded)?.id === id) keepSftpRun(encoded, undefined);
     },
-    began: (id) => {
-      runsOfThisPage.add(id);
-      keepSftpRun(encoded, { id });
-    },
-    partnerArrived: (id) => keepSftpRun(encoded, { id, partnerArrived: true }),
   };
-}
-
-/** Drop the kept run where this page ran it: a run that ends on its page
- * removes its own files from the server. One a reload interrupted stays, since
- * a failure to sign in leaves its files where they were. */
-function forgetEndedSftpRun(encoded: string): void {
-  const run = keptSftpEntry(encoded)?.sftp.run;
-  if (run !== undefined && runsOfThisPage.has(run.id))
-    keepSftpRun(encoded, undefined);
 }
 
 /** Remove the kept invitation, best-effort, and give up this tab's claim on
@@ -906,8 +902,4 @@ export function usePendingInvitationRecord({
   useEffect(() => {
     if (finished) clearPendingInvitation();
   }, [finished]);
-  const failed = invitation !== undefined && failure !== undefined;
-  useEffect(() => {
-    if (failed) forgetEndedSftpRun(invitation.encoded);
-  }, [failed]);
 }

@@ -7,9 +7,9 @@ import { transportHolding } from "../../../utils/inMemorySftpTransport";
 import type { FileTransportClient } from "@alcove/file-sync/fileSyncConnection";
 import type { SftpRunRecord } from "@psi/transport/sftpRunConnection";
 
-// A browser SFTP run started after a reload cut the run before it, on a server
-// held in memory: it clears what that run left, tells a partner bound to it to
-// stop, and keeps its own id for the next.
+// A browser SFTP run started after a reload or a lost connection cut the run
+// before it, on a server held in memory: it clears what that run left, tells a
+// partner bound to it to stop, and keeps its own id for the next.
 
 const DIRECTORY = "/exchange";
 const MINUTE_MS = 60_000;
@@ -28,35 +28,49 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-type KeptRun = { id: string; partnerArrived: boolean };
+type KeptRun = { id: string; partnerId?: string };
 
 /** A record as the page keeps it, over `kept`. */
 function recordOver(kept: { run?: KeptRun }): SftpRunRecord {
   return {
     interrupted: () => kept.run,
-    began: (id) => (kept.run = { id, partnerArrived: false }),
-    partnerArrived: (id) => (kept.run = { id, partnerArrived: true }),
+    began: (id) => (kept.run = { id }),
+    partnerMet: (id, partnerId) => (kept.run = { id, partnerId }),
+    nothingLeft: (id) => {
+      if (kept.run?.id === id) kept.run = undefined;
+    },
   };
 }
 
-/** A server whose session ends for good, as a closed page's does. */
-function cuttable(): { server: FileTransportClient; cut: () => void } {
+/** A server whose session ends for good: `cut` as a closed page's does, and
+ * `lose` as one that dropped, whose later operations reject but for
+ * safeDelete, which does nothing. */
+function cuttable(): {
+  server: FileTransportClient;
+  cut: () => void;
+  lose: () => void;
+} {
   const inner = transportHolding(files);
   let gone = false;
+  let lost = false;
   const server = new Proxy(inner, {
     get: (target, member) => {
       const operation = Reflect.get(target, member) as unknown;
       if (typeof operation !== "function") return operation;
-      return (...args: Array<unknown>) =>
-        gone
-          ? new Promise(() => undefined)
-          : (operation as (...a: Array<unknown>) => unknown).apply(
-              target,
-              args,
-            );
+      return (...args: Array<unknown>) => {
+        if (gone) return new Promise(() => undefined);
+        if (lost && member !== "end")
+          return member === "safeDelete"
+            ? Promise.resolve()
+            : Promise.reject(new Error("the session was lost"));
+        return (operation as (...a: Array<unknown>) => unknown).apply(
+          target,
+          args,
+        );
+      };
     },
   });
-  return { server, cut: () => (gone = true) };
+  return { server, cut: () => (gone = true), lose: () => (lost = true) };
 }
 
 function open(
@@ -64,6 +78,7 @@ function open(
     runRecord?: SftpRunRecord;
     onPartnerRunEnded?: () => void;
     server?: FileTransportClient;
+    signal?: AbortSignal;
   } = {},
 ) {
   const { server = transportHolding(files), ...rest } = options;
@@ -104,14 +119,14 @@ describe("a browser SFTP run after a reload cut the one before it", () => {
     const resumed = open({ runRecord: recordOver(kept), onPartnerRunEnded });
     await vi.advanceTimersByTimeAsync(100);
     expect([...files.keys()].join()).not.toContain(cutId);
-    expect(kept.run?.partnerArrived).toBe(false);
+    expect(kept.run?.partnerId).toBeUndefined();
     expect([...files.keys()].join()).toContain(`${kept.run?.id}-hello-`);
 
     const both = Promise.all([resumed, open()]);
     await vi.advanceTimersByTimeAsync(MINUTE_MS);
     const met = await both;
     expect(new Set(met.map((run) => run.handshakeRole)).size).toBe(2);
-    expect(kept.run?.partnerArrived).toBe(true);
+    expect(kept.run?.partnerId).toBeDefined();
     expect(onPartnerRunEnded).not.toHaveBeenCalled();
   });
 
@@ -125,7 +140,7 @@ describe("a browser SFTP run after a reload cut the one before it", () => {
     await vi.advanceTimersByTimeAsync(MINUTE_MS);
     const [, partner] = await met;
     first.cut();
-    expect(kept.run?.partnerArrived).toBe(true);
+    expect(kept.run?.partnerId).toBeDefined();
 
     const onPartnerRunEnded = vi.fn();
     const read = partner.connection.receive();
@@ -140,5 +155,100 @@ describe("a browser SFTP run after a reload cut the one before it", () => {
     const both = Promise.all([resumed, open()]);
     await vi.advanceTimersByTimeAsync(MINUTE_MS);
     expect(new Set((await both).map((run) => run.handshakeRole)).size).toBe(2);
+  });
+});
+
+describe("a browser SFTP run whose session dropped", () => {
+  /** Meet a partner and pass it one message. */
+  async function exchanges(resumed: ReturnType<typeof open>): Promise<void> {
+    const both = Promise.all([resumed, open()]);
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    const [own, partner] = await both;
+    expect(new Set([own.handshakeRole, partner.handshakeRole]).size).toBe(2);
+    const read = partner.connection.receive();
+    await own.connection.send({ from: "the inviter" });
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    expect(await read).toEqual({ from: "the inviter" });
+  }
+
+  for (const [name, next] of [
+    ["a retry on its page", "retry"],
+    ["a reload after a retry that dropped too", "reload"],
+  ] as const) {
+    test(`leaves its hello, which ${name} clears before it meets a partner`, async () => {
+      const kept: { run?: KeptRun } = {};
+      const left: Array<string> = [];
+      for (let drops = next === "retry" ? 1 : 2; drops > 0; drops--) {
+        const dropped = cuttable();
+        const run = open({
+          runRecord: recordOver(kept),
+          server: dropped.server,
+        });
+        await vi.advanceTimersByTimeAsync(100);
+        dropped.lose();
+        await vi.advanceTimersByTimeAsync(MINUTE_MS);
+        await expect(run).rejects.toThrow("the session was lost");
+        left.push(kept.run?.id ?? "nothing kept");
+        expect([...files.keys()].join()).toContain(`${left.at(-1)}-hello-`);
+      }
+      const onPartnerRunEnded = vi.fn();
+      const resumed = open({ runRecord: recordOver(kept), onPartnerRunEnded });
+      await vi.advanceTimersByTimeAsync(100);
+      for (const id of left) expect([...files.keys()].join()).not.toContain(id);
+      await exchanges(resumed);
+      expect(onPartnerRunEnded).not.toHaveBeenCalled();
+    });
+
+    test(`leaves a bound partner, whose run ${name} ends`, async () => {
+      const kept: { run?: KeptRun } = {};
+      const first = cuttable();
+      const met = Promise.all([
+        open({ runRecord: recordOver(kept), server: first.server }),
+        open(),
+      ]);
+      await vi.advanceTimersByTimeAsync(MINUTE_MS);
+      const [own, partner] = await met;
+      first.lose();
+      const closing = own.connection.close();
+      await vi.advanceTimersByTimeAsync(MINUTE_MS);
+      await closing;
+      expect(kept.run?.partnerId).toBeDefined();
+      if (next === "reload") {
+        // Dropped before it cleared anything, so the first run stays recorded.
+        const refused = cuttable();
+        refused.lose();
+        const run = open({
+          runRecord: recordOver(kept),
+          server: refused.server,
+        });
+        await vi.advanceTimersByTimeAsync(MINUTE_MS);
+        await expect(run).rejects.toThrow("the session was lost");
+        expect(kept.run?.partnerId).toBeDefined();
+      }
+
+      const onPartnerRunEnded = vi.fn();
+      const read = partner.connection.receive();
+      const resumed = open({ runRecord: recordOver(kept), onPartnerRunEnded });
+      await vi.advanceTimersByTimeAsync(MINUTE_MS / 2);
+      expect(await read).toEqual({ kexMsg: "abort" });
+      const closed = partner.connection.close();
+      await vi.advanceTimersByTimeAsync(MINUTE_MS / 2);
+      await closed;
+      expect(onPartnerRunEnded).toHaveBeenCalledOnce();
+      await exchanges(resumed);
+    });
+  }
+
+  test("is forgotten where the operator stopped it over a live session", async () => {
+    const kept: { run?: KeptRun } = {};
+    const stop = new AbortController();
+    const run = open({ runRecord: recordOver(kept), signal: stop.signal });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(kept.run).toBeDefined();
+    stop.abort(new Error("stopped"));
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    await expect(run).rejects.toThrow("stopped");
+    expect(kept.run).toBeUndefined();
+    expect([...files.keys()]).toEqual([]);
   });
 });

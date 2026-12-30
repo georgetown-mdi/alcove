@@ -57,6 +57,7 @@ declare module "vitest/internal/browser" {
     ) => Promise<void>;
     waitForSharedDirectoryHello: (targetId: number) => Promise<string>;
     ageSharedDirectoryHello: (targetId: number, ageMs: number) => Promise<void>;
+    dropRelayedSessions: (targetId: number) => Promise<void>;
     makeFolder: (targetId: number, name: string) => Promise<void>;
     sharedDirectoryFiles: (targetId: number) => Promise<Record<string, string>>;
   }
@@ -131,8 +132,8 @@ vi.mock("@psi/transport/sftpRunConnection", async (importOriginal) => {
         ...(options.runRecord !== undefined && {
           runRecord: {
             ...options.runRecord,
-            partnerArrived: (id: string) => {
-              options.runRecord?.partnerArrived(id);
+            partnerMet: (id: string, partnerId: string) => {
+              options.runRecord?.partnerMet(id, partnerId);
               if (reloadedPage.atPartner) reloadedPage.cut?.();
             },
           },
@@ -736,6 +737,7 @@ describe("an invitation over SFTP offered back after a reload", () => {
       origin: location.origin,
       password: TEST_PASSWORD,
       tls: true,
+      captureRelayBytes: true,
     });
     cleanups.push(() => commands.stopSshTarget(target.id));
     if (fileHandling === "separate-folders")
@@ -743,6 +745,101 @@ describe("an invitation over SFTP offered back after a reload", () => {
         await commands.makeFolder(target.id, folder);
     return target;
   }
+
+  /** The hello of a waiting run other than `earlier`'s. */
+  async function nextHello(
+    target: SshTarget,
+    earlier?: string,
+  ): Promise<string> {
+    let hello: string | undefined;
+    await expect
+      .poll(
+        async () =>
+          (hello = (await sharedNames(target)).find(
+            (file) => /-hello-\d+\.json$/.test(file) && file !== earlier,
+          )),
+        { timeout: 30_000 },
+      )
+      .toBeDefined();
+    return hello ?? "";
+  }
+
+  /** Cut the run's connection, then try again with the password, which the
+   * page dropped with the run. */
+  async function dropAndRetry(target: SshTarget): Promise<void> {
+    await commands.dropRelayedSessions(target.id);
+    const retry = page.getByRole("button", { name: "Try again" });
+    await expect.element(retry, { timeout: 60_000 }).toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("SFTP password"), TEST_PASSWORD);
+    await retry.click();
+  }
+
+  passwordTest(
+    "clears the hello of a run whose connection dropped, on Try again and after a reload, and completes the exchange",
+    async () => {
+      const target = await startTarget(undefined);
+      const encoded = await createInScreen(target);
+      const first = await nextHello(target);
+      await dropAndRetry(target);
+      const second = await nextHello(target, first);
+      expect(await sharedNames(target)).toEqual([second]);
+
+      await commands.dropRelayedSessions(target.id);
+      await expect
+        .element(page.getByRole("button", { name: "Try again" }), {
+          timeout: 60_000,
+        })
+        .toBeInTheDocument();
+      expect(await sharedNames(target)).toEqual([second]);
+      await reload();
+      await resumeInScreen(target);
+      const third = await nextHello(target, second);
+      expect(await sharedNames(target)).toEqual([third]);
+
+      const cli = await commands.startCliSftpParty(target.id, {
+        seat: "acceptor",
+        invitation: encoded,
+        remotePath: target.remoteRoot,
+      });
+      cleanups.push(() => commands.stopCliSftpParty(cli.id));
+      await expectCompletedWith(cli.id);
+      expect(await sharedNames(target)).toEqual([]);
+    },
+    3 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  for (const [name, fileHandling] of FILE_HANDLINGS)
+    passwordTest(
+      `ends the run of a partner a dropped connection left, on Try again, and completes with its next one ${name}`,
+      async () => {
+        const target = await startTarget(fileHandling);
+        const encoded = await createInScreen(target, fileHandling);
+        await nextHello(target);
+        const cli = await commands.startCliSftpParty(target.id, {
+          seat: "acceptor",
+          invitation: encoded,
+          remotePath: target.remoteRoot,
+          ...(fileHandling !== undefined && { fileHandling }),
+        });
+        cleanups.push(() => commands.stopCliSftpParty(cli.id));
+        await expect
+          .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
+            timeout: 60_000,
+          })
+          .toContain('"partnerId":');
+        await dropAndRetry(target);
+        const ended = await commands.cliSftpPartyOutcome(cli.id);
+        expect(ended.exitCode, ended.output).not.toBe(0);
+        expect(ended.killedOnDeadline).toBe(false);
+        await expect
+          .element(page.getByText(PARTNER_RUN_ENDED_RUN_NOTICE))
+          .toBeInTheDocument();
+
+        await commands.rerunCliSftpParty(cli.id);
+        await expectCompletedWith(cli.id);
+      },
+      3 * EXCHANGE_TEST_TIMEOUT_MS,
+    );
 
   for (const [name, fileHandling] of FILE_HANDLINGS)
     passwordTest(
@@ -835,7 +932,7 @@ describe("an invitation over SFTP offered back after a reload", () => {
           .poll(() => sessionStorage.getItem(PENDING_INVITATION_STORAGE_KEY), {
             timeout: 60_000,
           })
-          .toContain('"partnerArrived":true');
+          .toContain('"partnerId":');
         if ("atWrite" in cutAt)
           await new Promise((resolve) => setTimeout(resolve, 5_000));
 

@@ -136,15 +136,28 @@ Above those waits sits the run's own teardown ceiling, **3 min** on both file-ba
 
 ## Clearing an interrupted run
 
-A process that ends without `close()` leaves its files in the directory, and a partner that met it goes on waiting for it. A run that knows the id of this party's interrupted run can clear both before its own rendezvous: `FileSyncConnection.clearInterruptedRun` ([interruptedRun.ts](../../packages/file-sync/src/internal/interruptedRun.ts)), called between `open()` and `synchronize()`. The hosted inviter calls it where it waits on an SFTP invitation again after a reload; no other run does.
+A process that ends without `close()`, or whose session is lost for good before `close()` can delete, leaves its files in the directory, and a partner that met it goes on waiting for it. A run that knows the id of this party's interrupted run can clear both before its own rendezvous: `FileSyncConnection.clearInterruptedRun` ([interruptedRun.ts](../../packages/file-sync/src/internal/interruptedRun.ts)), called between `open()` and `synchronize()`. The hosted inviter calls it where it runs an SFTP invitation again, on the same page or after a reload, and still holds a record of the last run; no other run does.
 
-It reads the names in the directory and acts only on files named by the interrupted run's id, and on the messages of the partner bound to it. A partner is ended by a **stop message**: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
+**When a run is recorded.** The record is the run's id, taken before its first write, and the partner's, taken as the rendezvous commits it (`onPartnerMet`). `close()` decides whether it is dropped (`onNothingLeftToClear`), whatever ended the run:
+
+| ending | record |
+| --- | --- |
+| `close()` lists the outbound directory after its deletions and no file the run named is there, its abort marker excepted: any failure, or a stop by the operator, over a working session | dropped |
+| the session is lost, the listing fails or passes its bound (30 s, or `inactivity_timeout_ms` if shorter), or a file of the run's is still listed | kept |
+| the rendezvous does not settle within its bound, or a send or a write has not settled when `close()` comes to list | kept |
+| retain mode, partner met: the files stay by design, so the partner decides. This run's abort or abort marker was written, or the partner's marker was verified | dropped |
+| retain mode, partner met, none of those | kept |
+| the page closes or reloads before `close()` ends | kept |
+
+A kept record stays until a later run has cleared it and takes its place. A clearing that fails, one that cannot delete a file of the interrupted run's included, ends the new run and keeps the record.
+
+Clearing reads the names in the directory and acts only on files named by the interrupted run's id, and on the messages of the partner bound to it, which are those named by the partner's id and then only digits, or a timestamp, `<NNN>` and digits. The partner's id is the recorded one. With none recorded it is, in delete mode, the other id of a lock that names the interrupted run, or else the writer of the hello or joining sentinel in the directory that is not this party's, where there is exactly one such writer; in retain mode it is the writer of the hello's acknowledgment. A partner is ended by a **stop message**: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
 
 **Delete mode.**
 
-1. The interrupted run's hello alone, with no partner file and no record that a partner arrived: the hello is deleted. A partner that joined since the listing has deleted it, and step 2 applies.
+1. The interrupted run's hello alone, with no partner's id known: the hello is deleted. A partner that joined since the listing has deleted it, and step 2 applies where its id is now known. With no file of the interrupted run's and no partner's id, nothing is written.
 2. Otherwise this party's unread messages are deleted and the stop message is written as `<id>-<bytes>.json`. The run waits up to `TERMINAL_FRAME_DRAIN_TIMEOUT_MS` (60 s), or `inactivity_timeout_ms` if shorter, for the partner to delete it.
-3. Once it is read, the partner's messages are deleted unread, since the partner writes its own abort, and closes, only once the message before is consumed. This ends when the partner's files are gone, or after the same bound again. A hello first listed after the stop message was read is a new run's and is left.
+3. Once it is read, that partner's messages are deleted unread, since the partner writes its own abort, and closes, only once the message before is consumed. This ends when that partner's files are gone, or after the same bound again; it is skipped where the partner's id is not known. A hello first listed after the stop message was read is a new run's and is left.
 4. The interrupted run's remaining files, the stop message among them, are deleted.
 
 **Retain mode.** Nothing is deleted.
@@ -154,9 +167,13 @@ It reads the names in the directory and acts only on files named by the interrup
 
 The interrupted run was in lock rendezvous where it deleted files; lockless rendezvous without retain mode is refused.
 
-**Stated limits.** A partner that does not list the directory within the bound does not read the stop message in delete mode, and waits out its own `inactivity_timeout_ms`; in retain mode the message stays for it. A partner run started while the stop message is in the directory is refused at entry in delete mode. Where the interrupted run's partner has already ended, the new run waits out the bound before it listens. A process interrupted again while clearing leaves its stop message, which the next clearing deletes in delete mode; in retain mode that clearing writes another, and waits out the bound where the partner has already stopped.
+**Stated limits.** A partner that does not list the directory within the bound does not read the stop message in delete mode, and waits out its own `inactivity_timeout_ms`; in retain mode the message stays for it. A partner run started while the stop message is in the directory is refused at entry in delete mode. Where the interrupted run's partner has already ended, the new run waits out the bound before it listens. A process interrupted again while clearing leaves its stop message, which the next clearing deletes in delete mode; in retain mode that clearing writes another, and waits out the bound where the partner has already stopped. That wait also follows a retain-mode run that the partner's key exchange abort ended, since `close()` does not know of it.
 
-**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an invitation over SFTP offered back after a reload").
+In delete mode the partner's id can be unknown: the run was cut before it committed the rendezvous, and the directory holds no lock of its or the hellos of several writers. Clearing then deletes nothing of anyone else's. A partner whose abort waits on its unread message waits out its `inactivity_timeout_ms`, and the new run is refused at entry while that message is there. Where the interrupted run's hello also stands alone, the partner is not told at all.
+
+A temporary file (`temp-<uuid>.tmp`) that a lost session left names no run, so clearing leaves it; no run reads one. A record is gone with the entry that holds it: after the operator discards or replaces the invitation, or it expires, files that a lost session left stay, and a run on a new invitation in the same directory can meet the old hello.
+
+**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an invitation over SFTP offered back after a reload"); the page's record, `apps/web/test/unit/psi/browserSsh/sftpRunConnectionInterruptedRun.test.ts`.
 
 ## Session lifetime across an idle boundary
 

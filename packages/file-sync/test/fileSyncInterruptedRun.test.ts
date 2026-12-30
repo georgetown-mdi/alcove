@@ -25,6 +25,13 @@ interface Party {
   conn: FileSyncConnection;
   /** Ends the party as a closed page does: no later operation runs. */
   interrupt: () => void;
+  /** Ends the party's session for good, as a browser's that dropped: every
+   * later operation rejects, and safeDelete does nothing. */
+  loseSession: () => void;
+  /** The partners the party met, by id. */
+  met: string[];
+  /** How often its close found nothing left to clear. */
+  confirmed: () => number;
 }
 
 async function openParty(
@@ -37,26 +44,41 @@ async function openParty(
 ): Promise<Party> {
   const { client } = makeMockClient({ files, ...transport });
   let interrupted = false;
+  let lost = false;
+  const met: string[] = [];
+  let confirmed = 0;
   const cut = new Proxy(client, {
     get(target, member) {
       const operation = target[member as keyof FileTransportClient];
       if (typeof operation !== "function") return operation;
-      return (...args: never[]) =>
-        interrupted
-          ? new Promise(() => {})
-          : (operation as (...a: never[]) => unknown).apply(target, args);
+      return (...args: never[]) => {
+        if (interrupted) return new Promise(() => {});
+        if (lost)
+          return member === "safeDelete"
+            ? Promise.resolve()
+            : Promise.reject(new Error("the session was lost"));
+        return (operation as (...a: never[]) => unknown).apply(target, args);
+      };
     },
   });
   const conn = new FileSyncConnection(cut, {
     pollingFrequency: 5,
     verbose: -1,
+    onPartnerMet: (partnerId) => met.push(partnerId),
+    onNothingLeftToClear: () => confirmed++,
   });
   await conn.open({
     channel: "filedrop",
     ...folders,
     options: { peerTimeoutMs: 5_000, inactivityTimeoutMs: 300, ...options },
   });
-  return { conn, interrupt: () => (interrupted = true) };
+  return {
+    conn,
+    interrupt: () => (interrupted = true),
+    loseSession: () => (lost = true),
+    met,
+    confirmed: () => confirmed,
+  };
 }
 
 const names = (files: Files, dir = DIR): string[] =>
@@ -72,9 +94,10 @@ const until = async (condition: () => boolean): Promise<void> => {
 const received = (conn: FileSyncConnection): Promise<unknown> =>
   new Promise((resolve) => conn.once("data", resolve));
 
-const interruptedRun = (party: Party, partnerArrived: boolean) => ({
+/** `party`'s run as its own record holds it, with the partner it met. */
+const interruptedRun = (party: Party) => ({
   id: party.conn.id,
-  partnerArrived,
+  ...(party.met.length > 0 && { partnerId: party.met[0] }),
   stopMessage: STOP,
 });
 
@@ -110,14 +133,14 @@ describe("delete mode", () => {
   test("a hello nobody met is deleted, and the next run meets a partner", async () => {
     const files: Files = new Map([[`${DIR}/notes.txt`, Buffer.from("kept")]]);
     const first = await openParty(files);
-    void first.conn.synchronize();
+    first.conn.synchronize().catch(() => {});
     await until(() => names(files).some((name) => name.includes("-hello-")));
     first.interrupt();
 
     const second = await openParty(files);
-    expect(
-      await second.conn.clearInterruptedRun(interruptedRun(first, false)),
-    ).toBe("cleared");
+    expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+      "cleared",
+    );
     expect(names(files)).toEqual(["notes.txt"]);
     await exchangesOneMessage(second.conn, (await openParty(files)).conn);
   });
@@ -129,7 +152,6 @@ describe("delete mode", () => {
     expect(
       await second.conn.clearInterruptedRun({
         id: "gone",
-        partnerArrived: false,
         stopMessage: STOP,
       }),
     ).toBe("cleared");
@@ -139,14 +161,14 @@ describe("delete mode", () => {
   test("a hello that cannot be deleted ends the clearing with the error", async () => {
     const files: Files = new Map();
     const first = await openParty(files);
-    void first.conn.synchronize();
+    first.conn.synchronize().catch(() => {});
     await until(() => names(files).some((name) => name.includes("-hello-")));
     first.interrupt();
     const second = await openParty(files, {}, undefined, {
       deleteBehavior: "throw",
     });
     await expect(
-      second.conn.clearInterruptedRun(interruptedRun(first, false)),
+      second.conn.clearInterruptedRun(interruptedRun(first)),
     ).rejects.toThrow("delete not supported");
   });
 
@@ -155,7 +177,7 @@ describe("delete mode", () => {
   test("a partner that joined is sent the stop message, then a new run meets it", async () => {
     const files: Files = new Map();
     const first = await openParty(files);
-    void first.conn.synchronize();
+    first.conn.synchronize().catch(() => {});
     await until(() => names(files).some((name) => name.includes("-hello-")));
     first.interrupt();
     const partner = await openParty(files);
@@ -167,9 +189,9 @@ describe("delete mode", () => {
     partner.conn.start();
 
     const second = await openParty(files);
-    expect(
-      await second.conn.clearInterruptedRun(interruptedRun(first, false)),
-    ).toBe("partner-stopped");
+    expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+      "partner-stopped",
+    );
     expect(await got).toEqual(STOP);
     expect(names(files)).toEqual([]);
     await exchangesOneMessage(second.conn, (await openParty(files)).conn);
@@ -185,9 +207,7 @@ describe("delete mode", () => {
     await partner.conn.send({ alsoUnread: true });
 
     const second = await openParty(files);
-    const clearing = second.conn.clearInterruptedRun(
-      interruptedRun(first, true),
-    );
+    const clearing = second.conn.clearInterruptedRun(interruptedRun(first));
     await until(
       () =>
         names(files).filter((name) => name.startsWith(first.conn.id)).length ===
@@ -207,7 +227,7 @@ describe("delete mode", () => {
     expect(
       await second.conn.clearInterruptedRun({
         id: "gone",
-        partnerArrived: true,
+        partnerId: "partner",
         stopMessage: STOP,
       }),
     ).toBe("cleared");
@@ -223,7 +243,7 @@ describe("delete mode", () => {
     expect(
       await second.conn.clearInterruptedRun({
         id: "gone",
-        partnerArrived: true,
+        partnerId: "partner",
         stopMessage: STOP,
       }),
     ).toBe("cleared");
@@ -236,7 +256,7 @@ describe("delete mode", () => {
     const second = await openParty(files, { inactivityTimeoutMs: 5_000 });
     const clearing = second.conn.clearInterruptedRun({
       id: "gone",
-      partnerArrived: true,
+      partnerId: "partner",
       stopMessage: STOP,
     });
     const refused = expect(clearing).rejects.toThrow("connection closed");
@@ -244,6 +264,187 @@ describe("delete mode", () => {
     await second.conn.close();
     await refused;
     expect(names(files)).toEqual([]);
+  });
+});
+
+describe("delete mode, beside files that are not the partner's", () => {
+  const THIRD = "5b0c52f1-6f1c-4d29-9d4b-0f0f4f6c1a11";
+  const foreign = [
+    "report-2026.json",
+    "9d5a7c3e-1b7e-4a55-8f0e-6a8f5b1f2c33-48.json",
+    `${THIRD}-hello-48.json`,
+    `${THIRD}-77.json`,
+    `${THIRD}-other-lock.json`,
+    `${THIRD}-joining.json`,
+  ];
+  const place = (files: Files) =>
+    foreign.forEach((name) => files.set(`${DIR}/${name}`, Buffer.from("x")));
+  const foreignLeft = [...foreign].sort();
+
+  async function bound(files: Files, partnerAlsoSent = true) {
+    const first = await openParty(files);
+    const partner = await openParty(files);
+    await Promise.all([first.conn.synchronize(), partner.conn.synchronize()]);
+    first.interrupt();
+    if (partnerAlsoSent) await partner.conn.send({ unread: true });
+    place(files);
+    return { first, partner };
+  }
+
+  test("a bound partner is stopped and only its messages and this party's files go", async () => {
+    const files: Files = new Map();
+    const { first, partner } = await bound(files);
+    const stopped = untilStopped(partner.conn);
+    const second = await openParty(files);
+    expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+      "partner-stopped",
+    );
+    await stopped;
+    expect(names(files)).toEqual(foreignLeft);
+  });
+
+  test("a partner nothing names is stopped, and nothing of anyone else's goes", async () => {
+    const files: Files = new Map();
+    const { first, partner } = await bound(files, false);
+    // A message of the interrupted run's is all that is left to tell that it
+    // had met someone.
+    for (const name of names(files))
+      if (!foreign.includes(name)) files.delete(`${DIR}/${name}`);
+    files.set(`${DIR}/${first.conn.id}-9.json`, Buffer.from("x"));
+    files.set(`${DIR}/other-hello-48.json`, Buffer.from("x"));
+    const got = received(partner.conn);
+    partner.conn.start();
+    const second = await openParty(files);
+    expect(
+      await second.conn.clearInterruptedRun({
+        id: first.conn.id,
+        stopMessage: STOP,
+      }),
+    ).toBe("partner-stopped");
+    expect(await got).toEqual(STOP);
+    expect(names(files)).toEqual([...foreign, "other-hello-48.json"].sort());
+  });
+
+  test("a hello nobody met is deleted alone", async () => {
+    const files: Files = new Map();
+    const first = await openParty(files);
+    first.conn.synchronize().catch(() => {});
+    await until(() => names(files).some((name) => name.includes("-hello-")));
+    first.interrupt();
+    place(files);
+    files.set(`${DIR}/other-hello-48.json`, Buffer.from("x"));
+    const second = await openParty(files);
+    expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+      "cleared",
+    );
+    expect(names(files)).toEqual([...foreign, "other-hello-48.json"].sort());
+  });
+});
+
+describe("what a close knows of its own files", () => {
+  const waiting = async (files: Files, options: FileSyncOptions = {}) => {
+    const party = await openParty(files, options);
+    party.conn.synchronize().catch(() => {});
+    await until(() => names(files).some((name) => name.includes("-hello-")));
+    return party;
+  };
+  const both = async (files: Files, options: FileSyncOptions = {}) => {
+    const a = await openParty(files, options);
+    const b = await openParty(files, options);
+    await Promise.all([a.conn.synchronize(), b.conn.synchronize()]);
+    expect(a.met).toEqual([b.conn.id]);
+    return { a, b };
+  };
+
+  test.each([
+    ["delete", {}],
+    ["retain", RETAIN],
+  ])("a stopped wait leaves nothing (%s mode)", async (_, options) => {
+    const files: Files = new Map();
+    const party = await waiting(files, options);
+    await party.conn.close();
+    expect(party.confirmed()).toBe(1);
+    expect(names(files)).toEqual([]);
+  });
+
+  test.each([
+    ["delete", {}],
+    ["retain", RETAIN],
+  ])(
+    "a wait whose session was lost keeps its hello, and the next run clears it (%s mode)",
+    async (_, options) => {
+      const files: Files = new Map();
+      const party = await waiting(files, options);
+      party.loseSession();
+      await party.conn.close();
+      expect(party.confirmed()).toBe(0);
+      expect(names(files).join()).toContain(`${party.conn.id}-hello-`);
+
+      const second = await openParty(files, options);
+      expect(await second.conn.clearInterruptedRun(interruptedRun(party))).toBe(
+        "cleared",
+      );
+      const partner = await openParty(files, options);
+      await exchangesOneMessage(second.conn, partner.conn);
+      expect(second.met).toEqual([partner.conn.id]);
+    },
+  );
+
+  test("a met run that closes over a live session leaves nothing in delete mode", async () => {
+    const { a } = await both(new Map());
+    await a.conn.close();
+    expect(a.confirmed()).toBe(1);
+  });
+
+  test("a met run whose session was lost is not cleared by its close", async () => {
+    const files: Files = new Map();
+    const { a, b } = await both(files);
+    await a.conn.send({ unread: true });
+    a.loseSession();
+    await a.conn.close();
+    expect(a.confirmed()).toBe(0);
+    const stopped = untilStopped(b.conn);
+    const second = await openParty(files);
+    expect(await second.conn.clearInterruptedRun(interruptedRun(a))).toBe(
+      "partner-stopped",
+    );
+    await stopped;
+    expect(names(files)).toEqual([]);
+  });
+
+  test("a retain-mode run is cleared by its close only once its partner was told", async () => {
+    const told = await both(new Map(), RETAIN);
+    await told.a.conn.send(STOP);
+    await told.a.conn.close();
+    expect(told.a.confirmed()).toBe(1);
+
+    const untold = await both(new Map(), RETAIN);
+    await untold.a.conn.close();
+    expect(untold.a.confirmed()).toBe(0);
+  });
+
+  test("a file the close could not delete is not taken for cleared", async () => {
+    const files: Files = new Map();
+    const party = await openParty(files, {}, undefined, {
+      safeDeleteBehavior: "noop",
+    });
+    party.conn.synchronize().catch(() => {});
+    await until(() => names(files).some((name) => name.includes("-hello-")));
+    await party.conn.close();
+    expect(party.confirmed()).toBe(0);
+  });
+
+  test("a write that outlasts the close is not taken for cleared", async () => {
+    const party = await openParty(
+      new Map(),
+      { inactivityTimeoutMs: 30 },
+      undefined,
+      { hangWrite: true },
+    );
+    party.conn.synchronize().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await party.conn.close();
+    expect(party.confirmed()).toBe(0);
   });
 });
 
@@ -261,15 +462,15 @@ describe("retain mode", () => {
       const files: Files = new Map();
       const noDelete: MockClientOptions = { deleteBehavior: "throw" };
       const first = await openParty(files, RETAIN, a, noDelete);
-      void first.conn.synchronize();
+      first.conn.synchronize().catch(() => {});
       await until(() => [...files.keys()].some((p) => p.includes("-hello-")));
       first.interrupt();
       const left = [...files.keys()];
 
       const second = await openParty(files, RETAIN, a, noDelete);
-      expect(
-        await second.conn.clearInterruptedRun(interruptedRun(first, false)),
-      ).toBe("cleared");
+      expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+        "cleared",
+      );
       expect([...files.keys()]).toEqual(expect.arrayContaining(left));
       await exchangesOneMessage(
         second.conn,
@@ -298,9 +499,9 @@ describe("retain mode", () => {
       first.interrupt();
 
       const second = await openParty(files, RETAIN, a);
-      expect(
-        await second.conn.clearInterruptedRun(interruptedRun(first, true)),
-      ).toBe("partner-stopped");
+      expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+        "partner-stopped",
+      );
       expect(await stopped).toHaveLength(sent + 1);
       await exchangesOneMessage(
         second.conn,
@@ -313,7 +514,7 @@ describe("retain mode", () => {
   test("a partner still waiting for its hello to be answered is sent the stop message", async () => {
     const files: Files = new Map();
     const first = await openParty(files, RETAIN);
-    void first.conn.synchronize();
+    first.conn.synchronize().catch(() => {});
     await until(() => names(files).some((name) => name.includes("-hello-")));
     first.interrupt();
     const partner = await openParty(files, RETAIN);
@@ -322,9 +523,9 @@ describe("retain mode", () => {
 
     const second = await openParty(files, RETAIN);
     const stopped = met.then(() => untilStopped(partner.conn));
-    expect(
-      await second.conn.clearInterruptedRun(interruptedRun(first, false)),
-    ).toBe("partner-stopped");
+    expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+      "partner-stopped",
+    );
     expect(await stopped).toEqual([STOP]);
   });
 
@@ -340,9 +541,9 @@ describe("retain mode", () => {
       ...RETAIN,
       inactivityTimeoutMs: 40,
     });
-    expect(
-      await second.conn.clearInterruptedRun(interruptedRun(first, true)),
-    ).toBe("cleared");
+    expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+      "cleared",
+    );
     await exchangesOneMessage(
       second.conn,
       (await openParty(files, RETAIN)).conn,
@@ -355,7 +556,7 @@ test("an interrupted run is cleared only before the rendezvous", async () => {
   const a = await openParty(files);
   const b = await openParty(files);
   await Promise.all([a.conn.synchronize(), b.conn.synchronize()]);
-  await expect(
-    a.conn.clearInterruptedRun(interruptedRun(b, false)),
-  ).rejects.toThrow("already synchronized");
+  await expect(a.conn.clearInterruptedRun(interruptedRun(b))).rejects.toThrow(
+    "already synchronized",
+  );
 });

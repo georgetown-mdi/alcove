@@ -74,21 +74,25 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   /** Called before the wait when the run ignores a file of the partner's for
    * its age and has no other to meet. */
   onPartnerFileTooOld?: () => void;
-  /** Where the page keeps its run, so that the files of one a reload
-   * interrupted are cleared before the next meets the partner. */
+  /** Where the page keeps its run, so that what one left when a reload or a
+   * lost connection cut it is cleared before the next meets the partner. */
   runRecord?: SftpRunRecord;
   /** Called where the interrupted run had met the partner, whose own run was
    * therefore ended. */
   onPartnerRunEnded?: () => void;
 };
 
-/** What a page keeps of its SFTP run, to outlast a reload. */
+/** What a page keeps of its SFTP run, for the next one on the same
+ * invitation. */
 export interface SftpRunRecord {
-  /** The run a reload interrupted, by the id its files are named by. */
-  interrupted: () => { id: string; partnerArrived: boolean } | undefined;
+  /** The last run on the invitation that may have left files on the server, or
+   * a partner waiting for it: its id, and that of the partner it met. */
+  interrupted: () => { id: string; partnerId?: string } | undefined;
   /** Takes a run's id before it writes its first file. */
   began: (id: string) => void;
-  partnerArrived: (id: string) => void;
+  partnerMet: (id: string, partnerId: string) => void;
+  /** Takes the id of a run whose close found nothing left to clear. */
+  nothingLeft: (id: string) => void;
 }
 
 function partnerRole(role: HandshakeRole): HandshakeRole {
@@ -164,11 +168,15 @@ export async function openSftpRunConnection(
   } = options;
   signal.throwIfAborted();
   const transport = transportFor(options);
-  const fileSync = new FileSyncConnection(transport, {
+  const fileSync: FileSyncConnection = new FileSyncConnection(transport, {
     maxJsonMessageBytes: KEX_MESSAGE_MAX_BYTES,
     ...(meetYoungestPartnerHello !== undefined && { meetYoungestPartnerHello }),
     ...(onPartnerFileTooOld !== undefined && {
       onPartnerHelloTooOld: onPartnerFileTooOld,
+    }),
+    ...(runRecord !== undefined && {
+      onPartnerMet: (partnerId) => runRecord.partnerMet(fileSync.id, partnerId),
+      onNothingLeftToClear: () => runRecord.nothingLeft(fileSync.id),
     }),
   });
 
@@ -201,7 +209,6 @@ export async function openSftpRunConnection(
     runRecord?.began(fileSync.id);
     await fileSync.synchronize();
     signal.throwIfAborted();
-    runRecord?.partnerArrived(fileSync.id);
     const handshakeRole = fileSync.handshakeRole;
     if (handshakeRole === undefined)
       throw new InternalConsistencyError(

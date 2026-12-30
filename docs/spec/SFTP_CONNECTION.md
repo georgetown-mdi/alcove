@@ -525,11 +525,12 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   The alert takes the title "A folder on the SFTP server could not be used", escapes the directory, which can be the partner's from the invitation, and offers Try again.
   A refused read of the partner's file is not reported as the directory's.
 - **An invitation waited on again after a reload.**
-  The page keeps the invitation in the tab's session storage (`apps/web/src/exchange/pendingInvitation.ts`), with the username, any fingerprint typed, and the last run's id and whether it met the partner (`apps/web/src/exchange/pendingInvitationSftp.ts`); never the password, a digest of it, or a key confirmed at the run.
+  The page keeps the invitation in the tab's session storage (`apps/web/src/exchange/pendingInvitation.ts`), with the username, any fingerprint typed, the last run's id and the id its partner named its files by (`apps/web/src/exchange/pendingInvitationSftp.ts`); never the password, a digest of it, or a key confirmed at the run.
   The server, port, directories, relay and file handling are read from the invitation itself.
   The connection read back passes the checks the connection form applies to typed values, then the connection schema; an entry that fails either, holds a member this app does not write, or holds SFTP fields beside an invitation that is not over SFTP is removed and offers nothing.
   The resumed run asks for the password and the file, and with no typed fingerprint for the server's key.
-  Before it meets a partner it clears what the last run left in the directory and ends the run of a partner bound to it ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#clearing-an-interrupted-run)); where a partner read the stop message, the page tells the operator to ask them to start again.
+  Before it meets a partner it clears what the last run left in the directory and ends the run of a partner bound to it, as **Try again** does on the page the run failed on ([FILE_SYNC_RUN.md](FILE_SYNC_RUN.md#clearing-an-interrupted-run)); where a partner read the stop message, the page tells the operator to ask them to start again.
+  The page also holds the last run in memory, so a retry clears it where the browser refuses the storage; a reload there offers no invitation back, and what the run left stays.
 - **The observed key is advertised.**
   The run connection returns `FileSyncConnection.observedHostKey`, and the web exchange lifecycle passes it to `runExchange`, as the CLI does in `apps/cli/src/protocol.ts`, so a browser party advertises the key it observed and warns on a divergence from its partner's.
 
