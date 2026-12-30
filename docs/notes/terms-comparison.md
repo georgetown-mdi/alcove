@@ -5,7 +5,7 @@ title: "Comparing the Two Parties' Linkage Terms"
 # Comparing the two parties' linkage terms
 
 _Status: decided and built.
-The comparison is `compareTerms` and `validateCompatibility` in `packages/core/src/linkageTermsNegotiation.ts`; what each party refuses is specified in [TERMS_EXCHANGE.md, A terms change at the terms exchange](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange).
+The comparison is `compareTerms` and `validateCompatibility` in `packages/exchange/src/linkageTermsNegotiation.ts`; what each party refuses is specified in [TERMS_EXCHANGE.md, A terms change at the terms exchange](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange).
 This note records why the comparison is built the way its code comments state.
 See [docs/notes/README.md](README.md)._
 

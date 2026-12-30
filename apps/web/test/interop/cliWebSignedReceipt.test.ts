@@ -19,8 +19,8 @@ import {
   serializeSigningIdentity,
 } from "@alcove/signing/signingIdentity";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 
 import {

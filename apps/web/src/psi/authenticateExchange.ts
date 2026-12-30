@@ -8,7 +8,7 @@ import {
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { authenticateConnection } from "@alcove/session/auth";
 import { detectSupportedVersions } from "@alcove/session/kex";
-import { isPartnerProtocolRefusal } from "@alcove/core/failureClass";
+import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 
 import type { AuthResult, RotationState } from "@alcove/session/auth";
 import type { ConnectionErrorKind } from "@alcove/errors/errors";
@@ -41,8 +41,8 @@ export interface AuthenticatedExchange extends AuthResult {
  * ML-KEM-1024, requesting application-layer encryption, and wrap the
  * connection in @alcove/session's {@link EncryptedMessageConnection} keyed from the
  * session key (docs/spec/CHANNEL_SECURITY.md, "Which channels request it"). It
- * neither derives nor stores the next secret: core's terms exchange does both,
- * from the returned `nextSecretInputs`.
+ * neither derives nor stores the next secret: the library's terms exchange does
+ * both, from the returned `nextSecretInputs`.
  *
  * A trust failure -- a wrong secret, a malformed or expired credential, or a
  * `protocol` error from the peer -- is re-tagged as a `security`
@@ -136,7 +136,7 @@ function hasNonTrustConnectionError(error: unknown): boolean {
   );
 }
 
-/** Whether `error` itself states its own next step (core's
+/** Whether `error` itself states its own next step (the library's
  * `statesItsOwnNextStep`), as the credential and expiry errors do: a display
  * layer may show it (sanitized) in place of fixed copy, with no second
  * advisory. */

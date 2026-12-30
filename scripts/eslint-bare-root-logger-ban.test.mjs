@@ -12,9 +12,10 @@ import {
 } from "./eslint-strip-type-aware-layer.mjs";
 
 // Coverage of the two bans that hold every diagnostic line to a NAMED logger
-// built through @alcove/core's getLogger: the emit selector shared by both
-// config files (noBareRootLoglevelEmit in eslint.boundaries.mjs, applied to
-// packages/core/src, apps/cli/src and apps/web's src/ and server/), and the
+// built through @alcove/untrusted-text's getLogger: the emit selector shared by
+// both config files (noBareRootLoglevelEmit in eslint.boundaries.mjs,
+// applied to packages/exchange/src, apps/cli/src and apps/web's src/ and
+// server/), and the
 // import ban apps/web adds beside it, which refuses loglevel's default export --
 // the root logger itself -- so no alias of it can emit under any name. Under
 // apps/console/src/server it refuses the module outright, named exports
@@ -81,7 +82,7 @@ const WEB_TEST = resolve(
   repoRoot,
   "apps/web/test/unit/psi/managedRunDriver.test.ts",
 );
-const CORE_SRC = resolve(repoRoot, "packages/core/src/exchange.ts");
+const LIBRARY_SRC = resolve(repoRoot, "packages/exchange/src/exchange.ts");
 const CLI_SRC = resolve(repoRoot, "apps/cli/src/commands/exchange.ts");
 
 /** The paths the root-logger bans cover, all of which keep loglevel's named
@@ -105,13 +106,13 @@ const isRootLoglevelBan = (entry) =>
 // outrun the default per-test timeout on a CI runner.
 describe("the bare-root-logger bans", { timeout: 60_000 }, () => {
   it("lints paths that exist", () => {
-    for (const path of [...WEB_BANNED, WEB_TEST, CORE_SRC, CLI_SRC]) {
+    for (const path of [...WEB_BANNED, WEB_TEST, LIBRARY_SRC, CLI_SRC]) {
       expect(existsSync(path), `${path} no longer exists`).toBe(true);
     }
   });
 
   it("lints the text it is handed, not the file on disk", async () => {
-    for (const filePath of [...WEB_BANNED, WEB_TEST, CORE_SRC, CLI_SRC]) {
+    for (const filePath of [...WEB_BANNED, WEB_TEST, LIBRARY_SRC, CLI_SRC]) {
       const [result] = await eslint.lintText(
         "this is not typescript !!! (((\n",
         {
@@ -210,7 +211,7 @@ describe("the bare-root-logger bans", { timeout: 60_000 }, () => {
   it("refuses a bare-root emit in every tree the shared selector covers", async () => {
     const source =
       'import logLibrary from "loglevel";\nlogLibrary.warn("x");\n';
-    for (const filePath of [...WEB_BANNED, CORE_SRC, CLI_SRC]) {
+    for (const filePath of [...WEB_BANNED, LIBRARY_SRC, CLI_SRC]) {
       expect(
         await emitHits(filePath, source),
         `${filePath}: the bare-root emit passed`,
@@ -220,15 +221,15 @@ describe("the bare-root-logger bans", { timeout: 60_000 }, () => {
 
   it("leaves a named logger's emit alone", async () => {
     const source =
-      'import { getLogger } from "@alcove/core";\nconst log = getLogger("probe");\nlog.warn("x");\n';
-    for (const filePath of [...WEB_BANNED, CORE_SRC, CLI_SRC]) {
+      'import { getLogger } from "@alcove/exchange";\nconst log = getLogger("probe");\nlog.warn("x");\n';
+    for (const filePath of [...WEB_BANNED, LIBRARY_SRC, CLI_SRC]) {
       expect(
         await emitHits(filePath, source),
         `${filePath}: the named-logger emit was refused`,
       ).toHaveLength(0);
       expect(
         await importHits(filePath, source),
-        `${filePath}: the core import was refused`,
+        `${filePath}: the library import was refused`,
       ).toHaveLength(0);
     }
   });
@@ -240,9 +241,10 @@ describe("the bare-root-logger bans", { timeout: 60_000 }, () => {
   });
 
   // The reach neither ban has: a root logger obtained from something other than a
-  // loglevel import -- core re-exports none, so this needs a module written to
-  // hand one out -- and a dynamic import, whose binding no specifier names. Both
-  // are left to review, as the sibling bans state of their own blind spots.
+  // loglevel import -- the library re-exports none, so this needs a module
+  // written to hand one out -- and a dynamic import, whose binding no specifier
+  // names. Both are left to review, as the sibling bans state of their own
+  // blind spots.
   it("does not reach a root logger taken from another module", async () => {
     const source = 'import { root } from "./rootLogger";\nroot.warn("x");\n';
     expect(await importHits(WEB_PRODUCT, source)).toHaveLength(0);

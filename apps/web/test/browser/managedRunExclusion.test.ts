@@ -30,7 +30,7 @@ import type {
   ManagedScheduleTickSeams,
 } from "@psi/managed/managedScheduleRunner";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The two run paths against each other, on real Chromium Web Locks and real
 // IndexedDB: an attended Run and a scheduled attempt are the two contexts that

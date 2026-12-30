@@ -185,7 +185,7 @@ export interface PsiRoundSizes {
   readonly partner: number;
 }
 
-/** The engine factory core's `runExchange` takes as `psiEngineFactory`. */
+/** The engine factory @alcove/exchange's `runExchange` takes as `psiEngineFactory`. */
 export type BrowserPsiEngineFactory = (
   role: "starter" | "joiner",
   id: string,

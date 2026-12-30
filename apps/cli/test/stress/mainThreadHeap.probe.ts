@@ -11,8 +11,8 @@
 import { getHeapStatistics } from "node:v8";
 
 import { RoundSetLimitError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { summarizeDatasetConstraintViolations } from "@alcove/standardization/valueConstraints";
 
 import { MAIN_THREAD_HEAP_BYTES_PER_RECORD } from "../../src/inputHeapCheck";

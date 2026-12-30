@@ -17,10 +17,10 @@ import yargs, { type Arguments } from "yargs";
 import YAML from "yaml";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
+import { CONSENT_FACTS } from "@alcove/consent/consentFacts";
 import { RoundSetLimitError, UsageError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type {
@@ -32,7 +32,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ExchangeBootstrapResult,
   PreparedExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   PERSISTENCE_LOSS_EXIT_CODE,
   UNAVAILABLE_EXIT_CODE,
@@ -130,19 +130,18 @@ vi.mock("../../../src/hostKeyTrust", () => ({
 // below needs to observe when the handler reaches it, while every test in the
 // file -- the refusal the ordering pair's second half drives included -- keeps
 // running the real prepare behind it.
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   return {
     ...actual,
     prepareForExchange: vi.fn(actual.prepareForExchange),
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/exchange/firstRoundCapacity")
-    >();
+    await importActual<typeof import("@alcove/exchange/firstRoundCapacity")>();
   return {
     ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
@@ -1222,8 +1221,9 @@ test("handler without --save writes no receive list, and an unattended run says 
 
 /** Drive a zero-setup run on `stdin`, without --save unless `save`, whose
  * terms exchange offers the partner's declared send set to the question the
- * handler passed, ending the run on a decline as core does. Reports whether it
- * asked, the prompt output, and the files the run left beside its input. */
+ * handler passed, ending the run on a decline as the library does. Reports
+ * whether it asked, the prompt output, and the files the run left beside its
+ * input. */
 async function oneOffRunConfirming(
   stdin: Readable,
   save = false,

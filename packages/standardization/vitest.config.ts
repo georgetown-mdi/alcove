@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
@@ -7,6 +7,7 @@ export default defineConfig({
       "../../scripts/lib/skippedLegReporter.mjs",
       "../../scripts/lib/jsonReportReporter.mjs",
     ],
+    silent: "passed-only",
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],
@@ -17,6 +18,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["test/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, "test/stress/**"],
           environment: "node",
           // `--expose-gc` for test/refusedPatternRetention.test.ts and the
           // retention case in test/sharedValueScreens.test.ts, which skip
@@ -25,6 +27,18 @@ export default defineConfig({
           // Above vitest's 5 s default, so a heap measurement still finishes
           // when other suites share the machine.
           testTimeout: 15_000,
+        },
+      },
+      {
+        test: {
+          name: "stress",
+          include: ["test/stress/**/*.test.ts"],
+          environment: "node",
+          // One file at a time: a file claims up to several GB, and some report
+          // their own peak RSS.
+          fileParallelism: false,
+          testTimeout: 300_000,
+          hookTimeout: 300_000,
         },
       },
     ],

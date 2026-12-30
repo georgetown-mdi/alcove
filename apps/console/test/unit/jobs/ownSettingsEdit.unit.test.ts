@@ -4,7 +4,7 @@ import path from "node:path";
 import {
   PEM_MAPPING_KEY,
   pemBodyPartsIn,
-} from "@alcove/core/testing/pemMappingKey";
+} from "@alcove/untrusted-text/testing/pemMappingKey";
 import {
   SIGNING_IDENTITY_V2_VERSION,
   SIGNING_IDENTITY_VERSION,
@@ -12,7 +12,7 @@ import {
 } from "@alcove/signing/signingIdentity";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { trackScratchDirs } from "@alcove/testkit/scratchDirs";
 

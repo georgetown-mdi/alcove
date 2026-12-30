@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { mintExchangeFile } from "@alcove/exchange-file/exchangeFile";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { loadConfig } from "../../../src/config/exchangeConfig";
@@ -40,9 +40,9 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("a core-minted sftp YAML reaches the CLI config path with the placeholder username intact", () => {
+test("a library-minted sftp YAML reaches the CLI config path with the placeholder username intact", () => {
   // The mint layer produces the config; the CLI loads it verbatim -- no hand
-  // edits between mint and load, the board's core requirement.
+  // edits between mint and load, the board's library requirement.
   const yaml = mintExchangeFile({
     connection: {
       channel: "sftp",
@@ -75,7 +75,7 @@ test("a core-minted sftp YAML reaches the CLI config path with the placeholder u
   expect(result.authentication.sharedSecret).toBe(TOKEN);
 });
 
-test("a core-minted filedrop YAML loads through the CLI config path unchanged", () => {
+test("a library-minted filedrop YAML loads through the CLI config path unchanged", () => {
   const yaml = mintExchangeFile({
     connection: { channel: "filedrop", path: "/mnt/share/drop" },
     linkageTerms: baseTerms,

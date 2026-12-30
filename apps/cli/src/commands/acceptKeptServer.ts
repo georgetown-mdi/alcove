@@ -1,5 +1,5 @@
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   configFileArgument,

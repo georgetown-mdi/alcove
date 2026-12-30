@@ -3,7 +3,7 @@ import {
   settingNames,
   settingRequired,
   type SettingForm,
-} from "@alcove/core/config/settingKinds";
+} from "@alcove/exchange-file/settingKinds";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
 
 import { isCredentialSetting } from "./credentialSettings.ts";

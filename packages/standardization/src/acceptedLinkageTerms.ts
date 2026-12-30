@@ -61,7 +61,7 @@ import type {
  *   separately by a caller holding the token, as
  *   `expectedPartnerDeduplicate` (`PreparedExchange`, exchange.ts); what
  *   the resulting pair discloses is stated on the consent surfaces
- *   (`describeDeduplicatePair`, `consent/consentFacts.ts`).
+ *   (`describeDeduplicatePair`, `@alcove/consent/consentFacts`).
  *
  * Metadata and standardization stay per-party and local; this function
  * shapes only the agreed linkage terms.

@@ -5,7 +5,7 @@ import {
   generateSigningIdentity,
 } from "@alcove/signing/signingIdentity";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
+import { resolvePartnerCertificateOrAbort } from "@alcove/exchange/signingChecks";
 
 import { classifyManagedRunFailure } from "@recurring/managedRunLaunchModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
@@ -23,8 +23,9 @@ vi.mock("@utils/clientConfig", async (importOriginal) =>
 );
 
 // A saved exchange's live run whose partner presented a certificate other than
-// the pin: core holds it to the checks a first contact applies before raising
-// the refusal that offers the trust step, and the alert follows what it raised.
+// the pin: the library holds it to the checks a first contact applies before
+// raising the refusal that offers the trust step, and the alert follows what it
+// raised.
 
 const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 const RUN_AT = Date.parse("2026-07-14T09:00:00.000Z");
@@ -49,8 +50,8 @@ const record = managedRecordFixture({
 
 const TRUST_LABEL = "Trust presented fingerprint";
 
-/** The alert a live run shows for core's refusal of `certificate` presented
- * against the record's pin. */
+/** The alert a live run shows for the library's refusal of `certificate`
+ * presented against the record's pin. */
 async function liveFailure(certificate: SigningCertificate) {
   const [conn] = createMessagePipe();
   const error = await resolvePartnerCertificateOrAbort(conn, {

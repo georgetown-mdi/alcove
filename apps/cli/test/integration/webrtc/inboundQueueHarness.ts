@@ -1,7 +1,7 @@
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
 import { psiSetPartPayloadBytes } from "@alcove/psi/psiSetParts";
@@ -14,7 +14,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { BoundedInboundFrames } from "@alcove/webrtc/webrtcInboundBounds";
-import type { ExchangeResult } from "@alcove/core/exchange";
+import type { ExchangeResult } from "@alcove/exchange/exchange";
 
 /**
  * A whole exchange between two CLI parties over real werift peers, each

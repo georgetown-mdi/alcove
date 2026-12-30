@@ -14,11 +14,11 @@ import {
 
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { ConnectionError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import {
   classifyFailure,
   firstLinkBehindTransportWraps,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";
 import {
   classifyInboundValue,
@@ -35,7 +35,7 @@ import { startInterposingBroker } from "./interposingBroker";
 import { startRefusingStunServer } from "./refusingStunServer";
 
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import type {
   DatagramRewrite,

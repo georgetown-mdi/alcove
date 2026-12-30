@@ -1,9 +1,9 @@
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { describe, expect, test } from "vitest";
-import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
+import { UNNAMED_PARTY_LABEL } from "@alcove/consent/partyIdentityDisplay";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 
@@ -48,7 +48,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { StandardizationTransformation } from "@alcove/linkage-terms/standardizationSchema";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The pure derivation behind the managed exchange detail view, tested in Node: the
 // read-only configuration rows (both sides), the run-history entries for the kept

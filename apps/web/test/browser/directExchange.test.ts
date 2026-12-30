@@ -15,7 +15,7 @@ import {
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
   DEDUPLICATE_SHARED_RESULT_DISCLOSURE_STATEMENT,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import { CSV_DELIMITER_DETECT } from "@alcove/csv/csvDelimiter";
 
 import {
@@ -1859,8 +1859,8 @@ describe("direct exchange file-handling gate", () => {
     app.render(createElement(DirectExchangeScreen));
     await openExchangeFiles();
 
-    // A party name needs timestamped filenames, which core requires and the card
-    // reports on the field, once it is left.
+    // A party name needs timestamped filenames, which the library requires and
+    // the card reports on the field, once it is left.
     await userEvent.fill(page.getByLabelText("Name for this side"), "clinic-a");
     await userEvent.tab();
     await expect
@@ -1874,7 +1874,8 @@ describe("direct exchange file-handling gate", () => {
       )
       .toBeDisabled();
 
-    // Satisfying core's dependency clears the problem and the gate together.
+    // Satisfying the library's dependency clears the problem and the gate
+    // together.
     await userEvent.selectOptions(
       page.getByLabelText("Timestamped filenames"),
       "on",

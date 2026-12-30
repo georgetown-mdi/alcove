@@ -103,7 +103,7 @@ Both are one import or one call away from going false, and neither shows in a di
 So each is held by a list a change has to edit, with a reason per entry:
 
 - `LIBRARY_MODULES`, the packages a library package's `src/` may load, another library package aside. Every operation the SC-13 table names is made in a library package, so libraries that load no `node:crypto` and no cryptographic package leave `crypto.subtle` as the only route to one. The PSI engine is the one cryptographic entry, and COMPLIANCE.md already keeps the PSI out of the claim.
-- `NODE_CRYPTO_USES`, the `node:crypto` members shipped source outside the libraries uses, per file. Each names or identifies something local; none protects data. This also holds the inventory's notes on random values and digests outside core.
+- `NODE_CRYPTO_USES`, the `node:crypto` members shipped source outside the libraries uses, per file. Each names or identifies something local; none protects data. This also holds the inventory's notes on random values and digests outside the library.
 - `ENCRYPTING_MODULES`, the modules holding an `encrypt` or `wrapKey` reference, with their count. Each encrypts for the partner or in memory. A count, not only a file, so a second encryption inside a transit module is a visible edit too.
 
 An entry nothing uses fails the check, so a list keeps no exemption its code no longer needs.
@@ -704,7 +704,7 @@ and every key referencing it is dropped from a zero-setup party's terms whatever
 
 - Whether a declared field is one a party really always holds:
   whether a widened field set is still guaranteed is a judgment no check makes.
-- The terms builder itself: that the filter binds an element by semantic type, which is what makes the name-equals-type rule matter, is covered by the core suite.
+- The terms builder itself: that the filter binds an element by semantic type, which is what makes the name-equals-type rule matter, is covered by the library suite.
 - A file that supplies a column of the right type but no usable value: the property is that the keys stay inside the guaranteed fields, not that a given file matches on them.
 
 ## Mutation score floors
@@ -1183,13 +1183,13 @@ Other sessions shared the machine, so each figure holds only near the load it wa
   Among the other checks, config-integrity took 38 s and bundle-notices 27 s; routetree took 5.4 s warm and each web-config load 2.3 s.
 - Within an app, `vitest related` selected 59 of 241 cli test files (25 s against 79 s for the suite) and 154 of 437 web files (40 s against 218 s).
   A one-file web selection still took 28 s, the cost of loading the web config.
-- Following the whole import graph through a package's entry, core selects 241 of 241 cli files and 375 of 437 web files, and cli-contract 241 and 161.
-- Counting an index file as an import like any other, a change to core's `config/invitation.ts` and `main.ts` selects 181 cli, 175 web and 63 console tests beside core's 23 (2026-12-23), and leaving the index files out, core's 23 alone.
+- Following the whole import graph through a package's entry, the library selects 241 of 241 cli files and 375 of 437 web files, and cli-contract 241 and 161.
+- Counting an index file as an import like any other, a change to the library's `packages/exchange-file/src/invitation.ts` and `main.ts` selects 181 cli, 175 web and 63 console tests beside the library's 23 (2026-12-23), and leaving the index files out, the library's 23 alone.
 - On changed files, prettier took about 1 s against 50 s for the tree, eslint 11 s cold against 58 s (2 s with a warm cache), and tsc 12 to 28 s cold against 55 s (16 s warm, incremental).
-- `psiEngineCountOnlyPermuted.test.ts` (38 s) dynamically imported `src/main`, so nearly every core change selected it.
-  Its export-surface test is in a file of its own, so `related src/relayCheck.ts` selects 6 of 321 core files in 4.3 s.
+- `psiEngineCountOnlyPermuted.test.ts` (38 s) dynamically imported `src/main`, so nearly every library change selected it.
+  Its export-surface test is in a file of its own, so `related src/relayCheck.ts` selects 6 of 321 library files in 4.3 s.
 - Over five recent commits, summing parts rather than running end to end: about 3,800 s under the old rule against about 1,050 s, most of it the two commits that changed a built package.
-  About a quarter of commits change core or cli-contract source (101 of 432 in the month to 2026-12-21).
+  About a quarter of commits change the library or cli-contract source (101 of 432 in the month to 2026-12-21).
 
 ### The selection
 
@@ -1203,7 +1203,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
   A relative specifier naming a tracked file is that file, whatever TypeScript would place it at.
   An alias a vite config declares and the tsconfig does not is not resolved.
   A type-only import does not count, since the typecheck covers it.
-  A changed file of core selects no test outside core for importing it: most app tests import some module of core, and CI runs them.
+  A changed library file selects no test outside the library packages for importing it: most app tests import some module of the library, and CI runs them.
   An index file of cli-contract, a file its `exports` names that does nothing but re-export, selects no test of another workspace either; any other module it exports selects like any changed file.
   A test helper is a changed file like any other, so the tests importing it run.
   The tests of `test:scripts` are selected the same way.
@@ -1220,7 +1220,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 - Only test files the workspace's `unit` project runs are selected, by the `include` and `exclude` globs of the `unit` project in the workspace's vitest config, which is loaded on each run.
   An integration, interop, browser or stress test that a rule above selects, or that changed itself, is listed under Skips, since `vitest run --project unit` would drop it.
   One that only imports a changed module is not listed.
-- A workspace's `corpus` project ([Core corpus project](../TESTING.md#core-corpus-project)) is left to CI, and listed under Skips when the diff reaches the workspace.
+- A workspace's `corpus` project ([Library corpus project](../TESTING.md#library-corpus-project)) is left to CI, and listed under Skips when the diff reaches the workspace.
   A file of it that the diff changes runs, in the `corpus` project.
 - Prettier and eslint run on the changed files, and over the whole tree after a change to their configs (eslint's by its relative imports), a tsconfig for eslint, a `package.json` or the lockfile.
   tsc runs each project of `npm run typecheck` owning a changed file or consuming a changed package, and every project after a tsconfig, `package.json` or lockfile change.
@@ -1234,7 +1234,7 @@ Each rule is pinned by a test on a fixture diff in `scripts/check-changed.test.m
 Each declaring script exports paths and globs, built where it can from the constants the check itself reads.
 The modules a declared path imports by a relative path count with it, an extension or `index` left off included, as do the scripts the check's script imports, `package.json`, `.npmrc` and the lockfile.
 `addedOrDeletedInputs` names the folders where only an added or deleted file changes what a check reports.
-A check that loads core declares its whole source (`packageSourceInputs` in `scripts/lib/checkInputs.mjs`).
+A check that loads the library declares its whole source (`packageSourceInputs` in `scripts/lib/checkInputs.mjs`).
 `check:spec-citations`, `check:linkcheck` and `check:comment-narration` declare nothing, since they list the whole tree, and neither do the checks under half a CPU-second.
 What bundle-notices inlines is known only from the bundler's module graph, which only the check's own in-memory builds produce, so a new package import in workspace source stands for it.
 
@@ -1249,14 +1249,14 @@ Running each check whole costs about 85 CPU-seconds, so each runs by one of thre
 
 routetree runs its regeneration command alone, without the probe and restore around it.
 No route sees a native addon's reads, the bundler's and its resolver's among them.
-The reads by config-integrity and bundle-notices, whose configs load core, of its source and that of the packages it depends on are excused in the test (`CORE_UNDECLARED`).
+The reads by config-integrity and bundle-notices, whose configs load the library, of the library packages' source are excused in the test (`LIBRARY_UNDECLARED`).
 
 The test is selected like any script test, by a change to a declaring check, a module one imports, the recorder or `check-changed.mjs`; so also by a change to `run-checks.mjs` or `lib/checkCaches.mjs`, which `check-changed.mjs` imports.
 
 ### Which base, and when it runs
 
 A fix pass names the last passing head as `--base`, so its check covers the commits since then.
-Measured 2026-12-22 in the 10-CPU dev container: a branch's full diff, one core file among its seven, took 2,150 CPU-seconds and 1,010 s, and a one-file fix to it against its last head 45 CPU-seconds and 23 s.
+Measured 2026-12-22 in the 10-CPU dev container: a branch's full diff, one library file among its seven, took 2,150 CPU-seconds and 1,010 s, and a one-file fix to it against its last head 45 CPU-seconds and 23 s.
 The base is used through its merge base with HEAD, which is the passing head itself while that head is an ancestor.
 After a rebase it is not: the merge base is where the branch first left `staging`, so the diff holds the whole branch and everything `staging` gained.
 After a merge of `staging`, the diff from the passing head holds what the merge brought in.
@@ -1275,7 +1275,7 @@ The load average counts the whole virtual machine: on 2026-12-22 it read 20 whil
 
 ### Why direct imports and not the import graph
 
-`vitest related` follows the whole import graph, and a core change reached nearly every app test through the index file core had then.
+`vitest related` follows the whole import graph, and a library change reached nearly every app test through the index file the library had then.
 Of the `check:changed` runs of its first day (2026-12-22), 34 had a failed test stage, and none prevented a red draft: most failures were the container's own, a stale build or a timeout under load, and CI or a repo check also caught each defect of a branch.
 Test stages for one changed file, measured 2026-12-22 in the 10-CPU dev container with other work beside them:
 
@@ -1289,7 +1289,7 @@ Test stages for one changed file, measured 2026-12-22 in the 10-CPU dev containe
 CI runs every check and every suite on the draft pull request, so each of these costs one red CI run and a fix pass, never a merge:
 
 - A test reaching the changed file through another module.
-- A test of another workspace importing a changed core file.
+- A test of another workspace importing a changed library file.
 - A test reading a file through a computed path (`../vectors/${name}`, `join(here, "README.md")` for a shared name), or naming it in a form other than its file name.
 - A test walking a tree other than a `src` root.
 - A type change that flips a type-aware lint rule on an unchanged file.
@@ -1298,7 +1298,7 @@ CI runs every check and every suite on the draft pull request, so each of these 
 
 ### What is kept by hand
 
-The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, core as the package whose importers in other workspaces are left to CI, and the tsc projects (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`), of which the library packages' one takes its folders from `libraryPackageDirs`.
+The file kinds `check-changed.mjs` treats as tool configs, which checks export their inputs, the library packages as those whose importers in other workspaces are left to CI, and the tsc projects (`TYPECHECK_PROJECTS` in `scripts/lib/checkCaches.mjs`), of which the library packages' one takes its folders from `libraryPackageDirs`.
 Everything else is read from the repository on each run: the workspaces and their dependencies, the vitest projects and their unit globs, the index files cli-contract exports that only re-export, the scripts each check runs, and most of each declared list, held by the test above.
 
 ## Check caches
@@ -1311,7 +1311,7 @@ Everything else is read from the repository on each run: the workspaces and thei
 ### One program for the library packages
 
 `npm run typecheck` checks every library package as one program, [`tsconfig.all-libraries.json`](../../tsconfig.all-libraries.json), and `check:changed` runs it for a change in any of them or in what one consumes.
-In a program each, a package was read again for every package that imports it, and each package taken out of core added a program.
+In a program each, a package was read again for every package that imports it, and each new library package added a program.
 On 2026-12-23 the 17 library packages took 69 to 87 s and 94 to 120 CPU-seconds in a program each with no cache, and 29 s and 34 CPU-seconds as one, on a 10-CPU dev container with other sessions running.
 Each package keeps its own `tsconfig.json`, which editors and the type-aware lint rules read.
 Two things the one program does not show: a type one package declares globally is in scope in every other (none declares one), and an import a package does not declare resolves, which `declared-imports/declared-import` refuses instead.
@@ -1364,11 +1364,11 @@ The `typecheck` row is TypeScript 6. On 2026-12-29, over the same ten projects w
 | Type check, seconds | tsc 6.0.3, wall | tsc 6.0.3, CPU | tsc 7.1.2, wall | tsc 7.1.2, CPU |
 |---|---|---|---|---|
 | no cache | 245 to 355 | 271 to 311 | 18 to 42 | 81 to 95 |
-| cached, after a change to core's `config/invitation.ts` | 316 to 338 | 210 to 216 | 52 to 107 | 49 to 106 |
+| cached, after a change to `packages/exchange-file/src/invitation.ts` | 316 to 338 | 210 to 216 | 52 to 107 | 49 to 106 |
 
 The load average reached 67 on 10 CPUs during the second row.
 
-In a second worktree, a copied eslint cache took 3 to 4 against 47 (the rest) and 104 (`apps/web`) cold, and a copied tsc build info 6 against 36 (core) and 12 against 79 (web).
+In a second worktree, a copied eslint cache took 3 to 4 against 47 (the rest) and 104 (`apps/web`) cold, and a copied tsc build info 6 against 36 (the library) and 12 against 79 (web).
 Copied as written, the tsc build info saved nothing.
 
 | New worktree | Before | After, nothing shared | After, shared copy present |
@@ -1377,5 +1377,5 @@ Copied as written, the tsc build info saved nothing.
 | then `check:changed`, one edit each in `apps/cli` and `apps/web` | 196 | not measured | 163 |
 
 The second run's wall time fell from 175 s to 103 s, its two typechecks from 96 s to 35 s.
-The `worktree-init.sh` row is from when it built core and cli-contract.
+The `worktree-init.sh` row is from when it built the library and cli-contract.
 With no package to build, a run with nothing shared took 3 CPU-seconds and 6 s, against 23 and 27 s for the building one just before it (2026-12-23).

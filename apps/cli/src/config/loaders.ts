@@ -6,13 +6,13 @@ import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { SigningConfig } from "@alcove/signing/signing";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
-import { safeParseKeyStoreEntry } from "@alcove/core/config/keyStore";
+import { safeParseKeyStoreEntry } from "@alcove/exchange-file/keyStore";
 import { safeParseLinkageTermsTheReaderWrote } from "@alcove/linkage-terms/linkageTermsSchema";
 import { safeParseMetadataTheReaderWrote } from "@alcove/linkage-terms/metadata";
 import {
@@ -23,7 +23,7 @@ import {
   type SettingsRead,
   unusableSettings,
   unusableSettingsError,
-} from "@alcove/core/config/unusableSettings";
+} from "@alcove/exchange-file/unusableSettings";
 import { safeParseStandardizationTheReaderWrote } from "@alcove/linkage-terms/standardizationSchema";
 import {
   CSV_DELIMITER_DETECT,

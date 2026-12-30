@@ -42,7 +42,7 @@ function registrarMessage(name: string): string {
 function failed(answer?: RelayEnrollmentAnswer) {
   return {
     kind: "failed" as const,
-    detail: "the detail core composed",
+    detail: "the detail the library composed",
     ...(answer !== undefined && { answer }),
   };
 }

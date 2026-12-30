@@ -12,7 +12,7 @@ import "@mantine/core/styles.css";
 import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
@@ -33,7 +33,7 @@ import { expectConsole } from "./expectedConsole";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The CONSOLE acceptor seat over SFTP: the operator authors the connection to the
@@ -86,11 +86,11 @@ async function encodeToken(endpoint: ConnectionEndpoint): Promise<string> {
     sharedSecret: generateSharedSecret(),
     expires: new Date(Date.now() + 3600 * 1000).toISOString(),
     connectionEndpoint: endpoint,
-    // Core's mint requires the retain declaration beside an endpoint whose shape
-    // puts every connection built from it in retain mode, and refuses one beside
-    // a webrtc endpoint. Read which is which from core's own predicate rather
-    // than restating it per endpoint below, so these tokens are minted the way a
-    // real inviter mints them.
+    // The library's mint requires the retain declaration beside an endpoint
+    // whose shape puts every connection built from it in retain mode, and
+    // refuses one beside a webrtc endpoint. Read which is which from the
+    // library's own predicate rather than restating it per endpoint below, so
+    // these tokens are minted the way a real inviter mints them.
     ...(endpointRequiresRetainedFiles(endpoint)
       ? { inviterRetainsFiles: true }
       : {}),

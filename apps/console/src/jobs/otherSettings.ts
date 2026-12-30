@@ -13,7 +13,7 @@ import path from "node:path";
 import { UsageError } from "@alcove/errors/errors";
 import { camelizeKey } from "@alcove/document-schema/camelizeKeys";
 import { changeableSettings } from "@alcove/party-files/changeableSettings";
-import { settingNames } from "@alcove/core/config/settingKinds";
+import { settingNames } from "@alcove/exchange-file/settingKinds";
 import { settingToChange } from "@alcove/party-files/ownSettings";
 
 import {
@@ -28,7 +28,7 @@ import type {
   OtherSettingValues,
 } from "@alcove/console-job-api/otherSettings";
 import type { ChangeableSetting } from "@alcove/party-files/changeableSettings";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { OpenedChannel } from "@alcove/console-job-api/disclosedConfiguration";
 import type { OwnSettingRequest } from "@alcove/party-files/ownSettings";

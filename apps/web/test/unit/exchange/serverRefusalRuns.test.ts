@@ -8,7 +8,7 @@ import {
   vi,
 } from "vitest";
 
-import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { assembleExchangeSpec } from "@alcove/exchange-file/exchangeFile";
 import { computeHostKeyFingerprint } from "@alcove/file-sync/sshHostKey";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";

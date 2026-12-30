@@ -1,7 +1,7 @@
 import {
   TERMS_UPDATE_NEWER_REMEDY,
   TermsUpdateRefusedError,
-} from "@alcove/core/config/termsUpdate";
+} from "@alcove/exchange-file/termsUpdate";
 import {
   partnerCommandsSentence,
   partnerTermsApplyCommands,
@@ -21,7 +21,7 @@ import type {
   ManagedTermsUpdateReading,
   ManagedTermsUpdateRefusal,
 } from "@psi/managed/managedTermsUpdate";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 export const CHANGE_TERMS_TITLE = "Change terms";
 
@@ -304,9 +304,10 @@ export const NEWER_TERMS_UPDATE_TEXT =
 
 /**
  * What the apply control says when a terms update was not applied: the
- * reason it was refused, or a write that failed. A `not-runnable` refusal adds core's message naming the rule
- * the terms break, the one `alcove terms apply` prints for the same update. An
- * update a newer Alcove made says so and gives the update remedy.
+ * reason it was refused, or a write that failed. A `not-runnable` refusal adds
+ * the library's message naming the rule the terms break, the one `alcove terms
+ * apply` prints for the same update. An update a newer Alcove made says so and
+ * gives the update remedy.
  */
 export function termsUpdateNotAppliedText(error: unknown): string {
   if (error instanceof ManagedTermsUpdateNotAppliedError) {

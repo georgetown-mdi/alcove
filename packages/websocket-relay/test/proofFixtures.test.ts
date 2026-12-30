@@ -11,8 +11,8 @@ import type { WebSocketRelayProofFixture } from "@alcove/relay-protocol/testing/
 
 import type { RunningRelay } from "./harness.ts";
 
-// Core's refused relay proofs, each presented in a hello to a running relay:
-// the relay must close the socket with the code its refusal maps to
+// The library's refused relay proofs, each presented in a hello to a running
+// relay: the relay must close the socket with the code its refusal maps to
 // (docs/spec/WEBSOCKET_RELAY.md, Close codes), and forward nothing.
 
 const CLOSE_CODE_OF_REFUSAL: Record<WebSocketRelayProofRefusal, number> = {

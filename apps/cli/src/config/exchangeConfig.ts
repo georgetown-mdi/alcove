@@ -1,6 +1,6 @@
 import type { CheckWarning } from "@alcove/cli-contract";
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { parseUsableExchangeSpec } from "@alcove/exchange-file/unusableSettings";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
@@ -12,8 +12,8 @@ import type {
   ConnectionConfig,
   FileSyncOptions,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { markFailureCause } from "@alcove/failure-causes/failureCause";
 import { shownPath } from "@alcove/party-files/commandLine";
@@ -269,7 +269,7 @@ export function reportConnectionFlags(
       ...options,
       // This call runs before the channel is narrowed to sftp/filedrop below, so
       // connection.options is typed SharedOptions | FileSyncOptions; read
-      // connectionPerPoll through a FileSyncOptions cast (as the core webrtc
+      // connectionPerPoll through a FileSyncOptions cast (as the library's webrtc
       // refines do), which yields undefined on a SharedOptions block that cannot
       // hold it.
       connectionPerPoll:
@@ -415,8 +415,8 @@ function readExchangeConfig(
     // to the config union is refused here until runProtocol learns to run it
     // (CONTRIBUTING.md, Transport branching). The `never` binding is what makes
     // that a check rather than a hope: it compiles only while the list above
-    // covers every channel the union contains, so adding one to core without
-    // adding it here fails the build rather than reaching an operator.
+    // covers every channel the union contains, so adding one to the library
+    // without adding it here fails the build rather than reaching an operator.
     const unsupported: never = connection;
     throw new UsageError(
       `the ${(unsupported as { channel: string }).channel} channel is not ` +

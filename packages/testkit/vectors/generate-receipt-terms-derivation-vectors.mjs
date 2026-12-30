@@ -6,7 +6,7 @@
 // partnership identifier, MAC key and MAC (docs/spec/EXCHANGE_FILE.md, "Terms
 // update").
 //
-// It imports nothing from packages/core and reuses no Alcove helper: every
+// It imports nothing from the library and reuses no Alcove helper: every
 // expected value is computed here from fixed input bytes with Node's
 // OpenSSL-backed `crypto` (hkdfSync, createHmac), a different code path from the
 // module under test, which uses WebCrypto. Each payload's canonical bytes are

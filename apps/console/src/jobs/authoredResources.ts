@@ -39,7 +39,7 @@ import type {
 } from "@alcove/console-job-api/sftpConnection";
 import type { AuthoredSignalingServer } from "./signalingServer";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { HandoffKeptCredential } from "@alcove/console-job-api/jobHandoff";
 import type { RefusedSftpServer } from "@alcove/console-job-api/jobCreateRefusal";
 import type { RendezvousLeg } from "./jobRendezvous";

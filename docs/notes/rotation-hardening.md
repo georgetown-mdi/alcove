@@ -83,7 +83,7 @@ The key establishment was then built to an approved scheme ([The build, 2026-10-
   SP 800-57 section 8.1.5.2.3 says keying material from a key agreement "shall not be used to protect and send information" until its assurances, key confirmation among them, have been obtained, and the responder, sending message 2, has not yet confirmed the initiator.
 - **`N_R` is sent after key confirmation, in terms message 2.**
   The responder holds key confirmation once message 3's tag verifies, so that is the first point at which it may send keying material under the session key.
-  It draws `N_R` only once it has read terms message 1 and agreed on the terms, and sends it wrapped, as one field of terms message 2, its reply in the terms exchange every run makes after the handshake (`exchangeTerms` in `packages/core/src/protocolSetup.ts`; [TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
+  It draws `N_R` only once it has read terms message 1 and agreed on the terms, and sends it wrapped, as one field of terms message 2, its reply in the terms exchange every run makes after the handshake (`exchangeTerms` in `packages/exchange/src/protocolSetup.ts`; [TERMS_EXCHANGE.md](../spec/TERMS_EXCHANGE.md#a-terms-change-at-the-terms-exchange)).
   The initiator already waits for that message before it sends terms message 3, so the design adds no message and no round trip.
   Terms message 2 is a frame the AEAD layer opens, under the responder-to-initiator key and its sequence number, so a frame replayed from another run, reflected, or reordered fails there ([CHANNEL_SECURITY.md](../spec/CHANNEL_SECURITY.md#associated-data-is-not-bound)).
 - **The field's rules.** On an authenticated run the field is required on a `proceed`: a `proceed` without a readable `N_R` ends the run on the initiator, as an omitted record count does.
@@ -254,7 +254,7 @@ By fact 4 the frame that drops it proves the responder stored the next secret, s
 It outlives its run only where the run ended between the initiator's store and the responder's first frame after terms message 3, or where its removal failed.
 The first is `proceed`'s transit, the responder's rotation write, and one frame back.
 That is exactly the window a one-sided rotation comes from.
-That a completed run in each exchange mode sends such a frame is tested in both PSI roles (`packages/core/test/initiatorDropsPreviousSecret.test.ts`).
+That a completed run in each exchange mode sends such a frame is tested in both PSI roles (`packages/exchange/test/initiatorDropsPreviousSecret.test.ts`).
 The cost is one more durable write per run on the initiator: an atomic key-file write on the command line, and in the browser a strict-durability record write of its own ([MANAGED_EXCHANGE_CUSTODY.md](../spec/MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering)).
 
 Why the rules are these:
@@ -501,8 +501,8 @@ The export artifact and the command-line export include the history, so a moved 
 
 ## Where each part is specified
 
-The build came in three core stages and two application items.
-Core stage 1 amended this note, core stage 2 built the independent next secret, and core stage 3 built the previous secret and the history.
+The build came in three library stages and two application items.
+Library stage 1 amended this note, library stage 2 built the independent next secret, and library stage 3 built the previous secret and the history.
 
 - **The handshake's fields, tags, labels and vectors**, and the acceptor's two rendezvous ids: [KEY_EXCHANGE.md](../spec/KEY_EXCHANGE.md).
 - **The two values, the next secret, the store order, `expires`, the previous secret and the history**: [SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md).
@@ -550,7 +550,7 @@ Questions 1 to 4, 7 and 8 are decided; questions 5 and 6 each carry a recommenda
    - (c) Recast key establishment as an approved scheme, which [key-establishment-fips-boundary.md](key-establishment-fips-boundary.md#the-decision) weighed and set aside, and the research above looked at again.
 4. **Whether a predictable initiator may expose the next secret.**
    With the next secret derived from the key-agreement output and the initiator's value alone, an outsider who can predict the initiator's randomness computes every next secret, which the shipped derivation does not allow.
-   Decided: (c), on the maintainer's ruling, "OK, do option 3 then.", with `N_R` placed in terms message 2 rather than a frame of its own by a later ruling of the maintainer; built in core stage 2, and [The construction](#the-construction) and [What it does to the one-sided rotation](#what-it-does-to-the-one-sided-rotation) are written for it.
+   Decided: (c), on the maintainer's ruling, "OK, do option 3 then.", with `N_R` placed in terms message 2 rather than a frame of its own by a later ruling of the maintainer; built in library stage 2, and [The construction](#the-construction) and [What it does to the one-sided rotation](#what-it-does-to-the-one-sided-rotation) are written for it.
    - (a) Accept it and state it.
    - (b) A responder value `N_R` in key-exchange message 2, wrapped under the session key, with the next secret derived over both values, the Noise pattern. A one-sided randomness failure then stays harmless, but the responder sends keying material under a key it has not yet confirmed, against the literal reading of SP 800-57 section 8.1.5.2.3 the construction relies on.
    - (c) `N_R` sent after key confirmation, in terms message 2, with the next secret derived over both parties' values. This is both compliant and robust, and changes when each side stores the next secret, so the one-sided heal is re-derived for it.
@@ -563,7 +563,7 @@ Questions 1 to 4, 7 and 8 are decided; questions 5 and 6 each carry a recommenda
    Option (a) is what was built ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md), The two values).
    Either way the probe's draw leg does not show which generator produced the bytes, so no document says the values come from the module ([CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-aes-kw-row-behind-the-rotations-wrap)).
 6. **Whether the security review runs per stage or once.**
-   - (a) Per stage: core stages 2 and 3 each have a required review, stage 2's naming the terms exchange in its scope, since part of its change is there, and stage 3's reading the combined handshake. Recommended, for the maintainer to ratify: each stage changes the handshake and is a pull request of its own, so each review reads a diff of reviewable size, and stage 3's keeps the whole handshake in view.
+   - (a) Per stage: library stages 2 and 3 each have a required review, stage 2's naming the terms exchange in its scope, since part of its change is there, and stage 3's reading the combined handshake. Recommended, for the maintainer to ratify: each stage changes the handshake and is a pull request of its own, so each review reads a diff of reviewable size, and stage 3's keeps the whole handshake in view.
    - (b) Once, over the two stages stacked, as one protocol review of the wraps, the responder value, the next secret, the second tag, the proofs and the notice.
 7. **When each side stores the next secret, with `N_R` in terms message 2.**
    Decided: (b), on the maintainer's ruling once the trade-offs below were set out: "OK, all of those seem fine to me. Let's proceed using it."

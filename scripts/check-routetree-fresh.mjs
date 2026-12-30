@@ -53,7 +53,7 @@ const COMPUTED_PATH_IMPORTS = [
   "apps/web/test/liveWebrtc/legCommands.ts",
 ];
 
-// The packages whose sources those modules import, besides core's closure.
+// The packages whose sources those modules import, besides the closures below.
 const SOURCE_PACKAGES = [
   "peerjs-broker",
   "sftp-relay",
@@ -81,9 +81,12 @@ export const routeTreeInputs = async (root) => {
         "apps/web/src/routes",
         ...SOURCE_PACKAGES.map((name) => `packages/${name}/src`),
       ]),
-      ...["packages/core", "packages/relay", "packages/webrtc"].flatMap(
-        packageSourceInputs,
-      ),
+      ...[
+        "packages/consent",
+        "packages/exchange",
+        "packages/relay",
+        "packages/webrtc",
+      ].flatMap(packageSourceInputs),
       ...workspaceFiles(root, "package.json"),
       ...workspaceFiles(root, "tsconfig*.json"),
     ],

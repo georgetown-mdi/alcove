@@ -2,7 +2,7 @@
 
 import { beforeAll, expect, inject, test } from "vitest";
 
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import { AEAD_ENVELOPE_VERSION } from "@alcove/session/encryptedMessageConnection";

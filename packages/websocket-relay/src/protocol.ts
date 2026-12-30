@@ -167,7 +167,7 @@ export const RELAY_IDLE_TIMEOUT_MS = 8_739_400;
 export const RELAY_LONE_PAIRING_TIMEOUT_MS = 600_000;
 
 /**
- * The longest lifetime, in seconds, a client gives a proof: core's
+ * The longest lifetime, in seconds, a client gives a proof: the library's
  * `WEBSOCKET_RELAY_PROOF_MAX_TTL_SECONDS`.
  */
 export const RELAY_PROOF_MAX_LIFETIME_SECONDS = 300;
@@ -178,7 +178,10 @@ export const RELAY_PROOF_MAX_LIFETIME_SECONDS = 300;
  */
 export const RELAY_PROOF_EXPIRY_SLACK_SECONDS = 5;
 
-/** The close codes the relay sends: core's table, which both clients read. */
+/**
+ * The close codes the relay sends: the library's table, which both clients
+ * read.
+ */
 export const RelayCloseCode = WebSocketRelayCloseCode;
 
 /** The text frame the relay sends both parties once both hellos verified. */
@@ -234,8 +237,8 @@ function hexBytes(hex: string): Uint8Array<ArrayBuffer> {
 
 /**
  * Read a text frame a party sent: a hello or a start. The frame is parsed
- * through core's bounded JSON parse and held to exactly the keys its type
- * names.
+ * through the library's bounded JSON parse and held to exactly the keys its
+ * type names.
  *
  * @throws {RelayFrameError} for anything else, including a hello whose proof
  *   does not parse.

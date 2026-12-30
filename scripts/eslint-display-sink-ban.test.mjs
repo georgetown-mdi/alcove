@@ -52,7 +52,7 @@ async function banHits(filePath, source) {
   );
 }
 
-const CORE_FILE = resolve(repoRoot, "packages/core/src/banFixture.ts");
+const LIBRARY_FILE = resolve(repoRoot, "packages/exchange/src/banFixture.ts");
 const CLI_FILE = resolve(repoRoot, "apps/cli/src/banFixture.ts");
 const BROKER_FILE = resolve(
   repoRoot,
@@ -68,7 +68,7 @@ const LINTER_WARM_UP_TIMEOUT_MS = 30_000;
 
 // Reserved for the canary: a guarded path that exists on disk, parses, and is
 // linted by nothing else here.
-const CORE_FILE_FIRST_PARSE = resolve(repoRoot, "packages/csv/src/file.ts");
+const LIBRARY_FILE_FIRST_PARSE = resolve(repoRoot, "packages/csv/src/file.ts");
 
 // Each entry is a statement body appended to a preamble that declares the
 // bindings it uses, so a case looks like the line a contributor would write.
@@ -178,29 +178,29 @@ const PROMPT_SINK_ALLOWED = [
 
 describe("the display-sink raw-error ban", () => {
   beforeAll(async () => {
-    await banHits(CORE_FILE, fixture("record(err.message);"));
+    await banHits(LIBRARY_FILE, fixture("record(err.message);"));
   }, LINTER_WARM_UP_TIMEOUT_MS);
 
   it("lints the text it is handed, not the file on disk", async () => {
     expect(
-      existsSync(CORE_FILE_FIRST_PARSE),
-      `${CORE_FILE_FIRST_PARSE} no longer exists`,
+      existsSync(LIBRARY_FILE_FIRST_PARSE),
+      `${LIBRARY_FILE_FIRST_PARSE} no longer exists`,
     ).toBe(true);
     const [result] = await eslint.lintText("this is not typescript !!! (((\n", {
-      filePath: CORE_FILE_FIRST_PARSE,
+      filePath: LIBRARY_FILE_FIRST_PARSE,
     });
     expect(
       result.messages.map((message) => message.message).join("; "),
-      `${CORE_FILE_FIRST_PARSE}: the source on disk was linted instead, so a case asserting zero problems proves nothing about the text it handed in`,
+      `${LIBRARY_FILE_FIRST_PARSE}: the source on disk was linted instead, so a case asserting zero problems proves nothing about the text it handed in`,
     ).toMatch(/Parsing error/);
   });
 
   it("lints every path here with no TypeScript program behind it", async () => {
     for (const filePath of [
-      CORE_FILE,
+      LIBRARY_FILE,
       CLI_FILE,
       BROKER_FILE,
-      CORE_FILE_FIRST_PARSE,
+      LIBRARY_FILE_FIRST_PARSE,
     ]) {
       const config = await eslint.calculateConfigForFile(filePath);
       const parserOptions = config.languageOptions?.parserOptions ?? {};
@@ -219,13 +219,13 @@ describe("the display-sink raw-error ban", () => {
 
   for (const [label, body] of BANNED) {
     it(`rejects ${label}`, async () => {
-      expect(await banHits(CORE_FILE, fixture(body))).not.toHaveLength(0);
+      expect(await banHits(LIBRARY_FILE, fixture(body))).not.toHaveLength(0);
     });
   }
 
   for (const [label, body] of ALLOWED) {
     it(`accepts ${label}`, async () => {
-      expect(await banHits(CORE_FILE, fixture(body))).toHaveLength(0);
+      expect(await banHits(LIBRARY_FILE, fixture(body))).toHaveLength(0);
     });
   }
 
@@ -235,7 +235,7 @@ describe("the display-sink raw-error ban", () => {
     ["apps/cli/src", CLI_FILE],
     ["packages/peerjs-broker/src", BROKER_FILE],
   ]) {
-    it(`guards ${tree} as well as packages/core/src`, async () => {
+    it(`guards ${tree} as well as packages/exchange/src`, async () => {
       expect(
         await banHits(filePath, fixture("log.warn(err.message);")),
       ).not.toHaveLength(0);

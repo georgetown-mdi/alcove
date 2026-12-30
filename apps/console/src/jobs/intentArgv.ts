@@ -46,8 +46,8 @@ export class ZeroSetupRemoteDirectoryError extends Error {
  * secret byte is ever on argv. Every value-bearing flag uses the `=value`
  * form so a value beginning with `-` cannot be misparsed by yargs as its
  * own flag. The primary credential (`password` or `private_key`) is picked
- * exactly as {@link composeSftpConfigDocument} lets core pick it -- at most
- * one -- with the optional passphrase (`@path`) and keyboard-interactive
+ * exactly as {@link composeSftpConfigDocument} lets the library pick it -- at
+ * most one -- with the optional passphrase (`@path`) and keyboard-interactive
  * toggle alongside.
  *
  * The `sftp://` URL is @alcove/connection-settings's `formatSftpUrl`: docs/spec/SERVER_JOB_SUBPROCESS.md.
@@ -125,7 +125,7 @@ export function zeroSetupFiledropArgv(
  * the zero-setup options schema in `@alcove/console-job-api/intentSchemas`).
  *
  * Only an enabled toggle is emitted: each boolean is `false` by default in
- * core, and a zero-setup run loads no configuration file for
+ * the library, and a zero-setup run loads no configuration file for
  * a flag to override, so an explicitly-off toggle and an unset one select
  * the same behaviour. `peerId` rides a single `--peer-id=<value>` token and
  * reaches this point only through {@link isAdmissiblePeerId}, so it is a

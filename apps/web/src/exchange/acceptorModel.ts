@@ -1,9 +1,9 @@
 import { BIDI_CONTROL_PATTERN } from "@alcove/untrusted-text/nameControls";
 import { TEXT_CONTROL_CHAR_PATTERN } from "@alcove/linkage-terms/linkageTermsSchema";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
-import { displayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { displayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import { holdsPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
 import { commitAcceptance } from "@psi/acceptConsent";
 
@@ -31,7 +31,7 @@ import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMoun
 import { PARTNER_NAMED_KEYS_INFO } from "./ledgerHeadingInfo";
 import { partnerResultOf } from "./trustFooter";
 
-import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
+import type { InvitationSummary } from "@alcove/consent/invitationSummary";
 import type { LedgerOutcome } from "@psi/ledger";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { PartnerResult } from "./trustFooter";
@@ -53,16 +53,16 @@ import type { RailFact, RailStepState } from "@psi/rail";
  * supplied".
  *
  * The send rows state what actually leaves this browser, which is governed by the
- * acceptor's OWN metadata ({@link disclosedColumnNames}, the set core's
+ * acceptor's OWN metadata ({@link disclosedColumnNames}, the set @alcove/exchange's
  * `preparePayload` transmits), never by the inviter's authored request. The
  * inviter's `payload.receive` mirrors only to a data-dictionary CLAIM on the
- * acceptor's `payload.send`, which core holds equal to the disclosed set (or the
- * run aborts) -- so the disclosed metadata is the one accurate source whenever
- * the inviter receives matched results; otherwise nothing is sent, whatever the
- * metadata holds. Before a file exists there is no metadata, so the send rows
- * use the invitation's forward-reference wording (the exact set is confirmed
- * after choosing a file), matching {@link InvitationTerms}, unless the invitation
- * requests no column at all. Partner-controlled strings
+ * acceptor's `payload.send`, which the library holds equal to the disclosed set
+ * (or the run aborts) -- so the disclosed metadata is the one accurate source
+ * whenever the inviter receives matched results; otherwise nothing is sent,
+ * whatever the metadata holds. Before a file exists there is no metadata, so
+ * the send rows use the invitation's forward-reference wording (the exact set
+ * is confirmed after choosing a file), matching {@link InvitationTerms}, unless
+ * the invitation requests no column at all. Partner-controlled strings
  * reach the ledger through {@link summarizeInvitation}, the one sanitizing
  * boundary; the acceptor's own column names take the isolation the
  * confirm-columns screen shows them with ({@link isolatedColumnName}) rather than
@@ -197,14 +197,15 @@ function inviterReceivesMatchedResults(summary: InvitationSummary): boolean {
 
 /** The acceptor's outbound send row, keyed to the ledger's tense. `disclosure` is
  * the acceptor's OWN live disclosed column names ({@link disclosedColumnNames}
- * over its metadata) once a file exists -- the exact set core transmits -- each
- * isolated rather than escaped by {@link isolatedColumnName}: this row names the
- * same set the confirm-columns step's panel does, beside it on the one screen
- * where the operator decides what leaves the machine. Undefined before a file is
- * chosen (no metadata yet), where a run that sends columns holds the
- * invitation's forward-reference rather than a claim it cannot yet make. An
- * invitation declaring an empty `payload.receive` needs no file to state its
- * send: core refuses any column the acceptor states against it. */
+ * over its metadata) once a file exists -- the exact set the library transmits
+ * -- each isolated rather than escaped by {@link isolatedColumnName}: this row
+ * names the same set the confirm-columns step's panel does, beside it on the
+ * one screen where the operator decides what leaves the machine. Undefined
+ * before a file is chosen (no metadata yet), where a run that sends columns
+ * holds the invitation's forward-reference rather than a claim it cannot yet
+ * make. An invitation declaring an empty `payload.receive` needs no file to
+ * state its send: the library refuses any column the acceptor states against
+ * it. */
 function acceptorSendRow(
   label: string,
   summary: InvitationSummary,
@@ -277,10 +278,11 @@ function acceptorReceiveRow(
  * {@link summarizeInvitation}), and the "You will send" row from the acceptor's OWN
  * metadata once a file exists. `metadata` is the acceptor's live column metadata from
  * the confirm-columns step onward; its disclosed set ({@link disclosedColumnNames}) is
- * exactly what core transmits, so the ledger cannot overclaim. Undefined on the
- * review/consent steps (no file yet), where the send row forward-references the
- * confirm-columns step unless the invitation requests no column. The proposal's non-send rows are read-only here, so they never
- * hold a spine-step reference.
+ * exactly what the library transmits, so the ledger cannot overclaim. Undefined
+ * on the review/consent steps (no file yet), where the send row
+ * forward-references the confirm-columns step unless the invitation requests no
+ * column. The proposal's non-send rows are read-only here, so they never hold a
+ * spine-step reference.
  */
 export function acceptorLedgerRows(
   terms: AcceptedInvitationTerms,
@@ -377,9 +379,9 @@ export function acceptorDoneLedgerTag(invitingParty: string): string {
  * partner string is sanitized by {@link summarizeInvitation}.
  *
  * `metadata` is the LAUNCHED metadata -- the frozen pair that actually ran -- so the
- * "You sent" row names the exact disclosed set ({@link disclosedColumnNames}) core
- * transmitted, isolated per name. A settled ledger always has a launched pair, so
- * unlike {@link acceptorLedgerRows} it is required here.
+ * "You sent" row names the exact disclosed set ({@link disclosedColumnNames})
+ * the library transmitted, isolated per name. A settled ledger always has a
+ * launched pair, so unlike {@link acceptorLedgerRows} it is required here.
  */
 export function acceptorDoneLedgerRows(
   terms: AcceptedInvitationTerms,
@@ -431,25 +433,25 @@ export function acceptorConsentReady(input: {
 
 /**
  * What the consent step's name field says about a name the acceptance cannot
- * adopt: the field's own wording for the rule core holds the value to.
+ * adopt: the field's own wording for the rule the library holds the value to.
  */
 export const ACCEPTOR_NAME_CONTROL_CHAR_PROBLEM =
   "Your name cannot contain control characters (a line break or a tab, for instance)";
 
 /**
- * The same, for the second class core holds the value to: the nine Unicode
- * text-direction formatting characters. Its own wording, since the two rules
- * refuse different characters and an operator fixing one is not told about the
- * other.
+ * The same, for the second class the library holds the value to: the nine
+ * Unicode text-direction formatting characters. Its own wording, since the two
+ * rules refuse different characters and an operator fixing one is not told
+ * about the other.
  */
 export const ACCEPTOR_NAME_TEXT_DIRECTION_PROBLEM =
   "Your name cannot contain text-direction characters (a right-to-left override, for instance)";
 
 /**
- * The same, for the third class core holds the value to: private key material
- * ({@link holdsPrivateKeyMaterial}). Its own wording, for the reason the other
- * two have theirs -- and because the message must not echo any part of the
- * pasted value, naming the shape refused rather than quoting it back.
+ * The same, for the third class the library holds the value to: private key
+ * material ({@link holdsPrivateKeyMaterial}). Its own wording, for the reason
+ * the other two have theirs -- and because the message must not echo any part
+ * of the pasted value, naming the shape refused rather than quoting it back.
  */
 export const ACCEPTOR_NAME_PRIVATE_KEY_PROBLEM =
   "Your name cannot contain a private key (a PEM key block, for instance)";
@@ -463,8 +465,8 @@ export const ACCEPTOR_NAME_PRIVATE_KEY_PROBLEM =
  * launch fail as an exchange the surface would attribute to the invitation or the
  * file.
  *
- * Read on the TRIMMED name, which is what the gate commits and what core sees. An
- * empty name is not reported here: that is the consent gate's own
+ * Read on the TRIMMED name, which is what the gate commits and what the library
+ * sees. An empty name is not reported here: that is the consent gate's own
  * refusal, raised at submit rather than at an operator who has not finished
  * typing.
  */

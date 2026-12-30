@@ -15,7 +15,7 @@ import {
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 const OWN_TURN = "turns:relay.example.org:443?transport=tcp";
 

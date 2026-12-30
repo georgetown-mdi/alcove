@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 
 import { describe, expect, test } from "vitest";
 
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
 import {
   INVITATION_FILE_ARGUMENT,
@@ -336,7 +336,7 @@ describe("accept kit, sftp credential", () => {
   test("the account placeholder is the one the CLI refuses unreplaced", () => {
     // The CLI refuses any connection value starting with REPLACE_WITH_
     // (`configPlaceholderFields` in apps/cli/src/config.ts, whose unit test
-    // pins core's SSH username placeholder as caught).
+    // pins the library's SSH username placeholder as caught).
     expect(PLACEHOLDER_SSH_USERNAME.startsWith("REPLACE_WITH_")).toBe(true);
     expect(sheet(SFTP)).toContain(
       `--server-username ${PLACEHOLDER_SSH_USERNAME} `,

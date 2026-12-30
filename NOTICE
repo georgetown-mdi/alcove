@@ -262,7 +262,7 @@ https://github.com/microsoft/dev-tunnels-ssh.git.
 ---
 
 The command line application's build copies no other npm package: it keeps the
-rest of its own npm dependencies and core's external
+rest of its own npm dependencies and the library's external
 (apps/cli/rollup.config.mjs). The container images load them at runtime from
 /app/node_modules, each package there with the license file it ships, and carry
 this file and the OS-package lists below in /app/.

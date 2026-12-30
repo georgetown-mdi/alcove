@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { loadCSVFile } from "@alcove/csv/file";
-import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
+import { termsAsTheRunStatedThem } from "@alcove/exchange/payloadExchange";
 import { OWN_IDENTITY_UNMATCHED_SENTENCE } from "@alcove/records/receiptVerdictText";
 import {
   MAX_AGREED_TERMS_FILE_BYTES,
@@ -692,9 +692,9 @@ const ANCHORED_CERTIFICATE_WORD: Record<AnchoredCertificateStatus, string> = {
 };
 
 // What an unanchored certificate says, one clause per finding the verdict
-// states. Which of them a run supports is core's decision: a check that did
-// not run, or one that ran and matched this very certificate, is not narrated
-// here as a check this certificate failed.
+// states. Which of them a run supports is the library's decision: a check that
+// did not run, or one that ran and matched this very certificate, is not
+// narrated here as a check this certificate failed.
 const UNANCHORED_CLAUSE_WORD: Record<UnanchoredCertificateClause, string> = {
   "no-pinned-value-matches": "no fingerprint you supplied matches it",
   "not-your-own-certificate": "it is not your own certificate",

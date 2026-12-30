@@ -92,8 +92,8 @@ jobs:
       # This scope diverges from the push filter in pages_deploy.yaml on test
       # sources: it uses the broad apps/web/** and packages/** globs so a
       # test-only PR (deleting or weakening assertions, or changing vitest
-      # config) still runs the full suite, including the core tests on the
-      # `core` and `core corpus` legs, while the deploy filter omits the
+      # config) still runs the full suite, including the library tests on the
+      # `exchange package`, `library packages` and `library corpus` legs, while the deploy filter omits the
       # test/** trees. The two lists cannot be one because of that difference.
       #
       # packages/** is one glob so that a new library package is in scope
@@ -277,18 +277,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The core unit suite runs on this gate because the deployed site
-          # bundles @alcove/core.
-          - suite: core
-            command: npm run test:unit -w packages/core
-          # Every library package but core (scripts/test-libraries.mjs).
+          # The library's unit suites run on this gate because the deployed
+          # site bundles it. packages/exchange, whose tests drive whole
+          # exchanges, is a leg of its own beside every other library package
+          # (scripts/test-libraries.mjs).
+          - suite: exchange package
+            command: npm run test:unit -w packages/exchange
           - suite: library packages
             command: npm run test:libraries
-          # Core's slow, exhaustive sweeps, which the unit project leaves out
-          # (packages/core/vitest.config.ts): a leg of their own, so neither
-          # waits on the other.
-          - suite: core corpus
-            command: npm run test:corpus -w packages/core
+          # The library's slow, exhaustive sweeps, which the unit projects of
+          # packages/psi and packages/exchange leave out: a leg of their own, so
+          # neither waits on the other.
+          - suite: library corpus
+            command: npm run test:corpus -w packages/psi -w packages/exchange
           # Web unit tests run in the node environment -- no dev server, browser,
           # or Docker (the integration and browser projects are the ones that
           # stand up a server). Some read the hosted build's output and fail in

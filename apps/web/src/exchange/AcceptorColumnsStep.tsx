@@ -21,8 +21,8 @@ import {
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
-import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/declaredNameBound";
+import { OUTBOUND_SEND_NO_PAYLOAD_SENTENCE } from "@alcove/consent/consentFacts";
 
 import {
   AFTER_OTHER_LINES_MS,
@@ -269,8 +269,8 @@ export function AcceptorColumnsStep({
   // The acceptor's partner IS the inviting party, so the fact is the
   // invitation's own `expectsOutput` -- the mirrored acceptor-side field would
   // name this party's own receipt instead. The consent screen's outbound block
-  // resolves the same fact for the same viewer, with the same sentence core
-  // provides.
+  // resolves the same fact for the same viewer, with the same sentence the
+  // library provides.
   const partnerReceivesResult = linkageTerms.output.expectsOutput;
   const declarationConflict = acceptorPayloadDeclarationConflict(
     linkageTerms,

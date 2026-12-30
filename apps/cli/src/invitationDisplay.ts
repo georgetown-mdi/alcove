@@ -15,17 +15,17 @@ import {
   ONE_FIELD_KEY_COPY,
   PROPOSED_NOT_APPLIED_NOTES,
   UNRECOGNIZED_TRANSFORM_NOTE,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
+} from "@alcove/consent/declaredNameBound";
 import {
   LEGAL_AGREEMENT_FIELD_NOT_STATED,
   matchedFieldEntry,
   matchedFieldsWithColumns,
   summarizeInvitation,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
@@ -42,7 +42,7 @@ import {
 } from "./allowedRelays";
 import { linkageStrategyNote } from "./linkageStrategyNote";
 import { partnerCommandBlock } from "./partnerCommandLines";
-import type { EndpointDirectories } from "@alcove/core/config/invitationFileHandling";
+import type { EndpointDirectories } from "@alcove/exchange-file/invitationFileHandling";
 import { logFileSeparateFromStderr } from "./util/logging";
 import { writePromptLine } from "./util/prompt";
 
@@ -53,11 +53,11 @@ import type {
   KeptSettingDifference,
 } from "./keptConfigurationTake";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { ConsentFactId } from "@alcove/core/consent/consentFacts";
+import type { ConsentFactId } from "@alcove/consent/consentFacts";
 import type {
   InvitationKeySummary,
   InvitationSummary,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -568,7 +568,7 @@ function logDeclaredPayload(
  * candidates.
  *
  * Then what those several values group once both parties declare a
- * duplicate matching. Read from core's verdict over
+ * duplicate matching. Read from the library's verdict over
  * every producer of a candidate set, so a swapped key order and a fuzzy
  * comparison state it where the split half alone is silent.
  */
@@ -1039,7 +1039,7 @@ export function displayInvitation(params: {
   // and is sent no count-report frame (docs/spec/PSI_C.md, PSI-C), so
   // it learns no membership of its own records.
   //
-  // Under `psi`, WHICH of the two sentences prints follows core's
+  // Under `psi`, WHICH of the two sentences prints follows the library's
   // resolution of the run (`inviterTableWithheld`), never a reading of the
   // strategy and the payload declaration made here: the single-pass
   // combination the exchange closes leaves the partner's process no
@@ -1084,8 +1084,8 @@ export function displayInvitation(params: {
     // The sole-receiver statement covers the withholding this client
     // makes; what the exchange itself does with the grouping is the
     // separate fact beside it, read from the shared table with its own
-    // basis. WHICH of the two prints follows core's resolution of the run
-    // (`acceptorTableWithheld`), never a reading of the strategy and the
+    // basis. WHICH of the two prints follows the library's resolution of the
+    // run (`acceptorTableWithheld`), never a reading of the strategy and the
     // payload request made here. Printed only in that shape: where the
     // inviter shares the result, this party already sees the grouping
     // directly.

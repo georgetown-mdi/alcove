@@ -15,12 +15,12 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
+import { stressMemory } from "@alcove/testkit/stressMemory";
 
 import { openWebSocketRelayMessageConnection } from "../../src/connection/webrtc/websocketRelayConnection";
 import { startWebSocketRelayProcess } from "../signaling/websocketRelayProcess";
 
 import { GB, hostDescription } from "./completionRun";
-import { stressMemory } from "./stressMemory";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";

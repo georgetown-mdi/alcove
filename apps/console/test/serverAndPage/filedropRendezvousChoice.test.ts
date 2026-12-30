@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
 import {
   JOB_RENDEZVOUS_DIR_ENV,
@@ -22,7 +22,7 @@ import {
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 import { resolveJobRendezvousFolderName } from "@jobs/jobRendezvous";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 
 /** A schema-valid token to hang a minted endpoint off, so the endpoint is checked
@@ -76,12 +76,13 @@ describe("the invitation endpoint a console filedrop mints", () => {
     });
   });
 
-  test("the minted pair survives core's own endpoint refines", async () => {
+  test("the minted pair survives the library's own endpoint refines", async () => {
     // The endpoint the console composes has to decode on the partner's side, and
-    // core refuses a filedrop endpoint whose halves resolve alike -- so this is
-    // the check that the console's two locators reach a real mint distinct, rather
-    // than a restatement of the rule. Minted with the retain declaration core
-    // requires beside a split pair, as a console mint of this rendezvous holds.
+    // the library refuses a filedrop endpoint whose halves resolve alike -- so
+    // this is the check that the console's two locators reach a real mint
+    // distinct, rather than a restatement of the rule. Minted with the retain
+    // declaration the library requires beside a split pair, as a console mint
+    // of this rendezvous holds.
     const decoded = await decodeInvitation(
       await encodeInvitation({
         ...BASE_TOKEN,
@@ -96,7 +97,7 @@ describe("the invitation endpoint a console filedrop mints", () => {
     });
   });
 
-  test("core refuses a mint whose two locators resolve alike", async () => {
+  test("the library refuses a mint whose two locators resolve alike", async () => {
     // The refusal the boot-time name check exists to keep an operator from
     // meeting here, where it names nothing they can act on. Matched on the
     // distinctness message and minted with the retain declaration, so the split

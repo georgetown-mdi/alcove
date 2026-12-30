@@ -140,7 +140,7 @@ import type { ManagedReinviteFailureAlert } from "@recurring/managedRunRecoveryM
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { ParkedResultsRead } from "@psi/parkedResultsStore";
 import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The managed exchange detail sections, rendered: the read-only configuration with
 // its re-invite affordance (never an edit control over the terms), the editable

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { assembleExchangeSpec } from "@alcove/core/config/exchangeFile";
+import { assembleExchangeSpec } from "@alcove/exchange-file/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -46,7 +46,7 @@ import type {
   ManagedExportDeps,
   ManagedFolderBackupDeps,
 } from "@psi/managed/managedExchangeExport";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { HandlePermissionQuery } from "@psi/managed/managedInputHandle";
 import type { ManagedBackupMarkOutcome } from "@psi/managed/managedExchangeStore";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";

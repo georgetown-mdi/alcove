@@ -8,9 +8,9 @@ import YAML from "yaml";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { shellWord } from "@alcove/party-files/commandLine";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { resolveExchangeInputs } from "@alcove/core/exchange";
-import type { ExchangeDataSpec } from "@alcove/core/exchange";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { resolveExchangeInputs } from "@alcove/exchange/exchange";
+import type { ExchangeDataSpec } from "@alcove/exchange/exchange";
 
 import { buildTemplateData } from "../../src/commands/init";
 import { renderConfigTemplate } from "../../src/configTemplate";

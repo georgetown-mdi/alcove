@@ -11,7 +11,7 @@ import {
   PARTNER_SIGNS,
   existingSigningKeyAdvice,
   partnerSignsWhereYouDoNot,
-} from "@alcove/core/consent/partnerSigns";
+} from "@alcove/consent/partnerSigns";
 import {
   RECEIPTS_DEFAULT,
   WORKING_FOLDER_KEY_PLACE,

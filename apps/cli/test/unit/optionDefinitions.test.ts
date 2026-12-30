@@ -153,7 +153,7 @@ test("hostKeyFingerprintFlag: a malformed fingerprint is a UsageError naming the
 });
 
 test("hostKeyFingerprintFlag: a base64url signing-fingerprint-shaped value is rejected", () => {
-  // The same confusable shape core's schema names specially (a signing
+  // The same confusable shape the library's schema names specially (a signing
   // partner_fingerprint pasted in by mistake) must still be rejected here --
   // the CLI parser need not replicate the specific "looks like a signing
   // fingerprint" message, only refuse to let it through.

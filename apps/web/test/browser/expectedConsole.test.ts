@@ -29,7 +29,7 @@ describe("expectConsole", () => {
     expect(warn).toHaveBeenCalledOnce();
   });
 
-  test("reaches a core logger's line, rendered without its prefix", () => {
+  test("reaches a library logger's line, rendered without its prefix", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expectConsole("warn", 'rejected 1 file(s): ["file-invalid-type"]');
 

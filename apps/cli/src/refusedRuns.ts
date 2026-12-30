@@ -9,7 +9,7 @@ import { refusedTermsRemedy } from "@alcove/failure-causes/checkProblem";
 import {
   adoptedTermsRefusals,
   everyRunRefusals,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import {
   messageWithOperatorText,
   operatorSuppliedText,
@@ -17,7 +17,7 @@ import {
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { ReviewedRefusedRuns } from "@alcove/cli-contract";
-import type { TermsDifferenceKind } from "@alcove/core/linkageTermsNegotiation";
+import type { TermsDifferenceKind } from "@alcove/exchange/linkageTermsNegotiation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { shownPath } from "@alcove/party-files/commandLine";
 
@@ -25,8 +25,8 @@ import type { ReconcileDiff } from "./config/reconcileDiffs";
 
 /** Why every exchange an acceptance sets up is refused as things stand. */
 export interface RefusedRuns {
-  /** Core's reasons against the invitation's own terms, which no setting of
-   * the accepting party's changes. */
+  /** The library's reasons against the invitation's own terms, which no setting
+   * of the accepting party's changes. */
   invitationReasons: string[];
   /** Each setting of the kept configuration to change to the value the
    * invitation requires. */
@@ -35,7 +35,9 @@ export interface RefusedRuns {
   refusal: Error;
 }
 
-/** The sentence saying every exchange is refused, with core's `reasons`. */
+/**
+ * The sentence saying every exchange is refused, with the library's `reasons`.
+ */
 export const everyExchangeRefused = (
   under: "this invitation" | "its terms" | "these terms",
   reasons: ReadonlyArray<string>,
@@ -43,10 +45,11 @@ export const everyExchangeRefused = (
   messageWithOperatorText`every exchange under ${under} would be refused: ${reasons.join("; ")}.`;
 
 /**
- * Why every run under the invitation's terms is refused: core's comparison
- * refuses them even against `requiredTerms`, this party's terms derived from
- * the partner's. `configPath` is the kept configuration, which no edit makes
- * runnable, where there is one. Undefined where a run could take the terms.
+ * Why every run under the invitation's terms is refused: the library's
+ * comparison refuses them even against `requiredTerms`, this party's terms
+ * derived from the partner's. `configPath` is the kept configuration, which no
+ * edit makes runnable, where there is one. Undefined where a run could take the
+ * terms.
  */
 export function invitationRefusedRuns(
   requiredTerms: LinkageTerms,
@@ -80,7 +83,7 @@ const SETTING_TO_CORRECT: Partial<Record<TermsDifferenceKind, string>> = {
 export interface OwnTermsRefusal {
   /** The setting it is corrected in. */
   setting: string;
-  /** Core's reason, raw. */
+  /** The library's reason, raw. */
   reason: string;
 }
 
@@ -112,7 +115,7 @@ export function ownTermsRemedy(
  * every run refuses. `notDone` says what did not happen, and `fromInvitation`
  * is {@link ownTermsRemedy}'s.
  *
- * @throws {UsageError} with core's reasons and the setting to correct.
+ * @throws {UsageError} with the library's reasons and the setting to correct.
  */
 export function refuseOwnTermsEveryRunRefuses(
   terms: LinkageTerms,

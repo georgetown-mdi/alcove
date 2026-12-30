@@ -1,6 +1,6 @@
 import type { Argv, Arguments } from "yargs";
 
-import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
+import { endpointFromConnection } from "@alcove/exchange-file/endpointProducer";
 import {
   MAX_RELAY_LOCATOR_URL_LENGTH,
   safeParseConnectionConfig,
@@ -10,29 +10,29 @@ import {
   relayUrlPortRefusal,
   generateSharedSecret,
 } from "@alcove/connection-settings/connection";
-import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
+import { CONNECTION_BLOCK_NOTICE } from "@alcove/exchange-file/connectionGuidance";
 import {
   MAX_FOLDER_NAME_LENGTH,
   isBareFolderName,
   lastPathSegment,
-} from "@alcove/core/config/folderName";
+} from "@alcove/exchange-file/folderName";
 import {
   INVITATION_ACCEPT_ROUTE_PATH,
   INVITATION_LIFETIME_SECONDS,
   MAX_INVITATION_LIFETIME_SECONDS,
   invitationExpires,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
-import { serverProvisionOf } from "@alcove/core/config/serverProvision";
+import { serverProvisionOf } from "@alcove/exchange-file/serverProvision";
 import { sftpRelayUrlRefusal } from "@alcove/connection-settings/sftpRelayUrl";
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import {
   assertInvitationTermsUsable,
   encodeUsableInvitation,
-} from "@alcove/core/config/unusableInvitation";
-import { assertTermsRunnable } from "@alcove/core/exchange";
-import { assertDisclosedNamesCarriable } from "@alcove/core/payloadExchange";
+} from "@alcove/exchange-file/unusableInvitation";
+import { assertTermsRunnable } from "@alcove/exchange/exchange";
+import { assertDisclosedNamesCarriable } from "@alcove/exchange/payloadExchange";
 import { computeCertificateFingerprint } from "@alcove/signing/signingIdentity";
 import { formatWaitDuration } from "@alcove/failure-causes/failureCause";
 import { isBareSignalingHost } from "@alcove/connection-settings/signalingServerAddress";
@@ -46,19 +46,19 @@ import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/invitation";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import type { SigningConfig } from "@alcove/signing/signing";
 import type {
   LinkageStrategy,
   LinkageTerms,
   Payload,
 } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 import {
   assertRunConfigWritesUnanchored,
@@ -321,8 +321,8 @@ function builderWithoutKeyStore(cmd: Argv): Argv {
 
 /**
  * Read `--sftp-relay` off parsed args: `undefined` when absent, a
- * {@link UsageError} naming the flag when repeated or refused by core's SFTP
- * relay url rule.
+ * {@link UsageError} naming the flag when repeated or refused by the library's
+ * SFTP relay url rule.
  *
  * @internal exported for testing
  */
@@ -2046,7 +2046,7 @@ function specWithPlaceholderConnection(
  * that run will use.
  *
  * Each figure is read from the constant the channel's own transport falls back
- * to: the file-sync pair from core's rendezvous budget, webrtc from the
+ * to: the file-sync pair from the library's rendezvous budget, webrtc from the
  * rendezvous budget `webRtcDialFrom` leaves unset. These values differ by
  * transport, so quoting one transport's number on another channel would
  * misreport the wait. A channel with no default named here gets the reference

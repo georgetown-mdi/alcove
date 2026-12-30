@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+import { PARTNER_SIGNS } from "@alcove/consent/partnerSigns";
 
 import {
   consoleHeldKeyNotice,

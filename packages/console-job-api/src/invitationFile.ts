@@ -6,7 +6,7 @@
  * "Reviewing a pasted invitation" and "An invitation the console holds".
  */
 
-import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core/config/invitation";
+import { MAX_RAW_INVITATION_LENGTH } from "@alcove/exchange-file/invitation";
 
 import { isAdmissibleInputName } from "./workInputName.ts";
 
@@ -19,8 +19,9 @@ import type {
 
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose.ts";
 
-/** The most bytes of an invitation file read: the bound core takes a pasted
- * invitation under before it strips the whitespace a hard wrap leaves. */
+/** The most bytes of an invitation file read: the bound the library takes a
+ * pasted invitation under before it strips the whitespace a hard wrap leaves.
+ */
 export const MAX_INVITATION_FILE_BYTES = MAX_RAW_INVITATION_LENGTH;
 
 /** The cap on the review line a review child prints, an arbitrary working
@@ -110,8 +111,8 @@ function onlyStringMember(body: unknown, name: string): string | undefined {
  * after its `#` or whose invitation is cut off or changed;
  * `different-links` for two different invitation links; `damaged-code` for a
  * bare code cut or changed in transit; `unreadable-code` for a bare code that
- * decodes to no invitation; `too-long` for text over core's length bound; or
- * `not-invitation` for any other text that is no invitation. */
+ * decodes to no invitation; `too-long` for text over the library's length
+ * bound; or `not-invitation` for any other text that is no invitation. */
 export type InvitationTextStatus =
   | "not-invitation"
   | "cut-off-link"

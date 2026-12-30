@@ -4,7 +4,7 @@ Showing, logging and parsing text that another party or an operator wrote: displ
 
 `src/testing/` holds the log capture several workspaces' tests use.
 
-The package ships TypeScript source with no build step of its own, imported one module at a time (`@alcove/untrusted-text/sanitizeForDisplay`). It never imports `@alcove/core`.
+The package ships TypeScript source with no build step of its own, imported one module at a time (`@alcove/untrusted-text/sanitizeForDisplay`).
 
 ## Tests
 

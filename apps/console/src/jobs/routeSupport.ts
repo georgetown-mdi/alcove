@@ -1,4 +1,4 @@
-import { MAX_RAW_INVITATION_LENGTH } from "@alcove/core/config/invitation";
+import { MAX_RAW_INVITATION_LENGTH } from "@alcove/exchange-file/invitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { readBoundedJsonBody } from "@alcove/untrusted-text/boundedJsonBody";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -303,7 +303,7 @@ export const MAX_INVITATION_FILE_BODY_BYTES = 4 * 1024;
 
 /**
  * The byte cap on a `POST /api/jobs/invitation/paste` body: a paste of
- * `MAX_RAW_INVITATION_LENGTH` code units, the longest text core reads an
+ * `MAX_RAW_INVITATION_LENGTH` code units, the longest text the library reads an
  * invitation from, at six JSON bytes a code unit, and 1 KiB for the object
  * around it.
  */
@@ -353,7 +353,7 @@ export const MAX_WORKING_FOLDER_BODY_BYTES =
 type JobRequestBodyResult = BoundedJsonBodyResult;
 
 /**
- * Read a request body as JSON under a hard byte cap, through core's
+ * Read a request body as JSON under a hard byte cap, through the library's
  * byte-capped body read ({@link readBoundedJsonBody}): streamed rather than
  * buffered, `Content-Length` never trusted, and parsed through
  * `parseBoundedJson`. Pure over its arguments, so a test can drive it with any

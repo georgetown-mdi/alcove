@@ -3,7 +3,7 @@ import { useId } from "react";
 import { Alert, Button, VisuallyHidden } from "@mantine/core";
 import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
 
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 
 import { dateTimeLabel, invitationUsable } from "@psi/formatting";
 import { mintedInvitation } from "@psi/invitation";

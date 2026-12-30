@@ -1,7 +1,7 @@
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { CSV_DELIMITER_DETECT } from "@alcove/csv/csvDelimiter";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -9,8 +9,8 @@ import { inferMetadata } from "@alcove/linkage-terms/metadata";
 
 import { acquireValidatedManagedInput } from "@psi/managed/managedInputHandle";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The stored field delimiter reaching the run-start re-read: a scheduled run has
 // nobody present to choose one, so the document's own value is what the read
@@ -84,7 +84,7 @@ describe("the delimiter a managed run re-reads its input by", () => {
     expect(parseCalls).toEqual([{ delimiter: CSV_DELIMITER_DETECT }]);
   });
 
-  test("a document storing no delimiter names none, which core's read takes as a comma", async () => {
+  test("a document storing no delimiter names none, which the library's read takes as a comma", async () => {
     await acquireValidatedManagedInput(storedDocument(), reselected);
     expect(parseCalls).toEqual([{}]);
   });

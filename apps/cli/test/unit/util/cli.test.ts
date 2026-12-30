@@ -469,21 +469,22 @@ test("parseOrExit: a non-UsageError propagates unchanged without exiting", () =>
 
 // --- exitCodeForError --------------------------------------------------------
 
-test("exitCodeForError: a core UsageError is EX_USAGE, a bare Error is not", () => {
+test("exitCodeForError: a library UsageError is EX_USAGE, a bare Error is not", () => {
   // What the error CLASS buys an operator at the command boundary, and why a
-  // refusal a configuration can fix is raised as a UsageError in core rather than
-  // a bare Error: the two land on different exit codes, and a script reads them.
+  // refusal a configuration can fix is raised as a UsageError in the library
+  // rather than a bare Error: the two land on different exit codes, and a
+  // script reads them.
   expect(exitCodeForError(new UsageError("bad terms"))).toBe(64);
   expect(exitCodeForError(new Error("bad terms"))).toBe(69);
 });
 
-test("exitCodeForError: a core InternalConsistencyError is EX_SOFTWARE", () => {
+test("exitCodeForError: a library InternalConsistencyError is EX_SOFTWARE", () => {
   // The class the single-pass send-time reply-cap safety check raises (that it
-  // is the class a triggered safety check actually throws is pinned in core's
-  // link.test.ts). Its exit code is neither of its neighbours: 64 would name an
-  // operator input the run has already found within budget, and 69 would invite a
-  // supervisor to retry a deterministic internal fault -- another whole exchange,
-  // ending at the same refusal.
+  // is the class a triggered safety check actually throws is pinned in the
+  // library's link.test.ts). Its exit code is neither of its neighbours: 64
+  // would name an operator input the run has already found within budget, and
+  // 69 would invite a supervisor to retry a deterministic internal fault --
+  // another whole exchange, ending at the same refusal.
   const backstop = new InternalConsistencyError(
     "single-pass built a reply of 10 byte(s), above the 8 byte(s) both parties " +
       "derive from their declared sizes",
@@ -495,9 +496,9 @@ test("exitCodeForError: a core InternalConsistencyError is EX_SOFTWARE", () => {
 test("exitCodeForError: a ConnectionError is classified by its kind", () => {
   // ConnectionError is the one class whose taxonomy is a field rather than a
   // subclass, so the boundary reads that field. The table is keyed by
-  // ConnectionErrorKind, exhaustive by construction: a kind added to core's
-  // union fails this file's typecheck until it is classified here, not only the
-  // kind that changed.
+  // ConnectionErrorKind, exhaustive by construction: a kind added to the
+  // library's union fails this file's typecheck until it is classified here,
+  // not only the kind that changed.
   const expected: Record<ConnectionErrorKind, number> = {
     transport: 69,
     security: 69,

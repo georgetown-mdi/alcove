@@ -59,8 +59,8 @@ import type { StandardizationFunctionGroup } from "@psi/standardizationAuthoring
  * per-party `StandardizationStep` (data cleaning) and the cross-party
  * `TransformStep` (a linkage-key element transform embedded in the token) are
  * exactly this shape and use the same function vocabulary, so one editor drives
- * both. Structurally identical to those core types, so a host holding either can
- * pass its array here and read the emitted array back without a cast.
+ * both. Structurally identical to those library types, so a host holding either
+ * can pass its array here and read the emitted array back without a cast.
  */
 export interface EditableStep {
   function: string;
@@ -128,7 +128,8 @@ function ParamInput({
           // A cleared input reports `""`; store it as an unset param
           // (undefined), not the empty string, so a required numeric param reads
           // as missing -- the inline error fires and launch is gated -- rather than
-          // a string that core coerces to a silent full-field exclusion at runtime.
+          // a string that the library coerces to a silent full-field exclusion
+          // at runtime.
           onChange={(next) => onChange(next === "" ? undefined : next)}
           allowDecimal={false}
         />
@@ -268,7 +269,7 @@ function StepRow({
             </Alert>
           )}
           {/* Neither input can be wrong on its own, so the pair is stated
-              here: each param validates alone, while core refuses the step
+              here: each param validates alone, while the library refuses the step
               declaring both where the document is decoded. */}
           {declaresBothNullIfValues(step) && (
             <Alert
@@ -403,7 +404,7 @@ export function StepListEditor({
    * split a value into several match candidates
    * ({@link EXPERT_FUNCTION_GROUPS_FAN_OUT_ONLY}) and such a step is editable,
    * while every other raw pattern stays read-only: the key-element editor's
-   * setting, since core accepts a fan-out step on a key element. */
+   * setting, since the library accepts a fan-out step on a key element. */
   offerFanOut?: boolean;
 }) {
   // A stable React key per step, tracked by object identity so a reorder follows

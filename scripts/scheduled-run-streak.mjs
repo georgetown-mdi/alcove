@@ -93,10 +93,15 @@ export const TIERED_WORKFLOWS = {
   "nightly_core_stress.yaml": {
     tiers: ["nightly", "weekly"],
     tierOf: (jobNames) => {
-      if (jobNames.includes("Core PSI stress (short files)")) return "nightly";
-      if (jobNames.some((name) => name.startsWith("Core PSI stress (")))
-        return "weekly";
-      return undefined;
+      // A scheduled run is of the workflow on main, whose copy names its jobs
+      // "Core PSI stress (...)" until staging is next promoted.
+      const tier = jobNames.flatMap(
+        (name) => /^(?:Core PSI stress|Stress) \((.+)\)$/.exec(name)?.[1] ?? [],
+      );
+      if (tier.length === 0) return undefined;
+      return tier.some((name) => name.startsWith("short files"))
+        ? "nightly"
+        : "weekly";
     },
   },
 };

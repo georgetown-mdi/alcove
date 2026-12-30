@@ -36,7 +36,7 @@ describe("parseSftpRelayUrl", () => {
     expect(parseSftpRelayUrl("   ")).toEqual({ ok: true });
   });
 
-  test("refuses a scheme other than wss, with core's message", () => {
+  test("refuses a scheme other than wss, with the library's message", () => {
     expect(parseSftpRelayUrl("ws://relay.agency.example/sftp")).toEqual({
       ok: false,
       message:

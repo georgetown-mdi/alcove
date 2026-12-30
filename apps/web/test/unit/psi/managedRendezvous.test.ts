@@ -29,10 +29,10 @@ import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { defaultRelayNotEnrolledNotice } from "@psi/transport/defaultRelayRefusal";
 
 import type { DataConnection } from "peerjs";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type Peer from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 import type {
   ManagedRendezvousFlows,

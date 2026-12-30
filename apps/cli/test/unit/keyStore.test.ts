@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { serializeKeyFile } from "@alcove/session/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { UsageError } from "@alcove/errors/errors";

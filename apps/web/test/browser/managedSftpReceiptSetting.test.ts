@@ -3,7 +3,7 @@
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 
 import {
@@ -43,7 +43,7 @@ import type {
   CliSftpPartyStart,
 } from "../devServer/sftpCliParty";
 import type { BrowserSigningIdentity } from "@psi/signingIdentityStore";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { RunOutputs } from "@psi/runOutputs";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";

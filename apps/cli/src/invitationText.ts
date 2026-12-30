@@ -4,14 +4,14 @@ import {
   isInvitationTranscriptionFault,
   MAX_RAW_INVITATION_LENGTH,
   readInvitationText,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { UsageError } from "@alcove/errors/errors";
 import type {
   InvitationTextRefusal,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
-/** What the CLI says for each text core's `readInvitationText` refuses. */
+/** What the CLI says for each text @alcove/exchange-file's `readInvitationText` refuses. */
 export const INVITATION_TEXT_REFUSAL_TEXT = {
   empty:
     "the invitation is empty; give the invitation link or code your partner sent",
@@ -31,7 +31,7 @@ export const INVITATION_TEXT_REFUSAL_TEXT = {
     "partner's newest message",
 } as const satisfies Record<InvitationTextRefusal, string>;
 
-/** A text core's `readInvitationText` refuses, named by {@link refusal}. */
+/** A text @alcove/exchange-file's `readInvitationText` refuses, named by {@link refusal}. */
 export class InvitationTextRefusedError extends UsageError {
   readonly refusal: InvitationTextRefusal;
   constructor(refusal: InvitationTextRefusal) {
@@ -67,7 +67,7 @@ export class LinkTranscriptionFaultError extends InvitationDecodeError {
 }
 
 /**
- * Decode the invitation core's `readInvitationText` finds in `text`, an
+ * Decode the invitation @alcove/exchange-file's `readInvitationText` finds in `text`, an
  * invitation argument or the text of an `@`-file, with `linkOrigin`, the
  * text of the link before its `/accept#`, where it was read from a link.
  *

@@ -6,8 +6,8 @@
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
-import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeFile";
+import { ExchangeSpecSchema } from "@alcove/exchange-file/exchangeSpec";
 
 import { OwnRelaySchema } from "../transport/ownRelaySetting";
 
@@ -35,10 +35,10 @@ import type {
   RelayRegistrar,
   SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /**
  * The SFTP connection a saved browser run is stored with: the server's host,
@@ -145,7 +145,7 @@ export interface ManagedExchangeFileComposition {
  *
  * @throws {ZodError} if the assembled spec fails validation (an out-of-range port,
  *   a malformed locator, a smuggled unknown key on the locator, an allowed
- *   relay not of core's entry form).
+ *   relay not of the library's entry form).
  */
 export function composeManagedExchangeFile(
   composition: ManagedExchangeFileComposition,

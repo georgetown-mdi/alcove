@@ -1,9 +1,10 @@
-name: Core Stress Tests
+name: Stress Tests
 
-# Scheduled runs of the core PSI stress tier -- packages/core's `stress`
-# vitest project (npm run test:stress -w packages/core). That tier is excluded
-# from `npm run test` and from every PR gate so the merge-time path stays fast;
-# the tests exercise the seclink fork's large-dataset path -- e.g.
+# Scheduled runs of the library's stress tier -- the `stress` vitest project of
+# each package that has one (npm run test:stress -w packages/psi, and the same
+# of packages/records, packages/standardization and packages/exchange). That
+# tier is excluded from `npm run test` and from every PR gate so the merge-time
+# path stays fast; the tests exercise the seclink fork's large-dataset path -- e.g.
 # Server#createSetupMessage past the ~125k spread-argument cliff that once threw
 # "Maximum call stack size exceeded" -- which is too heavy to run on every push.
 # A schedule is where that coverage belongs, catching a regression in the
@@ -11,12 +12,12 @@ name: Core Stress Tests
 #
 # Runs only on `schedule` and manual `workflow_dispatch` -- never on push or
 # pull_request -- so the PR gate is unaffected. Two tiers share this file:
-# nightly runs every file the `stress` project lists except the engine files
+# nightly runs every file the `stress` projects list except the engine files
 # named in WEEKLY_MINUTES in scripts/list-stress-jobs.mjs, which run weekly in
-# jobs of up to about four hours on a hosted runner. A stress file added under
-# test/stress/ joins the nightly tier without an edit. Each file runs in a job
-# of its own, except the short files named in GROUPED there, which share one,
-# and psiRoundWalls, which has a job for each PSI operation.
+# jobs of up to about four hours on a hosted runner. A stress file added under a
+# package's test/stress/ joins the nightly tier without an edit. Each file runs
+# in a job of its own, except the short files named in GROUPED there, which share
+# one job a package, and psiRoundWalls, which has a job for each PSI operation.
 
 on:
   schedule:
@@ -77,14 +78,13 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && 'staging' || github.ref }}
       - uses: ./.github/actions/setup
       # Vitest lists the files, so the jobs below run exactly what the `stress`
-      # project includes. Each job's limit is above the longest per-test limit
+      # projects include. Each job's limit is above the longest per-test limit
       # in its files, so a slow test fails on its own timeout instead of being
       # cut off; a new file whose test sets a longer one needs its own limit.
-      # A named file the project no longer lists fails this step, so a rename
+      # A named file no project lists fails this step, so a rename
       # cannot drop a file from its tier.
-      - name: List the files of the stress project
+      - name: List the files of the stress projects
         id: list
-        working-directory: packages/core
         env:
           SCHEDULE: ${{ github.event.schedule }}
           DISPATCH_TIER: ${{ inputs.tier }}
@@ -96,13 +96,16 @@ jobs:
             read -r _ _ _ _ day_of_week <<< "$SCHEDULE"
             if [ "$day_of_week" = "*" ]; then tier=nightly; else tier=weekly; fi
           fi
-          jobs=$(npx vitest list --project stress --filesOnly --json \
-            | node ../../scripts/list-stress-jobs.mjs "$tier")
+          jobs=$(for package in packages/*; do
+            if jq -e '.scripts["test:stress"]' "$package/package.json" > /dev/null; then
+              (cd "$package" && npx vitest list --project stress --filesOnly --json) || exit 1
+            fi
+          done | jq -s add | node scripts/list-stress-jobs.mjs "$tier")
           echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   stress:
-    name: Core PSI stress (${{ matrix.job.name }})
+    name: Stress (${{ matrix.job.name }})
     needs: files
     runs-on: ubuntu-26.04
     # Sized per job in the listing step. Per-file wall times are in the verbose
@@ -127,17 +130,18 @@ jobs:
       # The verbose reporter prints each test's duration as it finishes; naming
       # a reporter replaces the config's list, so the skipped-test reporter is
       # named again.
-      - name: Stress tests (core PSI)
+      - name: Stress tests
         run: |
           set -euo pipefail
           read -ra files <<< "$STRESS_FILES"
           if [ -n "$WALLS_SIZES" ]; then export PSI_STRESS_WALLS_SIZES=$WALLS_SIZES; fi
           if [ -n "$WALLS_OPERATION" ]; then export PSI_STRESS_WALLS_OPERATION=$WALLS_OPERATION; fi
-          npm run test:stress -w packages/core -- \
+          npm run test:stress -w "$WORKSPACE" -- \
             --reporter=verbose \
             --reporter=../../scripts/lib/skippedLegReporter.mjs \
             "${files[@]}"
         env:
+          WORKSPACE: ${{ matrix.job.workspace }}
           STRESS_FILES: ${{ matrix.job.files }}
           WALLS_SIZES: ${{ matrix.job.wallsSizes }}
           WALLS_OPERATION: ${{ matrix.job.wallsOperation }}

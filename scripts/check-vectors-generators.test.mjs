@@ -28,7 +28,7 @@ import { CHECKS } from "./run-checks.mjs";
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 // Nothing here runs the REAL generators, by design: the whole set of them is
-// ~1.7s of WASM, openssl, and core work per invocation, and running them
+// ~1.7s of WASM, openssl, and the library work per invocation, and running them
 // inside a parallel vitest worker would put that beside every other repo-script
 // suite for no signal this file cannot get from an injected runner. Their real
 // run has its own home -- the `Vectors against their generators` step in

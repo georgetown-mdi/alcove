@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { PartnerProtocolRefusalError } from "@alcove/errors/errors";
-import { Finding, settle } from "../packages/core/test/fuzz/harness.ts";
+import { Finding, settle } from "../packages/psi/test/fuzz/harness.ts";
 
 const RUNNER = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  "../packages/core/test/fuzz/psiReaders.ts",
+  "../packages/psi/test/fuzz/psiReaders.ts",
 );
 
 // Makes every child the runner starts exit with status 7 once it has reported.

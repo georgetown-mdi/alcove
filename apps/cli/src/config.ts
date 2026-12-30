@@ -1,7 +1,7 @@
 import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/cli-contract";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 import { UsageError } from "@alcove/errors/errors";
 import {
   messageWithOperatorText,

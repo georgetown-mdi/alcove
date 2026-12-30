@@ -4,7 +4,7 @@ import { stringify as stringifyYaml } from "yaml";
 import {
   PEM_MAPPING_KEY,
   pemBodyPartsIn,
-} from "@alcove/core/testing/pemMappingKey";
+} from "@alcove/untrusted-text/testing/pemMappingKey";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {

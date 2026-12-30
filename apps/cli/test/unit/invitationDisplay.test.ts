@@ -16,12 +16,12 @@ import {
   UNRECOGNIZED_TRANSFORM_NOTE,
   ACCEPTOR_DEDUPLICATE_CONTROL_FACTS,
   SELF_AUTHORED_EXCHANGE_FACTS,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   MAX_DECLARED_NAMES_SHOWN,
   unshownDeclaredNamesLine,
-} from "@alcove/core/consent/declaredNameBound";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/declaredNameBound";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   linkageKeysAtPrecisionFloor,
@@ -34,23 +34,23 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
+import { hostileVariants } from "@alcove/consent/testing/displayEscapingFixtures";
 import {
   BEL,
   ESC,
   PRINTABLE_ASCII,
   RLO,
-  hostileVariants,
-} from "@alcove/core/testing/consent/displayEscapingFixtures";
+} from "@alcove/untrusted-text/testing/hostileCharacters";
 import {
   CONSENT_PROBE_TERMS,
   COUNT_ONLY_PROBE_TERMS,
   consentRepresentationProbes,
-} from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+} from "@alcove/consent/testing/linkageTermConsentCoverage";
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type {
   LinkageKey,
   LinkageStrategy,
@@ -58,7 +58,7 @@ import type {
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ConsentFact } from "@alcove/core/consent/consentFacts";
+import type { ConsentFact } from "@alcove/consent/consentFacts";
 
 import { ALLOWED_RELAYS_SCOPE } from "../../src/allowedRelays";
 import { decodeAndValidateInvitation } from "../../src/invitationDecode";
@@ -182,9 +182,9 @@ const declaredReceiveHeading = (declaredTotal: number): string =>
   `(your partner's word, ${declaredTotal} declared):`;
 
 /**
- * A declaration at core's own ceiling, every name long enough to spend the whole
- * escaped display allowance: the shape that decides whether the operator can still
- * reach the question this prompt is asking.
+ * A declaration at the library's own ceiling, every name long enough to spend
+ * the whole escaped display allowance: the shape that decides whether the
+ * operator can still reach the question this prompt is asking.
  *
  * The count overdrives what the intake path can deliver, to pin the
  * cap's arithmetic at the schema ceiling rather than at whatever an encoded token
@@ -742,7 +742,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
   test("displayInvitation: states what a splitting key does, in the register its strategy puts it in", () => {
     // A key element that splits its value is matched on each candidate, which
     // under `psi` is both a widening and a disclosure. A count-only exchange
-    // states no sentence for it. The sentence comes from core's shared
+    // states no sentence for it. The sentence comes from the library's shared
     // classification, so this prompt and the web consent screen state the
     // consequence in the same words rather than two accounts of it.
     const log = getLogger("accept-display-fan-out-test");
@@ -848,11 +848,12 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
   });
 
   test("displayInvitation: represents every consent-relevant linkage term, bar the recorded gaps", () => {
-    // Which terms an acceptor's consent turns on is judged once, in core's shared
-    // classification, so this prompt and the web consent summary cannot drift on
-    // the answer. A term is represented here when two sets of terms differing at
-    // that term alone print differently; one the prompt omits prints identically
-    // and has to be recorded as a gap in that same classification.
+    // Which terms an acceptor's consent turns on is judged once, in the
+    // library's shared classification, so this prompt and the web consent
+    // summary cannot drift on the answer. A term is represented here when two
+    // sets of terms differing at that term alone print differently; one the
+    // prompt omits prints identically and has to be recorded as a gap in that
+    // same classification.
     const log = getLogger("accept-display-coverage-test");
     log.setLevel("silent");
     // One token, reused across every rendering, so only the terms move -- minting
@@ -1112,8 +1113,8 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     // output under single-pass with no column requested of this party, which
     // is the one combination the exchange closes itself rather than this
     // client choosing not to show it. The prompt reads which of the two
-    // sentences that is from core's resolution of the run, so the register an
-    // acceptor is told stays the register the run actually holds.
+    // sentences that is from the library's resolution of the run, so the
+    // register an acceptor is told stays the register the run actually holds.
     const log = getLogger("accept-display-deduplicate-table-withheld-test");
     log.setLevel("silent");
     const base = sampleToken(FUTURE());
@@ -1150,11 +1151,11 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
   test("displayInvitation: a deduplicating term states its disclosure under single-pass too", () => {
     // The renderer withholds what a deduplicating run discloses when the strategy
     // matches no deduplicating cardinality, since stating it would describe a run
-    // that cannot happen -- and it reads that verdict from core rather than from
-    // the strategy's name, so an invitation on the other strategy states the same
-    // disclosure the cascade one does. That the withholding still follows a `false`
-    // verdict is driven over the whole verdict table in core's
-    // invitationSummary.test.ts, which can flip one.
+    // that cannot happen -- and it reads that verdict from the library rather
+    // than from the strategy's name, so an invitation on the other strategy
+    // states the same disclosure the cascade one does. That the withholding
+    // still follows a `false` verdict is driven over the whole verdict table in
+    // the library's invitationSummary.test.ts, which can flip one.
     const log = getLogger("accept-display-deduplicate-single-pass-test");
     log.setLevel("silent");
     const base = sampleToken(FUTURE());
@@ -1438,7 +1439,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     // is put in retain mode by its shape (a split pair cannot be configured
     // without it), so a prompt gated on the declaration alone would take consent to
     // a permanent transcript in silence. Both the seeding and this line read
-    // core's endpointRequiresRetainedFiles, so the endpoint that seeds the mode is
+    // @alcove/exchange-file's endpointRequiresRetainedFiles, so the endpoint that seeds the mode is
     // the endpoint that states it.
     const log = getLogger("accept-display-retain-endpoint-test");
     log.setLevel("silent");
@@ -1469,7 +1470,7 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     expect(sharedRendered).not.toContain(CONSENT_FACTS.retainedFiles.note);
   });
 
-  test("displayInvitation: every classified fact is marked, and holds core's caveat verbatim", () => {
+  test("displayInvitation: every classified fact is marked, and holds the library's caveat verbatim", () => {
     // An acceptor meets two unlike kinds of fact here: ones the exchange holds
     // itself, and ones that are only what the inviting party declared. Treating a
     // partner's declaration as a guarantee is the error this
@@ -1592,12 +1593,12 @@ describe("displayInvitation: the declared terms it discloses (columns, built-in 
     // The whole table, rather than a list restated here: a caveat this renderer
     // authored for itself instead of reading is absent from the rendering and fails,
     // and one the web reworded on its own side fails there for the same reason.
-    // Bar the facts core marks as reachable from another seat only: the ones a
-    // seat where the ACCEPTING party declares a grouping of its own can state,
-    // which this prompt offers no control over, and the ones a party reading
-    // terms it wrote itself states on a basis an acceptance does not hold.
-    // Both sets are core's judgment, not this test's, so the seats that do
-    // render them are held to the same lists.
+    // Bar the facts the library marks as reachable from another seat only: the
+    // ones a seat where the ACCEPTING party declares a grouping of its own can
+    // state, which this prompt offers no control over, and the ones a party
+    // reading terms it wrote itself states on a basis an acceptance does not
+    // hold. Both sets are the library's judgment, not this test's, so the seats
+    // that do render them are held to the same lists.
     const elsewhere: ReadonlyArray<string> = [
       ...ACCEPTOR_DEDUPLICATE_CONTROL_FACTS,
       ...SELF_AUTHORED_EXCHANGE_FACTS,
@@ -1971,7 +1972,7 @@ describe("displayInvitation: linkage-key detail, heading order, and the repeated
   test("displayInvitation: a param is named as the document writes it", () => {
     // The acceptor meets this name on this line and in the message of a
     // refusal of the same param, both in the schema's snake_case spelling. The
-    // CLI's config-file renderer cuts an issue path at `params`; core's
+    // CLI's config-file renderer cuts an issue path at `params`; the library's
     // decode-error renderer prints the path whole, camelized key included.
     const log = getLogger("accept-display-param-spelling-test");
     log.setLevel("silent");

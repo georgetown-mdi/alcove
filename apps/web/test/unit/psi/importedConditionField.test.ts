@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import PSI from "@openmined/psi.js";
 
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 
@@ -17,7 +17,7 @@ import {
 
 import type { CSVRow } from "@alcove/csv/file";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 import type {
   AdvancedInviteDraft,

@@ -5,8 +5,8 @@ import path from "node:path";
 import type { AddressInfo, Socket } from "node:net";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";
 
 import { saveConfig } from "../../../src/config";

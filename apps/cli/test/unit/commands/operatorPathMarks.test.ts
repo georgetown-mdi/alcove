@@ -7,7 +7,7 @@ import logLibrary from "loglevel";
 import type { Arguments } from "yargs";
 import YAML from "yaml";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import {
@@ -26,8 +26,8 @@ import {
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { operatorSuppliedSpans } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { ReceiptContent } from "@alcove/records/signedReceipt";
 import * as fileUtils from "@alcove/party-files/fileUtils";

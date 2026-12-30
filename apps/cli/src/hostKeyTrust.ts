@@ -5,7 +5,7 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { classifyFailure } from "@alcove/core/failureClass";
+import { classifyFailure } from "@alcove/connection/failureClass";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {
   redactAndSanitizeForDisplay,

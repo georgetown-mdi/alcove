@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 // Capture writeDualSignedRecord's logger so the non-fatal "could not be written"
 // WARN is asserted rather than leaked to the suite output. getLogger is the only
-// @alcove/core export replaced; everything else stays real.
+// @alcove/untrusted-text/logger export replaced; everything else stays real.
 const logCapture = vi.hoisted(() => ({ warnings: [] as string[] }));
 
 vi.mock("@alcove/untrusted-text/logger", async (importActual) => {

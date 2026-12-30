@@ -505,8 +505,8 @@ async function probeJobRendezvous(
         ? body.outboundLocator
         : undefined;
     // A split console whose body names no outbound locator could mint only half
-    // a pair, which core refuses at the mint; degrade to unavailable rather than
-    // offering a card that fails there.
+    // a pair, which the library refuses at the mint; degrade to unavailable
+    // rather than offering a card that fails there.
     if (split && outboundLocator === undefined)
       return { configured: false, ...windows };
     const outboundFolderName = body.outboundFolderName;

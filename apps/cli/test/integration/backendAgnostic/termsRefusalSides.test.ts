@@ -5,14 +5,14 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   PayloadReceiveFillAnswer,
   PreparedExchange,
-} from "@alcove/core/exchange";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/exchange";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 vi.mock("../../../src/util/prompt", async () => {

@@ -86,7 +86,7 @@ function sentColumns(preview: { linkageTerms: LinkageTerms }): Array<string> {
 }
 
 describe("previewInferredTerms", () => {
-  test("linkage keys and fields match core inference for the same columns", () => {
+  test("linkage keys and fields match library inference for the same columns", () => {
     // The preview must be exactly what the CLI infers from the same columns
     // (prepareForExchange with no spec, in the direct inference mode:
     // inferMetadata then getDefaultLinkageTerms), or the operator would confirm
@@ -97,13 +97,13 @@ describe("previewInferredTerms", () => {
       DIRECT_LINKAGE_STRATEGY_DEFAULT,
       DIRECT_DEDUPLICATE_DEFAULT,
     );
-    const core = getDefaultLinkageTerms(
+    const expected = getDefaultLinkageTerms(
       "County Health",
       inferMetadata(LINKABLE_COLUMNS, [], { mode: "direct" }),
     );
 
-    expect(preview.linkageTerms.linkageKeys).toEqual(core.linkageKeys);
-    expect(preview.linkageTerms.linkageFields).toEqual(core.linkageFields);
+    expect(preview.linkageTerms.linkageKeys).toEqual(expected.linkageKeys);
+    expect(preview.linkageTerms.linkageFields).toEqual(expected.linkageFields);
     expect(preview.linkageTerms.identity).toBe("County Health");
     expect(preview.refusal).toBeUndefined();
   });
@@ -192,7 +192,7 @@ describe("previewInferredTerms", () => {
     expect(preview.refusal).toBeUndefined();
   });
 
-  test("disclosed columns match core's disclosure predicate and back the display send", () => {
+  test("disclosed columns match the library's disclosure predicate and back the display send", () => {
     // Every column that is neither a linkage key nor an identifier column is
     // sent; no linkage-key or identifier column is.
     const columns = [...LINKABLE_COLUMNS, "id", "case_id"];
@@ -561,7 +561,7 @@ describe("the direct-exchange deduplicate control", () => {
     // pair resolves to, so no combination the screen can author earns the
     // notice -- with this party's own side set or cleared. The notice stays as
     // the seat's reading of the run's own boundary, whose refusal wording is
-    // driven where that boundary lives (packages/core).
+    // driven where that boundary lives (packages/exchange).
     const named = (strategy: LinkageStrategy, deduplicate: boolean) =>
       directBothSidedDeduplicateNotice(
         previewInferredTerms(LINKABLE_COLUMNS, "x", strategy, deduplicate)

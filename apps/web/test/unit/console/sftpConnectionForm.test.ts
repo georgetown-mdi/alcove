@@ -37,7 +37,8 @@ import type {
   SftpFormWithHeldFingerprints,
 } from "@console/sftpConnectionForm";
 
-// A valid literal OpenSSH SHA256 host-key fingerprint (matches core's regex).
+// A valid literal OpenSSH SHA256 host-key fingerprint (matches the library's
+// regex).
 const FINGERPRINT = `SHA256:${"A".repeat(43)}`;
 
 /** A minimal savable form: required fields plus a picked credential file. */
@@ -320,7 +321,7 @@ describe("sftpFormError", () => {
   });
 });
 
-describe("sftpFormError (credential combination, core's rules)", () => {
+describe("sftpFormError (credential combination, the library's rules)", () => {
   /** One combination the two companion controls and the sign-in method can
    * reach: the method, whether a passphrase is set, whether keyboard-interactive
    * is armed, and the field a blocking error lands on (`undefined` where the
@@ -332,9 +333,9 @@ describe("sftpFormError (credential combination, core's rules)", () => {
     SftpFormField | undefined,
   ];
 
-  /** All eight of them. Core owns which are coherent; what this pins is that
-   * each incoherent one is REFUSED on the control that resolves it rather than
-   * passed through and discarded. */
+  /** All eight of them. The library owns which are coherent; what this pins is
+   * that each incoherent one is REFUSED on the control that resolves it rather
+   * than passed through and discarded. */
   const COMBINATIONS: ReadonlyArray<Combination> = [
     ["password", false, false, undefined],
     ["password", false, true, undefined],
@@ -364,9 +365,9 @@ describe("sftpFormError (credential combination, core's rules)", () => {
   });
 
   test("every refusal is worded in the console's own controls", () => {
-    // An unmapped core verdict falls through in core's words on the credential
-    // field, naming a configuration key the console never shows; the console's
-    // own wording is what every refused combination must reach.
+    // An unmapped library verdict falls through in the library's words on the
+    // credential field, naming a configuration key the console never shows; the
+    // console's own wording is what every refused combination must reach.
     const messages = [
       PASSPHRASE_REQUIRES_PRIVATE_KEY,
       KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD,
@@ -480,11 +481,11 @@ describe("sftpFormError (split inbound/outbound directories)", () => {
   );
 
   test("no split-directory message shows a configuration key the form never names", () => {
-    // Core decides WHEN a pair is wrong and words its rules over `inbound_path`
-    // and `outbound_path`; the form maps each verdict to its own labels, and an
-    // unmapped one falls through in core's words. Driving every pair shape this
-    // form can compose holds that mapping complete: a core rewording lands here
-    // as a snake_case key in front of an operator.
+    // The library decides WHEN a pair is wrong and words its rules over
+    // `inbound_path` and `outbound_path`; the form maps each verdict to its own
+    // labels, and an unmapped one falls through in the library's words. Driving
+    // every pair shape this form can compose holds that mapping complete: a
+    // library rewording lands here as a snake_case key in front of an operator.
     const shapes: Array<Partial<SftpConnectionFormValues>> = [
       { remoteDirectory: "/exchange/in", outboundDirectory: "" },
       { remoteDirectory: "", outboundDirectory: "/exchange/out" },

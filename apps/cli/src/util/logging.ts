@@ -127,35 +127,37 @@ function writeStderrLine(line: string): void {
  * loglevel's per-level `console` routing, where `trace` is `console.trace` --
  * a stack dump naming install paths -- and `info`/`debug` are stdout, among
  * the result data a command reserves it for. The browser keeps that per-level
- * routing, which is core's default with no sink installed; this replaces it
- * for the CLI process only.
+ * routing, which is the library's default with no sink installed; this replaces
+ * it for the CLI process only.
  */
 const stderrSinkAfterClose: DiagnosticSink = (_methodName, prefix, args) =>
   writeStderrLine(util.format(prefix, ...args) + "\n");
 
 /**
- * Install `writeLine` as core's process-wide {@link DiagnosticSink}, returning a
- * {@link LogSink} that restores the prior sink (and runs `onClose`, if given) on
- * close. This is what both CLI sinks build on -- the {@link configureLogFile}
- * file redirect and the default {@link configureStderrLogging} stderr routing.
+ * Install `writeLine` as the library's process-wide {@link DiagnosticSink},
+ * returning a {@link LogSink} that restores the prior sink (and runs `onClose`,
+ * if given) on close. This is what both CLI sinks build on -- the {@link
+ * configureLogFile} file redirect and the default {@link
+ * configureStderrLogging} stderr routing.
  *
- * core resolves the diagnostic sink at each log CALL, not when a logger is
- * built, so this reroutes every logger -- including the ones a package and the
- * CLI construct at import time (`cleaning`, `file-utils`) -- the moment it is
- * installed, with no creation-order constraint. core's `setLogPrefixer` hands
- * the sink the assembled `[ISO] [LEVEL] [CONTEXT]` prefix and the message
- * arguments, already stripped of private-key blocks; `util.format` renders
- * them into one line and `writeLine` appends the newline and delivers it.
+ * the library resolves the diagnostic sink at each log CALL, not when a logger
+ * is built, so this reroutes every logger -- including the ones a package and
+ * the CLI construct at import time (`cleaning`, `file-utils`) -- the moment it
+ * is installed, with no creation-order constraint. the library's
+ * `setLogPrefixer` hands the sink the assembled `[ISO] [LEVEL] [CONTEXT]`
+ * prefix and the message arguments, already stripped of private-key blocks;
+ * `util.format` renders them into one line and `writeLine` appends the newline
+ * and delivers it.
  *
  * {@link LogSink.writePlain} feeds the same `writeLine` with no prefix, so an
  * operator-facing line lands on the sink's destination alongside the prefixed
- * ones. It does NOT pass through core's prefixer, so the private-key strip
- * above does not run on it: a caller composing a fragment someone else chose
- * redacts it at the composition site or not at all.
+ * ones. It does NOT pass through the library's prefixer, so the private-key
+ * strip above does not run on it: a caller composing a fragment someone else
+ * chose redacts it at the composition site or not at all.
  *
- * Closing hands core back the sink this found installed, or
+ * Closing hands the library back the sink this found installed, or
  * {@link stderrSinkAfterClose} when it found none, so the CLI never returns to
- * core's per-level `console` routing.
+ * the library's per-level `console` routing.
  */
 function installLogSink(
   writeLine: (line: string, methodName?: logLibrary.LogLevelNames) => void,
@@ -171,10 +173,10 @@ function installLogSink(
     },
     close(): void {
       // Restore the prior sink first, then run onClose (the file sink closes its
-      // descriptor there). Because core resolves the sink per log call, restoring
-      // it detaches this sink from every logger at once -- a log emitted after
-      // close() goes to the restored sink, never to a descriptor onClose has
-      // already closed.
+      // descriptor there). Because the library resolves the sink per log call,
+      // restoring it detaches this sink from every logger at once -- a log
+      // emitted after close() goes to the restored sink, never to a descriptor
+      // onClose has already closed.
       setDiagnosticSink(previousSink ?? stderrSinkAfterClose);
       onClose?.();
     },
@@ -213,8 +215,8 @@ function openLogFileForAppend(logFilePath: string): {
  * stderr reports a failed run's error and next step rather than nothing. The
  * copy is skipped when the file is stderr itself.
  *
- * The redirect is core's process-wide {@link DiagnosticSink} (installed via
- * {@link installLogSink}), resolved at each log CALL, so it captures every
+ * The redirect is the library's process-wide {@link DiagnosticSink} (installed
+ * via {@link installLogSink}), resolved at each log CALL, so it captures every
  * logger regardless of when it was built -- including the two constructed at
  * import time (`file-utils`, `cleaning`). Level filtering stays with loglevel,
  * so `--log-level silent` writes nothing to the file.
@@ -394,10 +396,10 @@ function formatLogLine(prefix: string, args: readonly unknown[]): string {
 /**
  * Matches a whole line the installed sink wrote at `methodName` whose message
  * is `messagePrefix` followed by text matching `captured`, whose groups keep
- * their numbers. Derived from {@link formatLogLine} and core's prefix, so a
- * format change moves the writer and this reader together. The timestamp and
- * logger-name wildcards stop at `]`, so text inside a message cannot pose as a
- * prefix of its own.
+ * their numbers. Derived from {@link formatLogLine} and the library's prefix,
+ * so a format change moves the writer and this reader together. The timestamp
+ * and logger-name wildcards stop at `]`, so text inside a message cannot pose
+ * as a prefix of its own.
  */
 export function logFileLinePattern(
   methodName: logLibrary.LogLevelNames,
@@ -565,7 +567,7 @@ export function configureStderrLogging(): LogSink {
  * place, so the destination is unchanged -- stderr, or the `--log-file` -- and
  * only the moment before each write is added. With no sink installed there is
  * nothing to wrap: this installs nothing and the removal is a no-op, leaving
- * core's own per-level routing alone.
+ * the library's own per-level routing alone.
  */
 export function runBeforeEachLogLine(before: () => void): () => void {
   const sink = getDiagnosticSink();
@@ -608,14 +610,14 @@ export interface ConfiguredLogging {
  * The one logging bootstrap every command handler shares: pick the diagnostic
  * sink ({@link configureLogFile} when `logFile` is given, else the default
  * {@link configureStderrLogging}), apply the resolved `logLevel` across every
- * logger (core's `setLogLevel`), and build the logger named `name`. Returns
- * the logger, a prefix-free writer onto the same destination
+ * logger (the library's `setLogLevel`), and build the logger named `name`.
+ * Returns the logger, a prefix-free writer onto the same destination
  * ({@link ConfiguredLogging.writePlainLine}), and a single `close` that
  * restores the prior sink and releases any file descriptor.
  *
  * Neither the sink nor the level depends on this running before a logger is
- * built: core resolves the sink per log call, and `setLogLevel` sweeps the
- * loggers that already exist as well as setting the default for later ones.
+ * built: the library resolves the sink per log call, and `setLogLevel` sweeps
+ * the loggers that already exist as well as setting the default for later ones.
  * That is what applies `--log-level` to the two loggers constructed at
  * import time (`file-utils`, `cleaning`).
  *

@@ -29,10 +29,14 @@ import {
   CHUNKED_ENVELOPE_VERSION,
   AEAD_TAG_BYTES,
   chunkLayout,
-  chunkedEnvelopeBytes,
   decryptChunkedInPlace,
   encryptChunked,
 } from "@alcove/connection/chunkedAead";
+import {
+  AEAD_ENVELOPE_OVERHEAD_BYTES,
+  aeadEnvelopeOverheadBytes,
+  MAX_AEAD_FRAME_BYTES,
+} from "@alcove/connection/envelopeSize";
 
 // Leading byte of the binary AEAD envelope: the negotiated envelope version,
 // this build's latest by default. A frame whose first byte is not that
@@ -43,9 +47,6 @@ import {
 // hello").
 /** @internal */
 export const AEAD_ENVELOPE_VERSION = ENVELOPE_VERSION;
-
-/** The envelope version that encrypts a frame in one AES-GCM call. */
-export const SINGLE_CALL_ENVELOPE_VERSION = 1;
 
 export { CHUNKED_ENVELOPE_VERSION };
 
@@ -67,39 +68,6 @@ const TYPE_BINARY = 1;
 // encode path (seqToIv) and the decode path (handleInbound) must agree on it.
 /** @internal */
 export const IV_SEQ_OFFSET = 4;
-
-// Bytes send() adds to a payload under envelope version 1: the version byte,
-// the 12-byte IV, the type tag inside the ciphertext, and the 16-byte GCM tag.
-/** @internal */
-export const AEAD_ENVELOPE_OVERHEAD_BYTES = 1 + 12 + 1 + 16;
-
-/**
- * The bytes the envelope of `version` adds to a binary frame of `frameBytes`:
- * a fixed figure under version 1, and under version 2 one that grows with the
- * frame, never smaller for a larger frame.
- */
-export function aeadEnvelopeOverheadBytes(
-  version: number,
-  frameBytes: number,
-): number {
-  return version === CHUNKED_ENVELOPE_VERSION
-    ? chunkedEnvelopeBytes(1 + frameBytes, AEAD_CHUNK_PLAINTEXT_BYTES) -
-        frameBytes
-    : AEAD_ENVELOPE_OVERHEAD_BYTES;
-}
-
-/**
- * The largest plaintext `crypto.subtle` AES-GCM encrypts: 2^31 - 18 bytes,
- * measured on Node 26.13; one byte more fails with an `OperationError`
- * (docs/spec/TRANSPORT_BOUNDS.md, Inbound frame-size bound).
- */
-export const MAX_AEAD_PLAINTEXT_BYTES = 2_147_483_630;
-
-/**
- * The largest frame envelope version 1 sends or opens: the largest plaintext
- * less its type tag. Version 2 encrypts in chunks and has no such limit.
- */
-export const MAX_AEAD_FRAME_BYTES = MAX_AEAD_PLAINTEXT_BYTES - 1;
 
 // A frame this layer or the transport refused, as opposed to a connection
 // closed or lost.

@@ -181,7 +181,7 @@ export const vectorsInputs = () => ({
       ({ generator }) => `${VECTORS_DIRECTORY}/${generator}`,
     ),
     "packages/testkit/package.json",
-    ...packageSourceInputs("packages/core"),
+    ...packageSourceInputs("packages/exchange"),
   ],
 });
 

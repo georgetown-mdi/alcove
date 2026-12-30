@@ -3,12 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { NEW_INVITATION_REMEDY } from "@alcove/session/auth";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { KEY_FILE_SHARED_SECRET_FORMAT_MESSAGE } from "@alcove/session/keyFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import { rotationHistoryPruneFixtures } from "@alcove/session/testing/rotationHistoryPruneFixtures";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { OUT_OF_SYNC_TOKENS_DOC_URL } from "../../src/docLinks";
@@ -740,7 +740,7 @@ test("a key path holding a NUL byte is not refused as an unreadable entry", asyn
   expect(String(outcome)).not.toContain("wrote nothing");
 });
 
-test("an object with an issues array that is not core's schema failure passes through", async () => {
+test("an object with an issues array that is not the library's schema failure passes through", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: TOKEN }));
   const encoded = await encodeInvitation(inviteToken());
@@ -800,7 +800,7 @@ test.each(UNREADABLE_FILE_CONTENTS)(
   },
 );
 
-test("a malformed secret is refused with the fix-or-move-aside remedy alone, not core's request for a new invitation", async () => {
+test("a malformed secret is refused with the fix-or-move-aside remedy alone, not the library's request for a new invitation", async () => {
   const keyPath = path.join(dir, ".alcove.key");
   fs.writeFileSync(keyPath, JSON.stringify({ sharedSecret: "too-short" }));
   const refusal = await refusalOver(keyPath);

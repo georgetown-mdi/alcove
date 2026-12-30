@@ -29,7 +29,7 @@ import {
   sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
 import { connectionEndReader } from "@alcove/connection/messageConnection";
-import { receivePsiBinaryFrame } from "./psiBinaryFrame.ts";
+import { receivePsiBinaryFrame } from "./internal/psiBinaryFrame.ts";
 import { asResponseLengthRefusal } from "./internal/responseLengthRefusal.ts";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";

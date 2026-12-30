@@ -419,7 +419,7 @@ describe("the own WebSocket relay", () => {
   const WEBSOCKET = "wss://wsrelay.example.org/relay";
   const PARTNER = "wss://partner.example.net/relay";
 
-  test("parseWebSocketRelayUrl reads one url, blank as none, with core's message for a refusal", () => {
+  test("parseWebSocketRelayUrl reads one url, blank as none, with the library's message for a refusal", () => {
     expect(parseWebSocketRelayUrl("  ")).toEqual({ ok: true });
     expect(parseWebSocketRelayUrl(` ${WEBSOCKET} `)).toEqual({
       ok: true,

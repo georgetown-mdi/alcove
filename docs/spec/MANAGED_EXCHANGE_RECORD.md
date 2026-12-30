@@ -75,7 +75,7 @@ again. It is **not** a saved copy of the exchange's inputs or outputs:
 The record is a single object, persisted in the browser's IndexedDB under the
 app's origin -- JSON-serializable but for the optional working-folder handle, a
 platform object IndexedDB stores by structured clone and the export artifact
-omits (see [Export artifact](MANAGED_EXCHANGE_CUSTODY.md#export-artifact)). Its core is this party's own
+omits (see [Export artifact](MANAGED_EXCHANGE_CUSTODY.md#export-artifact)). Its library is this party's own
 **exchange-file document** -- the same shared config schema the web app mints
 and the CLI consumes -- plus the secret and the small set of local-only fields
 that document does not hold. This is the CLI-parity shape: what
@@ -90,12 +90,12 @@ Stated limit: browser storage is per origin, so a record saved at an origin
 that later redirects elsewhere stays with that origin, and a recurring exchange
 comes across only as a backup taken there before the redirect.
 
-The record schema reads a stored STUN or TURN entry listing several urls separated by commas, in `exchangeFile` and in `ownRelay`, as those urls ([A relay entry listing several urls](EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)). A list holding a url that is not valid, or naming a url past its bound, is kept exactly as stored rather than refusing the record (`StoredRecordExchangeSpecSchema` in `packages/core/src/config/exchangeSpec.ts`, `StoredOwnRelaySchema` in `apps/web/src/psi/transport/ownRelaySetting.ts`):
+The record schema reads a stored STUN or TURN entry listing several urls separated by commas, in `exchangeFile` and in `ownRelay`, as those urls ([A relay entry listing several urls](EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)). A list holding a url that is not valid, or naming a url past its bound, is kept exactly as stored rather than refusing the record (`StoredRecordExchangeSpecSchema` in `packages/exchange-file/src/exchangeSpec.ts`, `StoredOwnRelaySchema` in `apps/web/src/psi/transport/ownRelaySetting.ts`):
 
 - **Runs are held.** Such a url, and a url of `ownRelay` or of the exchange file's own `stun` or `turn` list that [the schema takes and no run can use](EXCHANGE_FILE.md#settings-no-run-can-use), such as one whose port is not from 1 to 65535, holds the runs as [a setting no run can use](#a-setting-no-run-can-use).
 - **What the exchange shows.** The setting and the url's place in it, and the fix for that setting. A url of `ownRelay` names its Connection settings field and line; saving a corrected list lifts the hold, with the secret and the partner pin unchanged. A url of the exchange file's own `stun` or `turn` list is replaced only by setting the exchange up again, and one of `connection.invitationRelay` only by accepting a new invitation from the partner.
 - **New values are refused.** A record built from a command-line import or an accepted invitation, and an `ownRelay` a Connection settings save writes, are read under the refusing schemas, so no new value holding such a url is written. A save also refuses a url no run can use.
-- **A backup keeps it.** A held record is backed up, and a restore reads the lists as the stored record is read (`parseStoredExchangeSpec` in `packages/core/src/config/exchangeSpec.ts`), so the restored exchange is held the same way, whether it is installed as a new record (`createManagedExchangeFromBackup` in `apps/web/src/psi/managed/managedExchangeStore.ts`) or replaces a stored one. The exchange file's own `stun` and `turn` lists are restored as stored, valid or not, where no `turn` entry states a credential or a relay provider; a run in the browser reads neither list. A list with a url a credential may be written in is [not backed up](#what-no-backup-is-made-of). A `websocket` url that is not valid, and a list of `ownRelay` or `connection.invitationRelay` past its length or count bound, is refused at restore, as the record schema refuses it; the refusal names the setting, never its value, and says to correct it in the backup file or set the exchange up again (`importFailureReason` in `apps/web/src/recurring/managedImportFailure.ts`).
+- **A backup keeps it.** A held record is backed up, and a restore reads the lists as the stored record is read (`parseStoredExchangeSpec` in `packages/exchange-file/src/exchangeSpec.ts`), so the restored exchange is held the same way, whether it is installed as a new record (`createManagedExchangeFromBackup` in `apps/web/src/psi/managed/managedExchangeStore.ts`) or replaces a stored one. The exchange file's own `stun` and `turn` lists are restored as stored, valid or not, where no `turn` entry states a credential or a relay provider; a run in the browser reads neither list. A list with a url a credential may be written in is [not backed up](#what-no-backup-is-made-of). A `websocket` url that is not valid, and a list of `ownRelay` or `connection.invitationRelay` past its length or count bound, is refused at restore, as the record schema refuses it; the refusal names the setting, never its value, and says to correct it in the backup file or set the exchange up again (`importFailureReason` in `apps/web/src/recurring/managedImportFailure.ts`).
 - **No command-line export.** A record a relay url holds is not exported for the command line (`refuseManagedRelayUrlHold` in `apps/web/src/psi/managed/managedExchangeRecord.ts`), which refuses a configuration holding one.
 
 The nine bookkeeping fields, `schedule`, `lastRun`, `recentRuns`,
@@ -493,15 +493,15 @@ in the mint layer: the record composer assembles the connection from a
 credential-free locator input and persists the schema's parse result. The
 downloadable-file mint path's credential-free input union covers only the
 file-sync channels (a webrtc exchange is coordinated live, not from a
-downloadable file), so core holds the composer's webrtc arm as three distinct
+downloadable file), so the library holds the composer's webrtc arm as three distinct
 pieces. They are a credential-free `WebRTCExchangeLocator` type
 (`host`/`port`/`path` and a url-only `relay`); a `webrtc` arm in `connectionFromLocator`, the
-locator-to-connection expansion in `packages/core/src/config/exchangeFile.ts`;
+locator-to-connection expansion in `packages/exchange-file/src/exchangeFile.ts`;
 and the composition guarantee extending to the nested `server` object's two
 credential fields (`server.username` and the PeerJS `server.key`), which the
 flat file-sync locators never had to exclude. The webrtc locator is the
 invitation's endpoint schema (`WebRTCEndpointSchema`,
-`packages/core/src/config/invitation.ts`), which is already credential-free by
+`packages/exchange-file/src/invitation.ts`), which is already credential-free by
 schema, so there is one locator source of truth rather than two, and the
 locator-to-connection expansion validates through it -- rejecting any field
 outside the allowlist rather than letting the non-strict webrtc connection
@@ -986,7 +986,7 @@ configuration-only one alike, without a re-invite.
 - **One write.** The edit goes through the same field-scoped local-fields write
   as `label` and `tokenMaxAgeDays`, and the edited document is re-validated
   through the shared schema: a delimiter the schema refuses, an allowed relay
-  off core's entry form, an own-columns
+  off the library's entry form, an own-columns
   choice on a count-only exchange, or a matched-key choice on terms that leave
   this party no key to name, fails the write and nothing is stored.
 - **Only what changed.** A save writes a setting only where the operator changed
@@ -995,12 +995,12 @@ configuration-only one alike, without a re-invite.
   own-columns choice, the matched-key choice, every column allowed to be blank,
   the retention note, or the allowed relays drops the field; a changed delimiter is written as the value
   chosen, and changed allowed relays as the entries typed, each normalized as
-  core normalizes an entry. A change is told against the settings the form was
+  the library normalizes an entry. A change is told against the settings the form was
   typed over, so a setting another window saved since then stays, and where both
   changed one setting the last save wins. The label, the token age, each field
   of the schedule, and each of the Connection settings are saved the same way;
   a schedule another window turned off stays off unless this save turns one on.
-- **Allowed relays.** Core's entry rule is their only bound. An empty list
+- **Allowed relays.** The library's entry rule is their only bound. An empty list
   keeps no TURN url, so the record's runs use no relay;
   the editor shows it as a line stating so, a save leaves it while the field
   stays empty, and entered relays replace it. While the
@@ -1202,7 +1202,7 @@ and there is no second value to keep consistent with it:
   both parties' random values, not from the key-exchange session key
   (see [SHARED_SECRET_ROTATION.md](SHARED_SECRET_ROTATION.md)). It is written into
   `sharedSecret` by the [persist-before-success step](MANAGED_EXCHANGE_CUSTODY.md#persist-before-success-ordering); the derivation itself
-  is core's.
+  is the library's.
 
 The rule has one exception, the `rotationHistory` verifiers. Each is derived
 from a secret the record no longer holds, so it cannot be derived again and no

@@ -12,9 +12,10 @@ import {
 } from "./eslint-strip-type-aware-layer.mjs";
 
 // Coverage of the parse bans the repo-root eslint.config.mjs carries over
-// packages/peerjs-broker/src: untrusted JSON is decoded through @alcove/core's
-// parseBoundedJson, and a secret-bearing document through the same package's
-// sensitive-parse chokepoint. This is the tree with an unauthenticated adversary
+// packages/peerjs-broker/src: untrusted JSON is decoded through
+// @alcove/untrusted-text's parseBoundedJson, and a secret-bearing document
+// through @alcove/document-schema's sensitive-parse chokepoint. This is the
+// tree with an unauthenticated adversary
 // in front of it -- the signaling socket parses whatever an internet client
 // sends, and the abort a pathological body reaches is uncatchable -- so a ban
 // that quietly stops matching here costs more than it would anywhere else.
@@ -157,7 +158,7 @@ describe("the broker parse bans", { timeout: 60_000 }, () => {
 
   // The reach the syntactic form does not have: both need value-flow analysis,
   // and both are left to review, exactly as the identical ban over
-  // packages/core/src states of itself.
+  // packages/exchange/src states of itself.
   for (const [shape, body] of [
     ["a renamed JSON object", 'const J = JSON;\n  return J.parse("{}");'],
     ["a globalThis access", 'return globalThis.JSON.parse("{}");'],

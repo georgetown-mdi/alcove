@@ -16,7 +16,7 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import { MatchingColumnBlankError } from "@alcove/errors/errors";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";

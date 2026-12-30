@@ -391,7 +391,7 @@ type AbandonedTransitionDisposition =
 // Exhaustive over the transition kinds, so a sixth kind cannot be added without
 // stating what happens when its wait expires. Every value is this package's own
 // behavior, which this package's tests drive -- nothing here asserts how
-// packages/core forwards a call, which apps/cli cannot observe.
+// packages/file-sync forwards a call, which apps/cli cannot observe.
 const ABANDONED_TRANSITION_DISPOSITION: Record<
   SessionTransitionKind,
   AbandonedTransitionDisposition
@@ -3612,14 +3612,14 @@ export class SSH2SFTPClientAdapter implements FileTransportClient {
     // ssh2-sftp-client does not expose exclusive file creation; access the
     // underlying SFTP session (via the Ssh2SftpClientInternals interface) to
     // open with SSH_FXF_WRITE | SSH_FXF_CREAT | SSH_FXF_EXCL
-    // (0x2A). SSH_FXF_EXCL is part of the core SFTPv3 protocol and requires no
-    // server extension. Numeric flags are used directly instead of a string alias
-    // ('wx') because SFTPWrapper's string-to-openmask translator is not part of
-    // the public API contract, and an unrecognized string would silently degrade
-    // to a non-exclusive open. The null check below guards against a closed or
-    // prematurely-ended session; an API rename is caught at connect time by the
-    // check in connect(). The open-failure status handling is at the point of use
-    // below.
+    // (0x2A). SSH_FXF_EXCL is part of the core SFTPv3 protocol and requires
+    // no server extension. Numeric flags are used directly instead of a string
+    // alias ('wx') because SFTPWrapper's string-to-openmask translator is not
+    // part of the public API contract, and an unrecognized string would
+    // silently degrade to a non-exclusive open. The null check below guards
+    // against a closed or prematurely-ended session; an API rename is caught at
+    // connect time by the check in connect(). The open-failure status handling
+    // is at the point of use below.
     const { sftp } = this.client as unknown as Ssh2SftpClientInternals;
     if (!sftp) return Promise.reject(new Error(SFTP_SESSION_CLOSED_MESSAGE));
     // SSH_FXF_WRITE (0x02) | SSH_FXF_CREAT (0x08) | SSH_FXF_EXCL (0x20)

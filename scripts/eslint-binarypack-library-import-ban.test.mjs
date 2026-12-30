@@ -6,8 +6,8 @@ import repoConfig from "../eslint.config.mjs";
 import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
 
 // Coverage of the peerjs-js-binarypack import ban in the repo-root
-// eslint.config.mjs: core's BinaryPack encoder and structural pre-scan never
-// import the library their differential suites compare them against
+// eslint.config.mjs: the library's BinaryPack encoder and structural pre-scan
+// never import the library their differential suites compare them against
 // (docs/spec/WEBRTC_STACK.md). A ban that stops matching keeps reporting
 // zero problems, indistinguishable from clean source, so each case is linted
 // through the real repo config against the two guarded paths, with the
@@ -86,7 +86,7 @@ describe(
         ).toHaveLength(0);
       });
 
-      it(`keeps core's raw YAML parser and app-import bans in ${relative(repoRoot, filePath)}`, async () => {
+      it(`keeps the library's raw YAML parser and app-import bans in ${relative(repoRoot, filePath)}`, async () => {
         const messages = await importBanMessages(
           filePath,
           'import { parse } from "yaml";\nimport { x } from "../../../../apps/cli/src/x";\n',
@@ -98,7 +98,7 @@ describe(
       });
     }
 
-    it("does not reach core's PeerJS framing, which unpacks with the library", async () => {
+    it("does not reach the library's PeerJS framing, which unpacks with the library", async () => {
       expect(
         await binaryPackHits(
           UNGUARDED_FILE,

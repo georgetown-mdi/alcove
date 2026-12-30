@@ -10,8 +10,8 @@ import type {
   ExchangeResult,
   PreparedExchange,
   RunExchangeOptions,
-} from "@alcove/core/exchange";
-import type { TermsRotation } from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/exchange";
+import type { TermsRotation } from "@alcove/exchange/protocolSetup";
 import type { EventStreamEmitter } from "../../../src/eventStream";
 import type { KeyFile } from "../../../src/keyFile";
 import { fileKeyStore } from "../../../src/keyStore";
@@ -119,8 +119,9 @@ vi.mock("@alcove/session/auth", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { getDefaultLinkageTerms } = await vi.importActual<
     typeof import("@alcove/standardization/builtInLinkageTerms")
   >("@alcove/standardization/builtInLinkageTerms");
@@ -173,9 +174,9 @@ vi.mock("@alcove/core/exchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+vi.mock("@alcove/exchange/payloadExchange", async (importActual) => {
   const actual =
-    await importActual<typeof import("@alcove/core/payloadExchange")>();
+    await importActual<typeof import("@alcove/exchange/payloadExchange")>();
   return {
     ...actual,
     buildOutputTable: vi.fn().mockReturnValue({ headers: [], rows: [] }),
@@ -183,11 +184,9 @@ vi.mock("@alcove/core/payloadExchange", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/exchange/firstRoundCapacity")
-    >();
+    await importActual<typeof import("@alcove/exchange/firstRoundCapacity")>();
   return {
     ...actual,
     assertFirstRoundWithinSetMaximum: vi.fn(
@@ -313,10 +312,11 @@ const {
 const { REMOVED_EXCHANGE_ID_TEXT, REMOVED_RELAY_KEY_TEXT } =
   await import("@alcove/relay/relayRegistrarClient");
 const { assertFirstRoundWithinSetMaximum } =
-  await import("@alcove/core/exchange/firstRoundCapacity");
-const { buildOutputTableRows } = await import("@alcove/core/payloadExchange");
+  await import("@alcove/exchange/firstRoundCapacity");
+const { buildOutputTableRows } =
+  await import("@alcove/exchange/payloadExchange");
 const { prepareForExchange, runExchange } =
-  await import("@alcove/core/exchange");
+  await import("@alcove/exchange/exchange");
 const { generateSharedSecret } =
   await import("@alcove/connection-settings/connection");
 const { getDefaultLinkageTerms } =
@@ -1376,8 +1376,8 @@ test("a host the resolver admits but the authority parse refuses exits 64", asyn
 test("a first round over the per-set maximum is refused before anything is dialed", async () => {
   // A dataset of 301 values held once each, checked against a bound of 300
   // values' frame, stands in for one past the real bound: the check's
-  // arithmetic at that bound is core's to pin, and what the dispatch decides is
-  // that the refusal comes before the rendezvous and exits 64.
+  // arithmetic at that bound is the library's to pin, and what the dispatch
+  // decides is that the refusal comes before the rendezvous and exits 64.
   const names = Array.from(
     { length: 301 },
     (_unused, i) =>

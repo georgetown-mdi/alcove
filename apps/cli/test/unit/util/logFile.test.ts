@@ -29,10 +29,11 @@ import {
   snapshotDiagnosticSinkAndLevel,
 } from "../../loggingTestSupport";
 
-// configureLogFile installs core's process-wide diagnostic sink (the call site
-// every prefixed logger consults at emit time). These tests snapshot and restore that
-// sink -- and the level -- around each case, and give every test a uniquely named
-// logger so state from one test never bleeds into another.
+// configureLogFile installs the library's process-wide diagnostic sink (the
+// call site every prefixed logger consults at emit time). These tests snapshot
+// and restore that sink -- and the level -- around each case, and give every
+// test a uniquely named logger so state from one test never bleeds into
+// another.
 
 let tmpDir: string;
 
@@ -169,8 +170,9 @@ test("configureLogFile: a Windows-style backslash path is normalized before open
 });
 
 test("configureLogFile: close() restores the diagnostic sink in place before it", () => {
-  // The install/restore is bracketed, so core's diagnostic sink is left as it was
-  // found and a log emitted after close() routes to the restored sink, not the fd.
+  // The install/restore is bracketed, so the library's diagnostic sink is left
+  // as it was found and a log emitted after close() routes to the restored
+  // sink, not the fd.
   const outerSink: DiagnosticSink = () => {};
   setDiagnosticSink(outerSink);
   const sink = configureLogFile(path.join(tmpDir, "restore.log"));
@@ -188,12 +190,12 @@ test("configureLogFile: close() is idempotent", () => {
 });
 
 test("configureLogFile: after close(), logging detaches from the file onto stderr", () => {
-  // close() hands core back the sink it found -- stderr, when this redirect was
-  // the only one installed -- and then closes the fd. Because core resolves the
-  // sink per log call, a line emitted after close() never reaches the closed
-  // descriptor: it neither throws nor appends to the file, and it keeps its
-  // prefix instead of taking loglevel's console leaves, where trace prints a
-  // stack and info and debug print on stdout.
+  // close() hands the library back the sink it found -- stderr, when this
+  // redirect was the only one installed -- and then closes the fd. Because the
+  // library resolves the sink per log call, a line emitted after close() never
+  // reaches the closed descriptor: it neither throws nor appends to the file,
+  // and it keeps its prefix instead of taking loglevel's console leaves, where
+  // trace prints a stack and info and debug print on stdout.
   const logPath = path.join(tmpDir, "closed.log");
   setDiagnosticSink(undefined);
   const sink = configureLogFile(logPath);

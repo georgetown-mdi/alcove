@@ -28,8 +28,9 @@ import { managedRecordFixture } from "../../utils/managedRecordFixture";
 import type { BlankMatchingColumn } from "@alcove/failure-causes/failureCause";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
-// A saved exchange's run that stopped on a blank matching column, from core's
-// own refusal through the entry it records to every place that reports it.
+// A saved exchange's run that stopped on a blank matching column, from the
+// library's own refusal through the entry it records to every place that
+// reports it.
 
 const NOW = Date.parse("2026-07-14T12:00:00.000Z");
 const RUN_AT = "2026-07-14T09:00:00.000Z";

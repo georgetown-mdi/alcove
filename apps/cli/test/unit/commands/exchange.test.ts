@@ -10,8 +10,8 @@ import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 import type { ProtocolConnectionConfig } from "../../../src/protocol";
 import YAML from "yaml";
 import { assertSharedSecretReadyForHandshake } from "@alcove/session/auth";
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { serializeKeyFile } from "@alcove/session/keyFile";
 import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
 import { csvDelimiterRefusal } from "@alcove/csv/csvDelimiter";
@@ -21,10 +21,10 @@ import {
   RoundSetLimitError,
   UsageError,
 } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
-import { termsAsTheRunStatedThem } from "@alcove/core/payloadExchange";
+import { termsAsTheRunStatedThem } from "@alcove/exchange/payloadExchange";
 import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import {
@@ -34,9 +34,9 @@ import {
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { computeTermsHash } from "@alcove/records/exchangeRecord";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import {
   loadSigningIdentity,
   saveSigningIdentity,
@@ -131,11 +131,9 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange/firstRoundCapacity", async (importActual) => {
+vi.mock("@alcove/exchange/firstRoundCapacity", async (importActual) => {
   const actual =
-    await importActual<
-      typeof import("@alcove/core/exchange/firstRoundCapacity")
-    >();
+    await importActual<typeof import("@alcove/exchange/firstRoundCapacity")>();
   return {
     ...actual,
     // Stub prepareForExchange so the handler tests below reach the post-exchange
@@ -166,8 +164,9 @@ vi.mock("@alcove/session/auth", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { StandardizedDataset } =
     await import("@alcove/standardization/standardization");
   return {
@@ -3776,9 +3775,9 @@ test("handler: certificate mode with no partner pin runs as a first contact", as
   // It is also the passing side of the writability pre-flight below: the
   // configuration sits in a writable directory, so the run that will adopt a
   // pin is handed the file it will record it into.
-  const core = await vi.importActual<typeof import("@alcove/core/exchange")>(
-    "@alcove/core/exchange",
-  );
+  const actual = await vi.importActual<
+    typeof import("@alcove/exchange/exchange")
+  >("@alcove/exchange/exchange");
   fs.writeFileSync(
     configFile,
     YAML.stringify({
@@ -3793,7 +3792,9 @@ test("handler: certificate mode with no partner pin runs as a first contact", as
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n223456789\n");
 
-  vi.mocked(prepareForExchange).mockImplementationOnce(core.prepareForExchange);
+  vi.mocked(prepareForExchange).mockImplementationOnce(
+    actual.prepareForExchange,
+  );
   vi.mocked(runProtocol).mockReset();
   await handler({
     _: [],
@@ -3915,16 +3916,16 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
 );
 
 test("handler: certificate mode with an unnamed party exits 64 before runProtocol", async () => {
-  // The sibling of the pin gate above: the refusal is core's alone
+  // The sibling of the pin gate above: the refusal is the library's alone
   // (assertCertificateModeNamesLocalParty, in prepareForExchange), so this
   // drives the REAL prepare, not the stub. `linkage_terms.identity` is
   // optional, so only the signing configuration makes the terms below
   // unrunnable -- the call site has to be reached ahead of the run that holds
   // credentials, terms, and data, and its remedy has to reach the operator as
   // exit 64.
-  const core = await vi.importActual<typeof import("@alcove/core/exchange")>(
-    "@alcove/core/exchange",
-  );
+  const actual = await vi.importActual<
+    typeof import("@alcove/exchange/exchange")
+  >("@alcove/exchange/exchange");
   const { identity: _named, ...unnamedTerms } = minimalLinkageTerms;
   fs.writeFileSync(
     configFile,
@@ -3942,7 +3943,9 @@ test("handler: certificate mode with an unnamed party exits 64 before runProtoco
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n123456789\n");
 
-  vi.mocked(prepareForExchange).mockImplementationOnce(core.prepareForExchange);
+  vi.mocked(prepareForExchange).mockImplementationOnce(
+    actual.prepareForExchange,
+  );
   vi.mocked(runProtocol).mockReset();
   const exitSpy = captureProcessExit();
   try {
@@ -3968,10 +3971,10 @@ test("handler: certificate mode with an unnamed party exits 64 before runProtoco
 test("handler: an unnamed party that signs nothing runs unchanged", async () => {
   // The other half of the gate, and the property the optional identity exists
   // for: nothing is asked of an unnamed run that configures no receipt. Drives
-  // the same real prepare, so the pass is core's own and not the stub's.
-  const core = await vi.importActual<typeof import("@alcove/core/exchange")>(
-    "@alcove/core/exchange",
-  );
+  // the same real prepare, so the pass is the library's own and not the stub's.
+  const actual = await vi.importActual<
+    typeof import("@alcove/exchange/exchange")
+  >("@alcove/exchange/exchange");
   const { identity: _named, ...unnamedTerms } = minimalLinkageTerms;
   fs.writeFileSync(
     configFile,
@@ -3981,7 +3984,9 @@ test("handler: an unnamed party that signs nothing runs unchanged", async () => 
   const input = path.join(dir, "in.csv");
   fs.writeFileSync(input, "ssn\n223456789\n");
 
-  vi.mocked(prepareForExchange).mockImplementationOnce(core.prepareForExchange);
+  vi.mocked(prepareForExchange).mockImplementationOnce(
+    actual.prepareForExchange,
+  );
   vi.mocked(runProtocol).mockReset();
   vi.mocked(runProtocol).mockResolvedValueOnce({ outcome: "completed" });
   const exitSpy = captureProcessExit();

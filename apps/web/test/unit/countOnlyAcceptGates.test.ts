@@ -21,9 +21,9 @@ import type { CSVRow } from "@alcove/csv/file";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The count-only shape refusals as the ACCEPTING web operator meets them: an
-// out-of-shape document refused on import (core's schema, shared with the
-// invitation decode), and marked columns refused at the launch gate -- a rule
-// no linkage-terms document holds. Both rules read the algorithm alone.
+// out-of-shape document refused on import (the library's schema, shared with
+// the invitation decode), and marked columns refused at the launch gate -- a
+// rule no linkage-terms document holds. Both rules read the algorithm alone.
 
 /** An invitation in the count-only shape the specification admits: no
  * deduplication and no payload in either direction. */
@@ -171,8 +171,8 @@ describe("the count-only launch gate (the acceptor's own marked columns)", () =>
 });
 
 describe("the import door refuses a count-only document outside the shape", () => {
-  // The import door shows core's own value-free refine message, so the rules
-  // are stated once and this pins that they reach the operator intact.
+  // The import door shows the library's own value-free refine message, so the
+  // rules are stated once and this pins that they reach the operator intact.
   test.each([
     {
       rule: "deduplicate",

@@ -14,7 +14,7 @@ import "@mantine/core/styles.css";
 import {
   CONSENT_FACTS,
   describeDeduplicatePair,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   NEXT_SECRET_STORE_FAILED_ABORT_REASON,
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
@@ -28,11 +28,11 @@ import {
   RoundSetLimitError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -109,10 +109,10 @@ import {
 import type { AcceptorColumnsState } from "@exchange/acceptorColumnsModel";
 import type { AcceptorScreenState } from "@exchange/acceptorScreenModel";
 import type { ComponentProps } from "react";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // Capture what the router boundary was navigated to, so the lobby paste test
 // can assert the target and hash.
@@ -825,9 +825,10 @@ describe("acceptor screen: consent gate and parse-behind-consent", () => {
     await userEvent.click(page.getByRole("checkbox"));
 
     // A name pasted out of a spreadsheet cell, still holding the separator.
-    // The run adopts this value as this party's terms identity, which core
-    // refuses outright -- so the fault is named at the field the operator can
-    // still fix rather than showing up once the exchange is under way.
+    // The run adopts this value as this party's terms identity, which the
+    // library refuses outright -- so the fault is named at the field the
+    // operator can still fix rather than showing up once the exchange is under
+    // way.
     await userEvent.fill(page.getByLabelText("Your name"), "County\tHealth");
     await expect
       .element(page.getByLabelText("Your name"))
@@ -1707,9 +1708,9 @@ describe("acceptor screen: confirm your columns (verdict, mapper, launch)", () =
     // string sink, where no element can hold it.
     //
     // The file's header holds an override; the name every sink here shows
-    // is the one core's parse boundary stripped it from, so this drives both halves
-    // at once -- what the acceptor's own read does to the header, and how the row
-    // then shows it.
+    // is the one the library's parse boundary stripped it from, so this drives
+    // both halves at once -- what the acceptor's own read does to the header,
+    // and how the row then shows it.
     const hostileHeader = "notes\u202Eevil";
     const sanitized = "notesevil";
     await reachColumns(
@@ -2311,7 +2312,7 @@ describe("acceptor columns step: the send summary is gated on the inviting party
   // The acceptor's partner IS the inviting party, so the fact is the invitation's own
   // expectsOutput -- the same fact the consent screen's outbound block reads
   // (apps/web/test/browser/invitationTerms.test.ts pins it there), rendering the same
-  // sentence from @alcove/core.
+  // sentence from @alcove/consent.
   const noResultForInviter: LinkageTerms = {
     ...acceptorTerms,
     output: { expectsOutput: false, shareWithPartner: true },
@@ -2423,9 +2424,9 @@ describe("acceptor columns step: the send summary is gated on the inviting party
 
 describe("acceptor columns step: an invitation that lists no columns to receive", () => {
   // An invitation holding a present-but-empty `payload.receive` is the inviting
-  // party listing no column to receive. Core offers the marked columns to that
-  // party's run as a terms change, so the step states them and leaves the
-  // launch open.
+  // party listing no column to receive. The library offers the marked columns
+  // to that party's run as a terms change, so the step states them and leaves
+  // the launch open.
   const acceptsNoColumns: LinkageTerms = {
     ...acceptorTerms,
     payload: { receive: [] },
@@ -3814,8 +3815,8 @@ describe("WebAcceptorScreen: this party's own deduplicate", () => {
       name: "Let several of my records match one of my partner's",
     });
 
-  // The pair sentence core resolves for this fixture's output shape, where both
-  // parties are entitled to the result.
+  // The pair sentence the library resolves for this fixture's output shape,
+  // where both parties are entitled to the result.
   const pairSentence = (inviter: boolean, acceptor: boolean): string =>
     describeDeduplicatePair({
       inviterDeduplicate: inviter,

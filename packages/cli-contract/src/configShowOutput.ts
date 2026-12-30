@@ -1,7 +1,7 @@
 // The line `alcove config show --json` prints on stdout. Contract:
 // docs/spec/CLI_STDOUT_LINES.md#the-configuration-settings-line.
 
-import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/core/config/configPlaceholder";
+import { CONFIG_PLACEHOLDER_PREFIX } from "@alcove/exchange-file/configPlaceholder";
 
 /** The `version` of the line `alcove config show --json` prints. */
 export const CONFIG_SHOW_OUTPUT_VERSION = 1;

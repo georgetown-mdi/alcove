@@ -7,7 +7,7 @@ import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLink
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   ManagedExchangeLockUnavailableError,

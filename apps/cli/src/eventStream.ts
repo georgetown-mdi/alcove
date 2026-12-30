@@ -5,13 +5,13 @@ import {
   UsageError,
   statesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import {
   classifyFailure,
   isTrustBoundaryFailure,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { onProxyNotice } from "@alcove/connection-settings/environmentProxy";
 import {
@@ -28,14 +28,14 @@ import {
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { HandshakeSecretKind } from "@alcove/session/auth";
-import type { ExchangeStageDefinition } from "@alcove/core/exchange";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
+import type { ExchangeStageDefinition } from "@alcove/exchange/exchange";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
 import type { ImplementedKexSuite } from "@alcove/session/kex";
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { EntityClusterSummary } from "@alcove/psi/entityClosure";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
@@ -128,7 +128,7 @@ export function classifyTerminalError(
     : "exchange";
 }
 
-/** Build the one-shot stage-list event from core's stage definitions. */
+/** Build the one-shot stage-list event from the library's stage definitions. */
 export function buildStagesEvent(
   stages: ExchangeStageDefinition[],
 ): StagesEvent {
@@ -412,9 +412,9 @@ function copyClusterSummary(
 
 /**
  * Whether a failure states its own next step anywhere in its cause chain
- * (core's `statesItsOwnNextStep`). The chain is walked for the reason the
- * stderr path walks it (`apps/cli/src/protocol.ts`): a wrap of such a failure
- * still states the next step it promises.
+ * (the library's `statesItsOwnNextStep`). The chain is walked for the reason
+ * the stderr path walks it (`apps/cli/src/protocol.ts`): a wrap of such a
+ * failure still states the next step it promises.
  *
  * @internal exported for testing
  */

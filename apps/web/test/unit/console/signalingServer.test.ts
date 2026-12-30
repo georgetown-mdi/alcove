@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { endpointFromConnection } from "@alcove/core/config/endpointProducer";
+import { endpointFromConnection } from "@alcove/exchange-file/endpointProducer";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import {
@@ -37,7 +37,7 @@ import {
 import { acceptorWebrtcTransport } from "@console/consoleAcceptorRun";
 
 import type { SignalingServerProjection } from "@alcove/console-job-api/signalingServer";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 const HOSTED: SignalingServerProjection = {
   host: "signal.example.org",
@@ -280,7 +280,7 @@ describe("the relay set for the console's own invitations", () => {
     });
   });
 
-  test("takes a WebSocket relay url under core's rule, with or without turn urls", () => {
+  test("takes a WebSocket relay url under the library's rule, with or without turn urls", () => {
     expect(draft("", "", "", ` ${WEBSOCKET_RELAY} `)).toEqual({
       ok: true,
       ownRelay: { websocket: WEBSOCKET_RELAY },
@@ -320,7 +320,7 @@ describe("the relay set for the console's own invitations", () => {
     },
   );
 
-  test("asks for a turn url before a registrar beside a WebSocket relay alone, as core's relay_registrar rule does", () => {
+  test("asks for a turn url before a registrar beside a WebSocket relay alone, as the library's relay_registrar rule does", () => {
     const read = draft(
       "",
       OWN_RELAY.relayRegistrar.url,
@@ -332,7 +332,7 @@ describe("the relay set for the console's own invitations", () => {
     expect(read.websocketProblems).toEqual([]);
   });
 
-  test("takes one url per line under each scheme core's turn rule admits", () => {
+  test("takes one url per line under each scheme the library's turn rule admits", () => {
     expect(
       draft(
         "turn:relay.example.org\n\n turns:relay.example.org:443?transport=tcp \nturn:relay.example.org:3478?transport=udp",
@@ -378,7 +378,7 @@ describe("the relay set for the console's own invitations", () => {
     expect(read.ok).toBe(false);
   });
 
-  test("takes a registrar under core's rule, only beside a turn url", () => {
+  test("takes a registrar under the library's rule, only beside a turn url", () => {
     expect(
       draft(
         OWN_RELAY.turn[0],
@@ -446,7 +446,7 @@ describe("the relay set for the console's own invitations", () => {
     expect(noRegistrar).toContain("registrar");
   });
 
-  test("offers no registrar to a WebSocket relay alone, which core admits only beside a turn url", () => {
+  test("offers no registrar to a WebSocket relay alone, which the library admits only beside a turn url", () => {
     expect(ownRelayEnrollmentNotice({ websocket: WEBSOCKET_RELAY })).toBe(
       RELAY_OWNER_ENROLLMENT_NOTICE,
     );

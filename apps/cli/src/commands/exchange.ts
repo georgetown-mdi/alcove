@@ -9,13 +9,16 @@ import {
 import {
   prepareForExchange,
   resolveExchangeInputs,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
-import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeDataSpec,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 
 import { writeAcceptedPin } from "../acceptedTermsRecords";
 import {

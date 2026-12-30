@@ -65,7 +65,7 @@ const CLUSTERS = {
 };
 
 describe("completionClusterReport", () => {
-  test("states core's own sentence for a run that grouped its result", () => {
+  test("states the library's own sentence for a run that grouped its result", () => {
     const grouped: RunOutputs = {
       kind: "matched",
       resultsUrl: "blob:results",

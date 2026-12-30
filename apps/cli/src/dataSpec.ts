@@ -12,9 +12,9 @@ import {
 } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { InternalConsistencyError, UsageError } from "@alcove/errors/errors";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { columnValues, inferDateFormat } from "@alcove/standardization/date";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type {
   LinkageStrategy,
   LinkageTerms,
@@ -22,7 +22,10 @@ import type {
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
 import type { BuiltInLinkageRuleSet } from "@alcove/standardization/builtInLinkageTerms";
-import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
+import type {
+  ExchangeDataSpec,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
 import type { CSVRow } from "@alcove/csv/file";
 
 import { preparedWhereBlankAllowedIn } from "./blankColumns";
@@ -32,7 +35,7 @@ import { singleValue } from "./util/flags";
 /**
  * The exchange-data portion of a spec: linkage terms (always present once
  * resolved) plus the optional metadata and standardization. Distinct from
- * core's ExchangeDataSpec, whose linkageTerms is Partial because it models the
+ * @alcove/exchange's ExchangeDataSpec, whose linkageTerms is Partial because it models the
  * not-yet-resolved input to prepareForExchange; here resolution has happened.
  */
 export type ResolvedDataSpec = Omit<ExchangeSpec, "connection">;

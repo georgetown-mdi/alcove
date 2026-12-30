@@ -1,7 +1,7 @@
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 
 import {
   moveOutOfWorkingFolderStep,
@@ -12,7 +12,7 @@ import { DISCARD_AND_OPEN_THE_CONFIGURATION } from "./mountedConfiguration";
 import type {
   DivergentPartnerCertificate,
   PartnerCertificateRefusalKind,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 import type {
   PartnerCertificateTrustEnding,
   PartnerCertificateTrustOutcome,
@@ -23,7 +23,8 @@ import type { ExchangeSeat } from "@exchange/exchangeRun";
  * What the console says about each of the five refusals the terms-time
  * partner-certificate pin raises.
  *
- * Core's own messages state the cause and then a remedy in configuration keys
+ * The library's own messages state the cause and then a remedy in configuration
+ * keys
  * -- replace `signing.partner_fingerprint`, set `signing.mode` -- which is the
  * command line's instruction and not one a console operator can take: the
  * console writes the configuration each run is driven by itself, and the
@@ -32,12 +33,13 @@ import type { ExchangeSeat } from "@exchange/exchangeRun";
  * trusts the presented fingerprint. Each message here states the same cause
  * in the console's words and names those instead.
  *
- * The refusal is identified from the whole literal core raised, found in the
- * failure text the relay delivered. That text holds the refusal whole on the
- * path the seat reads -- the relayed cause chain, whose per-link budget is
+ * The refusal is identified from the whole literal the library raised, found in
+ * the failure text the relay delivered. That text holds the refusal whole on
+ * the path the seat reads -- the relayed cause chain, whose per-link budget is
  * wider than any of the five (docs/spec/SERVER_JOB_SUBPROCESS.md, the terminal error's
- * cause chain) -- and a refusal that arrives cut reaches the operator in core's
- * own words, which name the cause correctly and a remedy they have to translate.
+ * cause chain) -- and a refusal that arrives cut reaches the operator in the
+ * library's own words, which name the cause correctly and a remedy they have to
+ * translate.
  */
 
 /** The receipts card's option that runs an exchange unsigned, as labelled. */
@@ -200,11 +202,11 @@ function divergentRefusalCopy(
 }
 
 /**
- * The console's remedy copy, one per refusal and seat. Declared over core's
- * union, so a refusal added there is a compile error here rather than a case
- * that reaches the operator naming a configuration key. The two check
- * failures take their pinned-path copy where core's message holds the step it
- * adds there: the pin is unchanged, and no step re-invites or trusts.
+ * The console's remedy copy, one per refusal and seat. Declared over the
+ * library's union, so a refusal added there is a compile error here rather than
+ * a case that reaches the operator naming a configuration key. The two check
+ * failures take their pinned-path copy where the library's message holds the
+ * step it adds there: the pin is unchanged, and no step re-invites or trusts.
  */
 const CONSOLE_REFUSAL_COPY: Record<
   PartnerCertificateRefusalKind,

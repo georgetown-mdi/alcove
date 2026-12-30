@@ -13,7 +13,7 @@ import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSup
 import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { RunConfiguration } from "@alcove/console-job-api/runConfiguration";
-import type { ShownStepProgress } from "@alcove/core/exchange/stepTimeLeft";
+import type { ShownStepProgress } from "@alcove/exchange/stepTimeLeft";
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 
 /** What a driver hands over beside a run's outputs: the in-browser driver the
@@ -113,9 +113,9 @@ export interface ExchangeDriverEvents<
   onPartnerReached?: () => void;
   /** The partner's progress through its current crypto operation while this
    * party waits for it, an integer from 0 to 100, or `undefined` when the
-   * figure no longer applies. Reported by the in-browser driver from core and
-   * by the console driver from the CLI's `partnerProgress` event. Optional on
-   * both sides and never terminal. */
+   * figure no longer applies. Reported by the in-browser driver from the
+   * library and by the console driver from the CLI's `partnerProgress` event.
+   * Optional on both sides and never terminal. */
   onPartnerProgress?: (percent: number | undefined) => void;
   /** Whether this party is waiting on a partner that sends no progress, as
    * over SFTP. Reported by the in-browser driver alone. Optional on both sides

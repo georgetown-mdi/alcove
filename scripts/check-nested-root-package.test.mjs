@@ -61,11 +61,11 @@ describe("what the lockfile records", () => {
     expect(
       workspaceDirectories(
         lockfile({
-          workspaces: ["apps/cli", "packages/core"],
+          workspaces: ["apps/cli", "packages/exchange"],
           packages: { "node_modules/vite": { version: "8.2.1" } },
         }),
       ),
-    ).toEqual(["apps/cli", "packages/core"]);
+    ).toEqual(["apps/cli", "packages/exchange"]);
   });
 
   it("reads only the top level of a node_modules directory", () => {
@@ -189,18 +189,18 @@ describe("the verdict", () => {
     expect(
       linesOf(
         lockfile({
-          workspaces: ["apps/web", "packages/core"],
+          workspaces: ["apps/web", "packages/exchange"],
           packages: {
-            "node_modules/@alcove/core": {
-              resolved: "packages/core",
+            "node_modules/@alcove/exchange": {
+              resolved: "packages/exchange",
               link: true,
             },
-            "apps/web/node_modules/@alcove/core": { version: "0.0.9" },
+            "apps/web/node_modules/@alcove/exchange": { version: "0.0.9" },
           },
         }),
       ),
     ).toContain(
-      "apps/web/node_modules/@alcove/core installs 0.0.9 while node_modules/@alcove/core links packages/core",
+      "apps/web/node_modules/@alcove/exchange installs 0.0.9 while node_modules/@alcove/exchange links packages/exchange",
     );
   });
 

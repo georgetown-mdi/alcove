@@ -13,7 +13,7 @@ import {
   decodeInvitation,
   encodeInvitation,
   endpointRequiresRetainedFiles,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
@@ -60,7 +60,7 @@ import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { DISCARD_KEEPS_EXCHANGE_FILES } from "@exchange/discardFolder";
 import { INVITATION_REFERENCE_PATTERN } from "@alcove/console-job-api/invitationFile";
 import { OFFER_NOT_TAKEN_TEXT } from "@exchange/partnerSignsOfferModel";
-import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+import { PARTNER_SIGNS } from "@alcove/consent/partnerSigns";
 import { SHARED_SIGNING_KEY_TITLE } from "@console/sharedSigningKeyModel";
 import { SPLIT_RENDEZVOUS_RETAIN_REQUIREMENT } from "@console/filedropRendezvousChoice";
 import { heldInvitationFragment } from "@exchange/invitationFile";
@@ -112,7 +112,7 @@ import type {
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { ConflictingRun } from "./reattachedRun";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
@@ -177,11 +177,11 @@ async function encodeToken(
     ...(inviterSigningFingerprint !== undefined
       ? { inviterSigningFingerprint }
       : {}),
-    // Core's mint requires the retain declaration beside an endpoint whose shape
-    // puts every connection built from it in retain mode, and refuses one beside
-    // a webrtc endpoint. Read which is which from core's own predicate rather
-    // than restating it per endpoint below, so these tokens are minted the way a
-    // real inviter mints them.
+    // The library's mint requires the retain declaration beside an endpoint
+    // whose shape puts every connection built from it in retain mode, and
+    // refuses one beside a webrtc endpoint. Read which is which from the
+    // library's own predicate rather than restating it per endpoint below, so
+    // these tokens are minted the way a real inviter mints them.
     ...(endpointRequiresRetainedFiles(endpoint)
       ? { inviterRetainsFiles: true }
       : {}),
@@ -2709,7 +2709,8 @@ describe("console acceptor file-handling gate", () => {
     await openExchangeFiles();
 
     // Retain mode requires the lockless rendezvous; turning that off is a
-    // combination core refuses, reported in the card's words before the run.
+    // combination the library refuses, reported in the card's words before the
+    // run.
     await page.getByLabelText("Keep every exchange file").click();
     await userEvent.selectOptions(
       page.getByLabelText("Lockless rendezvous"),

@@ -6,6 +6,10 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
 import {
+  PeerAbortError,
+  ReceiptVerificationError,
+} from "@alcove/errors/errors";
+import {
   assertPartnerCertificateTrusted,
   computeCertificateFingerprint,
   generateSigningIdentity,
@@ -14,8 +18,6 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { PeerAbortError } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
 
 import {
   PARTNER_PINNED_OTHER_FINGERPRINT_REMEDY,
@@ -65,7 +67,7 @@ const stamped: ManagedExchangeLastRun = {
 };
 
 /** The error a run raises where the partner stopped it over this party's
- * certificate, as core raises it from the partner's abort. */
+ * certificate, as the library raises it from the partner's abort. */
 function partnerCertificateStop(
   certificate: "absent" | "divergent",
 ): PeerAbortError {
@@ -298,9 +300,9 @@ describe("the stamps of the failures beside the certificate refusal", () => {
   );
 });
 
-// Core's receipt-time pin check runs in this browser too, and a recurring run
-// shows its text as the reported cause, so the hand edit it names must read
-// as the command-line route.
+// The library's receipt-time pin check runs in this browser too, and a
+// recurring run shows its text as the reported cause, so the hand edit it names
+// must read as the command-line route.
 describe("a recurring run whose receipt swap refuses the partner's certificate", () => {
   test.each([
     ["unpinned", "or, on the command line, set signing.partner_fingerprint"],

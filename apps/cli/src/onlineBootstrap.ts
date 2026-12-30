@@ -1,8 +1,8 @@
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import { shownPath } from "@alcove/party-files/commandLine";
 import {
   detectFileConflicts,

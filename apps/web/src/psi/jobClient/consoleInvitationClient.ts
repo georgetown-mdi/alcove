@@ -28,7 +28,7 @@ import type { JobInvitationRequest } from "@alcove/console-job-api/intentSchemas
  * - `kept-file-refused`: the console could not read the `alcove.yaml` already
  *   in the working folder; `detail` is why, raw, which the one sink showing it
  *   escapes.
- * - `settings-refused`: core refused the `alcove.yaml` composed from the
+ * - `settings-refused`: the library refused the `alcove.yaml` composed from the
  *   request's settings, and why, raw, for the one sink that escapes it.
  * - `console-state`: a refusal token about the console's own state, as a
  *   job create names it.

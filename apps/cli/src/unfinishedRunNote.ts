@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { pathInFolder } from "@alcove/cli-contract/config-paths";
 import { normalizeFiledropPath } from "@alcove/file-sync/fileSyncConnection";
-import { redactAndDisplayPartyIdentity } from "@alcove/core/records/partyIdentityDisplay";
+import { redactAndDisplayPartyIdentity } from "@alcove/consent/partyIdentityDisplay";
 import { unfinishedRunSentences } from "@alcove/failure-causes/checkProblem";
 import { shownPath } from "@alcove/party-files/commandLine";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";

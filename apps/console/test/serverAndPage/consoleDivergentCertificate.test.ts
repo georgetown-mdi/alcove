@@ -4,7 +4,7 @@ import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   PINNED_PARTNER_CERTIFICATE_CHECK_FAILURE_STEPS,
   divergentPartnerCertificateMessage,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 
 import {

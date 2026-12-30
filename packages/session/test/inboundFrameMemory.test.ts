@@ -6,10 +6,8 @@ import {
   inboundFrameReadBytes,
   inboundPsiFramePeakBytes,
 } from "@alcove/connection/inboundFrameMemory";
-import {
-  CHUNKED_ENVELOPE_VERSION,
-  SINGLE_CALL_ENVELOPE_VERSION,
-} from "../src/encryptedMessageConnection.ts";
+import { CHUNKED_ENVELOPE_VERSION } from "../src/encryptedMessageConnection.ts";
+import { SINGLE_CALL_ENVELOPE_VERSION } from "@alcove/connection/envelopeSize";
 
 describe("the measured multiples of an inbound frame", () => {
   test("a read is the frame, or the frame with its decryption", () => {

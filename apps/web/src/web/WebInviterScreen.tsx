@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 
 import { FIRST_ROWS_LIMIT } from "@alcove/console-job-api/workInputResponses";
 import { firstRowsOf } from "@alcove/csv/file";
-import { mintExchangeFile } from "@alcove/core/config/exchangeFile";
+import { mintExchangeFile } from "@alcove/exchange-file/exchangeFile";
 
 import { generateInvitation, mintedInvitation } from "@psi/invitation";
 import {

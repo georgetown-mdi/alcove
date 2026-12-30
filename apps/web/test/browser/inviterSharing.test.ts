@@ -361,16 +361,17 @@ describe("column-name isolation: what the wrapper does not contain", () => {
   //
   // Which sinks share the residual no longer decides what an operator's header
   // can do to their screen: every name below is composed here as a prop, while a
-  // name read from a CSV loses all nine bidi control characters at core's parse
-  // boundary (`sanitizingHeaderTransform`, packages/csv/src/file.ts), so
-  // neither the unmatched PDI nor the open override this measures survives to any
-  // sink. What remains for the sinks that were left undriven -- the
-  // check-your-answers "Columns shared" row, the acceptor ledger's send row, the
-  // visually-hidden live regions, and the accessible-name compositions in
-  // MatchingSharingSection and MetadataGrid -- is a name entering by some route
-  // other than a CSV header. Nothing bounds that today: the terms schema's
-  // name-class fields are length-bounded strings, and adding the bound is the
-  // next change's work rather than this wrapper's.
+  // name read from a CSV loses all nine bidi control characters at the
+  // library's parse boundary (`sanitizingHeaderTransform`,
+  // packages/csv/src/file.ts), so neither the unmatched PDI nor the open
+  // override this measures survives to any sink. What remains for the sinks
+  // that were left undriven -- the check-your-answers "Columns shared" row, the
+  // acceptor ledger's send row, the visually-hidden live regions, and the
+  // accessible-name compositions in MatchingSharingSection and MetadataGrid --
+  // is a name entering by some route other than a CSV header. Nothing bounds
+  // that today: the terms schema's name-class fields are length-bounded
+  // strings, and adding the bound is the next change's work rather than this
+  // wrapper's.
   //
   // Written as escapes, never as raw bytes, so the source of a test about
   // invisible characters is itself readable.

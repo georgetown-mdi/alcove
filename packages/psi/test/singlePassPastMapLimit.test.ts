@@ -9,7 +9,7 @@ import { encodeSinglePassReply } from "../src/singlePassReplyCodec.ts";
 import {
   MatchedValues,
   replaySinglePassCascade,
-} from "../src/singlePassReplay.ts";
+} from "../src/internal/singlePassReplay.ts";
 import { singlePassOwnSetMaximum } from "../src/singlePassLink.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import {

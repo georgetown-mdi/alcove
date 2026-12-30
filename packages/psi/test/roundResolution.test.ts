@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { resolveRoundCandidatePairs } from "../src/roundResolution.ts";
+import { resolveRoundCandidatePairs } from "../src/internal/roundResolution.ts";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { runUnpaced } from "@alcove/large-collections/eventLoop";
 import { greedyRoundSweep } from "../src/testing/greedyRoundSweep.ts";

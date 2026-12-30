@@ -15,9 +15,9 @@ import type { RoundSide } from "./wrappedRoundParty";
 
 // The measured page of browserStillWorking.ts, bundled by it: the web app's own
 // worker-backed PSI engine in one PSI round of `@alcove/psi`'s participant
-// through core's still-working layer, over a PeerJS data channel opened as the
-// web app opens one. The bench hides this page for the round. Beside the frames
-// and steps the round logs, the page records every Long Task on its main
+// through the library's still-working layer, over a PeerJS data channel opened
+// as the web app opens one. The bench hides this page for the round. Beside the
+// frames and steps the round logs, the page records every Long Task on its main
 // thread, its page lifecycle events, and its visibility on a timer of its own,
 // which a hidden page's throttling slows as it slows the layer's.
 

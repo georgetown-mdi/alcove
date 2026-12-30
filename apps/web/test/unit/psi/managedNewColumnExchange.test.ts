@@ -2,14 +2,14 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 import PSI from "@openmined/psi.js";
 
-import { payloadRow, payloadRowCount } from "@alcove/core/payloadExchange";
-import { TermsChangeRefusedError } from "@alcove/core/protocolSetup";
+import { payloadRow, payloadRowCount } from "@alcove/exchange/payloadExchange";
+import { TermsChangeRefusedError } from "@alcove/exchange/protocolSetup";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { runExchange } from "@alcove/core/exchange";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import {
   applyManagedExchangeSentColumns,
@@ -27,12 +27,13 @@ import type { CSVRow } from "@alcove/csv/file";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 import type { ManagedTermsChangeWrite } from "@psi/managed/managedRecordTerms";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PreparedExchange } from "@alcove/core/exchange";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 // A column added to one agency's input file and chosen under "Columns you
-// send", run between the two saved exchanges over core's own exchange: its
-// values reach the partner only once the partner takes the changed terms on.
+// send", run between the two saved exchanges over the library's own exchange:
+// its values reach the partner only once the partner takes the changed terms
+// on.
 
 /** The partner's stored exchange, which its take-on writes. */
 const stored = vi.hoisted(() => ({

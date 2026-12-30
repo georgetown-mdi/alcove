@@ -6,7 +6,7 @@ import { z } from "zod";
  * hand-written predicates sharing these ceilings do (`payloadExchange.ts`,
  * `overlongDisclosedColumnPositions`). Zod's `.max()` counts code points from
  * 4.5.0 on, so this replaces it on every string bound;
- * `test/config/lengthBoundUnitParity.test.ts` keeps the two sides in step and
+ * `packages/exchange/test/lengthBoundUnitParity.test.ts` keeps the two sides in step and
  * `eslint.boundaries.mjs` refuses a bare bound.
  *
  * It is Zod's own `max_length` check with the comparison replaced, so the

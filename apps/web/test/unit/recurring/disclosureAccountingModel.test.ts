@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
+import { UNNAMED_PARTY_LABEL } from "@alcove/consent/partyIdentityDisplay";
 
 import {
   DISCLOSED_AT_LABEL,

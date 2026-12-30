@@ -16,7 +16,7 @@ import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { PSI_SET_REFUSED_ABORT_REASON } from "@alcove/connection/partnerAbortFrame";
 import { matchedListParts } from "../src/matchedListParts.ts";
 import { psiSetPartPayloadBytes } from "../src/psiSetParts.ts";
-import { readPartnerRoundGrouping } from "../src/roundGrouping.ts";
+import { readPartnerRoundGrouping } from "../src/internal/roundGrouping.ts";
 import {
   receiveRoundGrouping,
   receiveRoundIndexList,
@@ -24,7 +24,7 @@ import {
   roundGroupingSource,
   sendRoundGrouping,
   sendRoundIndexList,
-} from "../src/roundTableParts.ts";
+} from "../src/internal/roundTableParts.ts";
 import {
   OMITTED_GROUPING_LAYOUT,
   OWNER_LISTS_LAYOUT,
@@ -35,8 +35,8 @@ import {
   readPartFrame,
 } from "../src/testing/matchedListPartFrames.ts";
 
-import type { RoundGroupingField } from "../src/roundGrouping.ts";
-import type { RoundGroupingSizeBounds } from "../src/roundTableParts.ts";
+import type { RoundGroupingField } from "../src/internal/roundGrouping.ts";
+import type { RoundGroupingSizeBounds } from "../src/internal/roundTableParts.ts";
 
 // A cascade round's association table and original-index list, sent as
 // matched-record lists in parts on a WebRTC connection, and every part

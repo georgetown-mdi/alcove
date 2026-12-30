@@ -11,7 +11,7 @@ import { signalingServerSetting } from "@utils/clientConfig";
 
 import type { SignalingLocationField } from "@alcove/connection-settings/signalingServerAddress";
 import type { SignalingServerSetting } from "@utils/clientConfig";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 /**
  * Where this app's browser parties reach the PeerJS signaling server. `path`

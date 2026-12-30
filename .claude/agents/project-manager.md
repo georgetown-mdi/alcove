@@ -31,7 +31,7 @@ reports, sets out.
    session, plus whatever context the caller passed. Treat it as complete; do
    not search the codebase for more.
 2. **Load context.** Read `.claude/pm/ruleset.md` (always) and `CLAUDE.md`.
-   Read `docs/EXCHANGE_REFERENCE.md`, source under `packages/core/src/`, `apps/cli/src/`,
+   Read `docs/EXCHANGE_REFERENCE.md`, source under `packages/*/src/`, `apps/cli/src/`,
    or `apps/web/src/` only when the task's affected areas require it.
    Keep reads targeted -- you are a consult, not an explorer.
 3. **Classify and check for duplicates** per the ruleset (board 9 vs 10; the

@@ -6,8 +6,8 @@
  * Contract: docs/spec/SERVER_JOB_SUBPROCESS.md, "Invite invocation".
  */
 
-import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/core/config/invitation";
-import { isBareFolderName } from "@alcove/core/config/folderName";
+import { MAX_ENCODED_INVITATION_LENGTH } from "@alcove/exchange-file/invitation";
+import { isBareFolderName } from "@alcove/exchange-file/folderName";
 
 import { runCapturedCliChild } from "./capturedCliChild";
 
@@ -84,7 +84,7 @@ export function inviteArgv(args: InviteChildArgs): Array<string> {
 
 /**
  * The token a successful child printed, or undefined unless stdout is one
- * encoded invitation within core's length bound and a line break.
+ * encoded invitation within the library's length bound and a line break.
  *
  * @internal exported for testing
  */

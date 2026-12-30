@@ -9,9 +9,9 @@ import {
   turnUrlIsAllowed,
   webSocketRelayUrlIsAllowed,
 } from "@alcove/connection-settings/connection";
-import { CONNECTION_BLOCK_NOTICE } from "@alcove/core/config/connectionGuidance";
-import { listedSettings } from "@alcove/core/config/unusableInvitation";
-import { parseUsableExchangeSpec } from "@alcove/core/config/unusableSettings";
+import { CONNECTION_BLOCK_NOTICE } from "@alcove/exchange-file/connectionGuidance";
+import { listedSettings } from "@alcove/exchange-file/unusableInvitation";
+import { parseUsableExchangeSpec } from "@alcove/exchange-file/unusableSettings";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import {
   assertCountOnlyTransmitsNoColumn,
@@ -48,18 +48,21 @@ import type {
   ServerProvision,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import {
   invitationRequiresRetainedFiles,
   withInvitationRetainMode,
   type EndpointDirectories,
-} from "@alcove/core/config/invitationFileHandling";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/invitationFileHandling";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { ExchangeDataSpec, PreparedExchange } from "@alcove/core/exchange";
-import { partnerSignsWhereYouDoNot } from "@alcove/core/consent/partnerSigns";
+import type {
+  ExchangeDataSpec,
+  PreparedExchange,
+} from "@alcove/exchange/exchange";
+import { partnerSignsWhereYouDoNot } from "@alcove/consent/partnerSigns";
 import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 import { detectFileConflicts } from "@alcove/party-files/fileUtils";
 import {

@@ -322,7 +322,7 @@ export class JobRendezvousUnavailableError extends Error {
  * directory requires `retain_files` -- the connection schema and the CLI
  * both refuse the pair without it, and on a split console every filedrop
  * exchange has the pair. Mapped by the route to a 400 rather than reaching
- * core's compose as a 500.
+ * the library's compose as a 500.
  */
 export class JobRendezvousRetainRequiredError extends Error {
   constructor() {
@@ -365,21 +365,21 @@ export class MountedSigningIdentityMismatchError extends Error {
 }
 
 /**
- * Thrown when core refuses the configuration a mint composes from a
+ * Thrown when the library refuses the configuration a mint composes from a
  * schema-valid request: a cross-field rule the request schema does not restate
  * (a split sftp connection without retain mode), or a composed document past
- * core's size bounds. Also thrown when the edit writing a run's allowed relays
- * into the working folder's `alcove.yaml` was refused, when an acceptance's
- * authored sftp connection cannot be given to `alcove accept`, and when core
- * refuses the `alcove.yaml` that `alcove accept` wrote, which stays in the
- * working folder with its key file. A refused acceptance choice is an
- * {@link AcceptanceChoicesRefusedError}. The route maps this error to a 400
+ * the library's size bounds. Also thrown when the edit writing a run's allowed
+ * relays into the working folder's `alcove.yaml` was refused, when an
+ * acceptance's authored sftp connection cannot be given to `alcove accept`, and
+ * when the library refuses the `alcove.yaml` that `alcove accept` wrote, which
+ * stays in the working folder with its key file. A refused acceptance choice is
+ * an {@link AcceptanceChoicesRefusedError}. The route maps this error to a 400
  * whose body is {@link JobIntentUncomposableError.detail}.
  */
 export class JobIntentUncomposableError extends Error {
   /** The refusal as `<field>: <reason>`, `<field>` naming a field of the
-   * composed configuration, core's fixed message when it names none, or why
-   * the edit was refused. */
+   * composed configuration, the library's fixed message when it names none, or
+   * why the edit was refused. */
   readonly detail: string;
 
   constructor(detail: string, options?: ErrorOptions) {
@@ -393,9 +393,9 @@ export class JobIntentUncomposableError extends Error {
 }
 
 /**
- * Run one composition step, turning core's refusal of what it composed into a
- * {@link JobIntentUncomposableError}: a schema issue described through the
- * shared formatter, or one of the key-rewrite size bounds. Any other throw
+ * Run one composition step, turning the library's refusal of what it composed
+ * into a {@link JobIntentUncomposableError}: a schema issue described through
+ * the shared formatter, or one of the key-rewrite size bounds. Any other throw
  * propagates unchanged.
  */
 export function composedFromIntent<TComposed>(

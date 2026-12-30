@@ -48,7 +48,7 @@ const check = (env = {}) => requireFreshCliBundle({ bundle, env });
 describe("the CLI bundle's freshness", () => {
   test("its sources take in every workspace package it inlines", () => {
     const { workspaces } = cliBundlePackages(join(CLI_BUNDLE.dir, "../.."));
-    expect(workspaces.map(({ dir }) => dir)).toContain("packages/core");
+    expect(workspaces.map(({ dir }) => dir)).toContain("packages/exchange");
     for (const { dir } of workspaces)
       expect(CLI_BUNDLE.sources).toContain(`../../${dir}/src`);
   });

@@ -28,7 +28,7 @@ import type {
 } from "@alcove/connection-settings/connection";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { RelayCredential } from "@alcove/relay/relayCredential";
 import type { OwnSigningIdentityFiles } from "@alcove/party-files/signingIdentityLocation";
 
@@ -296,8 +296,9 @@ async function holdsLoadedSecrets(
 
 /**
  * The parked-receive deadline a file-sync run's message bridge applies: the
- * configured `inactivity_timeout_ms`, else core's default. `peer_timeout_ms`
- * bounds the rendezvous in `FileSyncConnection.open()` and never this.
+ * configured `inactivity_timeout_ms`, else the library's default.
+ * `peer_timeout_ms` bounds the rendezvous in `FileSyncConnection.open()` and
+ * never this.
  *
  * @internal exported for testing
  */

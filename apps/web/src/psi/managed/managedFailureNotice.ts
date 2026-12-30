@@ -24,7 +24,7 @@ import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
 import { SPREADSHEET_OR_ZIP_FILE_STEP } from "@alcove/csv/spreadsheetFile";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
-import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
+import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/exchange/signingChecks";
 
 import {
   BLANK_COLUMN_LABEL,
@@ -91,8 +91,8 @@ import type {
   ManagedExchangeLastRun,
   ManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedFailureTier } from "./managedFailureTiers";
 import type { ManagedLocalState } from "./managedLocalStateShape";
 import type { RelayFix } from "../transport/relayStep";

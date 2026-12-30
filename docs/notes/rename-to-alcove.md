@@ -43,7 +43,7 @@ The product was psilink, its repository `georgetown-mdi/jspsi`, and its image
 | CI-local image tags `psi-link:smoke` and the rest | `alcove:smoke` and the rest |
 | `Start-Psilink.ps1`, `Setup-PsilinkFileDrop.ps1`, `start-psilink.sh`, `cmd_psilink-*` | `Start-Alcove.ps1`, `Setup-AlcoveFileDrop.ps1`, `start-alcove.sh`, `cmd_alcove-*` |
 | relay units `psilink-relay-*`, `/etc/psilink-relay`, table `psilink_exchange` | `alcove-relay-*`, `/etc/alcove-relay`, `alcove_exchange` |
-| core `psiLink` logger and `psiLink*.test.ts` | `link` and `link*.test.ts` (they test the linkage modules under `psi/`) |
+| the library `psiLink` logger and `psiLink*.test.ts` | `link` and `link*.test.ts` (they test the linkage modules under `psi/`) |
 | nginx zones `psilink_sig_*`, `$psilink_origin_ok` | `alcove_sig_*`, `$alcove_origin_ok` |
 | CI SMB paths `/srv/psilink*`, `/mnt/psilink*` | `/srv/alcove*`, `/mnt/alcove*` |
 | devcontainer volumes `psilink-*` | `alcove-*` |
@@ -61,7 +61,7 @@ and the terms-update label all held the old name. They are domain separators
 and format discriminants, so renaming them is a break: a pre-rename party
 cannot exchange with a post-rename one, and a pre-rename signing identity,
 record, or receipt is refused. The alternative that avoids the break -- freezing
-the old strings as protocol constants -- leaves the old name in core
+the old strings as protocol constants -- leaves the old name in the library
 permanently, and was declined.
 
 Each literal moved under the `alcove-` prefix to the next ordinal on its own

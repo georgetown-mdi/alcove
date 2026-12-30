@@ -2,9 +2,9 @@
 // how many entries each keeps.
 //
 // The handshake counts rotations by an entry's position, so the command line's
-// key file and the web app's managed record must prune a history alike. Core's
-// suite and both apps' suites drive this one set through their own rotation
-// write.
+// key file and the web app's managed record must prune a history alike. The
+// library's suite and both apps' suites drive this one set through their own
+// rotation write.
 //
 // Every history holds at most ROTATION_HISTORY_MAX_ENTRIES entries and every
 // `expires` the "Z" form, as the stored schemas admit.

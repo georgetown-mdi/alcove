@@ -6,8 +6,8 @@ import { page } from "vitest/browser";
 
 import { createElement } from "react";
 
-import { CONSENT_FACTS } from "@alcove/core/consent/consentFacts";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { CONSENT_FACTS } from "@alcove/consent/consentFacts";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
 import {
@@ -21,7 +21,7 @@ import { InvitationTerms } from "@components/InvitationTerms";
 import { createAppMount } from "./renderApp";
 import { readyDisclosures } from "./collapsePanels";
 
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The registrar an invitation's relay names, and the marks the exchange's

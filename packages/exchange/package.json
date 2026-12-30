@@ -1,0 +1,46 @@
+{
+  "name": "@alcove/exchange",
+  "version": "0.1.0",
+  "description": "One exchange from prepared data to result: agreeing on terms, the matching phase, the payload, the signed receipt, and the record of a run that failed",
+  "license": "Apache-2.0",
+  "author": "Vincent Dorie <vdorie@gmail.com>",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./internal/*": null
+  },
+  "scripts": {
+    "test": "vitest run --project unit",
+    "test:unit": "vitest run --project unit",
+    "test:corpus": "vitest run --project corpus",
+    "test:stress": "vitest run --project stress --silent=false",
+    "coverage": "vitest run --project unit --project corpus --coverage"
+  },
+  "dependencies": {
+    "@alcove/connection": "file:../../packages/connection",
+    "@alcove/connection-settings": "file:../../packages/connection-settings",
+    "@alcove/crypto-primitives": "file:../../packages/crypto-primitives",
+    "@alcove/csv": "file:../../packages/csv",
+    "@alcove/document-schema": "file:../../packages/document-schema",
+    "@alcove/errors": "file:../../packages/errors",
+    "@alcove/exchange-file": "file:../../packages/exchange-file",
+    "@alcove/failure-causes": "file:../../packages/failure-causes",
+    "@alcove/file-sync": "file:../../packages/file-sync",
+    "@alcove/large-collections": "file:../../packages/large-collections",
+    "@alcove/linkage-terms": "file:../../packages/linkage-terms",
+    "@alcove/psi": "file:../../packages/psi",
+    "@alcove/records": "file:../../packages/records",
+    "@alcove/session": "file:../../packages/session",
+    "@alcove/signing": "file:../../packages/signing",
+    "@alcove/standardization": "file:../../packages/standardization",
+    "@alcove/untrusted-text": "file:../../packages/untrusted-text",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@alcove/testkit": "file:../../packages/testkit",
+    "@openmined/psi.js": "file:../../lib/openmined-psi.js-2.0.6-alcove.8.tgz",
+    "loglevel": "^1.9.2",
+    "tsx": "^4.23.16"
+  }
+}

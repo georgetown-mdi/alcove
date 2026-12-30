@@ -7,13 +7,13 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import {
   computeCertificateFingerprint,
   generateSigningIdentity,
 } from "@alcove/signing/signingIdentity";
 import { STOP_ON_STDIN_END_VARIABLE } from "@alcove/cli-contract";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { SigningIdentity } from "@alcove/signing/signingIdentity";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 

@@ -884,8 +884,8 @@ const UNCOMPUTABLE_FINGERPRINT = "could not be computed";
 
 /**
  * The label and any explanation one decided row holds. The tone is absent by
- * design: core's verdict grades every row, so a table here cannot colour two
- * rows reporting the same status differently from the CLI's.
+ * design: the library's verdict grades every row, so a table here cannot colour
+ * two rows reporting the same status differently from the CLI's.
  */
 interface RowCopy {
   status: string;

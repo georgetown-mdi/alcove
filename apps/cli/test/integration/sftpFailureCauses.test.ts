@@ -6,8 +6,8 @@ import type { AddressInfo, Socket } from "node:net";
 
 import ssh2 from "ssh2";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { ConnectionError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { REFUSED_LOOPBACK_PORT } from "@alcove/testkit/refusedPort";

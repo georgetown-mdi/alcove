@@ -66,8 +66,8 @@ describe("CSV worker parse (real Vite-native worker)", () => {
     // its rejection is serialized back and rebuilt into an Error -- so a malformed parse
     // fails clearly rather than crashing a downstream consumer. The non-string-header
     // guard is the same mechanism; a real File cannot produce a non-string header, so
-    // its firing is pinned in core's browser suite and its worker-path exposure in the
-    // controller unit test.
+    // its firing is pinned in the library's browser suite and its worker-path
+    // exposure in the controller unit test.
     const ceiling = 512;
     const file = new File(["x".repeat(ceiling * 2)], "huge-line.csv", {
       type: "text/csv",

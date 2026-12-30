@@ -6,7 +6,7 @@ import {
   prepareForExchange,
   type ExchangeDataSpec,
   type PreparedExchange,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 
 // --- Polling -------------------------------------------------------------------
 
@@ -78,8 +78,9 @@ export function preparedFor(
  * Builds a raw invitation token over `token`'s JSON without the production
  * encoder, whose schema check would refuse the malformed or hostile tokens a
  * decode test needs: the base64url payload followed by the first four bytes of
- * its SHA-256. Mirrors `encodeRawInvitation` in core's test helpers
- * (packages/core/test/utils/rawInvitation.ts), which stay in core's test tree.
+ * its SHA-256. Mirrors `encodeRawInvitation` in the library's test helpers
+ * (packages/exchange-file/src/testing/rawInvitation.ts), which stay in the
+ * library's test tree.
  */
 export async function encodeRawInvitation(token: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(JSON.stringify(token));

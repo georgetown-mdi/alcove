@@ -18,6 +18,6 @@
     "src"
   ],
   "dependencies": {
-    "@alcove/core": "file:../../packages/core"
+    "@alcove/exchange-file": "file:../../packages/exchange-file"
   }
 }

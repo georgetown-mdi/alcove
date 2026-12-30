@@ -4,7 +4,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import {
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   authoredLinkageFields,
   getDefaultLinkageTerms,
@@ -3334,7 +3334,7 @@ describe("per-key dead-key verdict on the authoring surface", () => {
       );
   });
 
-  test("a dead key blocks the mint gate, in core's own words", () => {
+  test("a dead key blocks the mint gate, in the library's own words", () => {
     const editor = editorFromCsv("Dana", csv);
     const dead = withDeadDobKey(editor, 0);
     // An exchange runs every key its terms declare, so a key that can never match
@@ -3345,8 +3345,9 @@ describe("per-key dead-key verdict on the authoring surface", () => {
     expect(validation.errors.keys).toContain(
       "These terms cannot be run against your file",
     );
-    // The shortfall fragment is core's, so the editor and the refusal that follows
-    // cannot describe one fault in two ways. Counts only, no key names.
+    // The shortfall fragment is the library's, so the editor and the refusal
+    // that follows cannot describe one fault in two ways. Counts only, no key
+    // names.
     expect(validation.errors.keys).toContain("drops every record");
   });
 });

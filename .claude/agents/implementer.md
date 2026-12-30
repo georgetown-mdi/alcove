@@ -83,7 +83,7 @@ caller, and treat a later message from the caller as new input.
     and runs the repo
     checks the diff reaches and the unit tests that changed, import a changed
     file directly, or are added by its rules. Its output names what it leaves
-    to CI, such as the app tests a core change reaches through `@alcove/core`.
+    to CI, such as the app tests a library change reaches.
   - A fix pass gives that run `-- --base <last passing head>`: the branch's
     newest commit whose CI passed or whose own `check:changed` passed. The
     first pass, and the first after a rebase or a merge of staging, keeps the

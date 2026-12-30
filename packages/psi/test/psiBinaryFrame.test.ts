@@ -14,7 +14,7 @@ import {
   PSI_SET_TOO_LARGE_ABORT_REASON,
   sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
-import { decodePsiBinaryFrame } from "../src/psiBinaryFrame.ts";
+import { decodePsiBinaryFrame } from "../src/internal/psiBinaryFrame.ts";
 import { PsiOperationStoppedError } from "../src/psiWorkerEngine.ts";
 import { InProcessPsiEngine } from "../src/psiEngine.ts";
 import { PSI_ELEMENT_BYTES } from "@alcove/connection/psiElementScan";

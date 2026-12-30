@@ -4,8 +4,8 @@ import { MatchingColumnBlankError } from "@alcove/errors/errors";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
-import { mintExchangeSpec } from "@alcove/core/config/exchangeFile";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { mintExchangeSpec } from "@alcove/exchange-file/exchangeFile";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
 
@@ -49,7 +49,7 @@ import {
 import { MATCHING_KEY_STORED_WITHHELD_COPY } from "@psi/matchingKeyModel";
 
 import type { CSVRow } from "@alcove/csv/file";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { LocalDocumentFieldValues } from "@recurring/localDocumentFieldsModel";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
@@ -654,7 +654,7 @@ describe("the allowed relays", () => {
     ).toEqual({});
   });
 
-  test("only core's entry rule bounds them: no count or length cap", () => {
+  test("only the library's entry rule bounds them: no count or length cap", () => {
     const many = Array.from(
       { length: 12 },
       (_unused, index) => `relay-${index}.example.org`,

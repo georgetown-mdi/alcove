@@ -25,7 +25,7 @@ import {
   isPartnerStopAtMatchingStart,
   isShardStalled,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_FRAME_BYTES } from "@alcove/connection/binaryPackBounds";
 import { PSI_PROGRESS_TIMEOUT_MS } from "@alcove/psi/psiProgressTimeout";
@@ -36,7 +36,7 @@ import { shardStalledError } from "@alcove/psi/shardedPsiEngine";
 import { NO_KNOWN_MISS_CAUSES } from "./managedExchangeRecord";
 import { meetingPointFromSecret } from "./managedMeetingPoint";
 
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { OlderVersionSide } from "@alcove/errors/errors";
 

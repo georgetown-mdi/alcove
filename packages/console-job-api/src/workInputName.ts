@@ -2,16 +2,16 @@
  * Name-shape rules for mounted work inputs ({@link isAdmissibleInputName}, used by
  * {@link apps/console/src/jobs/workInputs.ts} and the job intent's `inputFile`)
  * and mount browsing ({@link browseSegment}, used by
- * {@link apps/console/src/jobs/mountBrowse.ts}). Both are core's folder-name rule
- * ({@link isBareFolderName}), the one an invitation's shared folder name takes.
- * These bound only a name's shape: every by-name file operation re-resolves the
- * name under the mount.
+ * {@link apps/console/src/jobs/mountBrowse.ts}). Both are the library's
+ * folder-name rule ({@link isBareFolderName}), the one an invitation's shared
+ * folder name takes. These bound only a name's shape: every by-name file
+ * operation re-resolves the name under the mount.
  */
 
 import {
   MAX_FOLDER_NAME_LENGTH,
   isBareFolderName,
-} from "@alcove/core/config/folderName";
+} from "@alcove/exchange-file/folderName";
 
 /** The maximum length of an admissible input file name (a single path segment). */
 export const MAX_INPUT_NAME_LENGTH = MAX_FOLDER_NAME_LENGTH;

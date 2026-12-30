@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
-import { UnusableInvitationError } from "@alcove/core/config/unusableInvitation";
+import { UnusableInvitationError } from "@alcove/exchange-file/unusableInvitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
 
 import { triggerBlobDownload } from "@components/blobDownload";
@@ -108,7 +108,7 @@ import type {
 import type { AttendedFolderDeliveries } from "./attendedFolderWriteModel";
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { ManagedBackupMarker } from "@psi/managed/managedBackupState";
 import type { ManagedExchangeLocalEditsSource } from "@psi/managed/managedRecordLocalEdits";
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";

@@ -106,8 +106,8 @@ afterEach(async () => {
   while (cleanups.length) await cleanups.pop()?.();
 });
 
-/** Only the broker's lines: the capture is process-wide, so another core logger
- * emitting during a test must not be treated as a broker diagnostic. */
+/** Only the broker's lines: the capture is process-wide, so another library
+ * logger emitting during a test must not be treated as a broker diagnostic. */
 function brokerLines(): Array<string> {
   return capturedLines.filter((line) =>
     line.includes(`[${BROKER_LOG_CONTEXT}]`),

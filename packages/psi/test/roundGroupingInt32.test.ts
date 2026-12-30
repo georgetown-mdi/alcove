@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { describeLocalRoundGrouping } from "../src/roundGrouping.ts";
+import { describeLocalRoundGrouping } from "../src/internal/roundGrouping.ts";
 
 test("this party's own grouping refuses a row or a row total past 32 bits", () => {
   expect(() =>

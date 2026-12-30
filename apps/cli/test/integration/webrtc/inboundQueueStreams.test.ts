@@ -6,7 +6,7 @@ import { noteOf, rowOffset, runOverQueue } from "./inboundQueueHarness";
 import { startRefusingStunServer } from "./refusingStunServer";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { ExchangeResult } from "@alcove/core/exchange";
+import type { ExchangeResult } from "@alcove/exchange/exchange";
 import type { BrokerProcess } from "../../signaling/brokerProcess";
 import type { QueueRun } from "./inboundQueueHarness";
 import type { RefusingStunServer } from "./refusingStunServer";

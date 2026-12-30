@@ -11,12 +11,12 @@ import { createElement } from "react";
 // the top bar, intercepting unrelated clicks.
 import "@mantine/core/styles.css";
 
-import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
 import { csvDelimiterRefusal } from "@alcove/csv/csvDelimiter";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
@@ -25,8 +25,8 @@ import { stagesFor } from "@exchange/exchangeRun";
 import { acceptorTerms } from "./acceptFixtures";
 import { createAppMount } from "./renderApp";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // Mounts the acceptor route tree and drives it end to end through the UI a
 // user touches (file select, consent action, Start), checking the handoff
@@ -260,8 +260,8 @@ test("a separator the rule refuses holds the accept and states the rule", async 
   await userEvent.click(page.getByRole("checkbox"));
   await userEvent.fill(page.getByLabelText("Your name"), "Sam Alvarez");
 
-  // The refusal is the one core states, and the accept is held rather than
-  // failing later as a file that cannot back the terms.
+  // The refusal is the one the library states, and the accept is held rather
+  // than failing later as a file that cannot back the terms.
   const refusal = expect.stringContaining(csvDelimiterRefusal('"'));
   await expect
     .element(page.getByLabelText("Field separator character"))

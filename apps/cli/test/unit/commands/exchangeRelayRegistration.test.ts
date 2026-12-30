@@ -7,7 +7,7 @@ import YAML from "yaml";
 import { deriveRelayKey } from "@alcove/relay/relayCredential";
 import { relayRegistrarAuthorization } from "@alcove/relay-protocol/relayRegistrarProof";
 import { ConnectionError } from "@alcove/errors/errors";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 import { PERSISTENCE_LOSS_EXIT_CODE } from "@alcove/cli-contract";
 
@@ -54,8 +54,9 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/exchange", async (importActual) => {
-  const actual = await importActual<typeof import("@alcove/core/exchange")>();
+vi.mock("@alcove/exchange/exchange", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@alcove/exchange/exchange")>();
   const { StandardizedDataset } =
     await import("@alcove/standardization/standardization");
   return {

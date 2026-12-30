@@ -20,7 +20,7 @@ import {
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { MatchingKeyUnavailableReason } from "@alcove/linkage-terms/matchingKeyAvailability";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 
 import type { ManagedInputSource } from "@psi/managed/managedInputHandle";
 import type { RunOutputs } from "@psi/runOutputs";

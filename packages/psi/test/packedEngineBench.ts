@@ -325,8 +325,8 @@ export interface PreparedOperation {
   pass(): Record<string, number>;
   /**
    * Holds the last pass's output to the independent reference in
-   * ../psi/p384MaskingReference.ts at `samples` evenly spaced elements, and
-   * throws on a difference.
+   * packages/testkit/src/p384MaskingReference.ts at `samples` evenly spaced
+   * elements, and throws on a difference.
    */
   check(samples: number): void;
   dispose(): void;

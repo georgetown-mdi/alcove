@@ -11,7 +11,7 @@ import {
 } from "@alcove/connection/partnerAbortFrame";
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
-import { prepareForExchange, runExchange } from "@alcove/core/exchange";
+import { prepareForExchange, runExchange } from "@alcove/exchange/exchange";
 import { servePsiWorker } from "@alcove/psi/psiWorkerEngine";
 import { PeerAbortError, UsageError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
@@ -26,7 +26,7 @@ import { startBrokerProcess } from "../../signaling/brokerProcess";
 import { startRefusingStunServer } from "./refusingStunServer";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
-import type { RunExchangeOptions } from "@alcove/core/exchange";
+import type { RunExchangeOptions } from "@alcove/exchange/exchange";
 import type {
   PsiWorkerInit,
   PsiWorkerRequest,

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
@@ -38,9 +38,9 @@ import type {
   HandlePermissionQuery,
   HandlePermissionState,
 } from "@psi/managed/managedInputHandle";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // The platform half of the working folder's input read, exercised against real
 // Chromium: reading the one conventioned name from a FileSystemDirectoryHandle
@@ -219,10 +219,10 @@ describe("read from the working folder at run start", () => {
 
   test("the header transform reaches the run's own read", async () => {
     // The managed run re-reads the operator's file at each run start, through a
-    // real File the platform hands back. The names it acquires are the ones core's
-    // parse boundary stripped, so a run keys on -- and sends -- the same names the
-    // seat that authored the standing terms saw. Written as escapes, never as raw
-    // bytes, so the source is readable.
+    // real File the platform hands back. The names it acquires are the ones the
+    // library's parse boundary stripped, so a run keys on -- and sends -- the
+    // same names the seat that authored the standing terms saw. Written as
+    // escapes, never as raw bytes, so the source is readable.
     const RLO = "\u202e";
     const PDI = "\u2069";
     const folder = await trackedFolder(

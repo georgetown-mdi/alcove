@@ -15,7 +15,7 @@
  * still leaves the accounting behind.
  *
  * A deleted managed exchange takes its accounting with it, in the same one-step
- * delete transaction (see {@link ./managedExchangeStore.ts}).
+ * delete transaction (see {@link ./managed/managedExchangeStore.ts}).
  *
  * An accounting at an earlier version is migrated on read, the envelope and each
  * entry, and the append writes the envelope at the current version with the
@@ -75,7 +75,7 @@ export type DisclosureAccountingRead =
   /** The stored value could not be obtained: the database did not open (private
    * mode with storage blocked, an engine without IndexedDB, or a version-change
    * open transiently held off by another tab's older connection -- see
-   * {@link ./managedExchangeStore.ts}), or the read transaction did not complete.
+   * {@link ./managed/managedExchangeStore.ts}), or the read transaction did not complete.
    * Nothing is known about what is stored, so no recovery is offered on it. */
   | { kind: "unavailable" }
   /** The store was read and holds no accounting for this exchange: nothing has
@@ -132,8 +132,8 @@ export async function readDisclosureAccounting(
  * Delete one managed exchange's accounting of disclosures, leaving the exchange
  * itself -- its terms, its stored secret, its schedule, its run bookkeeping, and
  * its local sibling state -- untouched. Scoped to the disclosure store alone,
- * unlike {@link ./managedExchangeStore.ts}'s delete, which removes the exchange
- * and takes the accounting with it.
+ * unlike {@link ./managed/managedExchangeStore.ts}'s delete, which removes the
+ * exchange and takes the accounting with it.
  *
  * This is the second half of the recovery from a stored accounting this build
  * cannot read, a failed migration or damage: the read failure is also an APPEND failure (the append re-reads

@@ -11,7 +11,7 @@ import {
 } from "@alcove/connection/frameSize";
 import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
-import { STILL_WORKING_INTERVAL_MS } from "@alcove/core/exchange/stillWorking";
+import { STILL_WORKING_INTERVAL_MS } from "@alcove/exchange/stillWorking";
 import { chromium } from "playwright";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 
@@ -35,8 +35,8 @@ import type { PartyLog, PartyResult, StepTime } from "./stillWorkingParty.ts";
 import type { RoundOutcome, RoundSide } from "./wrappedRoundParty.ts";
 import type { StillWorkingPartnerProbe } from "./browserStillWorking.partner.page.ts";
 
-// One PSI round through core's still-working layer with the browser as the
-// party that computes, its page hidden, to time the still-working frames a
+// One PSI round through the library's still-working layer with the browser as
+// the party that computes, its page hidden, to time the still-working frames a
 // hidden tab's timer sends. Both parties run `@alcove/psi`'s participant over
 // the web app's PeerJS connection (openPeerMessageConnection, with the web
 // app's own timeouts) wrapped in @alcove/session's EncryptedMessageConnection,

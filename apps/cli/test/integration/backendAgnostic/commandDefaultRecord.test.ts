@@ -5,9 +5,9 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { MockInstance } from "vitest";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { UNNAMED_PARTY_LABEL } from "@alcove/consent/partyIdentityDisplay";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import { buildCli } from "../../../src/cliParser";
 import { saveConfig } from "../../../src/config";
@@ -65,8 +65,9 @@ const INITIAL_SECRET = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 // Bound each party's transport wait well under the per-test timeout so a genuine
 // stall fails fast with a clean peer-timeout rather than racing the framework's
-// kill (core's default peer timeout is one hour). Both sides complete in a couple
-// of seconds on the local filedrop transport, so this is pure safety margin.
+// kill (the library's default peer timeout is one hour). Both sides complete in
+// a couple of seconds on the local filedrop transport, so this is pure safety
+// margin.
 const PEER_TIMEOUT_SECONDS = 30;
 
 // The columns the default linkage-term inference recognizes; ssn + last_name +

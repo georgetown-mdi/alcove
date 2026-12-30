@@ -25,7 +25,7 @@ import {
   PSI_SET_REFUSED_ABORT_REASON,
   sendAbort,
 } from "@alcove/connection/partnerAbortFrame";
-import { receiveBinaryFrame } from "./psiBinaryFrame.ts";
+import { receiveBinaryFrame } from "./internal/psiBinaryFrame.ts";
 import {
   PSI_SET_PART_HEADER_BYTES,
   psiSetPartPayloadBytes,

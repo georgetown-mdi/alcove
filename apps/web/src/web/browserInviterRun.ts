@@ -1,10 +1,10 @@
 import { BROWSER_PSI_SET_MAX_ELEMENTS } from "@alcove/connection/frameSize";
 import { InternalConsistencyError } from "@alcove/errors/errors";
-import { assertFirstRoundWithinSetMaximum } from "@alcove/core/exchange/firstRoundCapacity";
+import { assertFirstRoundWithinSetMaximum } from "@alcove/exchange/firstRoundCapacity";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 import { loadPsiBackend } from "@alcove/psi/psiBackend";
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import {
   CoordinationServerUnreachableError,

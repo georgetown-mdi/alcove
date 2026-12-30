@@ -1,18 +1,18 @@
 import {
   InvitationDecodeError,
   isInvitationExpired,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import {
   refuseUnusableInvitation,
   UnusableInvitationError,
-} from "@alcove/core/config/unusableInvitation";
+} from "@alcove/exchange-file/unusableInvitation";
 import { UsageError } from "@alcove/errors/errors";
 import { localTimeText } from "@alcove/failure-causes/localTime";
 import { rawDecodeErrorDescription } from "@alcove/untrusted-text/describeDecodeError";
 import type {
   InvitationTextRefusal,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 
 import type { InvitationRefusalReason } from "@alcove/cli-contract";
 

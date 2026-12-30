@@ -15,8 +15,8 @@ import { dateTimeLabel } from "./formatting";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { FailureCauseOfKind } from "@alcove/failure-causes/failureCause";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 /**
  * Fold one driver `onWarning` message into a seat's accumulated run warnings.

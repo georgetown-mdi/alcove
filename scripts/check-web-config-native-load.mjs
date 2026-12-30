@@ -37,9 +37,12 @@ export const webConfigNativeLoadInputs = () => ({
     WEB_CONFIG,
     "apps/web/package.json",
     "packages/*/package.json",
-    ...["packages/core", "packages/relay", "packages/webrtc"].flatMap(
-      packageSourceInputs,
-    ),
+    ...[
+      "packages/consent",
+      "packages/exchange",
+      "packages/relay",
+      "packages/webrtc",
+    ].flatMap(packageSourceInputs),
   ],
 });
 

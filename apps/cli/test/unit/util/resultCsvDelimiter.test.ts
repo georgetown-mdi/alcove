@@ -4,19 +4,19 @@ import path from "node:path";
 
 import { afterEach, expect, test } from "vitest";
 import { loadCSVFile } from "@alcove/csv/file";
-import { buildOutputTable } from "@alcove/core/payloadExchange";
+import { buildOutputTable } from "@alcove/exchange/payloadExchange";
 import { toRetainedResult } from "@alcove/records/recordVerification";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
-import type { PartnerPayload } from "@alcove/core/payloadExchange";
+import type { PartnerPayload } from "@alcove/exchange/payloadExchange";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import { writeOutput } from "../../../src/util/dataIo";
 
-// The result CSV under a chosen field delimiter: core escapes each field against
-// it and writeOutput joins with the same one, so the file reads back through the
-// delimiter the operator picked. The comma case is resultCsvEscaping.test.ts's;
-// this is the same round trip under every other accepted delimiter, including one
-// whose values hold the delimiter itself.
+// The result CSV under a chosen field delimiter: the library escapes each field
+// against it and writeOutput joins with the same one, so the file reads back
+// through the delimiter the operator picked. The comma case is
+// resultCsvEscaping.test.ts's; this is the same round trip under every other
+// accepted delimiter, including one whose values hold the delimiter itself.
 
 const metadata: Metadata = [
   { name: "pid", type: "ssn", role: "identifier", isPayload: false },
@@ -91,9 +91,9 @@ test("writeOutput given no delimiter writes commas", async () => {
 });
 
 test("each field is quoted once against the chosen delimiter", async () => {
-  // The bytes on disk: escaping is core's and the writer only joins, so a
-  // second pass here would write `"""a|b"""`, which still parses and would slip
-  // past the reader assertion above.
+  // The bytes on disk: escaping is the library's and the writer only joins, so
+  // a second pass here would write `"""a|b"""`, which still parses and would
+  // slip past the reader assertion above.
   const { headers, rows } = buildOutputTable(
     associationTable,
     [{ pid: "a|b" }, { pid: "P2" }],

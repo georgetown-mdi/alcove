@@ -45,9 +45,9 @@ describe("fetchJobReceiptOffer", () => {
   });
 
   test("an available receipt on a run with no record is stamped with the job id", async () => {
-    // Core signs the receipt from the mutually-verifiable facts whether or not
-    // this party's local record built, so the receipt survives a run the record
-    // did not -- and there is no createdAt to stamp its name from.
+    // The library signs the receipt from the mutually-verifiable facts whether
+    // or not this party's local record built, so the receipt survives a run the
+    // record did not -- and there is no createdAt to stamp its name from.
     await expect(
       offerFor({
         receiptRequested: true,

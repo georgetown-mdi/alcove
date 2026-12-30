@@ -134,7 +134,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
     expect(failure).toMatchObject({ cause: raw });
   });
 
-  test("on a reconnect between operations ends the run with core's account", async () => {
+  test("on a reconnect between operations ends the run with the library's account", async () => {
     vi.useFakeTimers();
     try {
       const dial = failedDial();
@@ -165,7 +165,7 @@ describe.each(DIAL_FAILURES)("a %s", (_, failedDial) => {
     }
   });
 
-  test("at a poll cycle's start is handed to core with no cause of its own", async () => {
+  test("at a poll cycle's start is handed to the library with no cause of its own", async () => {
     vi.useFakeTimers();
     try {
       const dial = failedDial();

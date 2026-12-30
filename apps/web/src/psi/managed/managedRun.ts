@@ -23,13 +23,14 @@ import {
   LinkageTermsUnsatisfiableError,
   OtherRunFilesAtEntryError,
   PeerAbortError,
+  ReceiptVerificationError,
   RoundCapacityError,
   isSetTooLargeError,
 } from "@alcove/errors/errors";
 import {
   PARTNER_CERTIFICATE_REFUSAL_MESSAGES,
   divergentPartnerCertificate,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 import {
   PSI_SET_REFUSED_ABORT_REASON,
   PSI_SET_TOO_LARGE_ABORT_REASON,
@@ -37,16 +38,16 @@ import {
 import {
   TermsChangeRefusedError,
   termsDifferenceRefusedBy,
-} from "@alcove/core/protocolSetup";
+} from "@alcove/exchange/protocolSetup";
 import {
   classifyFailure,
   isPartnerProtocolRefusal,
   isPartnerStopAtMatchingStart,
   isShardStalled,
   isTrustBoundaryFailure,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 
 import {
@@ -136,9 +137,9 @@ interface ManagedRerunSeams<TInput, THandshake, TExchange> {
     current: RunnableManagedExchangeRecord,
   ) => Promise<THandshake>;
   /** Run the data exchange. Receives the handshake's output value, the
-   * durable rotation write, which it hands core's terms exchange as the
+   * durable rotation write, which it hands the library's terms exchange as the
    * store of the next secret with the secrets the key exchange used, the
-   * report core's terms exchange makes of whether the partner may hold a
+   * report the library's terms exchange makes of whether the partner may hold a
    * next secret this side has not stored
    * (`TermsRotation.partnerMayHoldNextSecret`), and the durable removal of
    * the previous secret (`TermsRotation.partnerStored`). */
@@ -487,8 +488,8 @@ const OWN_PARTNER_CERTIFICATE_REFUSALS: ReadonlyArray<string> = Object.values(
 /**
  * Whether `error` is this run's own refusal of the certificate the partner
  * presented, raised at the terms exchange: the same certificate refuses the
- * same way at every run. Identified by the literal core raised, as the one-off
- * exchange's copy identifies it.
+ * same way at every run. Identified by the literal the library raised, as the
+ * one-off exchange's copy identifies it.
  */
 export function isRefusedPartnerCertificate(error: unknown): boolean {
   return ownPartnerCertificateRefusal(error) !== undefined;
@@ -802,7 +803,7 @@ export type BenignRerunOutcome =
  * This guard classifies off THIS run's live error. A surface classifying off
  * the record's stored bookkeeping instead ({@link ./managedFailureTiers.ts})
  * applies the same boundary at its own read site
- * ({@link ../recurring/managedRunLaunchModel.ts}).
+ * ({@link ../../recurring/managedRunLaunchModel.ts}).
  */
 export function benignRerunOutcome(
   error: unknown,

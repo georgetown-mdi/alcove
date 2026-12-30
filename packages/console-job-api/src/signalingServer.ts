@@ -9,7 +9,7 @@ import {
 } from "@alcove/connection-settings/connection";
 import { TURN_PROVIDERS } from "@alcove/connection-settings/turnProviders";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
-import { relayLocatorFromOwnRelay } from "@alcove/core/config/invitation";
+import { relayLocatorFromOwnRelay } from "@alcove/exchange-file/invitation";
 
 import type {
   RelayLocator,

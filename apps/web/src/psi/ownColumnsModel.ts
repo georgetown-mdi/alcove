@@ -14,16 +14,16 @@ import type { Output } from "@alcove/linkage-terms/linkageTermsSchema";
  * the choice contributes. No React and no I/O.
  *
  * The setting is LOCAL. It selects which of this party's own input columns its
- * OWN result file holds beside the partner's values (core's
+ * OWN result file holds beside the partner's values (the library's
  * `include_own_columns`); nothing is added to what the partner receives, to
  * either party's consent display, or to the agreed terms. See
  * docs/EXCHANGE_REFERENCE.md, "Your own columns in the result".
  */
 
 /**
- * The control's three states: core's two selections plus the `"none"` that
- * stands for the config key's absence. `"none"` is a state of the control, not
- * a value of the key -- {@link ownColumnsField} emits no key for it, so an
+ * The control's three states: the library's two selections plus the `"none"`
+ * that stands for the config key's absence. `"none"` is a state of the control,
+ * not a value of the key -- {@link ownColumnsField} emits no key for it, so an
  * untouched control composes the exact document an exchange authored before
  * the control existed composes.
  */
@@ -56,8 +56,8 @@ export const OWN_COLUMNS_LABELS: Record<OwnColumnsChoice, string> = {
  * The same predicate gates the control and the emission, so the composed
  * config states only what the surface offered: an operator who set the choice
  * and then made the exchange count-only, or handed the result to the partner
- * alone, composes no key rather than one core would refuse (`psi-c`, refused
- * at config parse) or silently ignore (no result table).
+ * alone, composes no key rather than one the library would refuse (`psi-c`,
+ * refused at config parse) or silently ignore (no result table).
  */
 export function ownColumnsActionable(terms: {
   algorithm: Algorithm;

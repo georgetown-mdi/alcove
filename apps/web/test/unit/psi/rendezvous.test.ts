@@ -27,7 +27,7 @@ import { webRemedyForCause } from "../../../src/exchange/webFailureRemedy.js";
 import type { DataConnection, PeerOptions } from "peerjs";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type Peer from "peerjs";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
 
 // A fake PeerJS data channel: just the events and methods the rendezvous touches.
 class FakeConn extends EventEmitter {

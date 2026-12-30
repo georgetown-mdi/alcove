@@ -5,10 +5,10 @@ The root `.npmrc` sets `engine-strict=true`, so npm stops the install on an olde
 
 From the repository root, run these in order:
 
-1. `npm ci -w packages/core -w packages/cli-contract -w apps/cli`
+1. `npm ci`
 2. `npm run build -w apps/cli`
 
-The build copies `packages/core` and `packages/cli-contract` into the CLI from their source, so build the CLI again after a change to either.
+The build copies the packages under `packages/` it uses into the CLI from their source, so build the CLI again after a change to one.
 
 To connect:
 

@@ -398,7 +398,7 @@ network access; they constrain subsequent sessions.
 Inside the container:
 
 ```sh
-npm run test                       # unit tests (core, cli, web)
+npm run test                       # unit tests (library, cli, web)
 npm run lint
 npm run typecheck
 npm run test:integration -w apps/cli                          # in-process SFTP

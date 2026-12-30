@@ -10,7 +10,7 @@
  * The file is untrusted structured input and is read exactly as the artifact's
  * embedded document is: the shared sensitive-YAML chokepoint (bounded parse,
  * errors naming the path and a syntax error's position), then the shared
- * `@alcove/core` exchange-file schema. What reaches storage is the schema's own
+ * `@alcove/exchange-file` schema. What reaches storage is the schema's own
  * parse result with two fields taken out of it, so no key the schema does not
  * name can ride into the record.
  *
@@ -94,12 +94,12 @@ import {
   refusedDocumentFields,
   relayUrlRefusalSentences,
   spaceAfterColonSentences,
-} from "@alcove/core/config/exchangeDocumentRefusal";
+} from "@alcove/exchange-file/exchangeDocumentRefusal";
 import {
   exchangeFileRefusedAsNewer,
   parseExchangeSpec,
   possiblyNewerSettingIssues,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import {
   parseSensitiveJson,
   parseSensitiveYaml,
@@ -144,7 +144,7 @@ import type {
   ManagedSigningIdentityField,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { KeyFile } from "@alcove/session/keyFile";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";

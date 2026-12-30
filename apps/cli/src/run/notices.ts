@@ -8,8 +8,8 @@ import {
   operatorSuppliedText,
 } from "@alcove/untrusted-text/operatorSuppliedText";
 import { redactPrivateKeyMaterial } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import type { PreparedExchange } from "@alcove/core/exchange";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
 
 import { SLOWER_MATCHING_DOC_URL } from "../docLinks";

@@ -24,7 +24,7 @@ import { HELD_RECORD_CASES, heldRecordFields } from "../../utils/heldRecords";
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
 import { managedRecordFixture as record } from "../../utils/managedRecordFixture";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeRecord } from "@psi/managed/managedExchangeRecord";
 
 // What holds a saved exchange's runs, what its page and its row say about it,

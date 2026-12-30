@@ -682,8 +682,9 @@ function unknownCliEventNotice(value: unknown): string {
  * {@link ERROR_MESSAGE_CHAIN_FIELD} instead of one flat-capped value: up to
  * `MAX_ERROR_CAUSE_DEPTH` links, each escaped at
  * `COMPOSED_MESSAGE_MAX_DISPLAY_LENGTH`, rebuilt by the seat (`errorMessageOf`
- * in `../psi/serverJobExchangeDriver.ts`). Splitting first keeps a later link's
- * recovery instruction from being cut off by a single flat 256-character cap.
+ * in `apps/web/src/psi/jobClient/serverJobExchangeDriver.ts`). Splitting first
+ * keeps a later link's recovery instruction from being cut off by a single flat
+ * 256-character cap.
  *
  * The chain field is the relay's own on every event type: a same-named key from
  * the source is dropped, then reassigned from this pass's own derivation, so no
@@ -939,8 +940,9 @@ export const UNESCAPED_MESSAGE_SPANS_FIELD = "unescapedMessageSpans";
  * {@link UNESCAPED_MESSAGE_FIELD} where it is a string, cut, redacted and
  * fitted to {@link WARNING_MESSAGE_MAX_DISPLAY_LENGTH} but not escaped, since
  * the seat's warning sink (`appendSanitizedRunWarning` in
- * `../psi/runWarnings.ts`) escapes every warning it shows once. Escaping it
- * here too would double every literal backslash on its way to the operator.
+ * `apps/web/src/psi/runWarnings.ts`) escapes every warning it shows once.
+ * Escaping it here too would double every literal backslash on its way to the
+ * operator.
  *
  * Where that field is absent or not a string -- a `payloadReceiveTaken`
  * warning, whose message the console replaces, or a child outside the CLI's

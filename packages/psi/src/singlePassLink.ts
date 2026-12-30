@@ -33,14 +33,14 @@ import {
   assertPartnerIndexTable,
   assertPartnerPairTable,
   partnerProtocolError,
-} from "./partnerIndices.ts";
+} from "./internal/partnerIndices.ts";
 import {
   InternalConsistencyError,
   RoundSetLimitError,
   UsageError,
   markStatesItsOwnNextStep,
 } from "@alcove/errors/errors";
-import { receivePsiBinaryFrame } from "./psiBinaryFrame.ts";
+import { receivePsiBinaryFrame } from "./internal/psiBinaryFrame.ts";
 import { abortOnResponseLengthRefusal } from "./internal/responseLengthRefusal.ts";
 import {
   MAX_ABORT_FRAME_AFTER_TERMS_BYTES,
@@ -82,7 +82,10 @@ import {
   decodeFixedWidthIndexTable,
   decodeRaggedIndexTable,
 } from "./singlePassIndexTable.ts";
-import { MatchedValues, replaySinglePassCascade } from "./singlePassReplay.ts";
+import {
+  MatchedValues,
+  replaySinglePassCascade,
+} from "./internal/singlePassReplay.ts";
 import {
   encodeSinglePassReply,
   decodeSinglePassReply,

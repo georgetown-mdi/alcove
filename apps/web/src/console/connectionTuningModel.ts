@@ -125,10 +125,10 @@ const IGNORE_FILES_OLDER_THAN_SUBJECT = "The age past which to ignore files";
 
 /**
  * One duration as the card holds it: the magnitude as raw field text (blank means
- * unset, so the field is left off entirely and core's default applies) and the
- * unit it is authored in. Holding the magnitude as text rather than a number is
- * what lets a half-typed or non-numeric value be reported as a form problem
- * instead of silently becoming `NaN` in an option block.
+ * unset, so the field is left off entirely and the library's default applies)
+ * and the unit it is authored in. Holding the magnitude as text rather than a
+ * number is what lets a half-typed or non-numeric value be reported as a form
+ * problem instead of silently becoming `NaN` in an option block.
  */
 export interface DurationField {
   magnitude: string;
@@ -157,10 +157,10 @@ interface TimeoutFieldRow {
   /** What the field's form problems call it. */
   problemSubject: string;
   units: ReadonlyArray<DurationUnit>;
-  /** The field as a fresh card holds it: blank, in the unit core's default
-   * for it reads naturally in. */
+  /** The field as a fresh card holds it: blank, in the unit the library's
+   * default for it reads naturally in. */
   defaultDraft: DurationField;
-  /** Core's default for the field on the flow's channel. */
+  /** The library's default for the field on the flow's channel. */
   defaultMs: (capabilities: ConnectionTuningCapabilities) => number;
   description: (capabilities: ConnectionTuningCapabilities) => string;
 }
@@ -262,8 +262,8 @@ export interface ConnectionTuningDraft extends Record<
 /**
  * The card's starting state: every field unset and the SFTP session mode off,
  * which is the behaviour a console exchange has today. Each field's starting unit
- * is the one core's default for it reads naturally in, so an operator who types a
- * magnitude and nothing else authors a sensible scale.
+ * is the one the library's default for it reads naturally in, so an operator
+ * who types a magnitude and nothing else authors a sensible scale.
  */
 export const CONNECTION_TUNING_DEFAULT: ConnectionTuningDraft = {
   pollInterval: { magnitude: "", unit: "s" },
@@ -350,7 +350,8 @@ function timerMs(field: DurationField): number | undefined | null {
  * The retry budget the draft states, or `undefined` when blank. `null` for a value
  * that is not a non-negative integer, reported as a form problem.
  * Zero is admissible and meaningful -- "connect once, do not reconnect" -- so this
- * is a nonnegative check, not a positive one, exactly as core's field is.
+ * is a nonnegative check, not a positive one, exactly as the library's field
+ * is.
  */
 function reconnectAttempts(raw: string): number | undefined | null {
   const trimmed = raw.trim();
@@ -617,7 +618,7 @@ export function connectionTuningSummary(
 }
 
 /**
- * The placeholder each duration field shows: core's own default for that
+ * The placeholder each duration field shows: the library's own default for that
  * field, so an operator who leaves it blank can see what the run will
  * actually use. When the default is a whole number in the field's current
  * unit, that bare number is shown. Otherwise a rounded bare number would
@@ -673,7 +674,7 @@ export function ignoreFilesOlderThanDefaultMs(
     : peerTimeoutDefaultMs(capabilities);
 }
 
-/** Core's check-interval default for the flow's channel, for the card's
+/** The library's check-interval default for the flow's channel, for the card's
  * placeholder. */
 export function pollIntervalDefaultMs(
   capabilities: ConnectionTuningCapabilities,

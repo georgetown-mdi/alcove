@@ -7,8 +7,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type * as FailureRecords from "@alcove/core/exchange/failureRecords";
-import type * as PayloadExchange from "@alcove/core/payloadExchange";
+import type * as FailureRecords from "@alcove/exchange/failureRecords";
+import type * as PayloadExchange from "@alcove/exchange/payloadExchange";
 import type * as FileUtils from "@alcove/party-files/fileUtils";
 import type * as Logger from "@alcove/untrusted-text/logger";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
@@ -51,7 +51,7 @@ vi.mock("@alcove/untrusted-text/logger", async (importActual) => {
   };
 });
 
-vi.mock("@alcove/core/payloadExchange", async (importActual) => {
+vi.mock("@alcove/exchange/payloadExchange", async (importActual) => {
   const actual = await importActual<typeof PayloadExchange>();
   const exchangePayloads: typeof actual.exchangePayloads = (
     conn,
@@ -86,7 +86,7 @@ vi.mock("@alcove/core/payloadExchange", async (importActual) => {
   return { ...actual, exchangePayloads };
 });
 
-vi.mock("@alcove/core/exchange/failureRecords", async (importActual) => {
+vi.mock("@alcove/exchange/failureRecords", async (importActual) => {
   const actual = await importActual<typeof FailureRecords>();
   return {
     ...actual,
@@ -111,7 +111,7 @@ vi.mock("../../src/recordFile", async (importActual) => {
   return { ...actual, writeExchangeRecord };
 });
 
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 import { ConnectionError, PeerAbortError } from "@alcove/errors/errors";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import {

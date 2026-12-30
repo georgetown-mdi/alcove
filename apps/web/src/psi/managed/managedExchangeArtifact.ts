@@ -12,7 +12,7 @@
  * `.alcove.key` together, kept CLI-separable rather than becoming a third format:
  *
  * - `exchangeDocument` embeds the exchange-file document as a valid `alcove.yaml`,
- *   written by core's `serializeExchangeDocument` -- the writer Alcove's own
+ *   written by @alcove/exchange-file's `serializeExchangeDocument` -- the writer Alcove's own
  *   `saveConfig` uses, so the embedded half is the file the CLI would write;
  * - `key` is the `.alcove.key` pair -- `sharedSecret` and, when a bound is in
  *   force, `expires`, and any pending relay key registration -- so the secret
@@ -65,8 +65,8 @@ import { UsageError } from "@alcove/errors/errors";
 import { keyFileFieldNameForDisplay } from "@alcove/session/keyFile";
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
 import { newerFormatMemberMessage } from "@alcove/document-schema/formatVersion";
-import { parseStoredExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { parseStoredExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import { z } from "zod";
 
@@ -102,7 +102,7 @@ import type {
   ManagedStandingCondition,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";

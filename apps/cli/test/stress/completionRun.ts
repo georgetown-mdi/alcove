@@ -13,6 +13,8 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { stressMemory } from "@alcove/testkit/stressMemory";
+
 import {
   IMAGE_HEAP_LIMIT_MIB,
   inputMemoryNeedBytes,
@@ -25,7 +27,6 @@ import {
   populationRow,
 } from "./completionPopulation";
 import { summarizeMemorySamples } from "./memorySamples";
-import { stressMemory } from "./stressMemory";
 
 import type { MemorySummary } from "./memorySamples";
 
@@ -64,11 +65,7 @@ export const EXTRA_CLI_ARGS = (
 const LAUNCHER = (process.env.ALCOVE_STRESS_COMPLETION_LAUNCHER ?? "")
   .split(/\s+/)
   .filter((arg) => arg !== "");
-/**
- * The memory the host-memory gate compares a run's need against. The CLI's
- * test tsconfig cannot import packages/core/test/stress/stressMemory.ts
- * (rootDir), so ./stressMemory.ts is a copy that a unit test holds identical.
- */
+/** The memory the host-memory gate compares a run's need against. */
 export const hostMemory = stressMemory;
 
 /** Bytes in a gigabyte, as the runs report them. */

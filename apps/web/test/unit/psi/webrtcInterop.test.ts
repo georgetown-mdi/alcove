@@ -21,7 +21,7 @@ import type { DataConnection, PeerOptions } from "peerjs";
 import type {
   InvitationToken,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { HandshakeRole } from "@alcove/connection/handshakeRole";
 import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type Peer from "peerjs";
@@ -30,12 +30,12 @@ import type { RendezvousRole } from "@alcove/relay-protocol/rendezvousRoles";
 /**
  * The web half of the CLI<->web WebRTC interop conformance check: the web app
  * and the CLI build the same rendezvous and key-exchange parts independently
- * from a shared core, and this file drives only the web app's own
+ * from a shared library, and this file drives only the web app's own
  * constructions against the known-answer vectors in
  * packages/testkit/vectors/webrtc-interop-vectors.json.
  *
- * The CLI drives the same file from its own suite; the constructions core
- * alone owns are pinned in packages/core/test/config/webrtcInterop.test.ts.
+ * The CLI drives the same file from its own suite; the constructions the
+ * library alone owns are pinned in packages/webrtc/test/webrtcInterop.test.ts.
  * webrtcInteropHooks.test.ts and managedRunDriver.test.ts cover the rest of
  * the web app's half, and test/browser/webrtcInterop.test.ts re-runs the
  * crypto.subtle-borne derivations in real Chromium.

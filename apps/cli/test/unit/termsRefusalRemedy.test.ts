@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { exchangeTerms } from "@alcove/core/protocolSetup";
+import { exchangeTerms } from "@alcove/exchange/protocolSetup";
 import { sanitizeKeepingLineBreaks } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { WARNING_MESSAGE_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

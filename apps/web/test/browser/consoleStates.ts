@@ -7,7 +7,7 @@ import { createElement } from "react";
 import {
   encodeInvitation,
   endpointRequiresRetainedFiles,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -37,7 +37,7 @@ import { mintedInvitationResponse } from "./consoleMint";
 import type {
   ConnectionEndpoint,
   InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { FieldValueCoverage } from "@alcove/standardization/fieldCoverage";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";

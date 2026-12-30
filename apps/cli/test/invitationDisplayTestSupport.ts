@@ -4,7 +4,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import {
   type ConnectionEndpoint,
   type InvitationToken,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { type LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";

@@ -1,8 +1,8 @@
 // What the operator sees while the PSI phase masks or matches a whole set: a
 // live line on the terminal stating the step in flight and about how long it
-// has left (core's stepProgressText), and one line per completed operation
-// with its rate. Fed by core's onPsiProgress reports (RunExchangeOptions),
-// wired in protocol.ts.
+// has left (@alcove/exchange's stepProgressText), and one line per completed operation
+// with its rate. Fed by the library's onPsiProgress reports
+// (RunExchangeOptions), wired in protocol.ts.
 //
 // While this party waits on its partner, the live line states the partner's
 // progress through its own operation instead (onPartnerProgress), or only that
@@ -14,9 +14,10 @@
 // callers wire to the event stream (docs/spec/CLI_EVENTS.md, ownProgress).
 //
 // Every line is composed from fixed literals, an element count, a duration,
-// the key numbers of a stage id core composed and an integer from 0 to 100
-// that core parsed from the partner's frame, so no partner-supplied text
-// reaches the terminal through it and no display escape is needed on the way.
+// the key numbers of a stage id the library composed and an integer from 0 to
+// 100 that the library parsed from the partner's frame, so no partner-supplied
+// text reaches the terminal through it and no display escape is needed on the
+// way.
 
 import logLibrary from "loglevel";
 
@@ -31,7 +32,7 @@ import {
   withStepReport,
   type ShownStepProgress,
   type StepReports,
-} from "@alcove/core/exchange/stepTimeLeft";
+} from "@alcove/exchange/stepTimeLeft";
 import { SINGLE_PASS_STAGE_IDS } from "@alcove/psi/singlePassLink";
 import {
   type PsiOperation,
@@ -89,7 +90,7 @@ export interface PsiStatusLine {
   clear(): void;
 }
 
-/** Takes core's PSI progress reports and renders them. */
+/** Takes the library's PSI progress reports and renders them. */
 export interface PsiProgressDisplay {
   report(progress: PsiProgress): void;
   /**

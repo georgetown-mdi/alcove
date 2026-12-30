@@ -15,10 +15,10 @@ import YAML from "yaml";
 import {
   ExchangeSpecSchema,
   parseExchangeSpec,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import { safeParseMetadata } from "@alcove/linkage-terms/metadata";
 import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSchema";
-import { linkageKeyIsLessCertain } from "@alcove/core/consent/lessCertainKey";
+import { linkageKeyIsLessCertain } from "@alcove/consent/lessCertainKey";
 import {
   DEFAULT_LINKAGE_RULE_SET,
   getDefaultLinkageTerms,

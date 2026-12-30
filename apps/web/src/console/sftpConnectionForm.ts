@@ -487,8 +487,8 @@ export const SFTP_CREDENTIAL_CONSOLE_FILE_REMEDY =
 
 /**
  * What the console says when a key passphrase is set while the connection signs
- * in with a password. It states core's `privateKeyPassphrase is only valid with
- * privateKey` rule -- the same one the CLI raises against
+ * in with a password. It states the library's `privateKeyPassphrase is only
+ * valid with privateKey` rule -- the same one the CLI raises against
  * `--server-private-key-passphrase` -- over the two controls the operator has:
  * the sign-in choice and the passphrase field. Showing it here is what keeps a
  * chosen passphrase from being silently dropped on the way to the console.
@@ -499,8 +499,8 @@ export const PASSPHRASE_REQUIRES_PRIVATE_KEY =
 
 /**
  * What the console says when keyboard-interactive is armed while the connection
- * signs in with a private key. It states core's `keyboard_interactive requires
- * password` rule -- the same one the CLI raises against
+ * signs in with a private key. It states the library's `keyboard_interactive
+ * requires password` rule -- the same one the CLI raises against
  * `--server-keyboard-interactive` -- over the controls the operator has.
  */
 export const KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD =
@@ -508,17 +508,17 @@ export const KEYBOARD_INTERACTIVE_REQUIRES_PASSWORD =
   '"Password" under "How Alcove signs in", or turn this off.';
 
 /**
- * The console's wording for core's credential-coherence verdicts, keyed by the
- * message core produces, each with the field the operator changes to resolve it.
- * Core's refines stay the single statement of WHICH credential combinations are
- * coherent; these say it in the labels this form shows, because core words its
- * rules over `privateKeyPassphrase` and `keyboard_interactive` -- configuration
- * keys the console never puts in front of an operator, and which the CLI in turn
- * words as flag names.
+ * The console's wording for the library's credential-coherence verdicts, keyed
+ * by the message the library produces, each with the field the operator changes
+ * to resolve it. The library's refines stay the single statement of WHICH
+ * credential combinations are coherent; these say it in the labels this form
+ * shows, because the library words its rules over `privateKeyPassphrase` and
+ * `keyboard_interactive` -- configuration keys the console never puts in front
+ * of an operator, and which the CLI in turn words as flag names.
  *
- * An unmapped verdict falls through in core's own words rather than being
- * swallowed; the form-model tests drive every credential combination this form
- * can compose and hold each one to a mapped message.
+ * An unmapped verdict falls through in the library's own words rather than
+ * being swallowed; the form-model tests drive every credential combination this
+ * form can compose and hold each one to a mapped message.
  */
 const CREDENTIAL_CONSOLE_ERRORS = new Map<string, SftpFormError>([
   [
@@ -538,19 +538,21 @@ const CREDENTIAL_CONSOLE_ERRORS = new Map<string, SftpFormError>([
 
 /** A syntactically valid host and credential reference, standing in for the
  * operator's own while the credential COMBINATION is asked about. The host and
- * the credential source have their own errors above, so feeding core the real
- * ones here would answer a coherence question with an unrelated verdict. */
+ * the credential source have their own errors above, so feeding the library the
+ * real ones here would answer a coherence question with an unrelated verdict.
+ */
 const CREDENTIAL_PROBE_HOST = "sftp.invalid";
 const CREDENTIAL_PROBE_REF = "@/credential-file";
 
 /**
- * Core's own verdict on the credential combination the form has composed, in the
- * console's words and on the control that resolves it, or undefined when the
- * combination is coherent. The rules over it -- a passphrase only with a private
- * key, keyboard-interactive only with a password, at most one primary method --
- * are core's single statement, re-run by the console on every `PUT` and by the
- * CLI on every run, so this composes the connection core would parse and asks
- * core rather than restating any rule of its own.
+ * The library's own verdict on the credential combination the form has
+ * composed, in the console's words and on the control that resolves it, or
+ * undefined when the combination is coherent. The rules over it -- a passphrase
+ * only with a private key, keyboard-interactive only with a password, at most
+ * one primary method -- are the library's single statement, re-run by the
+ * console on every `PUT` and by the CLI on every run, so this composes the
+ * connection the library would parse and asks the library rather than restating
+ * any rule of its own.
  */
 function credentialCoherenceError(
   values: SftpConnectionFormValues,
@@ -569,11 +571,11 @@ function credentialCoherenceError(
     },
   });
   if (parsed.success) return undefined;
-  const coreMessage = parsed.error.issues[0].message;
+  const libraryMessage = parsed.error.issues[0].message;
   return (
-    CREDENTIAL_CONSOLE_ERRORS.get(coreMessage) ?? {
+    CREDENTIAL_CONSOLE_ERRORS.get(libraryMessage) ?? {
       field: "credential",
-      message: coreMessage,
+      message: libraryMessage,
     }
   );
 }
@@ -587,7 +589,7 @@ function credentialCoherenceError(
  * Each fingerprint is validated against @alcove/connection-settings's `HOST_KEY_FINGERPRINT_REGEX`, and a
  * value shaped like a signing fingerprint gets the confusion message. The two
  * companions of a sign-in method -- the key passphrase and keyboard-interactive
- * -- are held to core's rules over the combination by
+ * -- are held to the library's rules over the combination by
  * {@link credentialCoherenceError}, so a companion left armed against the other
  * method blocks the save on its own control instead of being dropped in silence.
  *

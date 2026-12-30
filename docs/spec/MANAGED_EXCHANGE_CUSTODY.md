@@ -835,16 +835,16 @@ decision on a partner's changed terms. The three:
   unattended run refused, pending the operator's decision on this device rather
   than a term of the partnership: `proposedAt` (ISO 8601 UTC), `partnerTerms`
   (the partner's linkage terms as they crossed the wire, validated by `@alcove/linkage-terms`'s
-  `LinkageTermsSchema`), and `delta` (core's `TermsDelta`: `received`, `sent`,
+  `LinkageTermsSchema`), and `delta` (`@alcove/exchange`'s `TermsDelta`: `received`, `sent`,
   `partnerDeduplicate`, `partnerDeduplicateOn` and `otherTerms`, each of the
-  first four present where core states it). It holds the partner's column names, descriptions, and
+  first four present where the library states it). It holds the partner's column names, descriptions, and
   diagnostics raw, as the run received them, and the run surface escapes them
   where it shows them. It is written and removed as [A refused terms
   change](MANAGED_EXCHANGE_RUNS.md#a-refused-terms-change) states.
 
   Its members are strict like the entry's others, but it is validated on its
   own: a stored proposal that does not validate -- corrupted, or holding terms
-  a later core no longer accepts -- is dropped on read and the entry loads
+  a later library no longer accepts -- is dropped on read and the entry loads
   without it, so it never takes the two markers above down with it. A write
   validates the proposal before storing it. A dropped proposal is the
   no-proposal state the surfaces show ([A refused terms
@@ -991,7 +991,7 @@ record's is named, and the import installs nothing into or beside them until
 the operator answers.** The agreed terms are the part of the linkage terms a
 partner refuses an exchange over when its copy differs -- every field but this
 party's own `identity` and the terms' `date` (`partnerBoundTerms`,
-`@alcove/core`) -- compared in canonical form. `payload.receive` is compared
+`@alcove/exchange`) -- compared in canonical form. `payload.receive` is compared
 only where both records state it: a run fills an unset list with whatever
 columns the partner sends, none included ([An unset
 `payload.receive`](EXCHANGE_FILE.md#an-unset-payloadreceive-is-filled-on-the-first-run)),

@@ -8,7 +8,7 @@ import {
   buildOutputTable,
   preparePayload,
   toCommittedPayload,
-} from "@alcove/core/payloadExchange";
+} from "@alcove/exchange/payloadExchange";
 import {
   deriveOurIdColumn,
   reconstructCommittedData,
@@ -19,7 +19,7 @@ import { buildExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { CSVRow } from "@alcove/csv/file";
-import type { PartnerPayload } from "@alcove/core/payloadExchange";
+import type { PartnerPayload } from "@alcove/exchange/payloadExchange";
 import type { AssociationTable } from "@alcove/linkage-terms/associationTable";
 
 import { writeOutput } from "../../../src/util/dataIo";
@@ -30,7 +30,7 @@ import { writeOutput } from "../../../src/util/dataIo";
 // back unchanged from loadCSVFile, the reader `record verify` re-supplies a
 // retained result through.
 //
-// Escaping happens exactly once, in core's buildOutputTable, which hands
+// Escaping happens exactly once, in @alcove/exchange's buildOutputTable, which hands
 // writeOutput fields that are already quoted; the writer concatenates them. These
 // tests are the executable form of that division: a second escaping pass added to
 // either branch, or a dropped one upstream, fails here rather than in an
@@ -170,8 +170,9 @@ test("writeOutput: a comma, a double quote, a newline, and an empty value read b
 });
 
 test("writeOutput: each field is quoted once, not escaped a second time", async () => {
-  // The bytes on disk, not just the reader's verdict: escaping is core's, and the
-  // writer only joins. A second pass in either branch would write `"""Doe, Jane"""`
+  // The bytes on disk, not just the reader's verdict: escaping is the
+  // library's, and the writer only joins. A second pass in either branch would
+  // write `"""Doe, Jane"""`
   // -- which still parses, yielding a value with its quotes intact, so the reader
   // assertion above cannot see it on its own.
   const { headers, rows } = resultTable();

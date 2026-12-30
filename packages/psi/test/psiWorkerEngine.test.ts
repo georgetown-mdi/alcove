@@ -29,12 +29,15 @@ import {
   type PsiWorkerHandle,
   type PsiWorkerResponse,
 } from "../src/psiWorkerEngine.ts";
-import type { Config } from "../src/psiConfig.ts";
+import type { Config } from "../src/internal/psiConfig.ts";
 import { sortAssociationTable } from "../src/testing/associationTableOrder.ts";
 
 import { UNBOUNDED_PSI_ELEMENTS } from "../src/testing/psiElementBounds.ts";
 import { loadNativeAddonOrSkip } from "@alcove/testkit/nativeAddon";
 import { fanOutFreeBounds } from "../src/testing/singlePassBounds.ts";
+import { classifyFailure } from "@alcove/connection/failureClass";
+import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
+import { repeatedSetupElement } from "./psiChunkIdentity.ts";
 
 const psiLibrary = await PSI();
 const nativeLibrary = await loadNativeAddonOrSkip();
@@ -368,6 +371,29 @@ describe("an engine failure keeps the engine's own status message", () => {
     expect(wasmMessage).toMatch(enginePointDecodeFailure);
     expect(wasmMessage).toBe(await messageOn(nativeLibrary));
   });
+
+  test("the operator's rendering of the refused frame names the engine's status", async () => {
+    const participant = new PSIParticipant(
+      "sender",
+      psiLibrary,
+      { role: "starter", verbose: -1 },
+      UNBOUNDED_PSI_ELEMENTS,
+      inProcessWorkerEngine("starter", "sender"),
+    );
+
+    const failure = await rejection(
+      participant.processClientRequest(undecodableRequest()),
+    );
+
+    expect(failure).toBeInstanceOf(ConnectionError);
+    expect(failure?.message).toBe(
+      "sender protocol error: inbound PSI request failed to decode",
+    );
+    expect(classifyFailure(failure)).toBe("partner-refused");
+    expect(sanitizeErrorForDisplay(failure)).toContain(
+      "re-mask input element 0 is not a canonical compressed P-384 point",
+    );
+  });
 });
 
 test("a response refused as the partner's stays a protocol refusal after the worker round trip", async () => {
@@ -603,4 +629,126 @@ test("a worker serves its engine options: a match fed in pieces equals the in-pr
     pieced.dispose();
     whole.dispose();
   }
+});
+
+test("an engine refusal keeps its own message after the worker round trip", async () => {
+  const participant = joinerOver(inProcessWorkerEngine("joiner", "receiver"));
+  const [, response] = joinerMatchFrames();
+  const repeated = repeatedSetupElement({
+    library: psiLibrary,
+    serverValues: ["a", "b", "c"],
+    repeatAt: 1,
+  });
+
+  const refused = await rejection(
+    participant.computeValueMatches(repeated, response),
+  );
+
+  expect(refused?.message).toMatch(
+    /server setup is not in strictly ascending element order/,
+  );
+  expect(refused?.message).not.toMatch(/failed to decode/);
+});
+
+describe.each([
+  { backend: "wasm", library: psiLibrary as PackedEngine | undefined },
+  { backend: "native", library: nativeLibrary },
+])("on the $backend backend", ({ library }) => {
+  // A starter's setup over `values` with its first two elements swapped, and
+  // the response to a request from `engine`, a receiver that holds no setup.
+  async function swappedRound(
+    psi: PackedEngine,
+    engine: PsiEngine,
+  ): Promise<{ setup: Uint8Array; response: Uint8Array }> {
+    const starter = new InProcessPsiEngine(
+      psi,
+      "starter",
+      "sender",
+      "identifier-revealing",
+    );
+    try {
+      const { setup } = await starter.createServerSetup(["a", "b", "c", "d"]);
+      const first = setup.slice(0, PSI_ELEMENT_BYTES);
+      setup.copyWithin(0, PSI_ELEMENT_BYTES, 2 * PSI_ELEMENT_BYTES);
+      setup.set(first, PSI_ELEMENT_BYTES);
+      const request = await engine.createClientRequest(["b", "c", "e"]);
+      const response = await starter.processClientRequest(request);
+      return { setup, response };
+    } finally {
+      starter.dispose();
+    }
+  }
+
+  const named = {
+    ascending:
+      "receiver protocol error: PSI server setup is not in strictly ascending element order",
+    partial:
+      "receiver protocol error: PSI server setup is not a whole number of elements",
+  };
+
+  test("a setup out of ascending order, refused as it arrives, stays the partner's refusal after the worker round trip", async (ctx) => {
+    if (!library) {
+      ctx.skip();
+      return;
+    }
+    const engine = inProcessWorkerEngine("joiner", "receiver", {}, library);
+    try {
+      const { setup } = await swappedRound(library, engine);
+      const refused = await rejection(engine.receiveServerSetup(setup));
+      expect(refused).toBeInstanceOf(ProtocolRefusalError);
+      expect(refused?.message).toBe(named.ascending);
+      expect(classifyFailure(refused)).toBe("partner-refused");
+    } finally {
+      engine.dispose();
+    }
+  });
+
+  test.for(["identifier-revealing"] as const)(
+    "a setup repeating an element in %s mode, refused as it arrives, stays the partner's refusal after the worker round trip",
+    async (mode, ctx) => {
+      if (!library) {
+        ctx.skip();
+        return;
+      }
+      const engine = inProcessWorkerEngine(
+        "joiner",
+        "receiver",
+        {},
+        library,
+        mode,
+      );
+      try {
+        const setup = repeatedSetupElement({
+          library,
+          serverValues: ["a", "b", "c", "d"],
+          repeatAt: 2,
+        });
+        const refused = await rejection(engine.receiveServerSetup(setup));
+        expect(refused).toBeInstanceOf(PartnerProtocolRefusalError);
+        expect(refused?.message).toBe(named.ascending);
+        expect(classifyFailure(refused)).toBe("partner-refused");
+        expect(isPsiLibraryFailure(refused)).toBe(false);
+      } finally {
+        engine.dispose();
+      }
+    },
+  );
+
+  test("a setup ending inside an element stays the partner's refusal after the worker round trip", async (ctx) => {
+    if (!library) {
+      ctx.skip();
+      return;
+    }
+    const engine = inProcessWorkerEngine("joiner", "receiver", {}, library);
+    try {
+      const refused = await rejection(
+        engine.receiveServerSetup(partialPointSetup()),
+      );
+      expect(refused).toBeInstanceOf(ProtocolRefusalError);
+      expect(refused?.message).toBe(named.partial);
+      expect(classifyFailure(refused)).toBe("partner-refused");
+    } finally {
+      engine.dispose();
+    }
+  });
 });

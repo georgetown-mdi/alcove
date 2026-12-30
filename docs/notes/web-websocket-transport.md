@@ -544,7 +544,7 @@ Each is an experiment with a PASS a reviewer can read off the result, run before
 ### What the browser SFTP path needed, and where each part stands
 
 Re-scoped from the earlier note's list; its relay is built ([SFTP_RELAY.md](../spec/SFTP_RELAY.md)).
-Every part below is built in `apps/web` or core, and the spec that holds it is linked:
+Every part below is built in `apps/web` or the library, and the spec that holds it is linked:
 
 - **Browser SSH client** with an external WebCrypto signer, a new security-relevant dependency under the dependency policy: `apps/web/src/psi/transport/browserSsh/browserSshClient.ts` over `@microsoft/dev-tunnels-ssh`, with its SFTP client in `browserSsh/sftp/sftpClient.ts` ([browser-sftp-proxy.md](browser-sftp-proxy.md#the-chosen-client-dependency-check-and-sizing)).
 - **Browser file transport client** implementing `FileTransportClient`, with browser counterparts of the CLI adapter's liveness, listing and frame-size bounds: `browserSsh/browserSftpTransport.ts` ([TRANSPORT_BOUNDS.md](../spec/TRANSPORT_BOUNDS.md#browser-sftp-transport-bounds), [TRANSPORT_LIVENESS.md](../spec/TRANSPORT_LIVENESS.md#browser-sftp-transport-liveness)).

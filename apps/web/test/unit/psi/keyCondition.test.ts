@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { keyConditionRefusal } from "@alcove/linkage-terms/linkageKeyCondition";
 import { safeParseLinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
 import {
   KEY_CONDITION_CONTROL,
@@ -210,7 +210,7 @@ function behindAKeyThatIsOff(draft: AdvancedInviteDraft): AdvancedInviteDraft {
   };
 }
 
-describe("Generate is held where core refuses, in the web app's words", () => {
+describe("Generate is held where the library refuses, in the web app's words", () => {
   test("for a field outside the agreed linkage fields", () => {
     const { draft, seed } = draftWithNamesAndSsn4([
       "first_name",

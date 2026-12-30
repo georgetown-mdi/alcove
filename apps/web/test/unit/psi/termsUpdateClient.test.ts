@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
+import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/exchange-file/termsUpdate";
 
 import {
   applyConsoleTermsUpdate,

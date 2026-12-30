@@ -168,7 +168,7 @@ describe("internalFaultPlainThrows over synthetic source", () => {
 describe("checkInternalFaultThrows", () => {
   it("reads both guarded trees and names each finding", () => {
     const sources = {
-      "packages/core/src/a.ts":
+      "packages/exchange/src/a.ts":
         'export function a(): never { throw new Error("internal error: a"); }',
       "apps/cli/src/b.ts": "export const b = 1;",
     };
@@ -177,7 +177,7 @@ describe("checkInternalFaultThrows", () => {
       read: (file) => sources[file],
     });
     expect(ok).toBe(false);
-    expect(message).toContain("packages/core/src/a.ts:1");
+    expect(message).toContain("packages/exchange/src/a.ts:1");
     expect(message).toContain("InternalConsistencyError");
   });
 });
@@ -220,7 +220,7 @@ describe("the CLI entry", () => {
   });
 
   it("exits 0 on a clean tree under --root", () => {
-    writeTree({ "packages/core/src/y.ts": "export const y = 1;" });
+    writeTree({ "packages/exchange/src/y.ts": "export const y = 1;" });
     const out = execFileSync("node", [SCRIPT, "--root", tree], {
       encoding: "utf8",
     });

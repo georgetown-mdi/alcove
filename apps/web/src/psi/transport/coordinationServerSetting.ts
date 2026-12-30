@@ -6,7 +6,7 @@
  * changed; a saved exchange holds its own, which its re-invites name.
  */
 
-import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/core/config/invitation";
+import { MAX_ENDPOINT_HOST_LENGTH } from "@alcove/exchange-file/invitation";
 import { publishedSignalingServerURL } from "@alcove/webrtc/signalingDiscovery";
 
 /** The longest label, the text between two dots, a DNS host name may have. */

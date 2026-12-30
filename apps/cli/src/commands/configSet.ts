@@ -3,7 +3,7 @@ import type { Argv, Arguments } from "yargs";
 import {
   settingKinds,
   type SettingKind,
-} from "@alcove/core/config/settingKinds";
+} from "@alcove/exchange-file/settingKinds";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { UsageError } from "@alcove/errors/errors";
@@ -28,7 +28,7 @@ import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import {
   keyStoreLocation,
   type KeyStoreConfig,
-} from "@alcove/core/config/keyStore";
+} from "@alcove/exchange-file/keyStore";
 import type {
   SettingChange,
   SettingValue,

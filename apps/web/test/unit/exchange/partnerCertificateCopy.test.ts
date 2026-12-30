@@ -6,14 +6,16 @@ import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
-import { PeerAbortError } from "@alcove/errors/errors";
-import { ReceiptVerificationError } from "@alcove/records/signedReceipt";
+import {
+  PeerAbortError,
+  ReceiptVerificationError,
+} from "@alcove/errors/errors";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
 import { failureFor } from "@exchange/runFailure";
 import { ownCertificateRefusalCopy } from "@exchange/partnerCertificateCopy";
 
-import type { PartnerCertificateRefusalKind } from "@alcove/core/exchange/signingChecks";
+import type { PartnerCertificateRefusalKind } from "@alcove/exchange/signingChecks";
 
 // What an exchange run in this browser says when a signing certificate stops
 // it at the terms exchange: a partner's refusal of this side's certificate,
@@ -282,8 +284,9 @@ describe("this browser's own refusal of the partner's certificate", () => {
   });
 
   test("every control the certificate copy names is labelled so in its source", () => {
-    // The copy in core, the console and this browser quotes these labels, so a
-    // renamed control fails here rather than leaving copy naming nothing.
+    // The copy in the library, the console and this browser quotes these
+    // labels, so a renamed control fails here rather than leaving copy naming
+    // nothing.
     const source = (relative: string) =>
       readFileSync(new URL(relative, import.meta.url), "utf8");
     const card = source("../../../src/web/SignedReceiptCard.tsx");

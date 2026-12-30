@@ -599,7 +599,7 @@ peer connection fails or closes (a `disconnected` it recovers from does not end 
 then fails with a transport error; nothing more of its frame is handed over.
 Otherwise a send whose frame has not all been handed over fails once the
 parked-receive budget below has elapsed from the send's start (1 h, or
-`inactivity_timeout_ms`): core bounds every send's hand-off by that value, and
+`inactivity_timeout_ms`): the library bounds every send's hand-off by that value, and
 the failure tears the connection down without sending the close sentinel. The
 browser peer leaves pacing to PeerJS.
 

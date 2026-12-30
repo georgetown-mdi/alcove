@@ -13,8 +13,8 @@ const logLevels = logLibrary.levels;
  * it with {@link setDiagnosticSink} (the CLI: stderr or `--log-file`). It
  * receives the loglevel method name, the `[ISO] [LEVEL] [CONTEXT]` prefix, and
  * the unformatted arguments with private-key blocks stripped from the string
- * ones; the sink owns formatting, which keeps core browser-safe. Unset, output
- * keeps loglevel's per-level `console` routing, which the web app uses.
+ * ones; the sink owns formatting, which keeps the library browser-safe. Unset,
+ * output keeps loglevel's per-level `console` routing, which the web app uses.
  */
 export type DiagnosticSink = (
   methodName: logLibrary.LogLevelNames,

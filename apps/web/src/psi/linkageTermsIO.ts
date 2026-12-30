@@ -63,7 +63,7 @@ interface LinkageTermsImportSuccess {
 /** A rejected import, with a readable, value-free reason for the editor to show
  * inline. The message never echoes a parsed value (an imported document is
  * untrusted free text), consistent with the no-echo parse-error contract the
- * core schema's referential-integrity refines rely on. */
+ * library schema's referential-integrity refines rely on. */
 interface LinkageTermsImportFailure {
   success: false;
   error: string;

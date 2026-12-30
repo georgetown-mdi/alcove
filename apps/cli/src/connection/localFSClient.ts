@@ -80,10 +80,11 @@ async function opendirRawNames(
 }
 
 /**
- * The refusal for a shared folder that is not usable as one, holding core's
- * `folder-missing` cause. A path with nothing at it is an input that is not
- * there yet ({@link InputNotFoundError}, exit 66); a path naming something
- * other than a folder is a configuration error ({@link UsageError}, exit 64).
+ * The refusal for a shared folder that is not usable as one, holding the
+ * library's `folder-missing` cause. A path with nothing at it is an input that
+ * is not there yet ({@link InputNotFoundError}, exit 66); a path naming
+ * something other than a folder is a configuration error ({@link UsageError},
+ * exit 64).
  */
 function folderMissingError(dirPath: string, code: FolderMissingCode): Error {
   const cause = {
@@ -482,7 +483,7 @@ export class LocalFSClient implements FileTransportClient {
       // missing folder, which a scheduled retry of the run handles; every
       // other (fast) error is the transient the retry budget exists for
       // (EACCES while a share is still settling). The name check alongside
-      // `instanceof` is a fallback for `@alcove/core` loaded as two module
+      // `instanceof` is a fallback for `@alcove/errors` loaded as two module
       // copies, where `instanceof` alone would silently fail.
       (err) =>
         failureCauseOf(err) === undefined &&

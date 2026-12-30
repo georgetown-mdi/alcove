@@ -2,16 +2,16 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   displayText,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { inDisplayQuotes } from "@alcove/core/consent/invitationSummary";
+import { inDisplayQuotes } from "@alcove/consent/invitationSummary";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { InvitationKeySummary } from "@alcove/core/consent/invitationSummary";
+import type { InvitationKeySummary } from "@alcove/consent/invitationSummary";
 
 /**
  * The fields a linkage key matches on, in plain words, with any either-order
- * mark. Read from core's field labels, which quote a common ID's name, never
- * from the partner-authored key name.
+ * mark. Read from the library's field labels, which quote a common ID's name,
+ * never from the partner-authored key name.
  */
 function keyMatchedFields(key: InvitationKeySummary): Displayable {
   return joinedParts([

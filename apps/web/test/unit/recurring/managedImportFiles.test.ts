@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
+import { connectionFromLocator } from "@alcove/exchange-file/exchangeFile";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";

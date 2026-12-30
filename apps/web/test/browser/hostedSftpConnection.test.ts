@@ -262,7 +262,7 @@ describe("this browser's own SFTP relay", () => {
     expect(changes.map((change) => change.kind)).toEqual(["set", "none"]);
   });
 
-  test("refuses a url core refuses, with core's reason, and stores nothing", async () => {
+  test("refuses a url the library refuses, with the library's reason, and stores nothing", async () => {
     renderSetting();
     await page.getByRole("button", { name: "Set SFTP relay" }).click();
     await userEvent.fill(

@@ -20,8 +20,7 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 
 | Path             | Description                                                                                |
 | ---------------- | ------------------------------------------------------------------------------------------ |
-| `packages/core/` | Shared library: exchange orchestration, the consent summary, and the exchange file and invitation schemas |
-| `packages/crypto-primitives/` | Hashing, HMAC, key derivation and byte helpers over WebCrypto (`@alcove/crypto-primitives`), importing nothing. Like the eighteen below, taken out of core and shipped as TypeScript source with no build step of its own |
+| `packages/crypto-primitives/` | Hashing, HMAC, key derivation and byte helpers over WebCrypto (`@alcove/crypto-primitives`), importing nothing. This and the twenty-one below are the library, divided by subject; each ships TypeScript source with no build step of its own |
 | `packages/errors/` | Alcove's error classes and what a failure is annotated with (`@alcove/errors`), importing nothing |
 | `packages/large-collections/` | Maps past the engine's entry limit, and work that yields to the event loop (`@alcove/large-collections`), importing nothing |
 | `packages/untrusted-text/` | Showing, logging and parsing text another party or an operator wrote (`@alcove/untrusted-text`): display escaping and redaction, the logger, and the bounded JSON parse |
@@ -40,6 +39,9 @@ Alcove is organized as an npm workspaces monorepo. The workspaces and the suppor
 | `packages/psi/` | The private set intersection protocol and its engine (`@alcove/psi`): rounds, strategies, the messages of each, and the matches they resolve to |
 | `packages/signing/` | A party's signing identity (`@alcove/signing`): the ECDSA P-256 key and, in a dual certificate, the ML-DSA-87 key, the certificate that states them, and the signing part of a configuration |
 | `packages/records/` | What a party keeps of an exchange (`@alcove/records`): the exchange record, the signed receipt, and the verification of both |
+| `packages/exchange-file/` | The documents that set up an exchange (`@alcove/exchange-file`): the exchange file and invitation schemas, terms updates, and reading and refusing each |
+| `packages/consent/` | What a party is told before it accepts an invitation (`@alcove/consent`): the summary of the terms and the facts it states |
+| `packages/exchange/` | One exchange from prepared data to result (`@alcove/exchange`): agreeing on terms, the matching phase, the payload, the signed receipt, and the record of a run that failed |
 | `packages/peerjs-broker/` | The PeerJS-compatible WebRTC signaling broker, derived from peerjs-server, and its standalone entry point (`npm start -w packages/peerjs-broker`). TypeScript source with no `build` script, packed as one file for the relay host by `scripts/pack-relay-host.mjs`, reading only the library modules `BROKER_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists; the web app's dev loop and tests run it beside the dev server |
 | `packages/websocket-service/` | The server code the signaling broker, the WebSocket relay, the SFTP relay and the console server share (`@alcove/websocket-service`): the standalone runner, the bounds before an upgrade, request refusal, forwarding with backpressure, the control-frame limit and fault reports. It starts no program. Ships TypeScript source with no build step of its own, reading only the library modules `BROKER_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists |
 | `packages/websocket-relay/` | The WebSocket relay that pairs two parties of one exchange by a per-exchange proof and forwards their frames unread, for networks that stop TURN (`npm start -w packages/websocket-relay`). TypeScript source with no `build` script, packed as one file for the relay host by `scripts/pack-relay-host.mjs`, reading only the library modules `RELAY_LIBRARY_MODULES` in `eslint.boundaries.mjs` lists |
@@ -84,21 +86,21 @@ cd alcove
 npm install
 ```
 
-For work that spans `packages/core` and the web app, run the dev loop from the repository root:
+For work that spans the library and the web app, run the dev loop from the repository root:
 
 ```sh
 npm run dev            # the signaling broker + the web dev server
 npm run dev:console    # the CLI's build watcher + the console Node server (apps/console), its client served through Vite middleware
 ```
 
-The apps, the packages, the scripts and the tests all read `@alcove/core` and the other workspace packages from their TypeScript source, so an edit to one needs no build. The built CLI holds its own copy of the packages it uses, and the console runs it, so `dev:console` brings `apps/cli/dist/` up to date before the server starts and rebuilds it on every later change. Any one of a root script's processes exiting stops the others. The web app mounts no signaling broker, so `npm run dev` also starts the standalone one (`packages/peerjs-broker`) on loopback and the dev server forwards `/api/` to it; a bare `npm run dev -w apps/web` has no signaling.
+The apps, the packages, the scripts and the tests all read the workspace packages from their TypeScript source, so an edit to one needs no build. The built CLI holds its own copy of the packages it uses, and the console runs it, so `dev:console` brings `apps/cli/dist/` up to date before the server starts and rebuilds it on every later change. Any one of a root script's processes exiting stops the others. The web app mounts no signaling broker, so `npm run dev` also starts the standalone one (`packages/peerjs-broker`) on loopback and the dev server forwards `/api/` to it; a bare `npm run dev -w apps/web` has no signaling.
 
 No additional environment variables are required for local development or the tests. The CLI SFTP integration suite starts its own server; set `ALCOVE_SFTP_BACKEND=native` to run it against a native OpenSSH `sshd` instead of the in-process default (see [docs/TESTING.md](docs/TESTING.md), which documents the variable).
 
 ## Building
 
 ```sh
-npm run build -w apps/cli        # -> apps/cli/dist/, core and cli-contract bundled in; rebuild after a change to either; Docker image built separately (docs/RELEASES.md)
+npm run build -w apps/cli        # -> apps/cli/dist/, the library and cli-contract bundled in; rebuild after a change to either; Docker image built separately (docs/RELEASES.md)
 VITE_SIGNALING_SERVER_URL=wss://signaling.example.org/api/ npm run build -w apps/web  # -> apps/web/dist/hosted/, a static site; names the broker (docs/DEPLOYMENT.md)
 npm run site:build               # -> site/.vitepress/dist/, the project site built from site/ and docs/ (infra/hosted/README.md)
 ```
@@ -117,9 +119,9 @@ PSI_REQUIRE_NATIVE=1 npm run test   # the JavaScript tests, on both backends
 
 ```sh
 npm run test   # unit tests of every library package, cli-contract, the websocket service, the broker, the two relays, cli, web and console (not test:scripts); npm run check:changed runs the part nearest a diff
-npm test -w packages/core
-npm run test:corpus -w packages/core   # core's slow exhaustive sweeps, which npm test leaves to CI
-npm run test:libraries                 # every library package but core; one alone: npm test -w packages/errors
+npm test -w packages/errors            # one library package
+npm run test:libraries                 # every library package but packages/exchange
+npm run test:corpus -w packages/psi -w packages/exchange   # their slow exhaustive sweeps, which npm test leaves to CI
 npm test -w packages/cli-contract
 npm test -w packages/peerjs-broker
 npm test -w packages/websocket-service
@@ -150,7 +152,7 @@ npm run test:interop     -w apps/console     # the console server's jobs, run by
 ```
 
 The interop suites drive the built CLI, so run `npm run build -w apps/cli` first,
-and again after a change to core, cli-contract, or the CLI; they fail otherwise.
+and again after a change to the library, cli-contract, or the CLI; they fail otherwise.
 The browser suite's SFTP exchange cases drive it too, and fail without it.
 
 The native SFTP backends and hardened profiles, why the WebRTC, backend-agnostic,
@@ -168,7 +170,7 @@ not add one. Rationale and what the report covers: [docs/TESTING.md](docs/TESTIN
 
 - **TypeScript** with strict mode throughout. Avoid `any`; if you must use it, add a comment explaining why.
 - **Relative imports** in the library packages, `packages/cli-contract` and `packages/testkit` name the file with its extension (`.ts` for a source, a directory's `index.ts` included); ESLint refuses a missing or `.js` extension (`eslint.config.mjs`).
-- **The library packages' modules**: import a name from the module that defines it (`@alcove/core/config/invitation`, `@alcove/errors/errors`); no library has an index file. A file goes in the package of its subject, and no package is named common, utils, shared or helpers. A package taken out of core never imports core: `declared-imports/declared-import` (`eslint.declared-imports.mjs`) refuses a library package any package its own `package.json` does not declare. A module only its own package uses goes in that package's `src/internal/`, which its `exports` map refuses to other packages, and one only tests use, in more than one workspace, goes in its `src/testing/`. `check:internal-imports` refuses a `testing/` import in any product code, the package's own included, and, in another workspace's product code, any export tagged `@internal`.
+- **The library packages' modules**: import a name from the module that defines it (`@alcove/exchange-file/invitation`, `@alcove/errors/errors`); no library has an index file. A file goes in the package of its subject, and no package is named common, utils, shared or helpers. `declared-imports/declared-import` (`eslint.declared-imports.mjs`) refuses a library package any package its own `package.json` does not declare. A module only its own package uses goes in that package's `src/internal/`, which its `exports` map refuses to other packages, and one only tests use, in more than one workspace, goes in its `src/testing/`. `check:internal-imports` refuses a `testing/` import in any product code, the package's own included, and, in another workspace's product code, any export tagged `@internal`.
 - **Naming**: `camelCase` in TypeScript; `snake_case` in user-facing JSON and YAML files. Semicolons required. Prefer a long, explicit, self-documenting name over a short one plus a clarifying comment.
 - **Comments**: write one only when the _why_ is non-obvious - a hidden constraint, subtle invariant, or known limitation. Do not restate what the code does. Multi-line `//` blocks are permitted for complex runtime constraints that cannot fit on one line, under the six-line bound in **Plain language** below.
 - **Encode runtime invariants as checks, not prose**: a claim that something does not happen at runtime -- a line that never fires, an unreachable branch, a callback that never runs -- belongs in an executable check that fails when the claim breaks, not a comment or doc note that cannot, and a best-effort check says so, because a safety check is not a guarantee. The worked case, its assumption and its enforcing check -- a prose note there went stale while the check did not, the point of the rule: [docs/spec/SFTP_STACK.md](docs/spec/SFTP_STACK.md#host-key-diagnostics-and-authentication) and the CLI integration console sentinel (`apps/cli/test/consoleSentinel.ts`).
@@ -178,7 +180,7 @@ not add one. Rationale and what the report covers: [docs/TESTING.md](docs/TESTIN
 - **No literal line numbers in an assertion**: an assertion never names a literal line number of a real, tracked file -- an edit anywhere above it turns the check red for a reason unrelated to what the check guards. Key the assertion on the thing's identity instead: the endpoint or field literal, a table row's key, a declaration's name, a heading anchor, a message's fixed prefix. Where a failure report must state a line, derive it through the check's own parser -- `lineOf` in [`scripts/check-stun-default-claims.mjs`](scripts/check-stun-default-claims.mjs), heading anchors in [`scripts/check-doc-links.mjs`](scripts/check-doc-links.mjs), sites keyed by file and enclosing function in [`apps/cli/test/unit/operatorConfigErrorSites.test.ts`](apps/cli/test/unit/operatorConfigErrorSites.test.ts). An assertion against an inline synthetic fixture is outside this rule: the fixture and the line it names move together. A line number is still the right thing to write for human navigation in a report, an issue body, or a brief, marked as-of and re-derived when the work is picked up.
 - **JSDoc**: `/** */` on all exports; `/** @internal */` (with no description) for test-only exports.
 - **Validation**: define the TypeScript interface first, then derive the Zod schema with `z.ZodType<Interface>`. Apply `camelizeKeys` before Zod parsing so user-facing YAML/JSON remains `snake_case` while TypeScript sees `camelCase`. Write a string length ceiling with `maxCodeUnits` (`packages/document-schema/src/maxCodeUnits.ts`) rather than a bare `.max()`: Zod counts code points, and the hand-written predicates sharing a ceiling count UTF-16 code units. The ESLint rule, its opt-out and the shapes it cannot see: `eslint.boundaries.mjs`, wired into `eslint.config.mjs` and `apps/web/eslint.config.js`.
-- **Transport branching**: `connection.channel` is the discriminant. Use allowlists (not blocklists) so a new channel is rejected unless explicitly added. The guards are in `packages/connection-settings/src/connection.ts`, `packages/core/src/config/invitation.ts`, `packages/core/src/config/exchangeFile.ts`, `apps/cli/src/commands/exchange.ts`, `apps/cli/src/run/prepare.ts`, and `apps/cli/src/invitationEndpoint.ts`.
+- **Transport branching**: `connection.channel` is the discriminant. Use allowlists (not blocklists) so a new channel is rejected unless explicitly added. The guards are in `packages/connection-settings/src/connection.ts`, `packages/exchange-file/src/invitation.ts`, `packages/exchange-file/src/exchangeFile.ts`, `apps/cli/src/commands/exchange.ts`, `apps/cli/src/run/prepare.ts`, and `apps/cli/src/invitationEndpoint.ts`.
 - **New channels**: add a discriminant value and config interface to `packages/connection-settings/src/connection.ts`, update the `ConnectionConfig` union, then update the guards. See existing `sftp`, `webrtc`, and `filedrop` entries for examples.
 - **Security primitives**: extract a shared cryptographic helper as soon as it is correct and tested rather than waiting for a second caller, and land a security-relevant fix at the single upstream chokepoint that closes the whole class, preferring a misuse made unrepresentable over one documented -- when that reaches past the issue's stated scope, say so and ask before landing it.
 - **Sensitive-file parsing**: parse any secret-bearing config or credential document only through the sensitive-parse chokepoint in `@alcove/document-schema` (`parseSensitiveYaml` / `parseSensitiveJson` in `packages/document-schema/src/sensitiveFile.ts`, re-exported by `apps/cli/src/sensitiveFile.ts`), never a raw YAML or JSON parser. The ESLint rule, its reach and opt-out: `eslint.config.mjs`. Which documents qualify and the leak channels behind it: that module's header and [docs/SECURITY_DESIGN.md](docs/SECURITY_DESIGN.md#console-and-log-hygiene).
@@ -305,7 +307,7 @@ A figure in the docs (an SVG under `docs/img/`) is made or revised by the `doc-f
 
 `CHANGELOG.md` is reader-facing release notes for whoever runs or vets Alcove from outside this repo, browsing to learn what it does and whether it is worth adopting -- not a second copy of the git history. It is a short list of the product's headline capabilities, not a record of the work done.
 
-- Pre-release, the default answer to "does this PR need a changelog entry?" is no. Add one only for a major feature -- a new capability a reader browsing the repo needs to know exists -- or a breaking change to something already listed. Everything else is skipped: individual flags and config fields, UI polish, operational and error-handling refinements, bug fixes, changed defaults, exit-code and format tweaks, internal refactors, test/CI/tooling changes, `@alcove/core` API reshapes, and doc-only edits. When in doubt, leave it out; a reviewer adds an entry back far more cheaply than the log recovers from bloat.
+- Pre-release, the default answer to "does this PR need a changelog entry?" is no. Add one only for a major feature -- a new capability a reader browsing the repo needs to know exists -- or a breaking change to something already listed. Everything else is skipped: individual flags and config fields, UI polish, operational and error-handling refinements, bug fixes, changed defaults, exit-code and format tweaks, internal refactors, test/CI/tooling changes, library API reshapes, and doc-only edits. When in doubt, leave it out; a reviewer adds an entry back far more cheaply than the log recovers from bloat.
 - One or two lines per entry, stating the capability; push rationale and wire detail to `docs/`, `docs/spec/`, or the PR and link it with a trailing `See docs/...`.
 - Group under Added / Changed / Deprecated / Removed / Fixed / Security; prefix a breaking change `BREAKING:`. Keep the Security section to the headline security posture, not each hardening change.
 - Once there are releases operators upgrade between, the bar drops to any change a reader acts on when deciding whether to upgrade -- a changed default, behavior, exit code, wire/on-disk format, or security fix -- and security entries are recorded exhaustively per release. Until then, hold the higher bar.

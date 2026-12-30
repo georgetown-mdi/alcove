@@ -7,7 +7,6 @@ import {
   SIGNED_RECEIPT_MIGRATIONS,
   SIGNED_RECEIPT_V2_VERSION,
   SIGNED_RECEIPT_VERSION,
-  ReceiptVerificationError,
   buildReceiptContent,
   checkReceiptSignatures,
   deriveReceiptBinder,
@@ -32,7 +31,11 @@ import {
 } from "@alcove/signing/signingIdentity";
 import { verifyDualSignedRecord } from "../src/signedReceiptVerification.ts";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { PeerAbortError, ConnectionError } from "@alcove/errors/errors";
+import {
+  PeerAbortError,
+  ConnectionError,
+  ReceiptVerificationError,
+} from "@alcove/errors/errors";
 import { MAX_NODE_COUNT } from "@alcove/document-schema/camelizeKeys";
 
 import type {

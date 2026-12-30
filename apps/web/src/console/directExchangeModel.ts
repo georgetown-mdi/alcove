@@ -136,8 +136,8 @@ export const DIRECT_DEDUPLICATE_SIDE_NOTICE =
 
 /**
  * What the confirm screen states of which columns a direct exchange sends:
- * none that core's inference recognizes as a linkage key or an id, and every
- * other one. The full rule is in the spec, not here.
+ * none that the library's inference recognizes as a linkage key or an id, and
+ * every other one. The full rule is in the spec, not here.
  */
 export const DIRECT_RECOGNIZED_COLUMNS_NOTICE =
   "Alcove never sends a column it recognizes as a linkage key or an id, " +
@@ -191,9 +191,9 @@ export function directDeduplicateIntentFields(deduplicate: boolean): {
  * `assertBothSidedDeduplicateImplemented`, which the screen's own title
  * names -- the notice is that refusal alone, not a totalizing one.
  * Both shipped linkage strategies pair the agreed `(true, true)` one, so
- * nothing an operator can author here earns the notice; core's own message
- * names the strategy to move to and the one-sided pair to fall back to for a
- * strategy that pairs none.
+ * nothing an operator can author here earns the notice; the library's own
+ * message names the strategy to move to and the one-sided pair to fall back to
+ * for a strategy that pairs none.
  *
  * Returns that refusal rather than throwing it: the confirm screen reads this
  * in its render body, where a throw takes the whole route to its error

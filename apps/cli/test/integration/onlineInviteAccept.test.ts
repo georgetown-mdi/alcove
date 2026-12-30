@@ -18,13 +18,13 @@ import {
 import logLibrary from "loglevel";
 import YAML from "yaml";
 import { SHARED_SECRET_REGEX } from "@alcove/connection-settings/connection";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import type {
   FileDropConnectionConfig,
   SFTPConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { withCapturedLogs } from "@alcove/untrusted-text/testing/capturedLogs";
 
 import { AUTHENTICATION_FAILED_EXIT_CODE } from "@alcove/cli-contract";
@@ -435,10 +435,11 @@ async function runOnlineRoundTrip(params: {
   // record defaults to true in the shipped CLI, so a successful online exchange
   // writes a self-attested record plus its private verification-keys file. This is the only
   // layer of the record path nothing else covers end to end: the helpers and the
-  // runProtocol write-wiring are unit-tested, and core tests the record building,
-  // but only here does a real two-party PSI exchange produce a real audit that is
-  // then serialized to disk through the CLI's default. Assert both files exist and
-  // the record round-trips as JSON naming this exchange's participants.
+  // runProtocol write-wiring are unit-tested, and library tests the record
+  // building, but only here does a real two-party PSI exchange produce a real
+  // audit that is then serialized to disk through the CLI's default. Assert
+  // both files exist and the record round-trips as JSON naming this exchange's
+  // participants.
   const inviteRecord = recordIn(inviteOut);
   const acceptRecord = recordIn(acceptOut);
   for (const party of [

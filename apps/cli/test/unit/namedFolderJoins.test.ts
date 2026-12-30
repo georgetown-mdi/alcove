@@ -11,7 +11,7 @@ import {
   SIGNING_IDENTITY_FILE_NAME,
 } from "@alcove/cli-contract/signing-identity-location";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import { resolveNamedFile } from "@alcove/party-files/signingIdentityLocation";
 
 import { connectionFromURL } from "../../src/connectionFromUrl";

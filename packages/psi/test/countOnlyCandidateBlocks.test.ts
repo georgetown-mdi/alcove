@@ -38,7 +38,7 @@ import {
   type PsiWorkerHandle,
   type PsiWorkerResponse,
 } from "../src/psiWorkerEngine.ts";
-import { maximumMatchingSize } from "../src/roundResolution.ts";
+import { maximumMatchingSize } from "../src/internal/roundResolution.ts";
 import { ShardedPsiEngine, shardHelperMode } from "../src/shardedPsiEngine.ts";
 import { seededDraw } from "../src/testing/countOnlyEveryKey.ts";
 import {

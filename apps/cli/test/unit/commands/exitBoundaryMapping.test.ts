@@ -68,8 +68,8 @@ vi.mock("../../../src/sensitiveFile", async (importActual) => {
 // doctor host-key builds its own FileSyncConnection over a real ssh2 adapter, so
 // both are replaced: the connection rejects with whatever the running test
 // planted, and the adapter stands in for the client that would otherwise be
-// constructed on the way to it. Everything else in core stays real, so the error
-// classes the boundary reads are the ones the source imports.
+// constructed on the way to it. Everything else in the library stays real, so
+// the error classes the boundary reads are the ones the source imports.
 vi.mock("../../../src/connection/ssh2SftpAdapter", () => ({
   SSH2SFTPClientAdapter: class {},
 }));

@@ -42,9 +42,9 @@ import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 import type {
   InvitationToken,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { AlertContent } from "@components/csvIntake";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeSide } from "@psi/managed/managedExchangeRecord";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
@@ -52,7 +52,7 @@ import type { OwnRelay } from "@psi/transport/ownRelaySetting";
 import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /** The deposit's progress, driven by the host that owns the store write. */
 export type ManageOfferStatus = "idle" | "depositing" | "deposited" | "error";
@@ -203,7 +203,7 @@ export function composeManagedDocument(
 }
 
 /** The operator's choices on the manage offer. The schedule is set later, on
- * the exchange's own page (see {@link ./scheduleEntryModel.ts}). */
+ * the exchange's own page (see {@link ../recurring/scheduleEntryModel.ts}). */
 export interface ManageOfferChoices {
   /** The operator-supplied display label for the partnership. */
   label: string;

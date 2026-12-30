@@ -2,12 +2,12 @@ import {
   PARTNER_CERTIFICATE_ABSENT_ABORT_REASON,
   PARTNER_CERTIFICATE_DIVERGENT_ABORT_REASON,
 } from "@alcove/connection/partnerAbortFrame";
-import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/core/exchange/signingChecks";
+import { PARTNER_CERTIFICATE_REFUSAL_MESSAGES } from "@alcove/exchange/signingChecks";
 
 import type {
   DivergentPartnerCertificate,
   PartnerCertificateRefusalKind,
-} from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/signingChecks";
 
 import type { ExchangeSeat } from "./exchangeRun";
 
@@ -171,9 +171,9 @@ function oneOffDivergentRefusalCopy(
 
 /**
  * This browser's copy for its own terms-time refusal of the partner's
- * certificate, identified by the literal core raised, or `undefined` for any
- * other failure. `divergence` is the divergent refusal's two fingerprints
- * (core's `divergentPartnerCertificate` of the error).
+ * certificate, identified by the literal the library raised, or `undefined` for
+ * any other failure. `divergence` is the divergent refusal's two fingerprints
+ * (@alcove/exchange's `divergentPartnerCertificate` of the error).
  */
 export function ownCertificateRefusalCopy(
   failureText: string,

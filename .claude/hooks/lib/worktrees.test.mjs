@@ -181,7 +181,7 @@ describe("worktreeContext", () => {
   });
 
   it("names no context for a path nowhere near a worktrees root", () => {
-    expect(worktreeContext("/repo/packages/core")).toBeNull();
+    expect(worktreeContext("/repo/packages/exchange")).toBeNull();
     expect(worktreeContext("/repo/.claude/hooks")).toBeNull();
     expect(worktreeContext("/repo/worktrees/agent-one")).toBeNull();
   });

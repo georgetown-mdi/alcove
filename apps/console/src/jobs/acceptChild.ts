@@ -24,7 +24,7 @@ import { composedSigning } from "@alcove/console-job-api/intentSchemas";
 import { identityFlag, runCapturedCliChild } from "./capturedCliChild";
 import { statedSettings } from "./ownSettingsEdit";
 
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { JobAcceptanceIntent } from "@alcove/console-job-api/intentSchemas";
 import type { JobSftpServerEntry } from "@alcove/console-job-api/sftpConnection";
 import type { PartnerOriginText } from "@alcove/untrusted-text/partnerOriginText";

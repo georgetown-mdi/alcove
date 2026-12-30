@@ -1,7 +1,10 @@
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { indexInSorted, sortedDistinct } from "../internal/int32Groups.ts";
-import type * as RoundResolution from "../roundResolution.ts";
-import type { ResolvedRound, RoundAcceptance } from "../roundResolution.ts";
+import type * as RoundResolution from "../internal/roundResolution.ts";
+import type {
+  ResolvedRound,
+  RoundAcceptance,
+} from "../internal/roundResolution.ts";
 import {
   PACED_STRETCH_RECORDS,
   runUnpaced,

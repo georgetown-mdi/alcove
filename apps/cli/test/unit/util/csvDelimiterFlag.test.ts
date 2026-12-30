@@ -45,7 +45,7 @@ test("csvDelimiterFlag refuses a value outside the accepted set, naming the flag
       raised = err;
     }
     expect(raised).toBeInstanceOf(UsageError);
-    // The one rule, worded once in core: the flag states it rather than
+    // The one rule, worded once in the library: the flag states it rather than
     // restating it, so the configuration schema and the command line cannot
     // refuse the same value differently.
     expect((raised as Error).message).toBe(

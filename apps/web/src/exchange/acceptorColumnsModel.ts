@@ -341,10 +341,10 @@ export interface AcceptorVerdictViewModel {
    * this screen while the adopted terms this copy otherwise sends the operator to
    * are the partner's. */
   delimiterRemedy: string;
-  /** Whether this file may be run under the adopted terms at all: core's own
-   * grading, which the launch gate reads rather than re-deriving a threshold from
-   * the counts above. `false` on any shortfall -- an unproducible key, a dead one,
-   * or terms declaring none. */
+  /** Whether this file may be run under the adopted terms at all: the library's
+   * own grading, which the launch gate reads rather than re-deriving a
+   * threshold from the counts above. `false` on any shortfall -- an
+   * unproducible key, a dead one, or terms declaring none. */
   fullySatisfied: boolean;
 }
 
@@ -618,8 +618,8 @@ export function acceptorMapperEntries(
 /**
  * The gates the columns step itself contributes, which the model cannot derive from
  * the terms and the editor state: the transport connection an SFTP accept must have
- * authored, and a file-handling combination core refuses. Passed in so the whole
- * launch chain -- model-side and step-side -- resolves in one place.
+ * authored, and a file-handling combination the library refuses. Passed in so
+ * the whole launch chain -- model-side and step-side -- resolves in one place.
  */
 interface AcceptorLaunchStepBlocks {
   /** Whether the browser reports no network. Every accept ends in a live
@@ -803,8 +803,8 @@ function columnsBlockedReason(
   }
   // A count-only exchange holds no data column in either direction whichever
   // party the terms entitle to the count, so a marked column is refused here
-  // whatever the invitation's expected list says. Core's own refusal at accept
-  // enforces the same fact (`assertCountOnlyTransmitsNoColumn`).
+  // whatever the invitation's expected list says. The library's own refusal at
+  // accept enforces the same fact (`assertCountOnlyTransmitsNoColumn`).
   if (countOnlyTransmitsColumn(invitationTerms.algorithm, editorState.metadata))
     return "Unmark the columns you send above before you can start: a count-only exchange sends none.";
   const overlong = acceptorOverlongDisclosedColumns(
@@ -924,17 +924,19 @@ export function acceptorDisclosedColumns(metadata: Metadata): Array<string> {
 /**
  * The 1-based positions of the marked columns whose name is too long to fit in the
  * frame, gated on at launch and named in its own notice. Reuses
- * {@link overlongDisclosedColumnPositions}, the same predicate core's prepare-time
- * refusal reads, so this screen refuses exactly the names the run would -- the
- * acceptor's metadata is seeded by {@link inferMetadataForEveryColumn} over its
- * own header, which no schema bounds, so without this gate an oversized marked header would reach the
- * partner's parse and be refused only after the frame was sent.
+ * {@link overlongDisclosedColumnPositions}, the same predicate the library's
+ * prepare-time refusal reads, so this screen refuses exactly the names the run
+ * would -- the acceptor's metadata is seeded by {@link
+ * inferMetadataForEveryColumn} over its own header, which no schema bounds, so
+ * without this gate an oversized marked header would reach the partner's parse
+ * and be refused only after the frame was sent.
  *
  * Empty when the inviting party is entitled to no result: the payload step then
  * transmits nothing whatever the operator marks, so there is no name to bound --
  * and a refusal here would contradict the panel beside it, which states that
  * nothing is sent. The same gate {@link acceptorPayloadDeclarationConflict} applies
- * to the empty declaration, and core's own refusal applies to this bound.
+ * to the empty declaration, and the library's own refusal applies to this
+ * bound.
  */
 export function acceptorOverlongDisclosedColumns(
   invitationTerms: LinkageTerms,
@@ -946,7 +948,7 @@ export function acceptorOverlongDisclosedColumns(
 
 /**
  * One column the invitation's declared payload set names that this party's marks do
- * not send -- core's OVER-declaration.
+ * not send -- the library's OVER-declaration.
  */
 interface AcceptorDeclaredColumnGap {
   /**
@@ -968,22 +970,24 @@ interface AcceptorDeclaredColumnGap {
 
 /**
  * The disagreement between the payload set the invitation declares for this party
- * and the columns the operator's marks disclose. Core offers the difference to
- * the inviting party as a terms change at run start, an empty declaration
- * included, and an inviter with no way to answer refuses it there before any
- * payload is sent, so the step informs and never holds the launch on it.
+ * and the columns the operator's marks disclose. The library offers the
+ * difference to the inviting party as a terms change at run start, an empty
+ * declaration included, and an inviter with no way to answer refuses it there
+ * before any payload is sent, so the step informs and never holds the launch on
+ * it.
  */
 interface AcceptorPayloadDeclarationConflict {
   /** The notice's visible title, naming the direction(s) that hold. */
   title: string;
   /**
-   * Columns the marks disclose that the declaration does not name -- core's
-   * UNDER-declaration. The operator's OWN CSV headers, raw: the step renders them
-   * through `ColumnName`, the isolation every column-name sink on that screen uses.
+   * Columns the marks disclose that the declaration does not name -- the
+   * library's UNDER-declaration. The operator's OWN CSV headers, raw: the step
+   * renders them through `ColumnName`, the isolation every column-name sink on
+   * that screen uses.
    */
   sentButNotDeclared: Array<string>;
   /**
-   * Columns the declaration names that the marks do not send -- core's
+   * Columns the declaration names that the marks do not send -- the library's
    * OVER-declaration, distinct and in the order the declaration first lists them
    * ({@link declaredNotSentNames}). Partner-controlled names
    * ({@link AcceptorDeclaredColumnGap}).
@@ -1024,10 +1028,10 @@ function declaredNotSentNames(
  * disclosure when the exchange runs, never compared here.
  *
  * The EMPTY declaration is stated only when the inviting party expects output
- * (`output.expectsOutput`, core's `shareWithPartner` on the mirrored side):
- * when it does not, the run transmits nothing whatever the operator marks, so
- * there is nothing to conflict with. `LinkageTermsSchema` refuses a non-empty
- * `payload.receive` alongside `expectsOutput: false`
+ * (`output.expectsOutput`, the library's `shareWithPartner` on the mirrored
+ * side): when it does not, the run transmits nothing whatever the operator
+ * marks, so there is nothing to conflict with. `LinkageTermsSchema` refuses a
+ * non-empty `payload.receive` alongside `expectsOutput: false`
  * (packages/linkage-terms/test/linkageTermsSchema.test.ts), so that combination
  * never reaches this step.
  */

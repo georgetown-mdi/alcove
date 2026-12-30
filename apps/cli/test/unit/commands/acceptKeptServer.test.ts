@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { ServerProvision } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import { connectionOverKeptServer } from "../../../src/commands/acceptKeptServer";
 import { connectionFromURL } from "../../../src/connectionFromUrl";

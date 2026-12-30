@@ -137,8 +137,8 @@ describe("signaling-server inbound frame bound", () => {
     // The deepest well-formed body that fits the byte cap exactly: two ASCII
     // bytes per level, so this lands on the boundary `ws` admits and the byte
     // half of the bound cannot refuse it. It is the frame the structural half
-    // exists for -- core's nesting-depth ceiling sits far below this depth, so
-    // the body is refused before `JSON.parse` sees it.
+    // exists for -- the library's nesting-depth ceiling sits far below this
+    // depth, so the body is refused before `JSON.parse` sees it.
     const depth = MAX_SIGNALING_PAYLOAD_BYTES / 2;
     const frame = "[".repeat(depth) + "]".repeat(depth);
     expect(frame.length).toBe(MAX_SIGNALING_PAYLOAD_BYTES);

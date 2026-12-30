@@ -238,10 +238,10 @@ describe("a re-read of the accounting shows that it is under way", () => {
 /**
  * The stopped-run entry against the real store rather than a staged read: the
  * driver suite mocks both the record accessor and the append, so nothing there
- * shows a terminated record surviving IndexedDB. Here a record core built is
- * appended through the real store -- which holds it to the exchange-record format
- * on the way in -- read back through the store's own validating parse, and
- * rendered.
+ * shows a terminated record surviving IndexedDB. Here a record the library
+ * built is appended through the real store -- which holds it to the
+ * exchange-record format on the way in -- read back through the store's own
+ * validating parse, and rendered.
  */
 describe("a stopped run's entry through the real store", () => {
   test("files, re-reads, and renders with the mark that tells it from a completed run", async () => {

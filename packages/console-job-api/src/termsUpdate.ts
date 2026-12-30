@@ -9,7 +9,7 @@ import {
   DISPLAY_TRUNCATION_MARKER,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/core/config/termsUpdate";
+import { MAX_ENCODED_TERMS_UPDATE_LENGTH } from "@alcove/exchange-file/termsUpdate";
 import { MAX_PAYLOAD_ENTRIES } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { isAdmissibleInputName } from "./workInputName.ts";
@@ -17,14 +17,14 @@ import { isAdmissibleInputName } from "./workInputName.ts";
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange/linkageTermsNegotiation";
 import type { ApplyDryRunOutput } from "@alcove/cli-contract";
 import type { WorkingFolderFileStatus } from "./mountBrowsePurpose.ts";
 
 /** An encoded terms update: unpadded base64url body and MAC, joined by a dot. */
 const ENCODED_TERMS_UPDATE_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
-/** Whether `value` has the form of an encoded terms update within core's
+/** Whether `value` has the form of an encoded terms update within the library's
  * length bound. The MAC is checked by the partner who applies it. */
 export function isEncodedTermsUpdate(value: unknown): value is string {
   return (
@@ -247,8 +247,8 @@ const PREVIEW_MAX_FIXED_LINES = 16;
  */
 const PREVIEW_MAX_NAMES = 4 * MAX_PAYLOAD_ENTRIES;
 
-/** The most diagnostics in `delta.otherTerms`: core's comparison composes at
- * most one per check, and it makes fewer checks than this. */
+/** The most diagnostics in `delta.otherTerms`: the library's comparison
+ * composes at most one per check, and it makes fewer checks than this. */
 const PREVIEW_MAX_DIFFERENCES = 64;
 
 /** What a JSON string of `length` printable ASCII characters can take as an

@@ -9,14 +9,14 @@
 import { z } from "zod";
 
 import { MAX_FILE_NAME_BYTES } from "@alcove/file-sync/fileSyncRendezvous";
-import { invitationRequiresRetainedFiles } from "@alcove/core/config/invitationFileHandling";
+import { invitationRequiresRetainedFiles } from "@alcove/exchange-file/invitationFileHandling";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 import { safeParseConnectionConfig } from "@alcove/connection-settings/connection";
 
 import { invitingHostedSftpConnection } from "./hostedSftpConnection";
 
 import type { CommittedHostedSftp } from "./hostedSftpRun";
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 
 /** The longest username or fingerprint list kept. */

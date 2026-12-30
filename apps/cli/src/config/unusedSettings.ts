@@ -1,7 +1,7 @@
 /**
  * The well-formed settings of an `alcove.yaml` a run does not use, each with
  * the line a run warns with and `alcove check` reports. A setting no run can
- * use is refused instead (`@alcove/core/config/unusableSettings`).
+ * use is refused instead (`@alcove/exchange-file/unusableSettings`).
  *
  * Messages are composed raw, with private key material redacted from each name
  * the file writes; {@link shownWarning} escapes one for display.
@@ -9,8 +9,8 @@
 
 import type { CheckWarning } from "@alcove/cli-contract";
 import type { ConnectionConfig } from "@alcove/connection-settings/connection";
-import type { KeyStoreConfig } from "@alcove/core/config/keyStore";
-import { serverProvisionOf } from "@alcove/core/config/serverProvision";
+import type { KeyStoreConfig } from "@alcove/exchange-file/keyStore";
+import { serverProvisionOf } from "@alcove/exchange-file/serverProvision";
 import {
   SFTP_ALGORITHMS_ALLOWED_SUBKEYS,
   SFTP_PROVIDER_OPTIONS_ALLOWLIST,

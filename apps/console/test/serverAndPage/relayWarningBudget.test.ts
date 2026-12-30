@@ -12,7 +12,7 @@ import {
   redactAndFitUnescaped,
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
+import { reconcileHostKeyFingerprints } from "@alcove/exchange/hostKeyReconciliation";
 
 import {
   createFetchJobApiClient,
@@ -50,7 +50,7 @@ const CONFIRM_STEP = "Confirm the server's current host key out-of-band";
 const EXPLANATION = /interception/;
 
 /**
- * The divergence notice as core composes it, with all four interpolated
+ * The divergence notice as the library composes it, with all four interpolated
  * fragments flooded -- both parties' key types and both fingerprints. The two
  * sides differ, so the reconciliation still finds a divergence to warn about.
  */
@@ -212,8 +212,8 @@ test("a relayed CLI warning reaches a console seat ending on its own clause", as
   expect(rendered.length).toBeGreaterThan(
     DEFAULT_MAX_DISPLAY_LENGTH + DISPLAY_TRUNCATION_MARKER.length,
   );
-  // One escape of core's composition, and no more: the seat shows what the
-  // CLI's own escape of it holds.
+  // One escape of the library's composition, and no more: the seat shows what
+  // the CLI's own escape of it holds.
   expect(rendered).toBe(
     sanitizeForDisplay(composed, {
       maxLength: WARNING_MESSAGE_MAX_DISPLAY_LENGTH,

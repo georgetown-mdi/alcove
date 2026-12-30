@@ -47,16 +47,16 @@
  *
  * Pure and platform-free: this module composes the token and computes the record's
  * rotation write-back; the store write, the download, and the location live in
- * the host. Secret generation and token encoding are core's, injected so the
- * composition stays testable without real crypto.
+ * the host. Secret generation and token encoding are the library's, injected so
+ * the composition stays testable without real crypto.
  */
 
 import {
   INVITATION_LIFETIME_SECONDS,
   assertInvitationLifetimeSeconds,
   invitationExpires,
-} from "@alcove/core/config/invitation";
-import { everyRunRefusals } from "@alcove/core/linkageTermsNegotiation";
+} from "@alcove/exchange-file/invitation";
+import { everyRunRefusals } from "@alcove/exchange/linkageTermsNegotiation";
 import { termsStatingDeclaredPayloadSend } from "@alcove/linkage-terms/metadata";
 
 import {
@@ -82,7 +82,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
@@ -123,7 +123,7 @@ export function canReinviteFromRecord(record: ManagedExchangeRecord): boolean {
 }
 
 /** The refusal of a re-invite whose stored terms every exchange refuses, with
- * core's `reasons` ({@link everyRunRefusals}). */
+ * the library's `reasons` ({@link everyRunRefusals}). */
 export class ManagedReinviteTermsRefusedError extends Error {
   readonly reasons: ReadonlyArray<string>;
   constructor(reasons: ReadonlyArray<string>) {
@@ -228,7 +228,7 @@ function buildReinviteRotation(
  * first mint states it; without metadata the terms
  * are sent as stored. The token holds no credential -- the endpoint is
  * credential-free by construction and `encodeInvitation` re-validates it
- * through the strict endpoint schema (see {@link ./invitation.ts}).
+ * through the strict endpoint schema (see `@alcove/exchange-file/invitation`).
  */
 function buildReinviteToken(
   record: RunnableManagedExchangeRecord,
@@ -321,12 +321,13 @@ function reinviteSignalingEndpoint(
 }
 
 /** What a re-invite injects: fresh-secret generation and token encoding are
- * core's, and the setup lifetime is bounded here exactly as {@link generateInvitation}
- * bounds it, so none of these can mint an unbounded or effectively-permanent token. */
+ * the library's, and the setup lifetime is bounded here exactly as {@link
+ * generateInvitation} bounds it, so none of these can mint an unbounded or
+ * effectively-permanent token. */
 interface ManagedReinviteSeams {
   /** Mint a fresh setup secret (@alcove/connection-settings's `generateSharedSecret`). */
   generateSecret: () => string;
-  /** Encode the token to the shareable string (core's `encodeInvitation`). */
+  /** Encode the token to the shareable string (@alcove/exchange-file's `encodeInvitation`). */
   encode: (token: InvitationToken) => Promise<string>;
   /** The instant the setup lifetime and the record's max-age stamp count from. */
   now: () => number;

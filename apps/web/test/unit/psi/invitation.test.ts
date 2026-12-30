@@ -6,7 +6,7 @@ import {
   DEMO_SITE_ORIGIN,
   REDIRECTED_DEMO_SITE_ORIGIN,
   isDemoSiteLinkOrigin,
-} from "@alcove/core/config/demoSiteLink";
+} from "@alcove/exchange-file/demoSiteLink";
 import {
   INVITATION_LIFETIME_SECONDS,
   MAX_INVITATION_LIFETIME_SECONDS,
@@ -14,7 +14,7 @@ import {
   decodeInvitation,
   encodeInvitation,
   readInvitationText,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import {
   disclosedColumnNames,
   inferMetadata,
@@ -22,13 +22,13 @@ import {
 import { FAN_OUT_FUNCTION_NAMES } from "@alcove/linkage-terms/fanOutFunctions";
 import { MAX_NAME_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_RELAY_LOCATOR_URLS } from "@alcove/connection-settings/connection";
-import { assertPayloadSendDisclosed } from "@alcove/core/payloadExchange";
+import { assertPayloadSendDisclosed } from "@alcove/exchange/payloadExchange";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { runEnrollsAtInvitationRegistrar } from "@alcove/relay/relayCredential";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 
-import { validateCompatibility } from "@alcove/core/linkageTermsNegotiation";
+import { validateCompatibility } from "@alcove/exchange/linkageTermsNegotiation";
 
 import {
   ACCEPT_ROUTE_PATH,
@@ -93,8 +93,8 @@ const PARTIAL_CSV =
 const NO_SSN_CSV = "first_name,last_name,dob\nAlice,Smith,1990-01-02\n";
 
 /** A fresh readable CSV stream. `loadCSVFile` consumes its input once, so each
- * generateInvitation call needs its own stream; this is core's parse boundary in
- * the browser fed a Node stream here (papaparse parses both). */
+ * generateInvitation call needs its own stream; this is the library's parse
+ * boundary in the browser fed a Node stream here (papaparse parses both). */
 function csvStream(content: string = ALL_COLUMNS_CSV): Readable {
   return Readable.from(content);
 }
@@ -1284,8 +1284,8 @@ describe("generateInvitation", () => {
   // most once, so a fan-out is refused there whatever the linkage strategy.
   // These hand-built shapes stand in for a caller that reaches the mint without
   // going through the editor's Generate gate, so no invitation for an exchange
-  // core already refuses ever reaches a partner. The function comes from the
-  // library's own list, so a fan-out function added there is covered here.
+  // the library already refuses ever reaches a partner. The function comes from
+  // the library's own list, so a fan-out function added there is covered here.
   const [fanOutFunction] = FAN_OUT_FUNCTION_NAMES;
   const fanOutStep = { function: fanOutFunction, params: { delimiter: "-" } };
   // The count-only shape: one linkage key, cascade, no deduplicate, no payload.
@@ -1414,7 +1414,8 @@ describe("generateInvitation", () => {
   // above and reached by the same callers: a step whose factory refuses its
   // parameters is built nowhere until the exchange runs, which is after the
   // partner has accepted the invitation and set up against it. `pad_left` with
-  // no length stands in for the family; core's own suite drives the rest.
+  // no length stands in for the family; the library's own suite drives the
+  // rest.
   const uncompilableStep = { function: "pad_left", params: {} };
 
   test("refuses to mint when a linkage-key element transform cannot be built", async () => {
@@ -1561,9 +1562,9 @@ describe("generateInvitation", () => {
     // The returned terms (the inviter runs its own exchange on these) have the
     // same authored send.
     expect(linkageTerms.payload?.send?.map((c) => c.name)).toEqual(disclosed);
-    // It cannot trip core's over-declaration reject: the send equals the disclosed
-    // set core gates transmission on, asserted against the same inferred metadata
-    // the inviter's exchange falls back to.
+    // It cannot trip the library's over-declaration reject: the send equals the
+    // disclosed set the library gates transmission on, asserted against the
+    // same inferred metadata the inviter's exchange falls back to.
     expect(() =>
       assertPayloadSendDisclosed(
         token.linkageTerms.payload,
@@ -1896,7 +1897,8 @@ describe("generateInvitation fail-closed before mint", () => {
   test("rejects a file that satisfies zero linkage keys, naming the missing fields", async () => {
     // A CSV with no linkage-typed columns: every default key references a field
     // it cannot produce, so the derivation narrows the built-in set all the way to
-    // no key -- the refusal core's own verdict raises for terms declaring none.
+    // no key -- the refusal the library's own verdict raises for terms
+    // declaring none.
     const err: unknown = await generateInvitation({
       allowedRelays: undefined,
       inviterName: "County Health Dept",
@@ -2197,7 +2199,10 @@ describe("deepLinkFor", () => {
   });
 });
 
-/** The invitation core's reader finds in a paste, or "" where it refuses it. */
+/**
+ * The invitation the library's reader finds in a paste, or "" where it refuses
+ * it.
+ */
 function tokenFromInput(input: string): string {
   const read = readInvitationText(input);
   return read.kind === "invitation" ? read.invitation : "";

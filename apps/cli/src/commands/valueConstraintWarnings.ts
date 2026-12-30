@@ -1,13 +1,13 @@
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { summarizeDatasetConstraintViolations } from "@alcove/standardization/valueConstraints";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 /**
  * Report the value-level constraint violations a prepared dataset's cleaned
  * values trip, as advisory log lines on the CLI's exchange/prepare path.
  *
- * The detection lives in `@alcove/core`'s
+ * The detection lives in `@alcove/standardization`'s
  * {@link summarizeDatasetConstraintViolations} -- the SAME per-value check the web
  * workbench renders as badges -- so the two surfaces cannot drift on what counts as
  * a violation; this wrapper owns only the CLI message wording and the field-name

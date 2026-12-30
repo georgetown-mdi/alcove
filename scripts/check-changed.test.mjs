@@ -784,7 +784,7 @@ describe("reading the package imports a diff adds", () => {
       "@@ -1,0 +2,7 @@",
       '+import { x } from "left-pad";',
       '+import "./side-effect";',
-      '+import { y } from "@alcove/core";',
+      '+import { y } from "@alcove/exchange";',
       '+import { readFileSync } from "node:fs";',
       '+import { join } from "path";',
       '+const lazy = await import("@scope/pkg/sub");',
@@ -802,10 +802,15 @@ describe("reading the package imports a diff adds", () => {
 
   it("tells a package from a builtin, a workspace package and a path", () => {
     expect(isPackageSpecifier("react-dom/client")).toBe(true);
-    for (const specifier of ["fs/promises", "node:os", "@alcove/core", "../x"])
+    for (const specifier of [
+      "fs/promises",
+      "node:os",
+      "@alcove/exchange",
+      "../x",
+    ])
       expect(isPackageSpecifier(specifier), specifier).toBe(false);
-    expect(isShippedSource("packages/core/src/a.ts")).toBe(true);
-    expect(isShippedSource("packages/core/test/utils/a.ts")).toBe(false);
+    expect(isShippedSource("packages/exchange/src/a.ts")).toBe(true);
+    expect(isShippedSource("packages/exchange/test/utils/a.ts")).toBe(false);
     expect(isShippedSource("scripts/a.mjs")).toBe(false);
   });
 
@@ -872,7 +877,7 @@ describe("the facts read from this repository", () => {
   it("finds the workspaces, the script projects and the tsc projects", async () => {
     const real = await repositoryFacts(ROOT);
     expect(real.unitWorkspaces.map((workspace) => workspace.dir)).toEqual(
-      expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
+      expect.arrayContaining(["packages/exchange", "apps/cli", "apps/web"]),
     );
     expect(
       real.unitWorkspaces.every((workspace) => workspace.config !== undefined),
@@ -884,7 +889,7 @@ describe("the facts read from this repository", () => {
       expect.arrayContaining(["scripts", ".claude/hooks"]),
     );
     expect(real.typecheck.flatMap((project) => project.dirs)).toEqual(
-      expect.arrayContaining(["packages/core", "apps/cli", "apps/web"]),
+      expect.arrayContaining(["packages/exchange", "apps/cli", "apps/web"]),
     );
     expect(real.indexFiles).toContain("packages/cli-contract/src/index.ts");
     expect(real.files).toEqual(expect.arrayContaining(real.indexFiles));
@@ -892,7 +897,7 @@ describe("the facts read from this repository", () => {
       expect.arrayContaining(["eslint.config.mjs", "eslint.boundaries.mjs"]),
     );
     const consumers = consumersOf(real.packages);
-    expect([...consumers.get("packages/core")]).toEqual(
+    expect([...consumers.get("packages/exchange")]).toEqual(
       expect.arrayContaining(["apps/cli", "apps/web", "packages/cli-contract"]),
     );
     expect(
@@ -931,7 +936,7 @@ describe("the facts read from this repository", () => {
       real.unitWorkspaces.find((workspace) => workspace.dir === dir).unit;
     for (const workspace of real.unitWorkspaces)
       expect(workspace.unit?.include.length, workspace.dir).toBeGreaterThan(0);
-    expect(unitOf("packages/core").exclude).toContain("test/stress/**");
+    expect(unitOf("packages/exchange").exclude).toContain("test/stress/**");
     expect(
       inUnitProject(
         "apps/web/test/a.unit.test.ts",
@@ -980,7 +985,7 @@ describe("the facts read from this repository", () => {
     expect(real.read(importer)).toContain("@alcove/session/keyFile");
     for (const [path, own] of [
       ["packages/session/src/keyFile.ts", "packages/session"],
-      ["packages/core/src/testing/minimalExchange.ts", "packages/core"],
+      ["packages/exchange/src/testing/minimalExchange.ts", "packages/exchange"],
     ]) {
       const { run } = planChecks({ paths: [path] }, real).tests;
       expect(
@@ -1257,7 +1262,7 @@ describe("the inputs the skippable checks derive", () => {
     );
   });
 
-  it("skip for a core source change what neither scans core nor loads it", () => {
+  it("skip for a library source change what neither scans the library nor loads it", () => {
     expect(skipped("packages/csv/src/file.ts")).toEqual(
       declaring([
         "check:alert-roles",

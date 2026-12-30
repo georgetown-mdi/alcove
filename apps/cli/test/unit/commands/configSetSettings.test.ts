@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
 import { z } from "zod";
-import { ExchangeSpecSchema } from "@alcove/core/config/exchangeSpec";
+import { ExchangeSpecSchema } from "@alcove/exchange-file/exchangeSpec";
 import { snakeizeKey } from "@alcove/document-schema/camelizeKeys";
 import {
   changeableSettings,

@@ -10,7 +10,7 @@ import {
   RETAIN_MODE_OPTIONS,
   acceptorDirectories,
   withInvitationRetainMode,
-} from "@alcove/core/config/invitationFileHandling";
+} from "@alcove/exchange-file/invitationFileHandling";
 
 import {
   SPLIT_DIRECTORY_BOTH_HALVES_REQUIREMENT,
@@ -22,7 +22,7 @@ import {
   splitDirectoryError,
 } from "@psi/sftpServerFields";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { PastedSftpAddress } from "@psi/sftpServerFields";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SftpRelayForExchange } from "@psi/transport/sftpRelaySetting";

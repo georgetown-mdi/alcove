@@ -7,7 +7,7 @@ import {
   LOW_POLLING_FREQUENCY_WARN_MS,
   IGNORE_FILES_OLDER_THAN_INFINITE,
 } from "@alcove/connection-settings/connection";
-import { provisionRequest } from "@alcove/core/config/serverProvision";
+import { provisionRequest } from "@alcove/exchange-file/serverProvision";
 import { isSftpPort } from "@alcove/connection-settings/sftpUrl";
 import {
   DEFAULT_SFTP_POLLING_FREQUENCY_MS,
@@ -1365,9 +1365,10 @@ export function warnUnsupportedWebRTCServerFlags(
 /**
  * The advisory thresholds {@link warnLowPollingFrequency} and
  * {@link warnConnectionPerPollShortInterval} measure against, re-exported from
- * core -- the console's authoring-time advisories name the same two values, and
- * core is the only module both apps can import. Their rationale lives with the
- * option fields they qualify, in `packages/connection-settings/src/connection.ts`.
+ * the library -- the console's authoring-time advisories name the same two
+ * values, and the library is the only module both apps can import. Their
+ * rationale lives with the option fields they qualify, in
+ * `packages/connection-settings/src/connection.ts`.
  */
 export { CONNECTION_PER_POLL_SHORT_INTERVAL_WARN_MS };
 export { LOW_POLLING_FREQUENCY_WARN_MS };

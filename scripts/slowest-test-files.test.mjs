@@ -97,10 +97,10 @@ describe("displayPath", () => {
   test("shows a CI runner's absolute path from its workspace directory on", () => {
     expect(
       displayPath(
-        "/home/runner/work/alcove/alcove/packages/core/test/unit/x.test.ts",
+        "/home/runner/work/alcove/alcove/packages/exchange/test/unit/x.test.ts",
         "/elsewhere/alcove",
       ),
-    ).toBe("packages/core/test/unit/x.test.ts");
+    ).toBe("packages/exchange/test/unit/x.test.ts");
   });
 
   test("falls back to the parent and base name outside any workspace directory", () => {

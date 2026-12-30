@@ -141,8 +141,8 @@ describe("StepListEditor: offerFanOut admits the fan-out steps alone", () => {
   });
 });
 
-// Core's window validation rejects a dead end with a refusal naming the key;
-// getting from that refusal to a marked element, step, and bound is this
+// The library's window validation rejects a dead end with a refusal naming the
+// key; getting from that refusal to a marked element, step, and bound is this
 // render's job. ParamInput keeps its own copy of the empty/optional rule
 // `isStepValid` composes, so the invariant checked in
 // advancedInviteValidation.test.ts (every dead window is one the descriptors
@@ -151,10 +151,10 @@ describe("StepListEditor: a bound left unfilled is marked on its own input", () 
   const START = "Start position";
   const LENGTH = "Length";
 
-  // Every window shape core grades dead, each paired with the bound (or bounds)
-  // whose input has to change. Held as a set rather than one representative
-  // because the mark attributes the fault, and which bound it lands on is what
-  // the operator acts on.
+  // Every window shape the library grades dead, each paired with the bound (or
+  // bounds) whose input has to change. Held as a set rather than one
+  // representative because the mark attributes the fault, and which bound it
+  // lands on is what the operator acts on.
   const deadWindows: Array<{
     shape: string;
     params: Record<string, number>;
@@ -286,8 +286,8 @@ describe("StepListEditor: an unrecognized function marks the step", () => {
 
 // A `null_if` declaring both of its params is the one step fault that is a
 // property of the PAIR: each input is well-formed on its own, so nothing marks
-// either of them, while core refuses the step where the document is decoded.
-// The host's gate points at the highlighted step, which this alert is.
+// either of them, while the library refuses the step where the document is
+// decoded. The host's gate points at the highlighted step, which this alert is.
 describe("StepListEditor: a null_if declaring both params marks the step", () => {
   test("the step says which pair it declares and what to do", async () => {
     app.render(

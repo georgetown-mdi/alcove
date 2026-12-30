@@ -94,8 +94,8 @@ import type {
 import type {
   PayloadColumnsChange,
   TermsDelta,
-} from "@alcove/core/linkageTermsNegotiation";
-import type { DivergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+} from "@alcove/exchange/linkageTermsNegotiation";
+import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
@@ -194,9 +194,9 @@ export interface ServerJobExchangeDriverConfig {
    * nothing about it reaches the partner. Absent allows none. */
   allowedBlankColumns?: Array<string>;
   /** The field delimiter this party's own input is read by and its own result
-   * file written with -- core's local `csv_delimiter`. Local: the partner reads
-   * their own file by their own choice, and nothing about this one crosses.
-   * Absent composes no key, so the run reads and writes commas. */
+   * file written with -- the library's local `csv_delimiter`. Local: the
+   * partner reads their own file by their own choice, and nothing about this
+   * one crosses. Absent composes no key, so the run reads and writes commas. */
   csvDelimiter?: string;
   options?: JobExchangeOptions;
   /** Whether this run's settings came from the configuration the operator
@@ -1320,8 +1320,8 @@ function entityClusterShapeOf(value: unknown): EntityClusterShape | undefined {
 
 /** Whether a shape distribution accounts for exactly the summary's own totals:
  * the clusters of every shape sum to the cluster count, and the records each
- * shape holds, once per cluster of that shape, sum to each party's total. Core
- * composes the two halves from one pass over the same clusters
+ * shape holds, once per cluster of that shape, sum to each party's total. The
+ * library composes the two halves from one pass over the same clusters
  * (docs/spec/DEDUPLICATING_MATCHES.md, Choosing linkage keys under closure), so a frame
  * whose halves disagree is malformed rather than a distribution to render. Each
  * running total is compared as it grows, keeping it inside the safe integers

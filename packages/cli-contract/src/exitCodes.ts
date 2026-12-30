@@ -14,7 +14,7 @@ export const USAGE_EXIT_CODE = 64;
 export const UNAVAILABLE_EXIT_CODE = 69;
 
 /**
- * `EX_SOFTWARE` (70): a check on Alcove's own state failed, core's
+ * `EX_SOFTWARE` (70): a check on Alcove's own state failed, the library's
  * `InternalConsistencyError`.
  */
 export const INTERNAL_FAULT_EXIT_CODE = 70;
@@ -22,12 +22,12 @@ export const INTERNAL_FAULT_EXIT_CODE = 70;
 /**
  * `EX_PROTOCOL` (76): the partner or the agreed terms refused the run. The code
  * for a `protocol`-kind `ConnectionError`, a `PeerAbortError`, a
- * `ReceiptVerificationError` and core's `ProtocolRefusalError`.
+ * `ReceiptVerificationError` and the library's `ProtocolRefusalError`.
  */
 export const PARTNER_REFUSED_EXIT_CODE = 76;
 
 /**
- * `EX_NOPERM` (77): authentication failed. The code for core's
+ * `EX_NOPERM` (77): authentication failed. The code for the library's
  * `AuthenticationError`, and for the refusal of a rotated shared secret this
  * party could not save.
  */
@@ -43,7 +43,7 @@ export const RECEIPT_VERIFICATION_FAILED_EXIT_CODE = 65;
 /**
  * `EX_DATAERR` (65): `alcove exchange` ran from a key file older than its
  * partner's copy, which the partner showed with a behind notice
- * (`@alcove/session`'s `LocalCopyBehindError`).
+ * (`@alcove/errors`'s `LocalCopyBehindError`).
  */
 export const STALE_KEY_FILE_EXIT_CODE = 65;
 

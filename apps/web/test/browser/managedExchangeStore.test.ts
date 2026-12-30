@@ -82,7 +82,7 @@ import type {
 } from "@psi/managed/managedExchangeRecord";
 import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 /** A stored record narrowed to the runnable shape these fixtures all have: every
  * record here is created with a shared secret, and the export, hand-off, and run

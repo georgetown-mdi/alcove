@@ -41,7 +41,7 @@
  * states the SHAPE independently of the names: a split rendezvous the console
  * cannot name is still described as two folders.
  */
-import { PLACEHOLDER_SSH_USERNAME } from "@alcove/core/config/endpointProducer";
+import { PLACEHOLDER_SSH_USERNAME } from "@alcove/exchange-file/endpointProducer";
 
 import { PROJECT_SITE_URL, releasePageUrl } from "@components/projectLinks";
 

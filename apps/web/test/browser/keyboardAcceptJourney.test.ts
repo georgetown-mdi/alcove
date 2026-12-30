@@ -8,11 +8,11 @@ import { createElement } from "react";
 
 import "@mantine/core/styles.css";
 
-import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/core/exchange";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { CONFIRMING_PROTOCOL_STAGE_ID } from "@alcove/exchange/exchange";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
-import { minimalPreparedExchange } from "@alcove/core/testing/minimalExchange";
+import { minimalPreparedExchange } from "@alcove/exchange/testing/minimalExchange";
 
 import {
   clearManagedExchanges,
@@ -36,7 +36,7 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectColumnTableInNoSizeContainer } from "./reflowChecks";
 import { expectStepAccessible } from "./stepChecks";
 
-import type { InvitationToken } from "@alcove/core/config/invitation";
+import type { InvitationToken } from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 // The accept flow and the recurring setup that follows it, driven from the

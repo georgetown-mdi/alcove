@@ -325,7 +325,7 @@ What is *not* worth doing is stripping the media stack. There is no narrower
 published entry point -- werift publishes only its root and a `nonstandard`
 entry, and the sibling packages on npm are the protocol layers, with the peer
 connection and data channel living in werift itself. The media stack is not
-separable either: `webrtc/src/media` is imported by roughly ten core files
+separable either: `webrtc/src/media` is imported by roughly ten library files
 including the peer connection, the SDP machinery, and both transports, so
 dropping it means maintaining edits to those across upstream's release cadence.
 The entire saving is `mediabunny`'s install weight and its MPL-2.0 entry, and

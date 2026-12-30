@@ -37,8 +37,8 @@ vi.mock("@psi/transport/rendezvous", async () =>
 const ACCEPTED_AGREEMENT = "DUA-2026-accepted";
 
 /** The stubbed run takes the partner's terms on, as an attended Accept of a
- * change the run cannot continue under writes them, then stops the way core
- * stops that run. */
+ * change the run cannot continue under writes them, then stops the way the
+ * library stops that run. */
 vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {

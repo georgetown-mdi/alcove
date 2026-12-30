@@ -8,11 +8,11 @@ import {
   isErrorEventPartnerCertificate,
 } from "@alcove/cli-contract";
 import { configSettings } from "@alcove/party-files/configSettings";
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { isBareFolderName } from "@alcove/core/config/folderName";
+import { isBareFolderName } from "@alcove/exchange-file/folderName";
 import { normalizeCsvDelimiter } from "@alcove/csv/csvDelimiter";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { sftpUrlDirectoryFault } from "@alcove/connection-settings/sftpUrl";
@@ -272,7 +272,7 @@ import type { CapturedChildStop } from "./capturedCliChild";
 import type { ConfigAsWritten } from "@alcove/party-files/configAsWritten";
 import type { CredentialFileField } from "@alcove/printed-run-commands/connectionPathFields";
 import type { ExchangeRecordOutcome } from "@alcove/records/exchangeRecord";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { HeldInvitation } from "./heldInvitations";
 import type { JobFolderView } from "@alcove/console-job-api/jobFolderContents";
 import type { JobHandoff } from "@alcove/console-job-api/jobHandoff";
@@ -1860,7 +1860,8 @@ export class JobManager {
    * or refuses. `filesKept` names the files that were there.
    *
    * @throws {AcceptanceRefusedError} when `alcove accept` exited non-zero.
-   * @throws {JobIntentUncomposableError} when core refuses the configuration
+   * @throws {JobIntentUncomposableError} when the library refuses the
+   * configuration
    *   written, or the authored SFTP server has no `sftp://` URL form, which is
    *   checked before `alcove accept` runs.
    */
@@ -4457,8 +4458,8 @@ const ACCEPT_SFTP_DIRECTORY_REFUSAL =
 /**
  * The connection's argv for `alcove accept` ({@link acceptConnectionArgv}).
  * An authored SFTP directory with no `sftp://` URL form is refused as
- * {@link ACCEPT_SFTP_DIRECTORY_REFUSAL}, and core's refusal of the host or
- * port as the {@link JobIntentUncomposableError} naming that block.
+ * {@link ACCEPT_SFTP_DIRECTORY_REFUSAL}, and the library's refusal of the host
+ * or port as the {@link JobIntentUncomposableError} naming that block.
  */
 function acceptedConnectionArgv(connection: AcceptedConnection): Array<string> {
   if (connection.channel === "sftp") {

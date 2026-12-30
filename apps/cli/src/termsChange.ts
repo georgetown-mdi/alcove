@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { besideFile } from "@alcove/cli-contract/config-paths";
 import { payloadReceiveFilledNotice } from "@alcove/linkage-terms/recurringTerms";
-import { encodeTermsUpdate } from "@alcove/core/config/termsUpdate";
+import { encodeTermsUpdate } from "@alcove/exchange-file/termsUpdate";
 import {
   OperatorConfigError,
   markStatesItsOwnNextStep,
@@ -21,17 +21,17 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { termsDeltaSections } from "@alcove/core/termsDeltaDisplay";
+import { termsDeltaSections } from "@alcove/exchange/termsDeltaDisplay";
 import { redactAndSanitizeForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import {
   DISPLAY_TRUNCATION_MARKER,
   sanitizeForDisplay,
   WARNING_MESSAGE_MAX_DISPLAY_LENGTH,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { PayloadReceiveFillAnswer } from "@alcove/core/exchange";
+import type { PayloadReceiveFillAnswer } from "@alcove/exchange/exchange";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
-import type { TermsDelta } from "@alcove/core/linkageTermsNegotiation";
-import type { TermsChange } from "@alcove/core/protocolSetup";
+import type { TermsDelta } from "@alcove/exchange/linkageTermsNegotiation";
+import type { TermsChange } from "@alcove/exchange/protocolSetup";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import { writeFileOwnerOnly } from "@alcove/party-files/fileUtils";
@@ -215,7 +215,7 @@ function columnsNotSentSettleAll(delta: TermsDelta): boolean {
 }
 
 /**
- * The `onTermsChange` an `alcove exchange` run passes to core. Shows the
+ * The `onTermsChange` an `alcove exchange` run passes to the library. Shows the
  * change, then:
  *
  * - `interactive` and the change can continue this run: refuses without
@@ -333,19 +333,19 @@ export function termsChangeHandler(params: {
 }
 
 /**
- * The `onPayloadReceiveFill` an attended run passes to core, or `undefined`
- * for an unattended one, which takes the partner's declared columns without
- * asking. A quick exchange given `--consent-to-terms` passes `interactive:
- * false`. Shows the columns against the empty receive set the configuration
- * lists, the way {@link displayTermsChange} shows a change, and asks whether
- * to take them. A yes accepts, and a run with a `configPath` records them
- * there as `payload.receive` through its fill -- a zero-setup `--save` run
- * (`configSavedAfterExchange`) in the configuration it saves when the exchange
- * completes; a zero-setup run without `--save` has none and records nothing. An
- * online setup (`configWrittenAfterChecks`) has no configuration yet, so its
- * copy says the run writes one once the checks pass, and a decline leaves none.
- * A no declines with an {@link OperatorConfigError} (exit 64, event category
- * `config`) and records no receive columns.
+ * The `onPayloadReceiveFill` an attended run passes to the library, or
+ * `undefined` for an unattended one, which takes the partner's declared columns
+ * without asking. A quick exchange given `--consent-to-terms` passes
+ * `interactive: false`. Shows the columns against the empty receive set the
+ * configuration lists, the way {@link displayTermsChange} shows a change, and
+ * asks whether to take them. A yes accepts, and a run with a `configPath`
+ * records them there as `payload.receive` through its fill -- a zero-setup
+ * `--save` run (`configSavedAfterExchange`) in the configuration it saves when
+ * the exchange completes; a zero-setup run without `--save` has none and
+ * records nothing. An online setup (`configWrittenAfterChecks`) has no
+ * configuration yet, so its copy says the run writes one once the checks pass,
+ * and a decline leaves none. A no declines with an {@link OperatorConfigError}
+ * (exit 64, event category `config`) and records no receive columns.
  */
 export function payloadReceiveFillConfirmation(params: {
   configPath: string | undefined;

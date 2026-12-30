@@ -6,11 +6,11 @@ import {
   EXCHANGE_FILE_VERSION_POLICY,
   atLowestExchangeFileVersion,
   parseExchangeSpec,
-} from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/exchangeSpec";
 import {
   assembleExchangeSpec,
   connectionFromLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import {
   snakeizeKey,
   snakeizeKeys,
@@ -60,13 +60,13 @@ import { savedExchangeRow } from "@recurring/savedExchangesModel";
 import type {
   ExchangeLocator,
   WebRTCExchangeLocator,
-} from "@alcove/core/config/exchangeFile";
+} from "@alcove/exchange-file/exchangeFile";
 import type {
   FileSyncOptions,
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 
 // Reading a command-line alcove.yaml back as a configuration-only record: what
@@ -1502,7 +1502,7 @@ describe("a signing block this app cannot run", () => {
     const REPLACED = "SfzOxnEXngRzBz_JHoGEVSIIHKtn_ECwKAqq5Wznhxw";
     const wrote = readFileSync(
       new URL(
-        "../../../../../packages/core/test/config/fixtures/shipped/v0.9.0-beta.2/moved-pin-filedrop.alcove.yaml",
+        "../../../../../packages/testkit/shipped/v0.9.0-beta.2/moved-pin-filedrop.alcove.yaml",
         import.meta.url,
       ),
       "utf8",

@@ -6,7 +6,7 @@
  * different identity. Model: docs/notes/web-receipt-signing.md, part 3.
  */
 
-import { PARTNER_SIGNS } from "@alcove/core/consent/partnerSigns";
+import { PARTNER_SIGNS } from "@alcove/consent/partnerSigns";
 
 import type { SigningKeyHandle } from "@alcove/signing/signingIdentity";
 

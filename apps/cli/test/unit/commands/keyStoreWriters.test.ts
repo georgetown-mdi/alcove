@@ -4,8 +4,8 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import YAML from "yaml";
-import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { parseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
 import { camelizeKeys } from "@alcove/document-schema/camelizeKeys";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";

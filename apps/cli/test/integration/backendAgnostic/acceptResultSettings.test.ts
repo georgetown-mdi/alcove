@@ -5,11 +5,11 @@ import { pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { MockInstance } from "vitest";
-import { encodeInvitation } from "@alcove/core/config/invitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
-import { prepareForExchange } from "@alcove/core/exchange";
-import { MATCHED_KEY_COLUMN } from "@alcove/core/payloadExchange";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import { MATCHED_KEY_COLUMN } from "@alcove/exchange/payloadExchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { buildCli } from "../../../src/cliParser";

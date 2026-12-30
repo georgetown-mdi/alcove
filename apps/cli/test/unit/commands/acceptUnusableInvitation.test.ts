@@ -4,13 +4,13 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Arguments } from "yargs";
-import { encodeInvitation } from "@alcove/core/config/invitation";
-import { refuseUnusableInvitation } from "@alcove/core/config/unusableInvitation";
+import { encodeInvitation } from "@alcove/exchange-file/invitation";
+import { refuseUnusableInvitation } from "@alcove/exchange-file/unusableInvitation";
 import type {
   ConnectionEndpoint,
   InvitationToken,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { UsageError } from "@alcove/errors/errors";
 
 vi.mock("../../../src/onlineBootstrap", async () => {

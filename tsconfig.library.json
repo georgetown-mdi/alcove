@@ -3,7 +3,7 @@
   // source: Node strips the types, and the apps' builds and vitest transform it,
   // so nothing emits, every relative import names its .ts file, and only syntax
   // that erases to JavaScript is allowed. DOM is here because a package's
-  // program holds core's source, which runs in the browser as well as in Node.
+  // program holds the library's source, which runs in the browser as well as in Node.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "module": "esnext",

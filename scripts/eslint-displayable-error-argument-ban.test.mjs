@@ -67,8 +67,14 @@ async function banHits(filePath, source) {
 // The test tree is the primary fixture path. A test is where the split is
 // cheapest to get wrong -- composing an error out of an escaped fragment pins a
 // rendering no operator ever sees -- and the src blocks are covered below.
-const CORE_TEST_FILE = resolve(repoRoot, "packages/core/test/banFixture.ts");
-const CORE_SRC_FILE = resolve(repoRoot, "packages/core/src/banFixture.ts");
+const LIBRARY_TEST_FILE = resolve(
+  repoRoot,
+  "packages/exchange/test/banFixture.ts",
+);
+const LIBRARY_SRC_FILE = resolve(
+  repoRoot,
+  "packages/exchange/src/banFixture.ts",
+);
 const CLI_SRC_FILE = resolve(repoRoot, "apps/cli/src/banFixture.ts");
 const CLI_TEST_FILE = resolve(repoRoot, "apps/cli/test/banFixture.ts");
 const BROKER_FILE = resolve(
@@ -86,7 +92,7 @@ const LINTER_WARM_UP_TIMEOUT_MS = 30_000;
 // Reserved for the canary: a guarded path that exists on disk, parses, and is
 // linted by nothing else here. The module that owns the brand, so a rename
 // there fails this rather than leaving the canary pointed at nothing.
-const CORE_FILE_FIRST_PARSE = resolve(
+const LIBRARY_FILE_FIRST_PARSE = resolve(
   repoRoot,
   "packages/untrusted-text/src/sanitizeForDisplay.ts",
 );
@@ -211,17 +217,17 @@ function fixture(body) {
 
 describe("the Displayable-as-error-text ban", () => {
   beforeAll(async () => {
-    await banHits(CORE_TEST_FILE, fixture("throw new Error(`at ${name}`);"));
+    await banHits(LIBRARY_TEST_FILE, fixture("throw new Error(`at ${name}`);"));
   }, LINTER_WARM_UP_TIMEOUT_MS);
 
   it("lints every path here with no TypeScript program behind it", async () => {
     for (const filePath of [
-      CORE_TEST_FILE,
-      CORE_SRC_FILE,
+      LIBRARY_TEST_FILE,
+      LIBRARY_SRC_FILE,
       CLI_SRC_FILE,
       CLI_TEST_FILE,
       BROKER_FILE,
-      CORE_FILE_FIRST_PARSE,
+      LIBRARY_FILE_FIRST_PARSE,
     ]) {
       const config = await eslint.calculateConfigForFile(filePath);
       const parserOptions = config.languageOptions?.parserOptions ?? {};
@@ -240,27 +246,29 @@ describe("the Displayable-as-error-text ban", () => {
 
   it("lints the text it is handed, not the file on disk", async () => {
     expect(
-      existsSync(CORE_FILE_FIRST_PARSE),
-      `${CORE_FILE_FIRST_PARSE} no longer exists`,
+      existsSync(LIBRARY_FILE_FIRST_PARSE),
+      `${LIBRARY_FILE_FIRST_PARSE} no longer exists`,
     ).toBe(true);
     const [result] = await eslint.lintText("this is not typescript !!! (((\n", {
-      filePath: CORE_FILE_FIRST_PARSE,
+      filePath: LIBRARY_FILE_FIRST_PARSE,
     });
     expect(
       result.messages.map((message) => message.message).join("; "),
-      `${CORE_FILE_FIRST_PARSE}: the source on disk was linted instead, so a case asserting zero problems proves nothing about the text it handed in`,
+      `${LIBRARY_FILE_FIRST_PARSE}: the source on disk was linted instead, so a case asserting zero problems proves nothing about the text it handed in`,
     ).toMatch(/Parsing error/);
   });
 
   for (const [label, body] of BANNED) {
     it(`rejects ${label}`, async () => {
-      expect(await banHits(CORE_TEST_FILE, fixture(body))).not.toHaveLength(0);
+      expect(await banHits(LIBRARY_TEST_FILE, fixture(body))).not.toHaveLength(
+        0,
+      );
     });
   }
 
   for (const [label, body] of ALLOWED) {
     it(`accepts ${label}`, async () => {
-      expect(await banHits(CORE_TEST_FILE, fixture(body))).toHaveLength(0);
+      expect(await banHits(LIBRARY_TEST_FILE, fixture(body))).toHaveLength(0);
     });
   }
 
@@ -268,12 +276,12 @@ describe("the Displayable-as-error-text ban", () => {
   // their own no-restricted-syntax options, which flat config replaces rather
   // than merges, so each has to re-carry this ban to hold it.
   for (const [tree, filePath] of [
-    ["packages/core/src", CORE_SRC_FILE],
+    ["packages/exchange/src", LIBRARY_SRC_FILE],
     ["apps/cli/src", CLI_SRC_FILE],
     ["apps/cli/test", CLI_TEST_FILE],
     ["packages/peerjs-broker/src", BROKER_FILE],
   ]) {
-    it(`guards ${tree} as well as packages/core/test`, async () => {
+    it(`guards ${tree} as well as packages/exchange/test`, async () => {
       expect(
         await banHits(
           filePath,
@@ -285,9 +293,9 @@ describe("the Displayable-as-error-text ban", () => {
 });
 
 // The sources the producer list accounts for: every package's and the CLI's. A
-// producer is exported from one of them -- a `Displayable` is core's brand, and
-// the CLI composes with it -- and the extensions are the ones the ban's own
-// globs cover.
+// producer is exported from one of them -- a `Displayable` is the library's
+// brand, and the CLI composes with it -- and the extensions are the ones the
+// ban's own globs cover.
 const GOVERNED_SOURCE_TREES = [
   ...readdirSync(resolve(repoRoot, "packages"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())

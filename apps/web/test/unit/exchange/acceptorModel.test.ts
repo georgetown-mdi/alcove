@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
+import { UNNAMED_PARTY_LABEL } from "@alcove/consent/partyIdentityDisplay";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
@@ -38,7 +38,7 @@ import type {
   InvitationToken,
   SFTPEndpoint,
   WebRTCEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 
@@ -876,17 +876,17 @@ describe("acceptor name shape", () => {
     ["a left-to-right embedding", "\u202a"],
     ["a pop directional isolate", "\u2069"],
   ])("reports %s in the name under its own wording", (_label, character) => {
-    // The second rule core holds this value to. Its own message: an operator
-    // told about control characters would not know what to remove.
+    // The second rule the library holds this value to. Its own message: an
+    // operator told about control characters would not know what to remove.
     expect(acceptorNameProblem(`County${character}Health`)).toBe(
       ACCEPTOR_NAME_TEXT_DIRECTION_PROBLEM,
     );
   });
 
   test("reports the private-key rule for a name holding a key block, echoing no part of it", () => {
-    // The third rule core holds this value to. An obviously fake key with no
-    // END marker, matching the redaction the rule reads from its BEGIN marker
-    // to the end of the text.
+    // The third rule the library holds this value to. An obviously fake key
+    // with no END marker, matching the redaction the rule reads from its BEGIN
+    // marker to the end of the text.
     const pasted =
       "County Health -----BEGIN OPENSSH PRIVATE KEY-----MIIBunrepeatable-secret";
     expect(acceptorNameProblem(pasted)).toBe(ACCEPTOR_NAME_PRIVATE_KEY_PROBLEM);
@@ -895,9 +895,9 @@ describe("acceptor name shape", () => {
     );
   });
 
-  test("reports nothing for a direction mark, which core admits", () => {
-    // The implicit marks open no scope, so core keeps them and the field must
-    // not stop a name that would be accepted.
+  test("reports nothing for a direction mark, which the library admits", () => {
+    // The implicit marks open no scope, so the library keeps them and the field
+    // must not stop a name that would be accepted.
     expect(acceptorNameProblem("County\u200eHealth")).toBeUndefined();
   });
 

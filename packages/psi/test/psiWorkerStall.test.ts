@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { ShardStalledError } from "@alcove/errors/errors";
 
-import { PSI_CHUNK_MAX_ELEMENTS } from "../src/psiChunks.ts";
+import { PSI_CHUNK_MAX_ELEMENTS } from "../src/internal/psiChunks.ts";
 import {
   PSI_PROGRESS_TIMEOUT_MS,
   PSI_REPORT_GAP_MS_PER_ELEMENT,

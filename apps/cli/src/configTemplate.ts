@@ -9,13 +9,13 @@ import {
   CONNECTION_BLOCK_DOC_URL,
   FILE_SYNC_INACTIVITY_LINES,
   POLL_INTERVAL_LINES,
-} from "@alcove/core/config/connectionGuidance";
+} from "@alcove/exchange-file/connectionGuidance";
 import {
   PLACEHOLDER_SFTP_HOST,
   PLACEHOLDER_SSH_USERNAME,
-} from "@alcove/core/config/endpointProducer";
-import { annotateUnsetPayloadReceive } from "@alcove/core/config/exchangeDocument";
-import { atLowestExchangeFileVersion } from "@alcove/core/config/exchangeSpec";
+} from "@alcove/exchange-file/endpointProducer";
+import { annotateUnsetPayloadReceive } from "@alcove/exchange-file/exchangeDocument";
+import { atLowestExchangeFileVersion } from "@alcove/exchange-file/exchangeSpec";
 import { identifierTypedColumnNames } from "@alcove/linkage-terms/metadata";
 import {
   DEFAULT_PEER_INACTIVITY_TIMEOUT_MS,
@@ -25,7 +25,7 @@ import {
 import { commentBlock, commentKey } from "@alcove/document-schema/yamlComments";
 import { withCommonIdAsRowLabel } from "@alcove/standardization/standardization";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";

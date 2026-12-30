@@ -5,18 +5,18 @@ import { tmpdir } from "node:os";
 import logLibrary from "loglevel";
 import { expect, test, vi } from "vitest";
 
-import { decodeInvitation } from "@alcove/core/config/invitation";
+import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import {
   CONSENT_FACTS,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   missingFieldConditionStatement,
   ONE_FIELD_KEY_COPY,
-} from "@alcove/core/consent/consentFacts";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/consentFacts";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getLogger } from "@alcove/untrusted-text/logger";
-import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+import { COUNT_ONLY_PROBE_TERMS } from "@alcove/consent/testing/linkageTermConsentCoverage";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import { validateInvite } from "../../src/commands/invite";

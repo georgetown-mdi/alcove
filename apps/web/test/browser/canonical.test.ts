@@ -9,7 +9,7 @@ import {
   canonicalString,
 } from "@alcove/document-schema/canonical";
 // The companion to packages/document-schema/test/canonical.test.ts: it runs the SAME
-// checked-in vectors through the browser build of @alcove/core in real
+// checked-in vectors through the browser build of @alcove/document-schema in real
 // Chromium. The Node suite proves Node matches the vectors and this suite
 // proves the browser matches the same vectors, so the two platforms produce
 // byte-identical canonical output. The canonicalizer uses only platform-neutral

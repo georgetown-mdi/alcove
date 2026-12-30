@@ -37,10 +37,11 @@ interface PeerDataConnection {
  * `protocol` refusal if `data` is a binary frame larger than `maxBytes`,
  * otherwise `undefined`. Runs at the stable `data` event, so the bound holds at
  * the public layer however the frame reached it. A parsed object/array returns
- * `undefined`: the reassembler's bounds govern it before delivery and core's
- * count/structure bounds after. Binary is `@alcove/connection`'s brand check
- * (`binaryByteLength`), so an object that only inherits from binary data is not
- * measured as one. The refusal holds only the fixed limit, no peer bytes.
+ * `undefined`: the reassembler's bounds govern it before delivery and the
+ * library's count/structure bounds after. Binary is `@alcove/connection`'s
+ * brand check (`binaryByteLength`), so an object that only inherits from binary
+ * data is not measured as one. The refusal holds only the fixed limit, no peer
+ * bytes.
  */
 export function checkDeliveredFrameBound(
   data: unknown,

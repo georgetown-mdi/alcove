@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 // be written" WARN is asserted (proving the failure is reported) rather than
 // leaked to the suite output, and so the INFO lines the successful writes emit
 // can be asserted for what they tell the operator. getLogger is the only
-// @alcove/core export replaced; everything else stays real.
+// @alcove/untrusted-text/logger export replaced; everything else stays real.
 const logCapture = vi.hoisted(() => ({
   infos: [] as string[],
   warnings: [] as string[],

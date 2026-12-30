@@ -7,6 +7,7 @@ export default defineConfig({
       "../../scripts/lib/skippedLegReporter.mjs",
       "../../scripts/lib/jsonReportReporter.mjs",
     ],
+    silent: "passed-only",
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],

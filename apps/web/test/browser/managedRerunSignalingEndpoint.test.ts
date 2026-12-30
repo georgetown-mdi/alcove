@@ -25,8 +25,8 @@ import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { expectConsole } from "./expectedConsole";
 
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
-import type { WebRTCEndpoint } from "@alcove/core/config/invitation";
-import type { WebRTCExchangeLocator } from "@alcove/core/config/exchangeFile";
+import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
+import type { WebRTCExchangeLocator } from "@alcove/exchange-file/exchangeFile";
 
 // An accepting party's attended re-run, from the Run button through the real
 // driver to the dial: the dial goes to the signaling server the record saved

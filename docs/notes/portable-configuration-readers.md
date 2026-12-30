@@ -98,7 +98,7 @@ through the one path rendering the per-block renderer beside it takes -- which
 stops a path at a `params` block, whose keys are the author's own.
 
 The renderer names the path; the KEY an `unrecognized_keys` refusal reports is
-named in core, where the raw document is in hand. `unrecognizedKeysAsWritten`
+named in the library, where the raw document is in hand. `unrecognizedKeysAsWritten`
 looks each key up among the document's own siblings rather than converting the
 camelized name back, so a key authored in camelCase, or outside both conventions,
 is named the spelling its author used. It runs over every such refusal, the ones
@@ -149,7 +149,7 @@ have to store, and for a webrtc setting the browser run could not apply
 It holds `role` and
 `token_max_age_days` as local record fields and re-injects both on export, so an
 unedited import and re-export are the same document. Its own audit finding was the
-nested strip, fixed in core above; its bespoke `connection.server` allowlist stays,
+nested strip, fixed in the library above; its bespoke `connection.server` allowlist stays,
 since it reads the file's own object and so measures a key in the spelling the
 operator wrote.
 

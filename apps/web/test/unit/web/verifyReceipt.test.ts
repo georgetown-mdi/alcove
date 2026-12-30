@@ -139,7 +139,7 @@ async function fixtures(): Promise<{
 }
 
 // Parse a CSV the same way the browser page will: this test does not spin up the
-// worker, so it uses core's own header-keyed shape directly.
+// worker, so it uses the library's own header-keyed shape directly.
 function parseInputCsv(): Array<Record<string, string>> {
   return [
     { pid: "P0", dose: "10mg" },
@@ -1280,9 +1280,10 @@ describe("verifySignedRecord: an anchoring value matching neither certificate", 
   });
 
   test("a pin that is not a fingerprint is refused rather than verified with", async () => {
-    // core compares a malformed pin as a non-match, which would be reported as
-    // a partner certificate that does not match -- a diagnosis of the record
-    // for a fault in the typed value. The surface gates it; this refuses it.
+    // the library compares a malformed pin as a non-match, which would be
+    // reported as a partner certificate that does not match -- a diagnosis of
+    // the record for a fault in the typed value. The surface gates it; this
+    // refuses it.
     const { record } = await fixtures();
     const { signed } = await signedFixture(record);
     for (const anchors of [

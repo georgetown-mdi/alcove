@@ -43,10 +43,10 @@ import {
   snakeizeKey,
   snakeizeKeyForDisplay,
 } from "@alcove/document-schema/camelizeKeys";
-import { connectionFromLocator } from "@alcove/core/config/exchangeFile";
+import { connectionFromLocator } from "@alcove/exchange-file/exchangeFile";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { keyNameForMessage } from "@alcove/untrusted-text/describeDecodeError";
-import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument";
+import { serializeExchangeDocument } from "@alcove/exchange-file/exchangeDocument";
 
 import {
   CREDENTIAL_FILE_FIELDS,
@@ -62,8 +62,8 @@ import type {
   SFTPConnectionConfig,
   WebRTCConnectionConfig,
 } from "@alcove/connection-settings/connection";
-import type { ExchangeLocator } from "@alcove/core/config/exchangeFile";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeLocator } from "@alcove/exchange-file/exchangeFile";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { ManagedExchangeFileComposition } from "./managedRecordBuild";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
 

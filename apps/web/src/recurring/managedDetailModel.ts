@@ -11,7 +11,7 @@
  * change to them is a re-invite, not an in-place edit (see
  * docs/spec/MANAGED_EXCHANGE_RECORD.md, the `exchangeFile` row). Only the local
  * fields -- the label, the schedule, and the max-token-age policy -- edit in place,
- * through {@link ../psi/managedExchangeStore.ts}'s local-fields path. This model
+ * through {@link ../psi/managed/managedExchangeStore.ts}'s local-fields path. This model
  * renders the terms; it never offers an edit control over them.
  */
 
@@ -19,10 +19,10 @@ import {
   displayText,
   sanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeForDisplay";
-import { UNNAMED_PARTY_LABEL } from "@alcove/core/records/partyIdentityDisplay";
+import { UNNAMED_PARTY_LABEL } from "@alcove/consent/partyIdentityDisplay";
 import { disclosedColumnNames } from "@alcove/linkage-terms/metadata";
 import { formatCount } from "@alcove/failure-causes/formatCount";
-import { summarizeInvitation } from "@alcove/core/consent/invitationSummary";
+import { summarizeInvitation } from "@alcove/consent/invitationSummary";
 import { turnServerEntries } from "@alcove/connection-settings/connection";
 
 import {
@@ -75,7 +75,7 @@ import type {
 import type { AppUpdateHolder } from "@utils/appUpdateHolder";
 import type { DisclosureAccountingRead } from "@psi/disclosureAccountingStore";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 import type { FileSyncOptions } from "@alcove/connection-settings/connection";
 import type { LinkageField } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RelayUrls } from "@psi/transport/ownRelaySetting";

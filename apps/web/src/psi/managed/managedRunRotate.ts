@@ -5,9 +5,9 @@
  * half is {@link ./managedExchangeRun.ts}.
  *
  * Sequence: docs/spec/MANAGED_EXCHANGE_CUSTODY.md, "Persist-before-success
- * ordering". {@link storeRotatedSecret} is the write core's terms exchange awaits
- * at this side's point in the store order, so the ordering is a property of
- * the control flow.
+ * ordering". {@link storeRotatedSecret} is the write the library's terms
+ * exchange awaits at this side's point in the store order, so the ordering is a
+ * property of the control flow.
  */
 
 import { rotatedKeyExpires } from "@alcove/session/keyFile";

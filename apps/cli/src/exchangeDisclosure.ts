@@ -19,13 +19,13 @@ import {
   DEDUPLICATE_PARTNER_DECLARED_DISCLOSURE_STATEMENT,
   DEDUPLICATE_PARTNER_DECLARED_SIDE_NOTE,
   ONE_FIELD_KEY_COPY,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 import {
   matchedFieldEntry,
   matchedFieldsWithColumns,
   summarizeInvitation,
   withholdsPartnerAssociationTable,
-} from "@alcove/core/consent/invitationSummary";
+} from "@alcove/consent/invitationSummary";
 import {
   DEFAULT_PRECISION_FLOOR_SELECTION,
   precisionFloorSelectionStatement,
@@ -58,8 +58,8 @@ import type { ProtocolConnectionConfig } from "./protocol";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
-import type { InvitationSummary } from "@alcove/core/consent/invitationSummary";
-import type { PreparedExchange } from "@alcove/core/exchange";
+import type { InvitationSummary } from "@alcove/consent/invitationSummary";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { getLogger } from "@alcove/untrusted-text/logger";
 
 /**

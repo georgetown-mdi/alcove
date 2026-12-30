@@ -14,10 +14,10 @@ import {
 } from "@components/csvDelimiterChoice";
 
 // The delimiter choice the intake surfaces offer, resolved to the value a read
-// and a result write take. The accepted set and its refusal are core's; what is
-// pinned here is that this surface reaches for them rather than restating them,
-// that the surface starts on the comma, and that a refused choice yields no
-// delimiter at all.
+// and a result write take. The accepted set and its refusal are the library's;
+// what is pinned here is that this surface reaches for them rather than
+// restating them, that the surface starts on the comma, and that a refused
+// choice yields no delimiter at all.
 
 describe("resolving the delimiter choice", () => {
   test("the starting choice is the comma, not detection", () => {
@@ -27,7 +27,7 @@ describe("resolving the delimiter choice", () => {
     });
   });
 
-  test("detection is an option of its own, resolving to core's reserved value", () => {
+  test("detection is an option of its own, resolving to the library's reserved value", () => {
     expect(CSV_DELIMITER_OPTIONS.map((option) => option.value)).toContain(
       CSV_DELIMITER_DETECT,
     );

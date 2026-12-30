@@ -1,4 +1,4 @@
-import type { RoundCandidates } from "./roundGrouping.ts";
+import type { RoundCandidates } from "./internal/roundGrouping.ts";
 import {
   fanOutReachedMatchingRefusal,
   type KeyCandidates,

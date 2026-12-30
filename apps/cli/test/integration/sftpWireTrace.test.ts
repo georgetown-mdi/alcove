@@ -225,7 +225,7 @@ async function dialCapturingLogs(
 }
 
 // The rendered prefix names the logger that emitted the line, which is how a
-// stack line is told from the adapter's own (core's `setLogPrefixer`).
+// stack line is told from the adapter's own (the library's `setLogPrefixer`).
 const wireTraceOf = (lines: string[]): string[] =>
   lines.filter((line) => line.includes(`[${SSH_WIRE_TRACE_LOGGER_NAME}]`));
 

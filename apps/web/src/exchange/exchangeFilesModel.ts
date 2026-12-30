@@ -69,7 +69,8 @@ export interface ExchangeFilesDraft {
 }
 
 /** The card's starting state: retain mode off and every other choice left to
- * core's defaults, which is the behaviour a console exchange has today. */
+ * the library's defaults, which is the behaviour a console exchange has today.
+ */
 export const EXCHANGE_FILES_DEFAULT: ExchangeFilesDraft = {
   retainFiles: false,
   timestampInFilename: "auto",

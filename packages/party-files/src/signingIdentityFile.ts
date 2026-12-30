@@ -296,8 +296,9 @@ const IDENTITY_ISSUE_CODES_WITH_FIXED_MESSAGE: ReadonlySet<string> = new Set([
  * the file holds: a schema issue's path holds only keys the schema defines or
  * an array index, since an unknown key is stripped or reported as an
  * unrecognized key at its parent's path, and an issue whose message could quote
- * the file, such as an unrecognized key, gets a fixed description. An error with no issues keeps its own message, which core
- * writes with no file content.
+ * the file, such as an unrecognized key, gets a fixed description. An error
+ * with no issues keeps its own message, which the library writes with no file
+ * content.
  */
 function identityFirstIssue(err: unknown): string {
   const issues = (

@@ -206,15 +206,15 @@ beforeAll(() => {
     version: "0.0.0",
     private: true,
     workspaces: [
-      "packages/core",
+      "packages/exchange",
       "packages/sftp-relay",
       "apps/cli",
       "apps/web",
       "apps/console",
     ],
   });
-  put("packages/core/package.json", {
-    name: "fixture-core",
+  put("packages/exchange/package.json", {
+    name: "fixture-exchange",
     version: "0.0.0",
     license: "Apache-2.0",
   });

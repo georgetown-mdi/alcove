@@ -278,7 +278,7 @@ for (const width of FAN_WIDTHS)
   );
 
 inProcessOnly(
-  `core's entry sweep fans ${SPLIT_SCOPE_FAN_WIDTH} deletes over a split scope`,
+  `the library's entry sweep fans ${SPLIT_SCOPE_FAN_WIDTH} deletes over a split scope`,
   async () => {
     // The widest fan, through the path that really builds it: a split scope
     // whose two directories are each filled to the listing bound, entered under

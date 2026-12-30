@@ -14,7 +14,7 @@ import {
 } from "@alcove/signing/signingIdentity";
 import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 import { MAX_TOKEN_MAX_AGE_DAYS } from "@alcove/connection-settings/connection";
-import { safeParseExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { safeParseExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import {
   HANDOFF_SIGNING_IDENTITY_PLACEHOLDER,
@@ -202,8 +202,9 @@ afterEach(() => {
 
 const SIGNING_IDENTITY_FILE = "/data/.alcove-signing-identity.json";
 
-/** The composed document parsed as data, and re-validated through core's own
- * exchange-spec schema so a block this composer emits is one the CLI would load. */
+/** The composed document parsed as data, and re-validated through the library's
+ * own exchange-spec schema so a block this composer emits is one the CLI would
+ * load. */
 function composedSpec(yaml: string): Record<string, unknown> {
   const parsed = safeParseExchangeSpec(parseYaml(yaml));
   expect(parsed.success).toBe(true);
@@ -371,9 +372,9 @@ describe("the intent boundary admits only a mode an exchange honors", () => {
   test("certificate mode with an unnamed party is refused, on both channels and the create union", () => {
     // The sibling rule, and the same reasoning: a certificate is trusted by the
     // identity its holder used in the agreed terms, so a job whose terms name no
-    // party spawns a child that refuses the config -- and without core's gate the
-    // refusal it would reach is the one inside the exchange, after this party's
-    // payload crossed.
+    // party spawns a child that refuses the config -- and without the library's
+    // gate the refusal it would reach is the one inside the exchange, after
+    // this party's payload crossed.
     const unnamedTerms = (): LinkageTerms => {
       const { identity: _named, ...rest } = validLinkageTerms();
       return rest;
@@ -383,7 +384,7 @@ describe("the intent boundary admits only a mode an exchange honors", () => {
       validIntent({ linkageTerms: unnamedTerms(), signing }),
       validSftpIntent({ linkageTerms: unnamedTerms(), signing }),
       // A blank label is absence here too: it is what a form field left alone
-      // submits, and core's own terms schema refuses it outright.
+      // submits, and the library's own terms schema refuses it outright.
       validIntent({
         linkageTerms: { ...validLinkageTerms(), identity: "   " },
         signing,
@@ -1281,7 +1282,7 @@ describe("the receipts card's model", () => {
   });
 
   test("an unnamed party blocks the run, as the run itself would", () => {
-    // Core refuses this configuration before any connection is opened
+    // The library refuses this configuration before any connection is opened
     // (assertCertificateModeNamesLocalParty) and the console's job schema
     // refuses the intent at create time: a certificate is trusted by the identity
     // its holder used in the agreed terms, so an unnamed party has nothing for
@@ -2317,8 +2318,8 @@ describe("the signing identity's bound name against the agreed terms", () => {
 
   test("a bound name no terms document may state takes the re-key exit", () => {
     // The local name edit is closed to its holder -- no terms document may state
-    // that label -- so the statement names the class core names and never any
-    // part of the label itself.
+    // that label -- so the statement names the class the library names and
+    // never any part of the label itself.
     const statement = signingIdentityDivergence(
       resolved("Registrar\u0007X"),
       THIS_PARTY,
@@ -2345,7 +2346,7 @@ describe("the signing identity's bound name against the agreed terms", () => {
     expect(statement).not.toContain("\u00c1");
   });
 
-  test("the verdict is core's own comparison of the two identity values", () => {
+  test("the verdict is the library's own comparison of the two identity values", () => {
     // The console predicts a refusal the run makes over the canonical identity
     // bytes (certificateAuthorizesIdentity). Held to that predicate rather than
     // described as agreeing with it, over the pairs a whitespace or case

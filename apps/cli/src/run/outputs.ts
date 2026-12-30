@@ -4,13 +4,13 @@ import {
   runExchange,
   countIsPartnerReported,
   undeclaredColumnsForOwnResult,
-} from "@alcove/core/exchange";
-import { buildOutputTableRows } from "@alcove/core/payloadExchange";
+} from "@alcove/exchange/exchange";
+import { buildOutputTableRows } from "@alcove/exchange/payloadExchange";
 import { getLogger } from "@alcove/untrusted-text/logger";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import type { MessageWithOperatorText } from "@alcove/untrusted-text/operatorSuppliedText";
-import type { PreparedExchange } from "@alcove/core/exchange";
-import type { OutputTableRows } from "@alcove/core/payloadExchange";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
+import type { OutputTableRows } from "@alcove/exchange/payloadExchange";
 import { pathForSystem } from "@alcove/party-files/realPath";
 
 import type { RecordDelivery, ResultDelivery } from "../exchangeOutcome";
@@ -136,7 +136,7 @@ export async function writeExchangeOutputs(params: {
     // integrity throws (duplicate partner row indices, rows missing for
     // association indices) are partner-shaped faults, and 73's
     // published meaning is that what failed is a local write on this
-    // machine. They are core's ProtocolRefusalError, exit 76, and the
+    // machine. They are the library's ProtocolRefusalError, exit 76, and the
     // terminal event's `output` category covers the whole stage.
     // One delimiter for the escaping and the join: buildOutputTableRows quotes
     // each field against it and writeOutput joins the fields with it, so the
@@ -208,7 +208,8 @@ export async function writeExchangeOutputs(params: {
 
   // How the entity closure grouped the pairs this party just wrote, stated
   // after the result it describes and only where that result was delivered.
-  // Core hands one to a party that ran the closure over a many-to-many table
+  // The library hands one to a party that ran the closure over a many-to-many
+  // table
   // -- both parties under the cascade, the receiver alone under single-pass --
   // and none otherwise, so the cardinality is not re-read here. The sentence
   // is `@alcove/psi`'s own composition over integers it formats itself -- the
@@ -264,7 +265,7 @@ export async function writeExchangeOutputs(params: {
   // completed (runExchange returns signedReceipt undefined otherwise,
   // and throws to the catch on a verification failure, so no partial
   // artifact is written for a terminated swap). Independent of the
-  // self-attested record: core signs the receipt from the
+  // self-attested record: the library signs the receipt from the
   // mutually-verifiable facts regardless of whether this party's local
   // record built, so a record-build failure must not discard it. Its
   // stamp is the run's shared one above. Non-fatal, like the record write.

@@ -20,7 +20,7 @@ import {
   readHeldConsoleInvitation,
   reviewConsoleInvitationPaste,
 } from "@psi/jobClient/invitationFileClient";
-import { isInvitationExpired } from "@alcove/core/config/invitation";
+import { isInvitationExpired } from "@alcove/exchange-file/invitation";
 
 import {
   INVITATION_PASTE_NOT_READ_TEXT,

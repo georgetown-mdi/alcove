@@ -14,7 +14,7 @@ import { useDelimiterRecheck } from "@recurring/useDelimiterRecheck";
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 
 import type * as ManagedInputHandle from "@psi/managed/managedInputHandle";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 const reads = vi.hoisted(() => ({
   count: 0,

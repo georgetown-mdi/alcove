@@ -6,7 +6,8 @@ title: "A Task Cache for the Local Check"
 
 _Status: measured. The recommendation is to adopt neither, with core as one
 package or split into several. On 2026-12-22 the owner ratified adopting
-neither, for now. See [docs/notes/README.md](README.md)._
+neither, for now. "Core" here is the library while it was one package.
+See [docs/notes/README.md](README.md)._
 
 ## The question
 

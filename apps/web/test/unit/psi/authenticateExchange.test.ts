@@ -12,7 +12,7 @@ import {
 import {
   isPartnerProtocolRefusal,
   olderVersionOf,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { deriveHistoryVerifier } from "@alcove/session/rotationHistory";
 import { noCommonVersionMessage } from "@alcove/connection/versionHello";
 
@@ -404,8 +404,8 @@ describe("authenticateExchange", () => {
     // Faking only Date: start the clock just before `expires`, run both ends
     // over an in-memory pipe (real timers, so the handshake still completes),
     // then advance past `expires` once message 1 is on the wire, while the
-    // round-trip is in flight. Core checks it again at the terms exchange,
-    // before either store, so the handshake passes it on.
+    // round-trip is in flight. The library checks it again at the terms
+    // exchange, before either store, so the handshake passes it on.
     const expires = "2030-01-01T00:00:00.000Z";
     vi.useFakeTimers({
       toFake: ["Date"],

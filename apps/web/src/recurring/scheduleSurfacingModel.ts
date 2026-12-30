@@ -7,7 +7,7 @@
  * the same count, in one voice.
  *
  * Every window instant is read through the schedule arithmetic in
- * {@link ../psi/managedSchedule.ts} and phrased for display exactly once, here.
+ * {@link ../psi/managed/managedSchedule.ts} and phrased for display exactly once, here.
  * The recurrence is UTC-millisecond arithmetic off the record's stored anchor; the
  * host zone enters only at that display boundary, where `Intl` renders the fixed
  * instant on the operator's own clock. Nothing here re-derives a window instant,

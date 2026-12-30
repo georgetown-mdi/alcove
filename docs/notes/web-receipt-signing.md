@@ -4,7 +4,7 @@ title: "Signing Receipts in the Web App"
 
 # Signing receipts in the web app: the key, the certificate, and the pin
 
-_Status: built, for the core signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), the certificate-refusal and re-pin copy (stage 3c), the identity file load on a resumed invitation and the Verify page's check of this party's own certificate (stage 3d), and the saved exchange that signs (stages 4a, 4b, and 4c).
+_Status: built, for the library signer (section 5), the browser's store of signing identities (parts 2 and 3), the exchange screens' signed-receipt setting (stage 3b), the certificate-refusal and re-pin copy (stage 3c), the identity file load on a resumed invitation and the Verify page's check of this party's own certificate (stage 3d), and the saved exchange that signs (stages 4a, 4b, and 4c).
 The maintainer ruled that the hosted web app signs exchange receipts, one-off and recurring, as the CLI and console do under `signing.mode: certificate`.
 Every part states the maintainer's choice (owner ruling, 2026-12-01): parts 1 and 4 as a design review settled them and the maintainer ratified them, parts 2 and 3 as the maintainer ruled them.
 The saved exchange's record (stage 4a) names the identity by fingerprint and keeps the partner pin. Stage 4b runs such an exchange on a schedule, files each scheduled run's receipt with its results, and adds the exchange page's receipt setting; it has no partner fingerprint setting, since the pin comes from the invitation and a different certificate is trusted only from the refusal that shows its fingerprint. A command-line exchange that signs imports with its key file and the identity the operator chooses for it, and the command-line export writes its signing block back with the pin and an `identity_file` (stage 4c); such an exchange runs on a schedule as one saved from a signed run does.
@@ -12,10 +12,10 @@ The normative rows are in [SIGNED_RECEIPT.md](../spec/SIGNED_RECEIPT.md#signing-
 See [docs/notes/README.md](README.md)._
 
 At `256e68cf8` the web app signed nothing.
-Its exchanges pass no signing identity to core (`packages/core/src/exchange.ts:1286-1295`, and the `runExchange` call at `apps/web/src/psi/exchangeLifecycle.ts:593`, which passes no signer, session key or pin).
-A CLI or console party that signs stops at the terms exchange against a web partner, with a remedy the web partner cannot follow (`packages/core/src/exchange/signingChecks.ts:266-273`).
+Its exchanges pass no signing identity to the library (`packages/exchange/src/exchange.ts:1286-1295`, and the `runExchange` call at `apps/web/src/psi/exchangeLifecycle.ts:593`, which passes no signer, session key or pin).
+A CLI or console party that signs stops at the terms exchange against a web partner, with a remedy the web partner cannot follow (`packages/exchange/src/signingChecks.ts:266-273`).
 
-The work is in four stages: this model, a core signer over a key handle, the browser identity and its controls, and the saved-exchange format.
+The work is in four stages: this model, a library signer over a key handle, the browser identity and its controls, and the saved-exchange format.
 This note decides what the later three build on.
 
 The configuration once named a second kind of receipt, `session-derived`: a MAC under the session key, which either party could forge. It was dropped before it was built, because few agencies have a use for it once a signed receipt is easy to make.
@@ -24,7 +24,7 @@ Line references are to `staging` at `256e68cf8`.
 
 ## What was measured
 
-Driven in Node v26.14.0 on 2026-12-01, against the built `@alcove/core`, with a probe script not kept in the repository:
+Driven in Node v26.14.0 on 2026-12-01, against the library as then built, with a probe script not kept in the repository:
 
 - `crypto.subtle.generateKey` for ECDSA P-256 with `extractable: false` returns a private key with `extractable` false and a public key with `extractable` true.
 - `exportKey` on that private key is refused, as `jwk` and as `pkcs8`, with `InvalidAccessError`.
@@ -244,7 +244,7 @@ Why A:
 
 The maintainer adopted C after this choice (owner ruling, 2026-12-04: "OK, let's use the new design then, with the caveats you noted.").
 An invitation states the inviter's signing fingerprint, and the acceptance pins it, so the pin is fixed when the invitation is accepted rather than at the first signed run, and a re-invite keeps it.
-The core, CLI, web and console sides are built (`INVITATION_TOKEN.md`, The inviter's signing fingerprint).
+The library, CLI, web and console sides are built (`INVITATION_TOKEN.md`, The inviter's signing fingerprint).
 A web acceptance of an invitation that states no fingerprint, such as one minted unsigned, pins at first contact, as under A.
 
 ## 5. The stage 2 interface
@@ -302,8 +302,8 @@ Unchanged: the certificate body and its schemas, `SIGNING_CERTIFICATE_VERSION`, 
 
 Projected non-test changed lines, estimated from the call sites above and the size of what each stage touches; working figures, not measurements.
 
-- **Stage 2, the core signer over a key handle: about 300.**
-  Core about 200, the CLI about 50, spec and docs about 50.
+- **Stage 2, the library signer over a key handle: about 300.**
+  The library about 200, the CLI about 50, spec and docs about 50.
   No split.
 - **Stage 3, browser identity, controls and re-pinning: about 1,750 for 3a to 3c, split in four.**
   - **3a, about 700:** the browser's identity store, making a new identity and offering its file, loading a CLI identity file, and the list of identities.

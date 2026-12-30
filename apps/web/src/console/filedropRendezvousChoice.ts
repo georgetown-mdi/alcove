@@ -2,7 +2,7 @@
 import { CONSOLE_MOUNT_POINTS } from "@alcove/printed-run-commands/containerMountPoints";
 
 import type { AcceptKitEndpoint } from "@exchange/acceptKit";
-import type { FileDropEndpoint } from "@alcove/core/config/invitation";
+import type { FileDropEndpoint } from "@alcove/exchange-file/invitation";
 import type { JobRendezvousConfig } from "@psi/jobClient/workInputClient";
 
 /**
@@ -80,10 +80,10 @@ export function acceptKitEndpointForRendezvous(
 
 /**
  * What the console says when a split rendezvous meets an exchange that is not in
- * retain mode. The console's own words for the rule core states on the composed
- * connection (a separate outbound directory requires `retain_files`) and the CLI
- * fast-fails on `--outbound-path`, named on the control the operator turns on rather
- * than on the config field.
+ * retain mode. The console's own words for the rule the library states on the
+ * composed connection (a separate outbound directory requires `retain_files`)
+ * and the CLI fast-fails on `--outbound-path`, named on the control the
+ * operator turns on rather than on the config field.
  *
  * It offers no way back to one folder: the two mounts are the console's
  * provisioning, not a form field the operator can empty, so retain mode is the

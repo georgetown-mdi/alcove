@@ -21,7 +21,7 @@ import {
   redactAndSanitizeForDisplay,
 } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { generateSigningIdentity } from "@alcove/signing/signingIdentity";
-import { reconcileHostKeyFingerprints } from "@alcove/core/hostKeyReconciliation";
+import { reconcileHostKeyFingerprints } from "@alcove/exchange/hostKeyReconciliation";
 import { saveSigningIdentity } from "@alcove/party-files/signingIdentityFile";
 import { stringify as stringifyYaml } from "yaml";
 
@@ -85,7 +85,7 @@ const ESCAPED_TWICE_TELLS = ["\\\\\\\\", "\\\\xe9"];
  * packages/cli-contract/src/warningSources.ts, published in
  * docs/spec/CLI_EVENTS.md), each with a stand-in for its notice
  * holding the value and its own `[source]` tag, since the relay and the seat
- * treat every source's text alike. The divergence notice is core's real
+ * treat every source's text alike. The divergence notice is the library's real
  * composition; the fill warning's partner text rides its `columns` instead and
  * is listed apart.
  */

@@ -5,8 +5,8 @@
  * invitation is ({@link invitationReview}).
  */
 
-import { isDemoSiteLinkOrigin } from "@alcove/core/config/demoSiteLink";
-import { readInvitationText } from "@alcove/core/config/invitation";
+import { isDemoSiteLinkOrigin } from "@alcove/exchange-file/demoSiteLink";
+import { readInvitationText } from "@alcove/exchange-file/invitation";
 
 import { INVITATION_EXPIRED_REFUSAL } from "@psi/acceptInvitation";
 import { INVITATION_TEXT_REFUSAL_TEXT } from "@psi/invitationToken";
@@ -94,7 +94,7 @@ export function heldInvitationReferenceOf(
 
 /**
  * What the start page does with `input`, a pasted invitation or a file's
- * text: the invitation core's `readInvitationText` finds in it, for the
+ * text: the invitation @alcove/exchange-file's `readInvitationText` finds in it, for the
  * accept screen to decode, or the reader's refusal, a blank input refused
  * with `emptyMessage`. A demo-site link is refused where
  * `refuseDemoSiteLinks` is set.

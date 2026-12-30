@@ -238,8 +238,6 @@ export function cliRuntimePackageDirs(root = repoRoot) {
       "--omit=dev",
       "--omit=optional",
       "-w",
-      "packages/core",
-      "-w",
       "apps/cli",
       "--all",
       "--parseable",

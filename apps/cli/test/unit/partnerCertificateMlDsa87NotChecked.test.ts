@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { snakeizeKeys } from "@alcove/document-schema/camelizeKeys";
-import type { PinnedCertificateSelfSignature } from "@alcove/core/exchange/signingChecks";
+import type { PinnedCertificateSelfSignature } from "@alcove/exchange/signingChecks";
 
 import type { WarningEvent } from "@alcove/cli-contract";
 

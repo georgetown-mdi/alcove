@@ -14,7 +14,7 @@ import {
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { MAX_WEBRTC_STRING_BYTES } from "@alcove/connection/binaryPackBounds";
 import { boundedInboundFramesWithBounds } from "@alcove/webrtc/webrtcInboundBounds";
-import { classifyFailure } from "@alcove/core/failureClass";
+import { classifyFailure } from "@alcove/connection/failureClass";
 
 import {
   boundChunkReassembly,

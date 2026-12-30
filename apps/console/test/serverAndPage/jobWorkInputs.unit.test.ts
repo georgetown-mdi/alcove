@@ -401,7 +401,7 @@ describe("profileJobInput", () => {
 
   test("classifies a single-line ceiling trip as too_large", async () => {
     // A header line with no terminator past the CSV single-line byte ceiling trips
-    // the core guard, which the profile pass maps to the too_large code.
+    // the library guard, which the profile pass maps to the too_large code.
     const dir = tempDir("input");
     fs.writeFileSync(
       path.join(dir, "huge.csv"),

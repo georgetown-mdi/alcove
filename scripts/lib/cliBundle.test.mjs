@@ -57,10 +57,10 @@ describe("cliBundlePackages", () => {
       },
       "packages/contract/package.json": {
         name: "@x/contract",
-        dependencies: { "@x/core": "file:../core", yaml: "^2.0.0" },
+        dependencies: { "@x/exchange": "file:../exchange", yaml: "^2.0.0" },
       },
-      "packages/core/package.json": {
-        name: "@x/core",
+      "packages/exchange/package.json": {
+        name: "@x/exchange",
         dependencies: { zod: "^4.0.0" },
       },
     });
@@ -68,7 +68,7 @@ describe("cliBundlePackages", () => {
       cli: { name: "cli", dir: "apps/cli" },
       workspaces: [
         { name: "@x/contract", dir: "packages/contract" },
-        { name: "@x/core", dir: "packages/core" },
+        { name: "@x/exchange", dir: "packages/exchange" },
       ],
       external: ["engine", "yaml", "zod"],
     });
@@ -78,10 +78,10 @@ describe("cliBundlePackages", () => {
     const root = tree({
       "apps/cli/package.json": {
         name: "cli",
-        dependencies: { "@x/core": "file:../../packages/core" },
+        dependencies: { "@x/exchange": "file:../../packages/exchange" },
       },
     });
-    expect(() => cliBundlePackages(root)).toThrow(/packages\/core/);
+    expect(() => cliBundlePackages(root)).toThrow(/packages\/exchange/);
   });
 
   it("inlines this repository's packages and keeps the PSI engine external", () => {
@@ -91,7 +91,7 @@ describe("cliBundlePackages", () => {
         .filter((dir) => dir !== "apps/cli")
         .sort(),
     );
-    expect(workspaces.map(({ dir }) => dir)).toContain("packages/core");
+    expect(workspaces.map(({ dir }) => dir)).toContain("packages/exchange");
     expect(external).toContain("@openmined/psi.js");
     expect(external.filter((name) => name.startsWith("@alcove/"))).toEqual([]);
   });

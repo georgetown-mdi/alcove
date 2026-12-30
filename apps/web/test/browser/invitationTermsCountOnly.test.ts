@@ -10,11 +10,11 @@ import {
   CONSENT_FACTS,
   COUNT_ONLY_DISCLOSURE_STATEMENT,
   OUTBOUND_SEND_NO_PAYLOAD_SENTENCE,
-} from "@alcove/core/consent/consentFacts";
+} from "@alcove/consent/consentFacts";
 
 import { InvitationTerms } from "@components/InvitationTerms";
 
-import { COUNT_ONLY_PROBE_TERMS } from "@alcove/core/testing/consent/linkageTermConsentCoverage";
+import { COUNT_ONLY_PROBE_TERMS } from "@alcove/consent/testing/linkageTermConsentCoverage";
 import { createAppMount } from "./renderApp";
 
 import type { ComponentProps, ReactNode } from "react";

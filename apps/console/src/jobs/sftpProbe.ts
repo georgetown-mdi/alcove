@@ -207,10 +207,10 @@ export function parseProbeDiagnosis(
 
 /**
  * Parse and re-validate the probe child's single stdout line. Every field is
- * checked at this trust boundary: the fingerprint against core's canonical
- * regex, the key type against a length and charset bound (server-controlled
- * bytes the CLI encoded as a JSON string). Anything malformed is a probe
- * `error`, never a partial result.
+ * checked at this trust boundary: the fingerprint against the library's
+ * canonical regex, the key type against a length and charset bound
+ * (server-controlled bytes the CLI encoded as a JSON string). Anything
+ * malformed is a probe `error`, never a partial result.
  *
  * @internal exported for testing
  */

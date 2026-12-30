@@ -80,7 +80,10 @@ async function runFingerprint(
   return { result: printed.join("\n"), stderr: stderrWrites.join("") };
 }
 
-/** Emit `emit` through core's diagnostic sink and return what the sink received. */
+/**
+ * Emit `emit` through the library's diagnostic sink and return what the sink
+ * received.
+ */
 function captureThroughSink(emit: () => void): string {
   const lines: string[] = [];
   setDiagnosticSink((_methodName, prefix, args) =>

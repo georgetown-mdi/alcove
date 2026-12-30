@@ -21,9 +21,9 @@ The linkage protocol, exchange agreements, and communication layer described in 
 
 Exchange parameters set in the web application can be exported and handed to IT staff, who automate the exchange with the command line application.
 
-## Core library
+## The library
 
-The core library, divided among the packages under `packages/`, includes the base PSI function, linkage term verification, input ingestion and cleaning, linkage key generation, and the execution of the linkage algorithms over PSI. The library also generates a [self-attested exchange record](spec/EXCHANGE_RECORD.md) at the end of each exchange -- a local, unsigned record of what was exchanged that a party can retain for its own disclosure records. A separate signed receipt, from which a third party can check that both parties agreed to the same terms, is an opt-in mode, selected through the configuration's `signing` block and checked with `alcove record verify` (see [Receipt signing keys](SECURITY_DESIGN.md#receipt-signing-keys)). The various libraries that are run-time dependent, such as communication channels and cryptography, are abstracted over and need to be supplied by specific applications.
+The library is divided among the packages under `packages/`, one subject to a package. It includes the base PSI function, linkage term verification, input ingestion and cleaning, linkage key generation, and the execution of the linkage algorithms over PSI. The library also generates a [self-attested exchange record](spec/EXCHANGE_RECORD.md) at the end of each exchange -- a local, unsigned record of what was exchanged that a party can retain for its own disclosure records. A separate signed receipt, from which a third party can check that both parties agreed to the same terms, is an opt-in mode, selected through the configuration's `signing` block and checked with `alcove record verify` (see [Receipt signing keys](SECURITY_DESIGN.md#receipt-signing-keys)). The various libraries that are run-time dependent, such as communication channels and cryptography, are abstracted over and need to be supplied by specific applications.
 
 ## Command line application
 

@@ -1,7 +1,7 @@
 import {
   CONFIRMING_PROTOCOL_STAGE_ID,
   describeExchangeStages,
-} from "@alcove/core/exchange";
+} from "@alcove/exchange/exchange";
 import {
   KEY_STAGE_ID,
   PARTNER_REACHED_TEXT,
@@ -10,7 +10,7 @@ import {
   shownStepProgressText,
   stepProgressText,
   withStepReport,
-} from "@alcove/core/exchange/stepTimeLeft";
+} from "@alcove/exchange/stepTimeLeft";
 import {
   SINGLE_PASS_END_MARKER,
   SINGLE_PASS_STAGE_IDS,
@@ -23,8 +23,8 @@ import { WAITING_STAGE_ID } from "@psi/waitingStage";
 import type {
   ShownStepProgress,
   StepReports,
-} from "@alcove/core/exchange/stepTimeLeft";
-import type { PreparedExchange } from "@alcove/core/exchange";
+} from "@alcove/exchange/stepTimeLeft";
+import type { PreparedExchange } from "@alcove/exchange/exchange";
 import type { PsiProgress } from "@alcove/psi/participant";
 import type { ResolvedMatching } from "@alcove/linkage-terms/linkageTermsPolicy";
 import type { SinglePassStageId } from "@alcove/psi/singlePassLink";
@@ -60,8 +60,9 @@ const WAITING_STAGE_LABEL: Record<ExchangeSeat, string> = {
 const GETTING_READY_LABEL = "Getting ready";
 const CHECKING_SETTINGS_LABEL = "Checking settings match";
 
-/** The label the run screen shows for a stage core describes, so the protocol
- * names core and the CLI event stream use stay out of the browser's copy. */
+/** The label the run screen shows for a stage the library describes, so the
+ * protocol names the library and the CLI event stream use stay out of the
+ * browser's copy. */
 function displayStage(stage: StageDefinition): StageDefinition {
   if (stage.id === CONFIRMING_PROTOCOL_STAGE_ID)
     return { ...stage, label: CHECKING_SETTINGS_LABEL };

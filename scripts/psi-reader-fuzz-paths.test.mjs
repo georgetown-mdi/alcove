@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { TARGETS } from "../packages/core/test/fuzz/targets.ts";
+import { TARGETS } from "../packages/psi/test/fuzz/targets.ts";
 import { importClosure, packageSources } from "./check-changed.mjs";
 import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 
@@ -13,8 +13,8 @@ import { WORKFLOW_DIR, workflowDocument } from "./lib/workflows.mjs";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FUZZ_WORKFLOW = `${WORKFLOW_DIR}/psi_reader_fuzz.yaml`;
 const ENGINE_PATHS = ["engine/**", "lib/openmined-psi.js-*"];
-const CORE_TEST = "packages/core/test/";
-const FUZZ_DIR = `${CORE_TEST}fuzz/`;
+const PSI_TEST = "packages/psi/test/";
+const FUZZ_DIR = `${PSI_TEST}fuzz/`;
 const TESTKIT = "packages/testkit/";
 const PSI_TESTING = "packages/psi/src/testing/";
 
@@ -34,8 +34,8 @@ const helperSource = (specifier) => {
 describe("the PSI reader fuzz workflow's path filter", () => {
   const triggers = workflowDocument(repoRoot, FUZZ_WORKFLOW).on;
   const sources = [...new Set(TARGETS.flatMap(({ sources: files }) => files))];
-  // The test helpers the fuzz test imports at any depth: core's own, the psi
-  // package's and the testkit's. What it imports from the rest of a src/ is
+  // The test helpers the fuzz test imports at any depth: the psi package's and
+  // the testkit's. What it imports from the rest of a src/ is
   // left to the targets' `sources`.
   const helpers = importClosure(
     `${FUZZ_DIR}psiReaders.ts`,
@@ -44,7 +44,7 @@ describe("the PSI reader fuzz workflow's path filter", () => {
     helperSource,
   ).filter(
     (file) =>
-      (file.startsWith(CORE_TEST) && !file.startsWith(FUZZ_DIR)) ||
+      (file.startsWith(PSI_TEST) && !file.startsWith(FUZZ_DIR)) ||
       file.startsWith(PSI_TESTING) ||
       file.startsWith(TESTKIT),
   );

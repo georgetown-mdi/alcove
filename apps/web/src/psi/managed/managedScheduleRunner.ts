@@ -49,7 +49,7 @@
 import {
   classifyFailure,
   isTrustBoundaryFailure,
-} from "@alcove/core/failureClass";
+} from "@alcove/connection/failureClass";
 import { LinkageTermsUnsatisfiableError } from "@alcove/errors/errors";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 

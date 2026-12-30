@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
 import { joinRawErrorCauseChain } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -296,7 +296,7 @@ describe("mintConsoleInvitation", () => {
       { kind: "kept-file-refused", detail: "bad key" },
     ],
     [
-      "core's refusal of the settings",
+      "the library's refusal of the settings",
       400,
       { error: "connection.path: too long" },
       { kind: "settings-refused", detail: "connection.path: too long" },
@@ -345,7 +345,7 @@ describe("mintConsoleInvitation", () => {
 });
 
 describe("consoleInvitationMintAlert", () => {
-  test("core's refusal of the settings is shown escaped, with what to do", () => {
+  test("the library's refusal of the settings is shown escaped, with what to do", () => {
     expect(
       consoleInvitationMintAlert({
         kind: "settings-refused",

@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from "vitest";
 import {
   decodeInvitation,
   encodeInvitation,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
@@ -17,7 +17,7 @@ import { takePartnerReinvite } from "../../../src/psi/managed/managedReinviteAcc
 import type {
   ConnectionEndpoint,
   SFTPEndpoint,
-} from "@alcove/core/config/invitation";
+} from "@alcove/exchange-file/invitation";
 import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 
 const TERMS = getDefaultLinkageTerms("County Health Dept");

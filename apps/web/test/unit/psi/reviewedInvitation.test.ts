@@ -64,7 +64,7 @@ describe("reviewedInvitationTerms", () => {
     ["no object", "review"],
     ["no linkage terms", { expires: REVIEWED_INVITATION.expires }],
     [
-      "terms core refuses",
+      "terms the library refuses",
       {
         ...REVIEWED_INVITATION,
         linkageTerms: { ...REVIEWED_INVITATION.linkageTerms, algorithm: "x" },

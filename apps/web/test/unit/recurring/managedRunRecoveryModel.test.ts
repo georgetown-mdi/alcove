@@ -18,7 +18,7 @@ import {
 import {
   UnusableInvitationError,
   encodeUsableInvitation,
-} from "@alcove/core/config/unusableInvitation";
+} from "@alcove/exchange-file/unusableInvitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { termsChangeTakenOnFailure } from "@recurring/managedRunLaunchModel";
@@ -29,7 +29,7 @@ import type {
   ManagedRecoveryAction,
   ManagedRecoveryState,
 } from "@recurring/managedRunRecoveryModel";
-import type { ConnectionEndpoint } from "@alcove/core/config/invitation";
+import type { ConnectionEndpoint } from "@alcove/exchange-file/invitation";
 import type { ManagedReinvite } from "@psi/managed/managedReinvite";
 import type { ManagedRunFailure } from "@recurring/managedRunLaunchModel";
 import type { ManagedStandingConditionView } from "@recurring/managedStandingConditionModel";
@@ -82,8 +82,8 @@ const BAD_SERVERS: ConnectionEndpoint = {
   relay: { turn: ["turn:relay.example.org:0"] },
 };
 
-/** Core's refusal to make an invitation holding `connectionEndpoint` and,
- * where `badStep`, a transform step that cannot run, or one with a setting
+/** The library's refusal to make an invitation holding `connectionEndpoint`
+ * and, where `badStep`, a transform step that cannot run, or one with a setting
  * Alcove ignores. */
 async function mintRefusal(
   connectionEndpoint: ConnectionEndpoint,

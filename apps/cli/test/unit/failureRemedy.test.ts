@@ -39,7 +39,7 @@ import {
   UNAVAILABLE_EXIT_CODE,
 } from "@alcove/cli-contract";
 import { createMessagePipe } from "@alcove/connection/messageConnection";
-import { resolvePartnerCertificateOrAbort } from "@alcove/core/exchange/signingChecks";
+import { resolvePartnerCertificateOrAbort } from "@alcove/exchange/signingChecks";
 import { signingKeyArgument } from "@alcove/party-files/signingIdentityLocation";
 import { withCommandsToCopy } from "@alcove/errors/commandsToCopy";
 import { localTimeText } from "@alcove/failure-causes/localTime";
@@ -858,7 +858,7 @@ test.each([
   },
 );
 
-/** The partner's abort over this party not signing, as core's abort read
+/** The partner's abort over this party not signing, as the library's abort read
  * raises it. */
 function partnerSignsAbort(): PeerAbortError {
   const cause = SAMPLES["partner-refused-certificate"][0];

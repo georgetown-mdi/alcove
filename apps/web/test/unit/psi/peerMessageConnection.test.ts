@@ -212,8 +212,8 @@ describe("openPeerMessageConnection", () => {
   });
 
   test("does not size-bound a delivered non-binary frame", async () => {
-    // A parsed object/array is not byte-measured here (core's count bounds govern
-    // it); the byte bound only refuses binary frames.
+    // A parsed object/array is not byte-measured here (the library's count
+    // bounds govern it); the byte bound only refuses binary frames.
     const { fake, conn } = makeConn();
     const mc = await openPeerMessageConnection(conn, {
       inboundFrames: () => boundedInboundFramesWithBounds({ maxFrameBytes: 1 }),

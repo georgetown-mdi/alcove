@@ -8,9 +8,9 @@ import { expect, test } from "vitest";
 import { EncryptedMessageConnection } from "@alcove/session/encryptedMessageConnection";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
+import { stressMemory } from "@alcove/testkit/stressMemory";
 
 import { LocalFSClient } from "../../src/connection/localFSClient";
-import { stressMemory } from "./stressMemory";
 
 // One encrypted frame over 2^31 bytes, past the most one AES-GCM call
 // encrypts, written to a synced folder by one file-sync party and read whole

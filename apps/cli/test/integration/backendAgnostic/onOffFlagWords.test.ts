@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { prepareForExchange } from "@alcove/core/exchange";
-import type { ExchangeSpec } from "@alcove/core/config/exchangeSpec";
+import { prepareForExchange } from "@alcove/exchange/exchange";
+import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
 
 import { startCli } from "../../cliProcess";
 import type { FinishedCli } from "../../cliProcess";

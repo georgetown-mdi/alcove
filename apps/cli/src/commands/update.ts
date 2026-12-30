@@ -8,8 +8,8 @@ import type { TermsUpdateOutput } from "@alcove/cli-contract";
 import {
   encodeTermsUpdate,
   termsUpdateFor,
-} from "@alcove/core/config/termsUpdate";
-import { assertTermsRunnable } from "@alcove/core/exchange";
+} from "@alcove/exchange-file/termsUpdate";
+import { assertTermsRunnable } from "@alcove/exchange/exchange";
 import { partnerTermsApplyCommands } from "@alcove/failure-causes/partnerCommands";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
 import { shownPath } from "@alcove/party-files/commandLine";

@@ -463,8 +463,8 @@ describe("leadingCdDestination", () => {
     expect(leadingCdDestination("cd ../agent-b", FROM)).toBe(
       "/repo/.claude/worktrees/agent-b",
     );
-    expect(leadingCdDestination("cd -- 'packages/core'", FROM)).toBe(
-      `${FROM}/packages/core`,
+    expect(leadingCdDestination("cd -- 'packages/exchange'", FROM)).toBe(
+      `${FROM}/packages/exchange`,
     );
   });
 

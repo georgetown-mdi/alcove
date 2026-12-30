@@ -205,13 +205,13 @@ describe("a count-only candidate set at the Generate boundary", () => {
 });
 
 describe("the count-only fan-out gate at the Generate boundary", () => {
-  // Core refuses a count-only exchange that splits a value in its own
+  // The library refuses a count-only exchange that splits a value in its own
   // cleaning, whose width the terms do not state, and runs a split in a
   // linkage key, whose width they do.
   const [fanOutFunction] = FAN_OUT_FUNCTION_NAMES;
   const fanOutStep = { function: fanOutFunction, params: { delimiter: "-" } };
-  // Keyed by the strategy union, so a strategy added to core fails to compile
-  // here until it is listed.
+  // Keyed by the strategy union, so a strategy added to the library fails to
+  // compile here until it is listed.
   const EVERY_STRATEGY = Object.keys({
     cascade: true,
     "single-pass": true,
@@ -287,7 +287,7 @@ describe("the count-only fan-out gate at the Generate boundary", () => {
           algorithm,
           linkageStrategy,
         };
-        let coreRefuses = false;
+        let libraryRefuses = false;
         try {
           assertFanOutImplemented(
             buildAdvancedTerms(edited),
@@ -295,13 +295,13 @@ describe("the count-only fan-out gate at the Generate boundary", () => {
           );
         } catch (error) {
           if (!(error instanceof OperatorConfigError)) throw error;
-          coreRefuses = true;
+          libraryRefuses = true;
         }
         expect(
           validateAdvancedInvite(edited, seed, NOW).errors.standardization !==
             undefined,
           `${algorithm} under ${linkageStrategy}`,
-        ).toBe(coreRefuses);
+        ).toBe(libraryRefuses);
       }
   });
 

@@ -138,7 +138,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "partner's disclosed column list, which never becomes local metadata.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertCertificateModePinsPartner",
     raises: "OperatorConfigError",
     interpolates: [],
@@ -146,7 +146,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "fixed prose about this party's own signing block; no value is quoted.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertCertificateModeNamesLocalParty",
     raises: "OperatorConfigError",
     interpolates: [],
@@ -154,7 +154,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "fixed prose about this party's own terms identity; no value is quoted.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertPartnerReadsLocalCertificate",
     raises: "OperatorConfigError",
     interpolates: [],
@@ -163,7 +163,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "quoted.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertLocalCertificateAuthorizesAgreedIdentity",
     raises: "OperatorConfigError",
     interpolates: ["agreedIdentity", "unstatable"],
@@ -176,7 +176,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "at all.",
   },
   {
-    file: "packages/core/src/exchange/signingChecks.ts",
+    file: "packages/exchange/src/signingChecks.ts",
     anchor: "assertLocalCertificateAuthorizesAgreedIdentity",
     raises: "OperatorConfigError",
     interpolates: ["agreedIdentity", "certificate.identity"],
@@ -191,7 +191,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "so the value is local on the accept path too.",
   },
   {
-    file: "packages/core/src/exchange.ts",
+    file: "packages/exchange/src/exchange.ts",
     anchor: "prepareForExchange",
     raises: "OperatorConfigError",
     interpolates: ["failureCauseSentence(cause)"],
@@ -208,7 +208,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "cause would not inherit this reasoning.",
   },
   {
-    file: "packages/core/src/exchange.ts",
+    file: "packages/exchange/src/exchange.ts",
     anchor: "runExchange",
     raises: "OperatorConfigError",
     interpolates: ["countOnlyStandardizationFanOutMessage()"],
@@ -219,7 +219,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "declares a fan-out), never partner-authored text.",
   },
   {
-    file: "packages/core/src/exchange.ts",
+    file: "packages/exchange/src/exchange.ts",
     anchor: "assertTermsPassPartnerParse",
     raises: "OperatorConfigError",
     interpolates: ["reason", "valueClause"],
@@ -438,7 +438,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "the catalog's fixed sentence for a terms-change-not-taken or " +
       "payload-columns-declined cause, naming no path. Its one fact from " +
       "outside the catalog is a would-not-load cause's `invalidTerm` " +
-      "(termsUpdateInvalidTerm in config/termsUpdate.ts): the top-level key " +
+      "(termsUpdateInvalidTerm in termsUpdate.ts): the top-level key " +
       "of the operator's configuration a schema issue sits under -- a key " +
       "the operator wrote or one of the fixed keys the terms write sets -- " +
       "joined, under linkage_terms, to a field name only when it is on that " +
@@ -462,7 +462,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "`CONFIG_SET_WORDS.rekeyIdentity` is a fixed sentence of this build; " +
       "the refusal for a certificate bound to a label the linkage terms " +
       "cannot state names `termsIdentity`, whose provenance the entry below " +
-      "reaches, and `unstatable`, one of the fixed clauses core's " +
+      "reaches, and `unstatable`, one of the fixed clauses the library's " +
       "reasonTermsCannotStateIdentity returns, each naming a class and no " +
       "value; the bound label is not quoted here at all.",
   },
@@ -480,7 +480,7 @@ const RECORDED_SITES: readonly ConfigErrorSite[] = [
       "build; both names are this party's own: `certificate.identity` is bound into " +
       "the signing identity file this party wrote, and `termsIdentity` is this " +
       "run's own linkage_terms.identity, which an acceptor supplies for itself " +
-      "rather than adopting from the invitation (see the sibling core site " +
+      "rather than adopting from the invitation (see the sibling library site " +
       "above).",
   },
 ];

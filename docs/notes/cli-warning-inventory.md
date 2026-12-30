@@ -15,8 +15,8 @@ The test is the one [warning-inventory.md](warning-inventory.md) applies to the 
 The console's frame around a relayed line, row E5a of that note, is audited here ([The console's relayed-warning frame](#the-consoles-relayed-warning-frame-row-e5a)).
 See [docs/notes/README.md](README.md)._
 
-This note lists every site in `apps/cli/src`, and every site in `packages/core/src` whose text reaches the CLI's terminal, that raises a warning, and proposes what each becomes under the warning test.
-Sites under `apps/cli/src` are given from there; a site starting `core/` is under `packages/core/src`.
+This note lists every site in `apps/cli/src`, and every site in the library whose text reaches the CLI's terminal, that raises a warning, and proposes what each becomes under the warning test.
+Sites under `apps/cli/src` are given from there; a site starting `core/` is under the source of the library, which was one package when this was written.
 Line numbers are as of staging `9c5213f3d` and move with any edit above them.
 
 ## Summary
@@ -96,7 +96,7 @@ No other row has changed.
 The inventory starts from the CLI's emitters, not from a search for the word "warning":
 
 - **The logger's warn level.** `getLogger(...).warn` (`packages/untrusted-text/src/logger.ts`) writes `[ISO] [WARN] [CONTEXT]` lines to stderr, or to the `--log-file` sink (`util/logging.ts`).
-  Every `.warn(` call in non-test code under `apps/cli/src` (140) and `packages/core/src` (22) was read, and each warn sink passed as a callback was followed to the text it receives: `csvDelimiterForRun`, the SFTP adapter's paced ledger, `brokerLocationFromConnection`, `buildPeerConfiguration`, the held warnings of `provision.ts`, and the warning lists of the reconcile diffs.
+  Every `.warn(` call in non-test code under `apps/cli/src` (140) and the library (22) was read, and each warn sink passed as a callback was followed to the text it receives: `csvDelimiterForRun`, the SFTP adapter's paced ledger, `brokerLocationFromConnection`, `buildPeerConfiguration`, the held warnings of `provision.ts`, and the warning lists of the reconcile diffs.
 - **The consent-surface sink at warn.** `consentSurfaceSink({ level: "warn" })` (`invitationDisplay.ts`) prints plain lines to stderr and records them at warn in a separate `--log-file`; it is used for the exchange disclosure, an unattended terms change, and two acceptance notices.
 - **The fd-3 event stream.** Every `warning` event goes through `buildWarningEvent` (`eventStream.ts`), under one of the 25 `source` values of `WARNING_SOURCES` (`packages/cli-contract/src/warningSources.ts`); every call of the stream's `warning`, `logFileLoss`, `partnerCertificatePinned`, `invitationRelayEnrollment`, and `payloadReceiveTaken` methods, and of `reportPersistenceLoss`, was traced to its text, as were the proxy notices `openEventStream` sends.
   The console relays this stream for the two kinds of run it starts with fd 3 open, `alcove exchange` and a quick exchange (`spawnExchangeJob` and `spawnZeroSetupJob` in `apps/console/src/jobs/cliDriver.ts`).
@@ -105,7 +105,7 @@ The inventory starts from the CLI's emitters, not from a search for the word "wa
   The rest (invite, accept, settings, relay check, probe) pass their stderr to the console only as the cause of a refusal.
 - **Direct stderr writes.** Each `process.stderr.write` and `console.error` was read: the log-file loss lines in `util/logging.ts` are warnings (L21); the usage errors (`cliParser.ts`, `util/flags.ts`), the failure renderers (`util/exit.ts`), the PSI worker's start failure and the progress display are not.
 - **`alcove doctor`.** A check with status `warn` (`warn` in `doctor/verdict.ts`, and `doctor/relay.ts`) prints a `WARN` line; its own definition is "a check that passed and still has something for the operator to do".
-- **Core's terms warnings.** Core hands the CLI one list of terms warnings through `onWarning` (`core/exchange.ts`), whose one entry is the date mismatch (`core/linkageTermsNegotiation.ts`).
+- **The library's terms warnings.** The library hands the CLI one list of terms warnings through `onWarning` (`core/exchange.ts`), whose one entry is the date mismatch (`core/linkageTermsNegotiation.ts`).
 - Not a warning: the `note:` lines `alcove record verify` prints in its report (`packages/records/src/recordVerification.ts`), which are part of the verdict on stdout.
 
 A row is one warning and the sites that raise it:
@@ -312,7 +312,7 @@ Recorded for the CLI rewording stage; nothing here changes in this inventory:
 | L97 | `packages/file-sync/src/fileSyncMessageLoop.ts:843` | "[role] ... appeared in ... during the exchange and is not part of it. The exchange continues. Check what else uses this folder." | Unexpected file | Check the folder | Run continues | terminal | keep (close call): it is the only sign that something else uses the folder |
 | L98 | `packages/file-sync/src/fileSyncMessageLoop.ts:1485` | "[role] message from ... disappeared between list and get; ..." | A message vanished before it was read | Nothing | Retried, or taken as cleaned up | terminal | information |
 
-### Core data and exchange
+### Library data and exchange
 
 | # | Site | Text | Trigger | Operator can | If nothing | Shows | Disposition |
 | --- | --- | --- | --- | --- | --- | --- | --- |

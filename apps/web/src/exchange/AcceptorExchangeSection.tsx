@@ -1,4 +1,4 @@
-import { describeResolvedMatching } from "@alcove/core/pairTableProjection";
+import { describeResolvedMatching } from "@alcove/exchange/pairTableProjection";
 
 import styles from "@styles/app.module.css";
 

@@ -349,7 +349,7 @@ The handshake also accepts the **previous** rotated secret, so a one-sided persi
 `@alcove/session` accepts it, the CLI keeps it in the key file, and a managed browser exchange keeps it in its record ([SHARED_SECRET_ROTATION.md](../spec/SHARED_SECRET_ROTATION.md#the-previous-secret)).
 The first managed release shipped with implicit-only detection plus the explicit recovery, the re-invite with the rotation-in-flight marker naming a probable partial rotation, which still covers a cut run the previous secret cannot heal.
 
-The grace window belongs in core and not in the web app, and later and not first, because it is a threat-model change.
+The grace window belongs in the library and not in the web app, and later and not first, because it is a threat-model change.
 It widens the active-impersonation window for a leaked secret (it accepts an extra, older secret), so the CLI and the web app should inherit one reviewed implementation and not diverge on a web-first version.
 Fast re-invite already closed the operational gap without it, so the first release was not blocked on it.
 Its design, a previous secret kept only until the partner's first frame after the handshake confirms the rotation, is in [rotation-hardening.md](rotation-hardening.md#part-1-healing-a-one-sided-rotation), together with the stale-copy detection that replaces the rotation epoch.

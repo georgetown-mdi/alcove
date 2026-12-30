@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { prepareForExchange } from "@alcove/core/exchange";
+import { prepareForExchange } from "@alcove/exchange/exchange";
 
 import {
   acceptorColumnsEditorState,
