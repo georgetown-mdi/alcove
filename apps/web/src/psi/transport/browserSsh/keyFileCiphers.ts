@@ -25,12 +25,13 @@ export interface OpenSshKeyFileCipher {
   ivBytes: number;
 }
 
-/** The OpenSSH key-file ciphers WebCrypto has, by their SSH names. */
+/** The OpenSSH key-file ciphers read, by their SSH names. No table here has a
+ * 192-bit AES key: Chromium's WebCrypto refuses one. */
 export const OPENSSH_KEY_FILE_CIPHERS: ReadonlyMap<
   string,
   OpenSshKeyFileCipher
 > = new Map(
-  [128, 192, 256].flatMap((bits): Array<[string, OpenSshKeyFileCipher]> => {
+  [128, 256].flatMap((bits): Array<[string, OpenSshKeyFileCipher]> => {
     const keyBytes = bits / 8;
     return [
       [`aes${bits}-ctr`, { mode: "AES-CTR", keyBytes, ivBytes: 16 }],
@@ -44,9 +45,8 @@ export const OPENSSH_KEY_FILE_CIPHERS: ReadonlyMap<
 );
 
 /** The PEM header names of AES-CBC, with their key lengths in bytes. */
-export const PEM_AES_KEY_BYTES: ReadonlyMap<string, number> = new Map([
+const PEM_AES_KEY_BYTES: ReadonlyMap<string, number> = new Map([
   ["AES-128-CBC", 16],
-  ["AES-192-CBC", 24],
   ["AES-256-CBC", 32],
 ]);
 
@@ -54,7 +54,6 @@ const PBES2 = "1.2.840.113549.1.5.13";
 const PBKDF2 = "1.2.840.113549.1.5.12";
 const PKCS8_AES_CBC_KEY_BYTES: ReadonlyMap<string, number> = new Map([
   ["2.16.840.1.101.3.4.1.2", 16],
-  ["2.16.840.1.101.3.4.1.22", 24],
   ["2.16.840.1.101.3.4.1.42", 32],
 ]);
 const PBKDF2_HASHES: ReadonlyMap<string, string> = new Map([
@@ -63,7 +62,7 @@ const PBKDF2_HASHES: ReadonlyMap<string, string> = new Map([
   ["1.2.840.113549.2.10", "SHA-384"],
   ["1.2.840.113549.2.11", "SHA-512"],
 ]);
-/** Names for the protections a PKCS#8 file may have that WebCrypto lacks; any
+/** Names for the protections a PKCS#8 file may have that are not read; any
  * other is named by its object identifier. */
 const UNSUPPORTED_NAMES: ReadonlyMap<string, string> = new Map([
   ["1.2.840.113549.1.5.3", "MD5 and DES"],
@@ -72,6 +71,7 @@ const UNSUPPORTED_NAMES: ReadonlyMap<string, string> = new Map([
   ["1.2.840.113549.3.7", "3DES"],
   ["1.2.840.113549.2.8", "HMAC-SHA-224"],
   ["1.3.6.1.4.1.11591.4.11", "scrypt"],
+  ["2.16.840.1.101.3.4.1.22", "AES-192"],
 ]);
 
 function unsupportedCipher(identifier: string): BrowserSshKeyFileError {
@@ -238,7 +238,8 @@ export async function decryptPkcs8(
   passphrase: Bytes | undefined,
   secrets: SecretBuffers,
 ): Promise<Bytes> {
-  const outer = new DerReader(file).sequence();
+  const whole = new DerReader(file);
+  const outer = whole.sequence();
   const protection = outer.sequence();
   const scheme = protection.objectIdentifier();
   if (scheme !== PBES2) throw unsupportedCipher(scheme);
@@ -251,9 +252,8 @@ export async function decryptPkcs8(
   const iterations = settings.count();
   // The optional key length repeats what the cipher states.
   if (settings.nextIs(DER.integer)) settings.count();
-  const hashName = settings.atEnd
-    ? "1.2.840.113549.2.7"
-    : settings.sequence().objectIdentifier();
+  const prf = settings.atEnd ? undefined : settings.sequence();
+  const hashName = prf?.objectIdentifier() ?? "1.2.840.113549.2.7";
   const hash = PBKDF2_HASHES.get(hashName);
   if (hash === undefined) throw unsupportedCipher(hashName);
   const encryption = parameters.sequence();
@@ -262,6 +262,12 @@ export async function decryptPkcs8(
   if (keyBytes === undefined) throw unsupportedCipher(cipherName);
   const iv = encryption.octetString().slice();
   const data = outer.octetString().slice();
+  prf?.noParameters();
+  for (const reader of [
+    ...[whole, outer, protection, parameters],
+    ...[derivation, settings, encryption],
+  ])
+    reader.end();
   if (iterations === 0) throw new BrowserSshKeyFileError("damaged");
   if (iterations > KEY_FILE_MAX_PBKDF2_ITERATIONS)
     throw new BrowserSshKeyFileError("too-many-rounds");

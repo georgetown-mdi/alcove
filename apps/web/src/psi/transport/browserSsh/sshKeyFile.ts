@@ -4,7 +4,10 @@
 
 import { untilAborted } from "@psi/untilAborted";
 
-import { bcryptPbkdfInWorker } from "@psi/workers/bcryptPbkdfWorkerClient";
+import {
+  BcryptWorkerFailedError,
+  bcryptPbkdfInWorker,
+} from "@psi/workers/bcryptPbkdfWorkerClient";
 
 import {
   AES_BLOCK_BYTES,
@@ -90,9 +93,10 @@ interface ParsedKey {
   pkcs8: Bytes;
   /** The public blob, where the private numbers were checked against it. */
   checkedBlob?: Bytes;
-  /** The public key the file states, to compare: an Ed25519 key or a point. */
-  statedKey?: Uint8Array;
-  /** The public blob an OpenSSH file states outside its private section. */
+  /** Each copy of the public key the file states, to compare: an Ed25519 key or
+   * a point. */
+  statedKeys?: ReadonlyArray<Uint8Array>;
+  /** The public key the file states apart from its private one, as a blob. */
   statedBlob?: Uint8Array;
 }
 
@@ -118,7 +122,7 @@ function pkcs8Of(
 
 function ed25519Key(
   seed: Uint8Array,
-  statedKey: Uint8Array | undefined,
+  statedKeys: ReadonlyArray<Uint8Array>,
   secrets: SecretBuffers,
 ): ParsedKey {
   if (seed.length !== ED25519_KEY_BYTES) throw damaged();
@@ -126,7 +130,7 @@ function ed25519Key(
   return {
     kind: "ed25519",
     pkcs8: pkcs8Of(ED25519, new Uint8Array(0), inner, secrets),
-    ...(statedKey !== undefined && { statedKey }),
+    statedKeys,
   };
 }
 
@@ -166,7 +170,7 @@ function ecdsaKey(
       sec1,
       secrets,
     ),
-    ...(point !== undefined && { statedKey: point }),
+    statedKeys: point === undefined ? [] : [point],
   };
 }
 
@@ -185,13 +189,19 @@ function toBytes(number: bigint): Uint8Array {
   return Buffer.from(hex.padStart(hex.length + (hex.length % 2), "0"), "hex");
 }
 
+function rsaPublicBlob(n: Uint8Array, e: Uint8Array): Bytes {
+  return sshPublicKeyBlob("rsa", sshMpint(e), sshMpint(n));
+}
+
 /**
  * An RSA key from its numbers. Not every WebCrypto checks them against one
  * another (OpenSSL's does not), so this does: the modulus is the primes'
- * product, and the public exponent the private one's inverse.
+ * product, the public exponent the private one's inverse, and the exponents for
+ * each prime, where the file states them, the private one's remainders.
  */
 function rsaKey(
-  numbers: Record<"n" | "e" | "d" | "p" | "q" | "qInverse", Uint8Array>,
+  numbers: Record<"n" | "e" | "d" | "p" | "q" | "qInverse", Uint8Array> &
+    Partial<Record<"dp" | "dq", Uint8Array>>,
   secrets: SecretBuffers,
 ): ParsedKey {
   const [n, e, d, p, q, qInverse] = [
@@ -211,6 +221,10 @@ function rsaKey(
     (q * qInverse) % p !== 1n
   )
     throw damaged();
+  const dp = secrets.hold(toBytes(d % (p - 1n)));
+  const dq = secrets.hold(toBytes(d % (q - 1n)));
+  if (!sameBytes(numbers.dp ?? dp, dp) || !sameBytes(numbers.dq ?? dq, dq))
+    throw damaged();
   const pkcs1 = secrets.hold(
     derElement(
       DER.sequence,
@@ -221,8 +235,8 @@ function rsaKey(
         numbers.d,
         numbers.p,
         numbers.q,
-        secrets.hold(toBytes(d % (p - 1n))),
-        secrets.hold(toBytes(d % (q - 1n))),
+        dp,
+        dq,
         numbers.qInverse,
       ].map((number) => secrets.hold(derUnsignedInteger(number))),
     ),
@@ -230,11 +244,7 @@ function rsaKey(
   return {
     kind: "rsa",
     pkcs8: pkcs8Of(RSA_ENCRYPTION, new Uint8Array([5, 0]), pkcs1, secrets),
-    checkedBlob: sshPublicKeyBlob(
-      "rsa",
-      sshMpint(numbers.e),
-      sshMpint(numbers.n),
-    ),
+    checkedBlob: rsaPublicBlob(numbers.n, numbers.e),
   };
 }
 
@@ -249,7 +259,11 @@ async function openOpenSshSection(
 ): Promise<Uint8Array> {
   const { passphrase, secrets, signal } = context;
   const section = fields.string();
-  if (cipherName === "none") return section;
+  const tag = fields.rest();
+  if (cipherName === "none") {
+    if (tag.length > 0) throw damaged();
+    return section;
+  }
   const cipher = OPENSSH_KEY_FILE_CIPHERS.get(cipherName);
   if (cipher === undefined)
     throw new BrowserSshKeyFileError("unsupported-cipher", cipherName);
@@ -261,7 +275,9 @@ async function openOpenSshSection(
     salt.length === 0 ||
     rounds === 0 ||
     section.length === 0 ||
-    section.length % AES_BLOCK_BYTES !== 0
+    section.length % AES_BLOCK_BYTES !== 0 ||
+    tag.length !== (cipher.mode === "AES-GCM" ? AES_BLOCK_BYTES : 0) ||
+    derivationOptions.rest().length > 0
   )
     throw damaged();
   if (rounds > KEY_FILE_MAX_BCRYPT_ROUNDS)
@@ -285,8 +301,7 @@ async function openOpenSshSection(
       cipher,
       secrets.hold(derived.slice(0, keyBytes)),
       derived.slice(keyBytes),
-      // A GCM tag follows the section's own field.
-      concatBytes(section, fields.rest()),
+      concatBytes(section, tag),
     ),
   );
 }
@@ -323,10 +338,17 @@ async function parseOpenSsh(
       ? damaged()
       : new BrowserSshKeyFileError("passphrase-wrong");
   if (section.name() !== sshName) throw damaged();
-  return {
-    ...parseOpenSshNumbers(kind, section, context.secrets),
-    statedBlob: publicBlob,
-  };
+  const parsed = parseOpenSshNumbers(kind, section, context.secrets);
+  // The key's comment, then padding of the bytes 1, 2, 3 and on.
+  section.string();
+  if (section.rest().some((byte, i) => byte !== ((i + 1) & 0xff)))
+    throw damaged();
+  return { ...parsed, statedBlob: publicBlob };
+}
+
+/** The curve's name in SSH (RFC 5656). */
+function curveName(kind: KeyFileKind): string {
+  return KEY_FILE_KINDS[kind].sshName.slice("ecdsa-sha2-".length);
 }
 
 function parseOpenSshNumbers(
@@ -338,7 +360,11 @@ function parseOpenSshNumbers(
     const publicKey = section.string();
     const pair = section.string();
     if (pair.length !== 2 * ED25519_KEY_BYTES) throw damaged();
-    return ed25519Key(pair.subarray(0, ED25519_KEY_BYTES), publicKey, secrets);
+    return ed25519Key(
+      pair.subarray(0, ED25519_KEY_BYTES),
+      [publicKey, pair.subarray(ED25519_KEY_BYTES)],
+      secrets,
+    );
   }
   if (kind === "rsa") {
     const [n, e, d, qInverse, p, q] = Array.from({ length: 6 }, () =>
@@ -346,22 +372,28 @@ function parseOpenSshNumbers(
     );
     return rsaKey({ n, e, d, p, q, qInverse }, secrets);
   }
-  section.name();
+  if (section.name() !== curveName(kind)) throw damaged();
   const point = section.string();
   return ecdsaKey(kind, section.string(), point, secrets);
 }
 
-/** Read a PKCS#1 `RSAPrivateKey` (RFC 8017). */
-function parsePkcs1(file: Uint8Array, secrets: SecretBuffers): ParsedKey {
-  const sequence = new DerReader(file).sequence();
-  sequence.unsignedInteger();
-  const [n, e, d, p, q, , , qInverse] = Array.from({ length: 8 }, () =>
-    sequence.unsignedInteger(),
-  );
-  return rsaKey({ n, e, d, p, q, qInverse }, secrets);
+/** The elements of the one sequence that `bytes` are. */
+function wholeSequence(bytes: Uint8Array): DerReader {
+  return new DerReader(new DerReader(bytes).takeLast(DER.sequence));
 }
 
-/** The kind of the curve a DER element names next. */
+/** Read a PKCS#1 `RSAPrivateKey` (RFC 8017). */
+function parsePkcs1(file: Uint8Array, secrets: SecretBuffers): ParsedKey {
+  const sequence = wholeSequence(file);
+  sequence.unsignedInteger();
+  const [n, e, d, p, q, dp, dq, qInverse] = Array.from({ length: 8 }, () =>
+    sequence.unsignedInteger(),
+  );
+  sequence.end();
+  return rsaKey({ n, e, d, p, q, dp, dq, qInverse }, secrets);
+}
+
+/** The kind of the curve that a DER element, the last, names. */
 function readCurve(parameters: DerReader): KeyFileKind {
   if (!parameters.nextIs(DER.objectIdentifier))
     throw new BrowserSshKeyFileError(
@@ -371,6 +403,7 @@ function readCurve(parameters: DerReader): KeyFileKind {
   const oid = parameters.objectIdentifier();
   const kind = keyFileKindWhere(({ curve }) => curve?.oid === oid);
   if (kind === undefined) throw unsupportedKind(oid);
+  parameters.end();
   return kind;
 }
 
@@ -381,9 +414,7 @@ function parseSec1(
   kindOutside: KeyFileKind | undefined,
   secrets: SecretBuffers,
 ): ParsedKey {
-  const outer = new DerReader(file);
-  const sequence = outer.sequence();
-  outer.end();
+  const sequence = wholeSequence(file);
   sequence.unsignedInteger();
   const privateNumber = sequence.octetString();
   const kindInside = sequence.nextIs(CONTEXT_0)
@@ -392,7 +423,9 @@ function parseSec1(
   const kind = kindOutside ?? kindInside;
   if (kind === undefined || (kindInside ?? kind) !== kind) throw damaged();
   const point = sequence.nextIs(CONTEXT_1)
-    ? new DerReader(sequence.take(CONTEXT_1)).take(DER.bitString).subarray(1)
+    ? new DerReader(sequence.take(CONTEXT_1))
+        .takeLast(DER.bitString)
+        .subarray(1)
     : undefined;
   sequence.end();
   return ecdsaKey(kind, privateNumber, point, secrets);
@@ -400,28 +433,35 @@ function parseSec1(
 
 /** Read a PKCS#8 `OneAsymmetricKey` (RFC 5958). */
 function parsePkcs8(file: Uint8Array, secrets: SecretBuffers): ParsedKey {
-  const outer = new DerReader(file);
-  const sequence = outer.sequence();
-  outer.end();
+  const sequence = wholeSequence(file);
   sequence.unsignedInteger();
   const algorithm = sequence.sequence();
   const oid = algorithm.objectIdentifier();
   if (![RSA_ENCRYPTION, EC_PUBLIC_KEY, ED25519].includes(oid))
     throw unsupportedKind(oid);
   const curveKind = oid === EC_PUBLIC_KEY ? readCurve(algorithm) : undefined;
+  if (curveKind === undefined) algorithm.noParameters();
   const key = sequence.octetString();
   if (sequence.nextIs(CONTEXT_0)) sequence.take(CONTEXT_0);
   const publicKey = sequence.nextIs(PKCS8_PUBLIC_KEY)
     ? sequence.take(PKCS8_PUBLIC_KEY).subarray(1)
     : undefined;
   sequence.end();
-  if (oid === RSA_ENCRYPTION) return parsePkcs1(key, secrets);
-  if (oid === ED25519)
-    return ed25519Key(new DerReader(key).octetString(), publicKey, secrets);
-  return {
-    ...(publicKey !== undefined && { statedKey: publicKey }),
-    ...parseSec1(key, curveKind, secrets),
-  };
+  const stated = publicKey === undefined ? [] : [publicKey];
+  if (oid === ED25519) {
+    const seed = new DerReader(key).takeLast(DER.octetString);
+    return ed25519Key(seed, stated, secrets);
+  }
+  if (oid === EC_PUBLIC_KEY) {
+    const parsed = parseSec1(key, curveKind, secrets);
+    return { ...parsed, statedKeys: [...(parsed.statedKeys ?? []), ...stated] };
+  }
+  const parsed = parsePkcs1(key, secrets);
+  if (publicKey === undefined) return parsed;
+  const numbers = wholeSequence(publicKey);
+  const [n, e] = [numbers.unsignedInteger(), numbers.unsignedInteger()];
+  numbers.end();
+  return { ...parsed, statedBlob: rsaPublicBlob(n, e) };
 }
 
 function unsupportedKind(oid: string): BrowserSshKeyFileError {
@@ -520,14 +560,14 @@ async function importPrivateKey(
  * extractable import, dropped here.
  */
 async function derivePublicBlob(parsed: ParsedKey): Promise<Bytes> {
-  const { kind, statedKey } = parsed;
+  const { kind, statedKeys = [] } = parsed;
   const jwk = await crypto.subtle.exportKey(
     "jwk",
     await importPrivateKey(parsed, true),
   );
   const x = Buffer.from(jwk.x ?? "", "base64");
   if (kind === "ed25519") {
-    if (statedKey !== undefined && !sameBytes(statedKey, x)) throw damaged();
+    if (!statedKeys.every((key) => sameBytes(key, x))) throw damaged();
     return sshPublicKeyBlob(kind, sshString(x));
   }
   const y = Buffer.from(jwk.y ?? "", "base64");
@@ -537,15 +577,14 @@ async function derivePublicBlob(parsed: ParsedKey): Promise<Bytes> {
     x,
   );
   if (
-    statedKey !== undefined &&
-    !sameBytes(statedKey, point) &&
-    !sameBytes(statedKey, compressed)
+    !statedKeys.every(
+      (key) => sameBytes(key, point) || sameBytes(key, compressed),
+    )
   )
     throw damaged();
-  const curveName = KEY_FILE_KINDS[kind].sshName.slice("ecdsa-sha2-".length);
   return sshPublicKeyBlob(
     kind,
-    sshString(new TextEncoder().encode(curveName)),
+    sshString(new TextEncoder().encode(curveName(kind))),
     sshString(point),
   );
 }
@@ -558,6 +597,7 @@ async function derivePublicBlob(parsed: ParsedKey): Promise<Bytes> {
  *
  * @throws {BrowserSshKeyFileError} where the file is refused, before anything
  *   is sent.
+ * @throws {BcryptWorkerFailedError} where the page cannot run its worker.
  */
 export async function readSshKeyFile(
   keyFile: Blob,
@@ -591,6 +631,13 @@ export async function readSshKeyFile(
         await importPrivateKey(parsed, false),
         blob,
       );
+    } catch (error) {
+      signal?.throwIfAborted();
+      // What WebCrypto or a parser throws states no next step.
+      throw error instanceof BrowserSshKeyFileError ||
+        error instanceof BcryptWorkerFailedError
+        ? error
+        : damaged();
     } finally {
       secrets.clear();
     }

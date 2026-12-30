@@ -20,22 +20,25 @@ import {
   KeyFileKeyPair,
   KeyFileSigningAlgorithm,
 } from "@psi/transport/browserSsh/keyFileKeyPair";
+import { BcryptWorkerFailedError } from "@psi/workers/bcryptPbkdfWorkerClient";
 import { BrowserSshKeyFileError } from "@psi/transport/browserSsh/browserSshErrors";
 import { KEY_FILE_MAX_PBKDF2_ITERATIONS } from "@psi/transport/browserSsh/keyFileCiphers";
 import { bcryptPbkdf } from "@psi/transport/browserSsh/bcryptPbkdf";
 import { createBrowserSshConfiguration } from "@psi/transport/browserSsh/sshSessionConfiguration";
 
 import {
-  makeSshKeyFile,
-  sshKeyFileToolsAvailable,
-} from "../../../devServer/sshKeyFiles";
-import {
+  KEY_FILE_KIND_NAMES,
+  READABLE_KEY_FILES,
   pemBytes,
   pemOf,
   refusedKeyFiles,
   withBcryptRounds,
   withPemBytes,
 } from "../../../sshKeyFileCases";
+import {
+  makeSshKeyFile,
+  sshKeyFileToolsAvailable,
+} from "../../../devServer/sshKeyFiles";
 import { KEY_FILE_PASSPHRASE } from "../../../sshKeyFilePassphrase";
 
 import type {
@@ -47,14 +50,6 @@ import type { ReadSshKeyFileOptions } from "@psi/transport/browserSsh/sshKeyFile
 // Without the tools these skip, and the run's prerequisite gate
 // (test/requireTestPrerequisites.ts) names them, failing the run in CI.
 const toolTest = test.skipIf(!sshKeyFileToolsAvailable());
-
-const KINDS = [
-  "ed25519",
-  "rsa",
-  "ecdsa-p256",
-  "ecdsa-p384",
-  "ecdsa-p521",
-] as const;
 
 /** Derive in this process, taking the passphrase's buffer as the worker does. */
 const deriveBcryptKey: NonNullable<ReadSshKeyFileOptions["deriveBcryptKey"]> = (
@@ -93,57 +88,8 @@ async function refusalOf(
 afterEach(() => vi.restoreAllMocks());
 
 const pkcs8 = ["pkcs8", "-topk8"];
-const files: Array<[string, SshKeyFileSpec]> = [
-  ...KINDS.flatMap((kind): Array<[string, SshKeyFileSpec]> => {
-    const pem = kind === "rsa" ? ["rsa", "-traditional"] : ["ec"];
-    return [
-      [`${kind}, OpenSSH`, { kind }],
-      [`${kind}, OpenSSH, encrypted`, { kind, encrypted: true }],
-      [`${kind}, PKCS#8`, { kind, openssl: [...pkcs8, "-nocrypt"] }],
-      [`${kind}, PKCS#8, encrypted`, { kind, encrypted: true, openssl: pkcs8 }],
-      // OpenSSL has no other PEM form for an Ed25519 key.
-      ...(kind === "ed25519"
-        ? []
-        : ([
-            [`${kind}, PEM`, { kind, openssl: pem }],
-            [
-              `${kind}, PEM, encrypted`,
-              { kind, encrypted: true, openssl: [...pem, "-aes256"] },
-            ],
-          ] as Array<[string, SshKeyFileSpec]>)),
-    ];
-  }),
-  ...[
-    ...["aes128-ctr", "aes192-ctr", "aes128-cbc", "aes192-cbc", "aes256-cbc"],
-    ...["aes128-gcm@openssh.com", "aes256-gcm@openssh.com"],
-  ].map((cipher): [string, SshKeyFileSpec] => [
-    `OpenSSH under ${cipher}`,
-    { kind: "ed25519", encrypted: true, keygen: ["-Z", cipher, "-a", "1"] },
-  ]),
-  ...["hmacWithSHA1", "hmacWithSHA384", "hmacWithSHA512"].map(
-    (prf): [string, SshKeyFileSpec] => [
-      `PKCS#8 under ${prf}`,
-      { kind: "ed25519", encrypted: true, openssl: [...pkcs8, "-v2prf", prf] },
-    ],
-  ),
-  ...["aes128", "aes192"].flatMap((cipher): Array<[string, SshKeyFileSpec]> => [
-    [
-      `PKCS#8 under ${cipher}`,
-      { kind: "ed25519", encrypted: true, openssl: [...pkcs8, "-v2", cipher] },
-    ],
-    [
-      `PEM under ${cipher}`,
-      { kind: "ecdsa-p256", encrypted: true, openssl: ["ec", `-${cipher}`] },
-    ],
-  ]),
-  ["a point left out", { kind: "ecdsa-p256", openssl: ["ec", "-no_public"] }],
-  [
-    "a compressed point",
-    { kind: "ecdsa-p256", openssl: ["ec", "-conv_form", "compressed"] },
-  ],
-];
 
-toolTest.for(files)("reads %s", async ([, spec]) => {
+toolTest.for(READABLE_KEY_FILES)("reads %s", async ([, spec]) => {
   const file = makeSshKeyFile(spec);
   const key = await read(file.text, spec.encrypted ? KEY_FILE_PASSPHRASE : "");
   expect(key.kind).toBe(spec.kind);
@@ -291,6 +237,9 @@ describe("refusals", () => {
     ],
     ["DES-EDE3-CBC", { encrypted: true, openssl: ["ec", "-des3"] }],
     ["3des-cbc", { encrypted: true, keygen: ["-Z", "3des-cbc"] }],
+    ["aes192-ctr", { encrypted: true, keygen: ["-Z", "aes192-ctr"] }],
+    ["AES-192", { encrypted: true, openssl: [...pkcs8, "-v2", "aes192"] }],
+    ["AES-192-CBC", { encrypted: true, openssl: ["ec", "-aes192"] }],
   ] as Array<[string, Omit<SshKeyFileSpec, "kind">]>)(
     "names %s, and says ssh-keygen -p writes the file again",
     async ([name, spec]) => {
@@ -356,6 +305,89 @@ describe("refusals", () => {
       );
     },
   );
+
+  toolTest.for([
+    ["none", {}],
+    ...["aes256-cbc", "aes256-ctr", "aes256-gcm@openssh.com"].map((cipher) => [
+      cipher,
+      { encrypted: true, keygen: ["-Z", cipher, "-a", "1"] },
+    ]),
+  ] as Array<[string, Omit<SshKeyFileSpec, "kind">]>)(
+    "refuses bytes after an OpenSSH section under %s",
+    async ([, spec]) => {
+      const { text } = makeSshKeyFile({ kind: "ed25519", ...spec });
+      for (const count of [1, 16]) {
+        const longer = withPemBytes(
+          text,
+          new Uint8Array([...pemBytes(text), ...new Uint8Array(count)]),
+        );
+        expect(
+          (await refusalOf(read(longer, KEY_FILE_PASSPHRASE))).refusal,
+        ).toBe("damaged");
+      }
+    },
+  );
+
+  toolTest.for(
+    READABLE_KEY_FILES.filter(([, { kind, encrypted }]) =>
+      ["ed25519", "ecdsa-p256", "rsa"].includes(kind) ? encrypted : false,
+    ),
+  )(
+    "%s: a refusal by WebCrypto at any call is a typed one",
+    async ([, spec]) => {
+      const { text } = makeSshKeyFile(spec);
+      // Derived ahead, since the worker's calls are not the reader's.
+      let derived: Uint8Array<ArrayBuffer> | undefined;
+      const reading = () =>
+        readSshKeyFile(new Blob([text]), {
+          passphrase: KEY_FILE_PASSPHRASE,
+          deriveBcryptKey: async (request) => {
+            derived ??= await bcryptPbkdf(request);
+            return derived.slice();
+          },
+        });
+      await reading();
+      let calls = 0;
+      let refusedCall = 0;
+      const methods = [
+        ...(["importKey", "exportKey", "encrypt"] as const),
+        ...(["decrypt", "deriveBits"] as const),
+      ];
+      const subtle = crypto.subtle as unknown as Record<
+        string,
+        (...args: Array<unknown>) => Promise<unknown>
+      >;
+      for (const method of methods) {
+        const original = subtle[method].bind(subtle);
+        vi.spyOn(subtle, method).mockImplementation((...args) => {
+          calls += 1;
+          return calls === refusedCall
+            ? Promise.reject(new DOMException("refused", "OperationError"))
+            : original(...args);
+        });
+      }
+      await reading();
+      const total = calls;
+      expect(total).toBeGreaterThan(2);
+      for (refusedCall = 1; refusedCall <= total; refusedCall += 1) {
+        calls = 0;
+        const error = await refusalOf(reading());
+        expect(error.message).not.toContain("refused");
+      }
+    },
+  );
+
+  toolTest("a worker that did not run is not a fault of the file", async () => {
+    const { text } = (await refusedKeyFiles(makeSshKeyFile))[
+      "passphrase-wrong"
+    ];
+    await expect(
+      readSshKeyFile(new Blob([text]), {
+        passphrase: KEY_FILE_PASSPHRASE,
+        deriveBcryptKey: () => Promise.reject(new BcryptWorkerFailedError()),
+      }),
+    ).rejects.toBeInstanceOf(BcryptWorkerFailedError);
+  });
 
   test("an aborted read rejects with the signal's reason", async () => {
     const reason = new Error("stopped");
@@ -483,68 +515,64 @@ test.each([
 });
 
 describe("the file's own public key", () => {
-  toolTest(
-    "refuses an RSA key whose numbers disagree, and recomputes its exponents",
-    async () => {
-      const file = makeSshKeyFile({
-        kind: "rsa",
-        openssl: ["rsa", "-traditional"],
+  toolTest("refuses an RSA key whose numbers disagree", async () => {
+    const file = makeSshKeyFile({
+      kind: "rsa",
+      openssl: ["rsa", "-traditional"],
+    });
+    const names = ["n", "e", "d", "p", "q", "dp", "dq", "qInverse"];
+    const toBigInt = (number: Uint8Array) =>
+      BigInt(`0x${Buffer.from(number).toString("hex")}`);
+    /** The file with `d` raised by one less than a prime, which leaves it right
+     * for that prime alone. */
+    const withPrivateExponentFor = (prime: "p" | "q") => {
+      const sequence = new DerReader(pemBytes(file.text)).sequence();
+      sequence.unsignedInteger();
+      const numbers = names.map(() => sequence.unsignedInteger());
+      const d =
+        toBigInt(numbers[2]) + toBigInt(numbers[names.indexOf(prime)]) - 1n;
+      const hex = d.toString(16);
+      numbers[2] = Buffer.from(
+        hex.padStart(hex.length + (hex.length % 2), "0"),
+        "hex",
+      );
+      return withPemBytes(
+        file.text,
+        derElement(
+          DER.sequence,
+          ...[new Uint8Array(0), ...numbers].map(derUnsignedInteger),
+        ),
+      );
+    };
+    for (const prime of ["p", "q"] as const)
+      expect(
+        (await refusalOf(read(withPrivateExponentFor(prime)))).refusal,
+      ).toBe("damaged");
+    const withChanged = (changed: string) => {
+      const sequence = new DerReader(pemBytes(file.text)).sequence();
+      sequence.unsignedInteger();
+      const numbers = names.map((name) => {
+        const number = sequence.unsignedInteger().slice();
+        if (name === changed) number[number.length - 1] ^= 2;
+        return derUnsignedInteger(number);
       });
-      const names = ["n", "e", "d", "p", "q", "dp", "dq", "qInverse"];
-      const toBigInt = (number: Uint8Array) =>
-        BigInt(`0x${Buffer.from(number).toString("hex")}`);
-      /** The file with `d` raised by one less than a prime, which leaves it right
-       * for that prime alone. */
-      const withPrivateExponentFor = (prime: "p" | "q") => {
-        const sequence = new DerReader(pemBytes(file.text)).sequence();
-        sequence.unsignedInteger();
-        const numbers = names.map(() => sequence.unsignedInteger());
-        const d =
-          toBigInt(numbers[2]) + toBigInt(numbers[names.indexOf(prime)]) - 1n;
-        const hex = d.toString(16);
-        numbers[2] = Buffer.from(
-          hex.padStart(hex.length + (hex.length % 2), "0"),
-          "hex",
-        );
-        return withPemBytes(
-          file.text,
-          derElement(
-            DER.sequence,
-            ...[new Uint8Array(0), ...numbers].map(derUnsignedInteger),
-          ),
-        );
-      };
-      for (const prime of ["p", "q"] as const)
-        expect(
-          (await refusalOf(read(withPrivateExponentFor(prime)))).refusal,
-        ).toBe("damaged");
-      const withChanged = (changed: string) => {
-        const sequence = new DerReader(pemBytes(file.text)).sequence();
-        sequence.unsignedInteger();
-        const numbers = names.map((name) => {
-          const number = sequence.unsignedInteger().slice();
-          if (name === changed) number[number.length - 1] ^= 2;
-          return derUnsignedInteger(number);
-        });
-        return withPemBytes(
-          file.text,
-          derElement(
-            DER.sequence,
-            derUnsignedInteger(new Uint8Array(0)),
-            ...numbers,
-          ),
-        );
-      };
-      for (const name of ["n", "e", "d", "p", "q", "qInverse"])
-        expect((await refusalOf(read(withChanged(name)))).refusal, name).toBe(
-          "damaged",
-        );
-      for (const name of ["none", "dp", "dq"])
-        expect(base64((await read(withChanged(name))).publicKeyBlob)).toBe(
-          blobOf(file),
-        );
-    },
-  );
+      return withPemBytes(
+        file.text,
+        derElement(
+          DER.sequence,
+          derUnsignedInteger(new Uint8Array(0)),
+          ...numbers,
+        ),
+      );
+    };
+    for (const name of names)
+      expect((await refusalOf(read(withChanged(name)))).refusal, name).toBe(
+        "damaged",
+      );
+    expect(base64((await read(withChanged("none"))).publicKeyBlob)).toBe(
+      blobOf(file),
+    );
+  });
 
   toolTest(
     "refuses an Ed25519 PKCS#8 file that states another key's public half",
@@ -636,6 +664,116 @@ describe("the file's own public key", () => {
       );
     },
   );
+});
+
+describe("each copy of the public key, and anything left over", () => {
+  const refusal = async (text: string) => (await refusalOf(read(text))).refusal;
+  const extra = derElement(DER.octetString, new Uint8Array(1));
+  /** The contents of the sequence that `bytes` are, with `more` at its end. */
+  const extended = (bytes: Uint8Array, more: Uint8Array) =>
+    derElement(DER.sequence, new DerReader(bytes).take(DER.sequence), more);
+
+  toolTest("compares the copy in an OpenSSH Ed25519 pair", async () => {
+    const file = makeSshKeyFile({ kind: "ed25519" });
+    const bytes = pemBytes(file.text);
+    const publicKey = Buffer.from(blobOf(file), "base64").subarray(-32);
+    // The last of the file's three copies is the pair's.
+    const at = Buffer.from(bytes).lastIndexOf(publicKey);
+    bytes[at] ^= 1;
+    expect(await refusal(withPemBytes(file.text, bytes))).toBe("damaged");
+  });
+
+  toolTest("compares an outer point that differs from the inner", async () => {
+    const [mine, other] = [0, 1].map(() =>
+      makeSshKeyFile({
+        kind: "ecdsa-p256",
+        openssl: [...pkcs8, "-nocrypt"],
+      }),
+    );
+    const stating = (file: SshKeyFile) =>
+      withPemBytes(
+        mine.text,
+        extended(
+          pemBytes(mine.text),
+          derElement(
+            0x81,
+            new Uint8Array(1),
+            Buffer.from(blobOf(file), "base64").subarray(-65),
+          ),
+        ),
+      );
+    expect(base64((await read(stating(mine))).publicKeyBlob)).toBe(
+      blobOf(mine),
+    );
+    expect(await refusal(stating(other))).toBe("damaged");
+  });
+
+  toolTest("compares an RSA key stated outside the PKCS#1 key", async () => {
+    const file = makeSshKeyFile({
+      kind: "rsa",
+      openssl: [...pkcs8, "-nocrypt"],
+    });
+    const blob = new SshDataReader(Buffer.from(blobOf(file), "base64"));
+    blob.readBinary();
+    const [e, n] = [blob.readBinary(), blob.readBinary()];
+    const stating = (exponent: Uint8Array) =>
+      withPemBytes(
+        file.text,
+        extended(
+          pemBytes(file.text),
+          derElement(
+            0x81,
+            new Uint8Array(1),
+            derElement(
+              DER.sequence,
+              derUnsignedInteger(n),
+              derUnsignedInteger(exponent),
+            ),
+          ),
+        ),
+      );
+    expect(base64((await read(stating(e))).publicKeyBlob)).toBe(blobOf(file));
+    expect(await refusal(stating(new Uint8Array([3])))).toBe("damaged");
+  });
+
+  toolTest.for([
+    ["PKCS#1", { kind: "rsa", openssl: ["rsa", "-traditional"] }],
+    ["SEC1", { kind: "ecdsa-p256", openssl: ["ec"] }],
+    ["PKCS#8", { kind: "ed25519", openssl: ["pkey"] }],
+    ["encrypted PKCS#8", { kind: "ed25519", encrypted: true, openssl: pkcs8 }],
+  ] as Array<[string, SshKeyFileSpec]>)(
+    "refuses what is left over in or after a %s sequence",
+    async ([, spec]) => {
+      const { text } = makeSshKeyFile(spec);
+      const bytes = pemBytes(text);
+      const longer = [
+        new Uint8Array([...bytes, ...extra]),
+        extended(bytes, extra),
+      ];
+      for (const file of longer)
+        expect(
+          (await refusalOf(read(withPemBytes(text, file), KEY_FILE_PASSPHRASE)))
+            .refusal,
+        ).toBe("damaged");
+    },
+  );
+
+  toolTest("refuses padding that is not OpenSSH's", async () => {
+    const { text } = makeSshKeyFile({ kind: "ed25519" });
+    const bytes = pemBytes(text);
+    // An empty comment leaves this key's section padded by 1, 2, 3, 4, 5.
+    expect([...bytes.subarray(-3)]).toEqual([3, 4, 5]);
+    bytes[bytes.length - 1] = 9;
+    expect(await refusal(withPemBytes(text, bytes))).toBe("damaged");
+  });
+
+  toolTest("refuses another curve's name in an OpenSSH section", async () => {
+    const { text } = makeSshKeyFile({ kind: "ecdsa-p256" });
+    const bytes = pemBytes(text);
+    const at = Buffer.from(bytes).lastIndexOf("nistp256");
+    bytes[at + 7] = "7".charCodeAt(0);
+    expect(await refusal(withPemBytes(text, bytes))).toBe("damaged");
+  });
 });
 
 describe("clearing", () => {
@@ -754,7 +892,7 @@ describe("clearing", () => {
 
 describe("damaged files", () => {
   const damagedFiles: Array<[string, SshKeyFileSpec, number]> = [
-    ...KINDS.map((kind): [string, SshKeyFileSpec, number] => [
+    ...KEY_FILE_KIND_NAMES.map((kind): [string, SshKeyFileSpec, number] => [
       `${kind}, OpenSSH`,
       { kind },
       400,

@@ -1,5 +1,16 @@
 import type { BcryptPbkdfRequest } from "../transport/browserSsh/bcryptPbkdf";
 
+/** The worker did not run, which says nothing about the key file. */
+export class BcryptWorkerFailedError extends Error {
+  override readonly name = "BcryptWorkerFailedError";
+  constructor() {
+    super(
+      "This page could not run a part it needs to open the key file. " +
+        "Reload the page and choose the file again.",
+    );
+  }
+}
+
 /**
  * Derive a key file's cipher key in a worker of its own, so the page stays
  * responsive. The passphrase's buffer is transferred to the worker, which
@@ -23,15 +34,7 @@ export function bcryptPbkdfInWorker(
     };
     const onAbort = () => settle(() => reject(signal?.reason as Error));
     signal?.addEventListener("abort", onAbort);
-    const fail = () =>
-      settle(() =>
-        reject(
-          new Error(
-            "This page could not run a part it needs to open the key file. " +
-              "Reload the page and choose the file again.",
-          ),
-        ),
-      );
+    const fail = () => settle(() => reject(new BcryptWorkerFailedError()));
     worker.onmessage = (
       event: MessageEvent<Uint8Array<ArrayBuffer> | null>,
     ) => {

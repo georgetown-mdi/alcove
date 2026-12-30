@@ -4,8 +4,9 @@ import type { SshKeyFile, SshKeyFileSpec } from "./devServer/sshKeyFiles";
 import type { BrowserSshKeyFileRefusal } from "@psi/transport/browserSsh/browserSshErrors";
 
 /**
- * Private key files as the reader refuses them, one for each refusal, and the
- * edits that make them, shared by the unit and the browser suite.
+ * Private key files as the reader takes them and as it refuses them, one for
+ * each refusal, and the edits that make them, shared by the unit and the browser
+ * suite.
  */
 
 const PEM_BLOCK = /(-----BEGIN [^-]+-----)([^-]+)(-----END [^-]+-----)/;
@@ -40,6 +41,67 @@ export function withBcryptRounds(text: string, rounds: number): string {
   view.setUint32(at, rounds);
   return withPemBytes(text, bytes);
 }
+
+export const KEY_FILE_KIND_NAMES = [
+  "ed25519",
+  "rsa",
+  "ecdsa-p256",
+  "ecdsa-p384",
+  "ecdsa-p521",
+] as const;
+
+const pkcs8 = ["pkcs8", "-topk8"];
+/** A file of each kind and format the reader takes, and of each cipher and
+ * derivation. */
+export const READABLE_KEY_FILES: Array<[string, SshKeyFileSpec]> = [
+  ...KEY_FILE_KIND_NAMES.flatMap((kind): Array<[string, SshKeyFileSpec]> => {
+    const pem = kind === "rsa" ? ["rsa", "-traditional"] : ["ec"];
+    return [
+      [`${kind}, OpenSSH`, { kind }],
+      [`${kind}, OpenSSH, encrypted`, { kind, encrypted: true }],
+      [`${kind}, PKCS#8`, { kind, openssl: [...pkcs8, "-nocrypt"] }],
+      [`${kind}, PKCS#8, encrypted`, { kind, encrypted: true, openssl: pkcs8 }],
+      // OpenSSL has no other PEM form for an Ed25519 key.
+      ...(kind === "ed25519"
+        ? []
+        : ([
+            [`${kind}, PEM`, { kind, openssl: pem }],
+            [
+              `${kind}, PEM, encrypted`,
+              { kind, encrypted: true, openssl: [...pem, "-aes256"] },
+            ],
+          ] as Array<[string, SshKeyFileSpec]>)),
+    ];
+  }),
+  ...[
+    ...["aes128-ctr", "aes128-cbc", "aes256-cbc"],
+    ...["aes128-gcm@openssh.com", "aes256-gcm@openssh.com"],
+  ].map((cipher): [string, SshKeyFileSpec] => [
+    `OpenSSH under ${cipher}`,
+    { kind: "ed25519", encrypted: true, keygen: ["-Z", cipher, "-a", "1"] },
+  ]),
+  ...["hmacWithSHA1", "hmacWithSHA384", "hmacWithSHA512"].map(
+    (prf): [string, SshKeyFileSpec] => [
+      `PKCS#8 under ${prf}`,
+      { kind: "ed25519", encrypted: true, openssl: [...pkcs8, "-v2prf", prf] },
+    ],
+  ),
+  ...["aes128"].flatMap((cipher): Array<[string, SshKeyFileSpec]> => [
+    [
+      `PKCS#8 under ${cipher}`,
+      { kind: "ed25519", encrypted: true, openssl: [...pkcs8, "-v2", cipher] },
+    ],
+    [
+      `PEM under ${cipher}`,
+      { kind: "ecdsa-p256", encrypted: true, openssl: ["ec", `-${cipher}`] },
+    ],
+  ]),
+  ["a point left out", { kind: "ecdsa-p256", openssl: ["ec", "-no_public"] }],
+  [
+    "a compressed point",
+    { kind: "ecdsa-p256", openssl: ["ec", "-conv_form", "compressed"] },
+  ],
+];
 
 /** One file the reader refuses. */
 export interface RefusedKeyFile {

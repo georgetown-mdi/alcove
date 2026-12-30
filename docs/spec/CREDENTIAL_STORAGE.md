@@ -1226,7 +1226,8 @@ signs in with. No page offers it yet.
 - **Protected files.** An OpenSSH file under `bcrypt` with AES-CTR, AES-CBC or
   AES-GCM; a PKCS#8 file under PBES2 with PBKDF2 (HMAC with SHA-1, SHA-256,
   SHA-384 or SHA-512) and AES-CBC; and an older PEM file under AES-CBC, whose
-  key is derived with MD5. Each AES takes a 128, 192 or 256-bit key.
+  key is derived with MD5. Each AES takes a 128 or 256-bit key: a 192-bit one is
+  refused as a cipher the browser cannot use, since Chromium's WebCrypto has none.
 - **Bounds, checked before the work they bound.** The file is at most 64 KiB,
   checked before it is read. A derivation runs at most 1,024 bcrypt rounds,
   about 10 seconds, or 10,000,000 PBKDF2 iterations, about 2 seconds (Chromium
@@ -1236,17 +1237,22 @@ signs in with. No page offers it yet.
   cause and whose message states the next step: a file too large, not a key
   file, a public key file, a PuTTY file, a kind of key or a cipher the browser
   cannot use (3DES, ChaCha20-Poly1305 and scrypt among them), too many rounds, a
-  passphrase missing or wrong, or a damaged file. The file is read whole before
+  passphrase missing or wrong, or a damaged file. Any other error of WebCrypto's
+  or of a parser is reported as a damaged file. A worker that does not run says
+  nothing about the file and is a `BcryptWorkerFailedError`, whose message says to
+  reload the page. The file is read whole before
   a session takes its key, so a refused file sends nothing. The message has
   nothing of the file but the name of the algorithm it states, and nothing of
   the passphrase.
 - **The public key is compared.** The public half is derived from the private
-  one and compared with every public key the file states; an RSA key's numbers
-  are checked against one another. A file that disagrees with itself is
-  damaged, as is one with an element left over. Stated limit: a file that
-  states no public key, as an ECDSA file may, has nothing to compare. AES-CBC
-  and AES-CTR do not detect a change, so damage to such a file can give another
-  key, which the server refuses.
+  one and compared with every copy of the public key the file states; an RSA key's
+  numbers are checked against one another. A file that disagrees with itself is
+  damaged, as is one whose key block has bytes or elements left over. A PKCS#8
+  file's attributes are allowed and not read, and neither is text outside the
+  first private key block. Stated limit: an ECDSA or Ed25519 file outside
+  OpenSSH's format may state no public key, which leaves nothing to compare.
+  AES-CBC does not detect a change, so damage to such a file, encrypted or not,
+  can give another key, which the server refuses unless it lists that key.
 - **The key it gives.** The session's `CryptoKey` is not extractable, and
   WebCrypto refuses to export it. It lives in the page's memory only.
 - **bcrypt runs in a worker**
@@ -1256,12 +1262,14 @@ signs in with. No page offers it yet.
   accepted, on each connection a run opens, as the generated client key does
   ([SFTP_CONNECTION.md](SFTP_CONNECTION.md#sftp-host-key-verification)).
 - **Written nowhere.** The file, its text, the passphrase and the derived bytes
-  go to no storage, log, error or URL.
+  go to no storage, log, error or URL, but for the algorithm's name in a refusal.
 - **What cannot be cleared from memory.** The byte buffers a read makes for the
   file, the passphrase and the numbers are overwritten with zeros when it ends,
-  accepted, refused or aborted. These are left to the browser's garbage
-  collector, which overwrites nothing on demand: the file's text and the
-  passphrase, which are strings; an RSA key's numbers, which the check holds as
+  accepted or refused. An abort rejects at once, and the buffers are overwritten
+  when the WebCrypto call under way returns. These are left to the browser's garbage
+  collector, which overwrites nothing on demand: the chosen file as the
+  browser holds it; the file's text, its decoded form and the passphrase, which
+  are strings; WebCrypto's own copies; an RSA key's numbers, which the check holds as
   `BigInt`s and hexadecimal strings; the worker's memory, which goes with the
   worker; and, for Ed25519 and ECDSA, the private number in the JSON Web Key
   the public half is read from. That export takes a second import of the key
@@ -1270,12 +1278,15 @@ signs in with. No page offers it yet.
 
 **Held by**: `apps/web/test/unit/psi/browserSsh/sshKeyFile.test.ts` (each kind
 and format, each refusal, each bound at its value and one past it, a few hundred
-seeded damages a kind, signatures checked by `node:crypto`, and no buffer the
+seeded damages a kind, each copy of the public key changed, bytes and elements
+left over in each format, a refusal by WebCrypto at each call a read makes,
+signatures checked by `node:crypto`, and no buffer the
 read exchanges with the platform holding a private number, the passphrase or the
 file afterwards);
 `bcryptPbkdf.test.ts` beside it (the derivation against the `bcrypt-pbkdf`
 package, and MD5 against `node:crypto`); `apps/web/test/browser/sshKeyFile.test.ts`
-(a sign-in to OpenSSH's sshd with each kind, no signature before the host key is
+(each format, cipher and derivation read in Chromium, a sign-in to OpenSSH's sshd
+with each kind, no signature before the host key is
 accepted on the first connection and on a retry, an abort ending the worker, and
 nothing written, logged or sent on success or on any refusal).
 

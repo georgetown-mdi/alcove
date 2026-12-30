@@ -7,8 +7,8 @@ import { BrowserSftpTransport } from "@psi/transport/browserSsh/browserSftpTrans
 import { connectBrowserSsh } from "@psi/transport/browserSsh/browserSshClient";
 import { readSshKeyFile } from "@psi/transport/browserSsh/sshKeyFile";
 
+import { READABLE_KEY_FILES, refusedKeyFiles } from "../sshKeyFileCases";
 import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
-import { refusedKeyFiles } from "../sshKeyFileCases";
 
 import type { SshKeyFile, SshKeyFileSpec } from "../devServer/sshKeyFiles";
 import type {
@@ -174,6 +174,26 @@ keyFileTest(
     // The passphrase went to the worker, and no copy stayed in that buffer.
     const [request] = post.mock.calls[0] as [{ passphrase: Uint8Array }];
     expect(request.passphrase).toHaveLength(0);
+  },
+);
+
+// Node's WebCrypto takes keys Chromium's refuses, AES-192 among them.
+keyFileTest(
+  "this browser reads each format, cipher and derivation",
+  { timeout: 60_000 },
+  async () => {
+    const wrong: Array<unknown> = [];
+    for (const [name, spec] of READABLE_KEY_FILES) {
+      const file = await commands.makeSshKeyFile(spec);
+      const read = await readSshKeyFile(new Blob([file.text]), {
+        passphrase: KEY_FILE_PASSPHRASE,
+      }).then(
+        (key) => btoa(String.fromCharCode(...key.publicKeyBlob)),
+        (error: unknown) => String(error),
+      );
+      if (read !== file.publicLine.split(" ")[1]) wrong.push([name, read]);
+    }
+    expect(wrong).toEqual([]);
   },
 );
 

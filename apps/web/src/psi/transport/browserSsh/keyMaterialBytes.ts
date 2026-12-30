@@ -86,6 +86,7 @@ export class SshFieldReader {
 /** The DER tags a private key file uses. */
 export const DER = {
   integer: 0x02,
+  null: 0x05,
   bitString: 0x03,
   octetString: 0x04,
   objectIdentifier: 0x06,
@@ -113,6 +114,21 @@ export class DerReader {
    * the private one is checked against, into one with an unknown tag. */
   end(): void {
     if (!this.atEnd) throw new BrowserSshKeyFileError("damaged");
+  }
+
+  /** The end of an algorithm's fields where it takes no parameters: nothing,
+   * or a NULL. */
+  noParameters(): void {
+    if (this.nextIs(DER.null) && this.take(DER.null).length > 0)
+      throw new BrowserSshKeyFileError("damaged");
+    this.end();
+  }
+
+  /** The contents of the next element, which must have `tag` and be the last. */
+  takeLast(tag: number): Uint8Array {
+    const contents = this.take(tag);
+    this.end();
+    return contents;
   }
 
   /** The contents of the next element, which must have `tag`. */
