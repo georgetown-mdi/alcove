@@ -509,8 +509,8 @@ declares a `vite` range outside the advisories.
 
 ### The development tree's brace-expansion copy
 
-The tree holds one `brace-expansion` copy, 5.0.12, hoisted at the root for
-`minimatch@11.0.8` under `eslint` and development-only. On npm 11.19.1 against
+The tree holds one `brace-expansion` copy, hoisted at the root for
+`minimatch` under `eslint` and development-only. On npm 11.19.1 against
 the committed lockfile: `npm ls brace-expansion --all`
 names that copy alone, `npm ls brace-expansion --omit=dev` prints `(empty)`,
 npm's no-match answer, and `npm audit --package-lock-only` and
