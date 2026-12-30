@@ -45,7 +45,7 @@ const OPTIONS = {
 
 const HAPPENED =
   "A message in the exchange folder ended this run before the two sides had " +
-  "verified each other, as happens when your partner starts their run again.";
+  "verified each other, as can happen when your partner starts their run again.";
 /** The time, level and logger name a captured line starts with. */
 const LOG_PREFIX = /^(?:\[[^\]]*\] )+/;
 const FAILS_THE_SAME_WAY = "A retry with this key file fails the same way.";

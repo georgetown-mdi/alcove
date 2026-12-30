@@ -1720,8 +1720,8 @@ function securityContent(
       category: "exchange",
       title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
       message:
-        "The run ended before the two sides had verified each other. This " +
-        "happens when your partner starts their run again. None of your data " +
+        "The run ended before the two sides had verified each other. This can " +
+        "happen when your partner starts their run again. None of your data " +
         "was sent.",
       retryStep:
         "Choose Try again to run with the same invitation. If that run ends " +

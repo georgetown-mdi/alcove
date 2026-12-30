@@ -58,6 +58,9 @@ describe("a key exchange the other side's abort ended", () => {
         retry: "offered",
         title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
       });
+      expect(failure.message).toContain(
+        "This can happen when your partner starts their run again.",
+      );
       expect(failure.message).not.toContain("invitation");
       expect(failure.retryStep).toContain("with the same invitation");
     },

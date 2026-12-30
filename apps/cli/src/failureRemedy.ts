@@ -1962,8 +1962,8 @@ function partnerStoppedKeyExchangeStep(
 ): string {
   const happened =
     "A message in the exchange folder ended this run before the two sides " +
-    "had verified each other, as happens when your partner starts their run " +
-    "again.";
+    "had verified each other, as can happen when your partner starts their " +
+    "run again.";
   const same =
     onlineSetup === undefined
       ? `with the same ${keyStoreWords(kind).noun}`
