@@ -61,14 +61,15 @@ export const KEEP_SFTP_SIGN_IN_LABEL = "Keep my SFTP sign-in for later runs";
 
 /** What a save that keeps the sign-in did with it. */
 export const SAVED_WITH_SFTP_SIGN_IN =
-  "Your SFTP sign-in is saved with it in this browser, so its runs, " +
-  "scheduled ones included, can sign in.";
+  "Your SFTP sign-in is saved with it in this browser, and its later runs " +
+  "use it.";
 
 /** What saving does with an SFTP run's sign-in where it is not kept, before and
  * after the save. */
 export const SAVED_WITHOUT_SFTP_SIGN_IN =
-  "Your SFTP password or private key is not saved with it: each run asks for " +
-  "it, unless you save it on the exchange's page.";
+  "Your SFTP password or private key is not saved with the exchange. You " +
+  "give it at each run, and scheduled runs cannot sign in until you save it " +
+  "on the exchange's page.";
 
 const TURN_TOKEN_SAVE_TEXT: Readonly<Record<TurnTokenSave, string>> = {
   stored: SAVED_WITH_TURN_TOKEN,

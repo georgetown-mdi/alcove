@@ -1302,7 +1302,8 @@ retry, and a saved SFTP exchange's page offers it for its runs
   whether a browser offers to save the passphrase is not measured.
 - **For a saved exchange.** The opened key is stored only where the choice to
   keep it is ticked, on the exchange's page or as a one-off run's exchange is
-  saved ([A saved exchange's SFTP
+  saved, or where **Replace** is open on the exchange's page, which shows no box
+  ([A saved exchange's SFTP
   sign-in](#a-saved-exchanges-sftp-sign-in)).
 
 - **What it reads.** Ed25519, RSA, and ECDSA over P-256, P-384 and P-521, in

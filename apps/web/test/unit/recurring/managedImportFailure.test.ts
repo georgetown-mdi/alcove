@@ -682,7 +682,7 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
     const signInKeptForNewServerKey = true;
     for (const reason of [liveCopyImportReason, storedCopyImportReason]) {
       expect(reason([{ ...copy, signInKeptForNewServerKey }])).toContain(
-        " Replacing it changes the server key its runs accept and keeps the SFTP sign-in saved for it, so its runs will sign in to a server with the new key. Check the new key with the SFTP server's administrator first. ",
+        " Replacing it changes the server key its runs accept and keeps the SFTP sign-in saved for it. Replace it only if the SFTP server's administrator confirms that the server's key has changed. ",
       );
       const several = reason([
         copy,

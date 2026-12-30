@@ -200,8 +200,9 @@ sign-in** on the exchange's page.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
   does an import that changes the server, its port, the username or the SFTP
-  relay. An import that changes only the server's key keeps it, and the question
-  before the import says so. If you import one in another tab after you type a password or open a
+  relay. An import that changes only the server's key keeps it, and where the
+  files pin a new one, the question before the import says so. If you import one
+  in another tab after you type a password or open a
   key file, the run stops before it signs in and says that an import replaced
   the exchange. Give the sign-in again if the import was yours. If it was not,
   remove the exchange and import your own backup.
@@ -1472,9 +1473,11 @@ copy that falls behind can no longer connect to your partner. The pair import:
   history, schedule, and accounting of disclosures as one entry; keep it; or
   add the files as a new exchange. Where replacing it changes its server, port,
   username or SFTP relay and an SFTP sign-in is saved for it, the question says
-  that the sign-in will be removed. Where replacing it changes only the server
-  key its runs accept, the question says that the sign-in is kept: check the new
-  key with the server's administrator first. Where the files do not list the columns you
+  that the sign-in will be removed. Where a sign-in is saved for it and the
+  files keep that account and relay but pin a server key it does not, the
+  question says that the sign-in is kept: replace it only if the server's
+  administrator confirms that the server's key has changed. Where the files do
+  not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
   goes for the Allowed relays: runs here then do not use a relay from the files
   that the kept list leaves out, and the import names each one. Where the files

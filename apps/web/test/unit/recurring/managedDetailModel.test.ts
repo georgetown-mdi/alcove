@@ -1168,8 +1168,9 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
       }),
     );
     expect(entries.map((entry) => entry.failure)).toEqual([
-      "the sign-in to the SFTP server did not succeed; replace the key or " +
-        "password under SFTP sign-in, or ask the server's administrator",
+      "the sign-in to the SFTP server did not succeed; check the key or " +
+        "password, and if it is wrong or this keeps happening, replace it " +
+        "under SFTP sign-in or ask the server's administrator",
       "this browser could not sign with the exchange's SFTP sign-in key; " +
         "replace it under SFTP sign-in",
       "the run had no key or password it could use for the SFTP server; " +

@@ -315,7 +315,7 @@ function tierStatus(
     case "sftp-connections-refused":
       return `Last run stopped: the SFTP server was refusing connections (${at}); wait a few minutes, then try again`;
     case "sftp-sign-in":
-      return `Last run stopped: the sign-in to the SFTP server did not succeed (${at}); replace the key or password on its page, or ask the server's administrator`;
+      return `Last run stopped: the sign-in to the SFTP server did not succeed (${at}); check the key or password, and if it is wrong or this keeps happening, replace it on the exchange's page or ask the server's administrator`;
     case "sftp-sign-in-key-unusable":
       return `Last run stopped: this browser could not sign with the exchange's SFTP sign-in key (${at}); replace it on its page`;
     case "sftp-sign-in-missing":
