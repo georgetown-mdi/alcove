@@ -152,7 +152,7 @@ export function ManagedTermsReviewBody({
   );
 }
 
-/** The control that takes the input file where the folder's cannot be read. */
+/** The control that takes the input file where the folder's cannot be used. */
 function TermsInputFile({ review }: { review: ManagedTermsReview }) {
   const [reading, setReading] = useState(false);
   const resetFileChoice = useRef<() => void>(null);

@@ -87,8 +87,8 @@ export interface ManagedTermsReview {
   source: ManagedInputSource | undefined;
   /** Whether the folder's file is still being read. */
   reading: boolean;
-  /** Read a file the operator chose; absent where none is needed or the
-   * folder's file is read. */
+  /** Read a file the operator chose; absent where none is needed, while the
+   * folder's file is being read, or where that file can be used. */
   choose: ((file: File) => Promise<void>) | undefined;
   /** What to say of the file that could not be used: a chosen one, or, before
    * one is chosen, the folder's where its header is at fault. */
@@ -102,7 +102,7 @@ export interface ManagedTermsReview {
 /**
  * Review `write` over `record` (`decideManagedTermsChange`), reading the input
  * file where the change needs it: `input.csv` in the exchange's folder, or,
- * where that cannot be read, a file the operator chooses. The folder's file is
+ * where that cannot be used, a file the operator chooses. The folder's file is
  * read again each time the window gains focus, and its grant is queried, never
  * asked for. The choices last as long as the review is mounted, so mount one
  * for each change.

@@ -32,8 +32,9 @@ export function emptyColumnPositions(
 
 /**
  * The operator-facing alert for a file whose header has unnamed column(s),
- * shared by every web intake surface so the wording cannot drift: the inviter
- * console's file entry (and its create/save gates, rendered from an
+ * shared by every web intake surface but the review of a partner's changed
+ * terms, which has a shorter text of its own, so the wording cannot drift: the
+ * inviter console's file entry (and its create/save gates, rendered from an
  * {@link InvitationFileError} `unnameable` failure raised by the mint-time
  * re-parse) and the acceptor's file acquire. `positions` are
  * the 1-based column positions from {@link emptyColumnPositions} and are not
