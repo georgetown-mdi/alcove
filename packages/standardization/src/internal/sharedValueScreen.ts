@@ -149,6 +149,13 @@ export function droppedSharedValues(
     )
       dropped.add(values.values[position]);
   });
+  return screenDropping(dropped);
+}
+
+// Built outside the count: V8 keeps every variable that any closure of one
+// call uses for as long as one of those closures lives, so a `has` made there
+// would keep the count's index too.
+function screenDropping(dropped: DistinctValues): DroppedSharedValues {
   return {
     none: dropped.size === 0,
     has: (value) => dropped.size !== 0 && dropped.indexOf(value) !== -1,
