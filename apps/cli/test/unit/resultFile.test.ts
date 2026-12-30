@@ -4,7 +4,10 @@ import path from "node:path";
 
 import { UsageError } from "@alcove/errors/errors";
 import { redactAndRenderWarning } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { DEFAULT_MAX_DISPLAY_LENGTH } from "@alcove/untrusted-text/sanitizeForDisplay";
+import {
+  DEFAULT_MAX_DISPLAY_LENGTH,
+  DISPLAY_TRUNCATION_MARKER,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { recordFilePathIn } from "../../src/recordFile";
@@ -505,14 +508,13 @@ describe("runFilesInSharedFolderWarnings", () => {
   test("a long shared folder path is cut, and the remedy after it stays", () => {
     const shared = path.join(dir, "a".repeat(200), "b".repeat(200));
     const { output, warnings } = warningThroughLink(shared);
-    const marker = "...[truncated]";
     const cut = sharedFolderAsOpened(shared).slice(
       0,
-      DEFAULT_MAX_DISPLAY_LENGTH - marker.length,
+      DEFAULT_MAX_DISPLAY_LENGTH - DISPLAY_TRUNCATION_MARKER.length,
     );
     expect(warnings).toEqual([
       `the output folder ${output} is inside the shared folder ` +
-        `${cut}${marker}, ${OUTPUT_FOLDER_REMEDY}`,
+        `${cut}${DISPLAY_TRUNCATION_MARKER}, ${OUTPUT_FOLDER_REMEDY}`,
     ]);
   });
 
