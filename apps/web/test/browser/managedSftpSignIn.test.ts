@@ -1,8 +1,17 @@
 /// <reference types="@vitest/browser-playwright/context" />
 
-import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 
+import { SshProtocol } from "@microsoft/dev-tunnels-ssh/io/sshProtocol";
 import { createElement } from "react";
 
 import "@mantine/core/styles.css";
@@ -916,6 +925,13 @@ function offlineExchange(
 /** SSH's message that ends the unencrypted part of a connection (RFC 4253,
  * section 12). */
 const SSH_NEWKEYS = 21;
+/** The message that holds a password or a signature (RFC 4252, section 5). */
+const SSH_USERAUTH_REQUEST = 50;
+/** Every message a connection that signs in to nothing sends: the key
+ * exchange's (20, 30 and 21), the disconnect (1), and the client's extensions
+ * (7, RFC 8308), which it names to a server that asks for them, as OpenSSH 9.2
+ * does not and OpenSSH 10.2 does. */
+const SSH_MESSAGES_WITHOUT_SIGN_IN = [20, 30, SSH_NEWKEYS, 7, 1];
 /** The bytes AES-GCM adds to each SSH packet after its length (RFC 5647). */
 const GCM_TAG_BYTES = 16;
 
@@ -949,14 +965,43 @@ async function encryptedPackets(
 describe("a saved exchange whose server's key is not confirmed", () => {
   const OTHER_KEY = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
 
-  /** A sign-in takes two encrypted packets at least, the request for the
-   * sign-in service and, once the server grants it, the password or signature
-   * (RFC 4253, section 10; RFC 4252), so a connection that sent fewer carried
-   * neither. */
+  /** For each SSH connection the page made, the types of the messages it
+   * sent, as the SSH library took each to encrypt and write. */
+  let messagesSent: Map<SshProtocol, Array<number>>;
+
+  beforeEach(() => {
+    messagesSent = new Map();
+    const { sendMessage } = SshProtocol.prototype;
+    vi.spyOn(SshProtocol.prototype, "sendMessage").mockImplementation(function (
+      this: SshProtocol,
+      ...args
+    ) {
+      const types = messagesSent.get(this) ?? [];
+      messagesSent.set(this, types);
+      types.push(args[0].messageType);
+      return sendMessage.apply(this, args);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** No connection sent a message of a sign-in, not even the request for the
+   * sign-in service that goes ahead of one, and the server was sent no packet
+   * beyond the messages recorded. */
   async function expectNoSignIn(target: SshTarget, connections: number) {
-    const sent = await encryptedPackets(target.id);
-    expect(sent).toHaveLength(connections);
-    for (const lengths of sent) expect(lengths.length).toBeLessThan(2);
+    const packets = await encryptedPackets(target.id);
+    const messages = [...messagesSent.values()];
+    expect(packets).toHaveLength(connections);
+    expect(messages).toHaveLength(connections);
+    for (const [index, types] of messages.entries()) {
+      expect(SSH_MESSAGES_WITHOUT_SIGN_IN).toEqual(
+        expect.arrayContaining(types),
+      );
+      const encrypted = types.slice(types.indexOf(SSH_NEWKEYS) + 1);
+      expect(packets[index].length).toBeLessThanOrEqual(encrypted.length);
+    }
   }
 
   async function rememberBoth(target: SshTarget, pin: string | null) {
@@ -1033,8 +1078,7 @@ describe("a saved exchange whose server's key is not confirmed", () => {
       expect(connection).toMatchObject({
         server: { hostKeyFingerprint: target.hostKeyFingerprints.ed25519 },
       });
-      const signedIn = (await encryptedPackets(target.id)).at(-1);
-      expect(signedIn?.length).toBeGreaterThan(2);
+      expect([...messagesSent.values()].at(-1)).toContain(SSH_USERAUTH_REQUEST);
     },
     RUN_TEST_TIMEOUT_MS,
   );

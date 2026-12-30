@@ -902,8 +902,8 @@ place of a saved one; one given on the page sent to neither server where another
 tab changed the record; no export of the stored key; the file's text, its
 name, the passphrase and an unsaved password in no browser storage, backup or
 export; a schedule with nothing saved opening no connection; and no connection
-sending the two encrypted packets a sign-in takes at least to a server whose key
-is not the pinned one or is not trusted);
+sending any message of a sign-in, by the type of each message before it is
+encrypted, to a server whose key is not the pinned one or is not trusted);
 `apps/web/test/unit/exchange/serverRefusalRuns.test.ts` (no sign-in where a retry
 meets another host key).
 

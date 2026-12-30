@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
 
@@ -21,6 +21,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { AppShellStatus } from "@components/AppShellStatus";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { SavedExchanges } from "@recurring/SavedExchanges";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 
@@ -239,6 +240,9 @@ describe("the run action while the browser reports a network no request reaches"
   const runButton = () => page.getByRole("button", { name: "Run exchange" });
   const offlineSentence = () => page.getByText(/This device is offline/);
 
+  const passwordField = () =>
+    page.getByLabelText(SFTP_PASSWORD_LABEL, { exact: true });
+
   const SAVED_EXCHANGES: Array<{
     channel: string;
     exchange: () => NewManagedExchange;
@@ -267,7 +271,8 @@ describe("the run action while the browser reports a network no request reaches"
 
   /** Render a saved exchange's page with this page's server answering, and wait
    * until its Run exchange button can be pressed, the mount's own request
-   * having reached. */
+   * having reached and an SFTP exchange having its password, without which a
+   * press makes no request. */
   async function openAnsweringExchange(
     exchange: () => NewManagedExchange,
   ): Promise<string> {
@@ -279,6 +284,8 @@ describe("the run action while the browser reports a network no request reaches"
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     await expect.element(runButton()).toBeEnabled();
     await vi.waitFor(() => expect(ownOrigin.requests).toBeGreaterThan(0));
+    if (created.exchangeFile.connection.channel === "sftp")
+      await userEvent.fill(passwordField(), "example-test-password");
     return created.id;
   }
 
@@ -341,6 +348,7 @@ describe("the run action while the browser reports a network no request reaches"
       await expect.element(runButton()).toBeEnabled();
       expect(runDriver.startedRecordIds).toEqual([]);
       expect(runningLine().query()).toBeNull();
+      expect(page.getByText(/^Enter the password/).query()).toBeNull();
     },
   );
 
