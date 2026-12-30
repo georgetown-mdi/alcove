@@ -38,7 +38,7 @@ const rule = {
     ],
     messages: {
       outside:
-        "This names {{path}}, outside {{workspace}}, and CI does not run this file when only that changes. Move the test into a file directly in {{workspace}}/test/ whose name ends in .repository.test.ts, which runs on every change.",
+        "This names {{path}}, outside {{workspace}}, and CI does not run this file when only that changes. Move the test into a file directly in {{workspace}}/test/ whose name ends in .repository.test.ts, which CI runs whenever it runs the library tests, whatever changed.",
       undeclaredPackage:
         "This names {{path}}, and {{workspace}}/package.json does not declare {{name}}, so CI does not run this file when only that changes. Declare it under devDependencies.",
     },

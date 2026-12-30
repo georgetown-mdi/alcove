@@ -105,7 +105,10 @@ jobs:
       # and the page together. packages/sftp-relay is excluded: no web
       # suite reads it. pages_deploy.yaml is here because the deploy-trigger
       # coverage step reads its push filter, and narrowing that filter is the
-      # change the step exists to catch.
+      # change the step exists to catch. The root package.json and the scripts
+      # are here because the library legs run them and choose their packages by
+      # them; scripts/lib/affectedLibraries.test.mjs holds the scripts to what
+      # test-libraries.mjs imports.
       #
       # The `!` entries exclude markdown under the directory globs. The claim
       # that no suite this gate runs reads one as a fixture or input is held by
@@ -116,12 +119,19 @@ jobs:
         with:
           paths: |
             lib/**
+            package.json
             package-lock.json
             tsconfig.base.json
             tsconfig.library.json
             apps/web/**
             apps/console/**
             packages/**
+            scripts/test-libraries.mjs
+            scripts/lib/affectedLibraries.mjs
+            scripts/lib/changedPaths.mjs
+            scripts/lib/libraryPackages.mjs
+            scripts/lib/packageGraph.mjs
+            scripts/lib/workflows.mjs
             .github/actions/setup/**
             .github/actions/path-scope/**
             .github/actions/test-durations/**
@@ -281,9 +291,9 @@ jobs:
           # site bundles it. packages/exchange, whose tests drive whole
           # exchanges, is a leg of its own beside every other library package
           # (scripts/test-libraries.mjs). On a pull request the three library
-          # legs run the packages it reaches, and a leg it reaches nothing of
-          # passes without a test (docs/TESTING.md, What a pull request runs of
-          # the library).
+          # legs run the packages it reaches, and of the others only the unit tests
+          # that read outside their package (docs/TESTING.md, What a pull
+          # request runs of the library).
           - suite: exchange package
             command: npm run test:libraries -- exchange
             library-suite: "true"

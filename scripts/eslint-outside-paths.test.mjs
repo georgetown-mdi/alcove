@@ -7,8 +7,8 @@ import { withoutTypeAwareLayer } from "./eslint-strip-type-aware-layer.mjs";
 import { libraryPackageDirs } from "./lib/libraryPackages.mjs";
 
 // Coverage of the outside-path rule (eslint.outside-paths.mjs), which holds a
-// library test that reads outside its package to a file name that runs it on
-// every pull request.
+// library test that reads outside its package to a file name that runs it
+// whenever CI runs the library tests.
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -99,7 +99,7 @@ describe("a library test", { timeout: 60_000 }, () => {
     ).toEqual([]);
   });
 
-  it("may read outside under the name that runs it on every change", async () => {
+  it("may read outside under the name that runs it with every library run", async () => {
     const source = read('"../../../CHANGELOG.md"');
     const named = (dir) => `packages/session/${dir}outside.repository.test.ts`;
     expect(await messagesFor(named("test/"), source)).toEqual([]);

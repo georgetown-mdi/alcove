@@ -449,8 +449,8 @@ export default tseslint.config(
     rules: { "relative-import/file-extension": "error" },
   },
   // A library test that reads outside its package says so in its file name, which
-  // makes it run on every change. The stress and fuzz trees are left out: no pull
-  // request chooses them by package.
+  // makes CI run it whenever it runs the library tests. The stress and fuzz trees
+  // are left out: no pull request chooses them by package.
   // Coverage: scripts/eslint-outside-paths.test.mjs.
   ...libraryPackageDirs().map((dir) => ({
     files: [`${dir}/test/**/*.ts`],

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -12,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { directImports } from "../check-changed.mjs";
+import { directImports, importClosure } from "../check-changed.mjs";
 import { PARTS, partCommands } from "../test-libraries.mjs";
 import {
   LIBRARY_WORKFLOW,
@@ -24,6 +25,7 @@ import { changedPaths } from "./changedPaths.mjs";
 import { OUTSIDE_TEST_SUFFIX, libraryPackageDirs } from "./libraryPackages.mjs";
 import { compilerOptions, moduleResolver } from "./moduleResolution.mjs";
 import { consumersOf, workspacePackages } from "./packageGraph.mjs";
+import { pathScope, workflowDocument } from "./workflows.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -354,6 +356,24 @@ describe("this repository's library tests", () => {
     expect(crossing).toBeGreaterThan(100);
     expect(pathsRunningEverything(ROOT, [...unowned])).toEqual([...unowned]);
   }, 120_000);
+
+  // The legs start only for a path in the workflow's scope, so a script missing
+  // from it could break the choice in a pull request that runs none of them.
+  it("start when the scripts that choose and run them change", () => {
+    const run = importClosure(
+      "scripts/test-libraries.mjs",
+      (path) => readFileSync(resolve(ROOT, path), "utf8"),
+      (path) => existsSync(resolve(ROOT, path)),
+    );
+    const scope = pathScope(
+      workflowDocument(ROOT, LIBRARY_WORKFLOW),
+      LIBRARY_WORKFLOW,
+    );
+    expect(scope).toContain("package.json");
+    expect(scope.filter((glob) => glob.startsWith("scripts/")).sort()).toEqual(
+      [...run].sort(),
+    );
+  });
 
   it("run every package after a change to the lockfile, the workflow or its actions", () => {
     const paths = [
