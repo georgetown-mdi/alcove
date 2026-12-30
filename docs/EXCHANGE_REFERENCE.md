@@ -27,7 +27,7 @@ This document writes each key in snake_case. A key is also read in camelCase, so
 
 ## File references
 
-Credential and opaque string fields in `alcove.yaml` support `@`-file references: a value beginning with `@` is read from the file at the given path rather than used literally. A relative path is resolved against the folder holding the configuration, not the directory `alcove` runs in ([The working directory](CLI.md#the-working-directory) sets out both rules). For example, this reads `sftp.key` beside `alcove.yaml`:
+Credential and opaque string fields in `alcove.yaml` support `@`-file references: a value beginning with `@` is read from the file at the given path rather than used literally. A relative path is resolved against the folder holding the configuration, not the directory `alcove` runs in ([Local paths the file names](spec/EXCHANGE_FILE.md#local-paths-the-file-names) sets out every rule). For example, this reads `sftp.key` beside `alcove.yaml`:
 
 ```yaml
 connection:
@@ -35,7 +35,7 @@ connection:
     password: "@sftp.key"
 ```
 
-A file that cannot be read stops the load with an error naming the setting, the reference as written, and the absolute path tried; a `..` in a relative reference is kept in that path and resolved by the system. A reference beginning with a Windows drive, such as `@C:\secrets\pw`, is refused on Linux and macOS, and a drive-relative or root-relative one on Windows ([The working directory](CLI.md#the-working-directory)). Where the working directory holds a different file at a relative reference's path, the command reads the one beside the configuration and warns, naming both files. A command such as `alcove config set` that saves a reference you typed decides by where the file is, links followed, not by the text ([The working directory](CLI.md#the-working-directory)). A file inside the configuration's folder is saved relative to it: as typed when the command runs in that folder, and otherwise in your own words below the folder, any `..` kept. A path typed in the folder that goes up out of it and back in by the folder's name, such as `@../cfg/pw` in `cfg`, is kept, and the command warns that it is not found once the folder is renamed or mounted under another name. A file outside the folder is saved as an absolute path, an absolute or `~/` one as typed, and the command warns that the configuration is then not portable, whichever folder it runs in.
+A file that cannot be read stops the load with an error naming the setting, the reference as written, and the absolute path tried; a `..` in a relative reference is kept in that path and resolved by the system. A reference beginning with a Windows drive, such as `@C:\secrets\pw`, is refused on Linux and macOS, and a drive-relative or root-relative one on Windows ([Forms refused](spec/EXCHANGE_FILE.md#forms-refused)). Where the working directory holds a different file at a relative reference's path, the command reads the one beside the configuration and warns, naming both files. A command such as `alcove config set` that saves a reference you typed decides by where the file is, links followed, not by the text ([What a writer saves](spec/EXCHANGE_FILE.md#what-a-writer-saves)). A file inside the configuration's folder is saved relative to it: as typed when the command runs in that folder, and otherwise in your own words below the folder, any `..` kept. A path typed in the folder that goes up out of it and back in by the folder's name, such as `@../cfg/pw` in `cfg`, is kept, and the command warns that it is not found once the folder is renamed or mounted under another name. A file outside the folder is saved as an absolute path, an absolute or `~/` one as typed, and the command warns that the configuration is then not portable, whichever folder it runs in.
 
 Only the fields marked "`@`-file recommended" in their descriptions, together with the opaque `connection.provider_options` map, support this convention. Any other field is not treated as an `@`-file reference: a free-text field such as `linkage_terms.identity` or `retention_disposition`, or a local-path field such as `signing.identity_file`, keeps a leading `@` as a literal character rather than reading it as a file path.
 
@@ -850,7 +850,7 @@ A `url` may set no query parameter other than `transport`, and no path or fragme
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `url` | string | yes | TURN server URI: `turn:` or `turns:` followed by a host, with `transport` unset or lowercase `tcp` (`udp` too on a `turn:` url). A host-less `turn:`, a user before the host (`turn:user@host` -- the credential goes in `username` and `credential`), a path, a fragment, or any other `transport` value, is refused, and the CLI refuses a port that is not from 1 to 65535, and a url with any more than a host and one port (`turn:alice:password:3478`). An IPv6 address goes in brackets: `turn:[2001:db8::7]:3478` |
+| `url` | string | yes | TURN server URI: `turn:` or `turns:` followed by a host, with `transport` unset or lowercase `tcp` (`udp` too on a `turn:` url). A host-less `turn:`, a user before the host (`turn:user@host` -- the credential goes in `username` and `credential`), a path, a fragment, or any other `transport` value, which the ICE layer would otherwise drop silently, is refused, and the CLI refuses a port that is not from 1 to 65535, and a url with any more than a host and one port (`turn:alice:password:3478`). An IPv6 address goes in brackets: `turn:[2001:db8::7]:3478` |
 | `username` | string | with `credential` | TURN username |
 | `credential` | string | with `username` | TURN credential; `@`-file recommended |
 | `credential_type` | enum | no | `password` (default) \| `hmac-sha1`; only with `credential` |
@@ -863,7 +863,7 @@ connection:
       credential: "@/run/secrets/turn.key"
 ```
 
-**An entry with no `username` or `credential`.** Set both or neither. An entry with neither is for a relay that accepts credentials derived from the exchange's shared secret: each run derives one from the secret it currently holds, valid for one hour, and presents it to the first TURN url it lists ([the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). The run's output states when the credential expires. The run waits for its partner in connection attempts of ten minutes, each after the first with a freshly derived credential, so a long [`peer_timeout_ms`](#shared-options) does not outlast the credential. The derived credential and its signing key are never written to the configuration or the key file. A run with no shared secret refuses such an entry, naming its url. The derivation: [RELAY_CREDENTIALS.md](spec/RELAY_CREDENTIALS.md#relay-credential-derivation).
+**An entry with no `username` or `credential`.** Set both or neither. An entry with neither is for a relay that accepts credentials derived from the exchange's shared secret: each run derives one from the secret it currently holds, valid for one hour, and presents it to the first TURN url it lists ([the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator)). The run's output states when the credential expires. The run waits for its partner in connection attempts of ten minutes, each after the first with a freshly derived credential, so a long [`peer_timeout_ms`](#shared-options) does not outlast the credential. Once the partner connects it is not renewed. Its expiry stops a new relay allocation and does not end one already open, so a relayed exchange is not cut when the credential expires while the relay keeps the allocation. The derived credential and its signing key are never written to the configuration or the key file. A run with no shared secret refuses such an entry, naming its url. The derivation: [RELAY_CREDENTIALS.md](spec/RELAY_CREDENTIALS.md#relay-credential-derivation).
 
 ```yaml
 connection:
@@ -877,7 +877,7 @@ connection:
 |-------|------|----------|-------------|
 | `provider` | enum | yes | `cloudflare` |
 | `key_id` | string | yes | The TURN key's id, from your Cloudflare dashboard: 1 to 128 letters, digits, hyphens or underscores |
-| `api_token` | string | yes | The TURN key's API token, as an `@`-file: `@` followed by the path of a file holding the token. A token written in the configuration itself is used, with a warning to move it into a file. A token holding a space, a line break or a non-ASCII character is refused |
+| `api_token` | string | yes | The TURN key's API token, as an `@`-file: `@` followed by the path of a file holding the token, readable only by you. A token written in the configuration itself is used, with a warning to move it into a file. A token holding a space, a line break or a non-ASCII character is refused before Cloudflare is asked: copy it from the Cloudflare dashboard again |
 
 ```yaml
 connection:
@@ -888,7 +888,7 @@ connection:
 ```
 
 - **Which entry is minted.** Only the TURN entry the run uses: the first one [`allowed_relays`](#connectionallowed_relays) keeps, where an entry naming Cloudflare counts as `turn.cloudflare.com`. An entry naming Cloudflare after another kept entry is not minted, and Cloudflare is not asked.
-- **What the run uses.** Each run asks Cloudflare for a credential valid for one hour and uses only the `turns:` urls on `turn.cloudflare.com` from the answer, port 443 first, so the relay's certificate is checked against Cloudflare's name. The run states when the credential expires.
+- **What the run uses.** Each run asks Cloudflare for a credential valid for one hour and uses only the `turns:` urls on `turn.cloudflare.com` from the answer, port 443 first, so the relay's certificate is checked against Cloudflare's name. The run states when the credential expires. Cloudflare learns this machine's network address from the request, as it does from the relay.
 - **Waiting for the partner.** A connection attempt that would outlast the credential starts with a newly minted one. Once the partner connects the credential is not renewed.
 - **What is never written.** The token and the minted credential are never written to the configuration, the key file, the event stream, the log, or an error message.
 - **Refused.** An entry naming a provider sets no `url`, `username`, `credential` or `credential_type`; each is refused beside it. A `provider` other than `cloudflare` is refused too.
@@ -1548,7 +1548,7 @@ Purely local, like [`include_own_columns`](#include_own_columns): nothing about 
 *Required:* no  
 *Consistency:* none (per-party; not exchanged)
 
-With `true`, the result file ends with a column headed `matched_on_key` containing, for each pair, the `name` of the linkage key it matched on, as the agreed terms spell it.
+With `true`, the result file ends with a column headed `matched_on_key` containing, for each pair, the `name` of the linkage key it matched on, as the agreed terms spell it, not the value that matched through `split_on`, `swap`, or `generate_fuzzy_comparisons`. Nothing extra is sent, and your partner's result, the agreed terms, and the exchange record are unchanged.
 
 ```yaml
 include_matching_key: true
@@ -1585,7 +1585,7 @@ allowed_blank_columns:
 ```
 
 - **What counts as blank.** A column is blank when no row has a value left after your [cleaning steps](#data-standardizing-transformations), so a phone column holding only `N/A`, or a date column in another format than the one configured, is blank too. It is judged for each linkage field the column supplies: a `ssn` column that holds only last-four values gives no full Social Security number, though it supplies the last four digits. A file with no rows does not stop.
-- **A column of last four digits.** Where a `ssn` column holds only the last four digits, as `8924`, `***-**-8924` or `000-00-8924`, the run stops, and the message says that is what the column holds rather than that it is empty. Blank cells and cells that hold no number do not change that. One usable full number in the column means the run does not stop. Where the column has no usable full number but some cell holds more than four digits of one, such as a number Alcove rejects or `078-05-XXXX`, the message is the one for a blank column. Listing the column here lets the run go on without the keys that need the full number. To match on the last four digits instead, make the column's type `ssn4` before you agree on the terms.
+- **A column of last four digits.** Where a `ssn` column holds only the last four digits, as `8924`, `***-**-8924` or `000-00-8924`, the run stops, and the message says that is what the column holds rather than that it is empty, and shows none of the digits. Blank cells and cells that hold no number do not change that. One usable full number in the column means the run does not stop. Where the column has no usable full number but some cell holds more than four digits of one, such as a number Alcove rejects or `078-05-XXXX`, the message is the one for a blank column. Listing the column here lets the run go on without the keys that need the full number. To match on the last four digits instead, make the column's type `ssn4` before you agree on the terms.
 - **Which columns are looked at.** The columns an element of a linkage key reads. A column only a key's [missing-field condition](#keys-that-run-only-where-a-field-is-missing) reads is not, since the condition is there for its missing value.
 - **What it does not see.** The check reads one row at a time. It does not see values left out because too many records share them, or values a key element's own `transform` steps drop.
 - **A listed column runs as it did without the check.** Keys that read it find no matches, and the other keys run. Each name is written as your input's header has it. `alcove exchange` warns about a name the input file does not have.

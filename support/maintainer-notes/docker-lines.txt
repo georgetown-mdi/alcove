@@ -22,65 +22,15 @@ docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcov
   [INPUT_FILE]
   [OUTPUT_FOLDER]
 
-docker pull docker.io/gumdi/alcove:latest
-  [pull]
-  [docker.io/gumdi/alcove:latest]
-
-docker run -it --rm --mount type=bind,src=WORK_PATH,dst=/work docker.io/gumdi/alcove:latest sftp://SFTP_USER@SFTP_HOST:SFTP_PORT/SFTP_PATH --server-password=@PASSWORD_FILE INPUT_FILE OUTPUT_FOLDER
-  [run]
-  [-it]
-  [--rm]
-  [--mount]
-  [type=bind,src=WORK_PATH,dst=/work]
-  [docker.io/gumdi/alcove:latest]
-  [sftp://SFTP_USER@SFTP_HOST:SFTP_PORT/SFTP_PATH]
-  [--server-password=@PASSWORD_FILE]
-  [INPUT_FILE]
-  [OUTPUT_FOLDER]
-
-docker run -it --rm --mount type=bind,src=/Users/me/psi-exchange,dst=/work docker.io/gumdi/alcove:latest sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b --server-password=@passwd clients.csv matches/
-  [run]
-  [-it]
-  [--rm]
-  [--mount]
-  [type=bind,src=/Users/me/psi-exchange,dst=/work]
-  [docker.io/gumdi/alcove:latest]
-  [sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b]
-  [--server-password=@passwd]
-  [clients.csv]
-  [matches/]
-
-docker run --rm docker.io/gumdi/alcove:latest doctor host-key sftp://sftp.example.org
-  [run]
-  [--rm]
-  [docker.io/gumdi/alcove:latest]
-  [doctor]
-  [host-key]
-  [sftp://sftp.example.org]
-
-docker run --rm --mount type=bind,src=/Users/me/psi-exchange,dst=/work docker.io/gumdi/alcove:latest sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b --server-password=@passwd --server-host-key-fingerprint=SHA256:FINGERPRINT clients.csv matches/
-  [run]
-  [--rm]
-  [--mount]
-  [type=bind,src=/Users/me/psi-exchange,dst=/work]
-  [docker.io/gumdi/alcove:latest]
-  [sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b]
-  [--server-password=@passwd]
-  [--server-host-key-fingerprint=SHA256:FINGERPRINT]
-  [clients.csv]
-  [matches/]
-
-docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcove:latest invite --identity "Agency A" https://psi.alcoveproject.org/ clients.csv matches/
+docker run -it --rm --mount type=bind,src="$PWD",dst=/work docker.io/gumdi/alcove:latest sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b --server-password=@passwd clients.csv matches/
   [run]
   [-it]
   [--rm]
   [--mount]
   [type=bind,src=<working folder>,dst=/work]
   [docker.io/gumdi/alcove:latest]
-  [invite]
-  [--identity]
-  [Agency A]
-  [https://psi.alcoveproject.org/]
+  [sftp://exchange_user@sftp.example.org/exchanges/county-a-county-b]
+  [--server-password=@passwd]
   [clients.csv]
   [matches/]
 

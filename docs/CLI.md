@@ -14,7 +14,7 @@ Before a first SFTP exchange against a server you do not administer, work throug
 
 | I want to... | Run | Read |
 | --- | --- | --- |
-| Set up an exchange I will run again with the same partner | `alcove invite`, then `alcove exchange` | [Your first recurring exchange](#your-first-recurring-exchange) |
+| Set up an exchange I will run again with the same partner | `alcove invite`, then `alcove exchange` | [The step-by-step guides](../site/guides/index.md) |
 | Try one exchange with no setup | `alcove URL INPUT_FILE` | [Quick exchange](#quick-exchange) |
 | Write a configuration to edit by hand | `alcove init` | [Initialization](#initialization) |
 | Invite a partner | `alcove invite` | [Offline invitation](#offline-invitation), [Online invitation](#online-invitation) |
@@ -51,74 +51,6 @@ These commands had another name in 0.9.0-beta.1, 0.9.0-beta.2, or both. An old n
 | `alcove doctor relay` | `alcove relay check` | `alcove relay check` |
 | `alcove probe-host-key` | `alcove doctor host-key` | `alcove doctor host-key` |
 
-## Your first recurring exchange
-
-Two parties, Agency A and Agency B, set up an exchange once and then run it on a schedule. Agency A invites; Agency B accepts. Each party needs an input CSV, and both need a place to exchange files: a directory on an SFTP server both can reach, or a folder both have mounted (a network share or a shared folder).
-
-The commands below use an installed `alcove`. With the container image, run each one as `docker run -it --rm -v "${PWD}:/work" docker.io/gumdi/alcove:latest` followed by the same arguments (see [Running the CLI](RUNNING_THE_CONTAINER.md#running-the-cli)).
-
-### 1. Each party: make a directory for this partner
-
-Make one directory for this exchange and put your input file in it, then run every command below from that directory. It will hold the configuration (`alcove.yaml`), the key file (`.alcove.key`), the results, and each run's exchange record. Keep it between runs: the key file changes after every exchange.
-
-### 2. Agency A: create the invitation
-
-```sh
-alcove invite --identity "Agency A" input.csv
-```
-
-This reads the column names in `input.csv`, chooses the linkage keys and data cleaning from them, writes `alcove.yaml` and `.alcove.key`, and prints an invitation. Send it to Agency B over a channel you trust, such as encrypted email.
-
-The invitation expires one hour after it is created. If Agency B cannot accept and run the first exchange within the hour, pass `--expires-in`, for example `--expires-in 2d`.
-
-### 3. Agency B: accept it
-
-Save the invitation Agency A sent in a file, `invitation.txt`, then run:
-
-```sh
-alcove accept --identity "Agency B" "@invitation.txt" input.csv
-```
-
-Alcove shows what the exchange will disclose -- the columns each party sends, who receives the result -- and asks you to confirm. Read it before answering. On yes, it writes `alcove.yaml` and `.alcove.key`; on no, it writes nothing. Giving `input.csv` checks that your file has the columns the agreed terms need.
-
-### 4. Each party: fill in the connection
-
-Both configurations have a placeholder `connection` block. Replace it with the block for your channel, from [Connection blocks by channel](EXCHANGE_REFERENCE.md#connection-blocks-by-channel). For a shared folder:
-
-```yaml
-connection:
-  channel: filedrop
-  path: /mnt/share/exchanges/agency-a-agency-b
-```
-
-In the container, mount the folder at `/rendezvous` and write `path: /rendezvous`.
-
-For an SFTP server, give the host, the directory, the username, and the credential as an `@`-file reference so the password or key stays out of the file. Before the first exchange over a network folder, `alcove doctor` checks that it behaves as an exchange needs ([Checking a network shared folder](#checking-a-network-shared-folder)).
-
-### 5. Both parties: run the first exchange by hand
-
-```sh
-alcove exchange input.csv ./
-```
-
-Both parties run this at about the same time; each waits up to one hour for the other. Agency A must run it before the invitation expires.
-
-- **On SFTP**, the first run shows the server's host-key fingerprint and asks you to confirm it. Check it against the fingerprint your server administrator gives you; on yes, Alcove records it in `alcove.yaml` for later runs ([SFTP host-key trust](#sftp-host-key-trust)).
-- **What success looks like.** The command exits with code 0 (`echo $?` prints `0`; in PowerShell, `echo $LASTEXITCODE` does), and the directory holds the run's matched records as `alcove-results-<time>.csv` beside its exchange record `alcove-record-<time>.json` and verification keys, all named with the same time stamp. The `./` names the folder the run writes its files in, so each run adds files rather than overwriting the last ([The result file](#the-result-file)).
-- **What failure looks like.** The command prints the error and the next step, and exits with a code other than 0; [Exit codes](WHEN_A_RUN_FAILS.md#exit-codes) says what to do with each.
-
-The first run also rotates the shared secret in `.alcove.key`. After that, neither party re-invites unless a key file is lost or the two fall out of step ([Recovery](WHEN_A_RUN_FAILS.md#recovery)).
-
-### 6. Each party: schedule it
-
-Agree on a time with your partner, then hand the same command to your scheduler. A daily run at 02:00 under cron:
-
-```text
-0 2 * * * cd /srv/alcove/agency-b && /usr/local/bin/alcove exchange input.csv ./ --log-file /srv/alcove/agency-b/exchange.log
-```
-
-A scheduled run has no terminal to ask at, so settle everything it would ask first: on SFTP, pin the host key, as the first run by hand does or with [`alcove doctor host-key`](#reading-a-host-key-with-doctor-host-key). [Scheduling the run](#scheduling-the-run) covers the container form, mailing the owner on failure, the working directory, and the key file's expiry.
-
 ## Configuration
 
 Exchange details are stored in two files: a configuration file and an authentication key file. The defaults are `./alcove.yaml` and the `.alcove.key` beside the configuration file, `./.alcove.key` for the default configuration, or an `alcove.key` there where there is no `.alcove.key` ([The working directory](#the-working-directory)), and `--config-file` and `--key-file` override them on every command that takes them; they are not listed again below. A command that reads the key file refuses a missing one with an error naming the full path tried and `--key-file`; `invite`, `accept` and a quick exchange's `--save` create it. When these files are first created, the application prints a notice naming both and warns that the key file is private: add it to `.gitignore`. For Docker deployments, mount one directory per exchange partner; the application does not check this layout. A configuration and key file written by a build from before the product was renamed Alcove keep the earlier product's name, which no command looks for; rename them to `alcove.yaml` and `.alcove.key` by hand.
@@ -134,7 +66,6 @@ Command line arguments take precedence over values in the configuration file, so
 - **A credential typed as a value** -- in `--server-password`, `--server-private-key`, `--server-private-key-passphrase`, `--server-provision-bearer`, or `--server-provision-password`, or as the password in a URL -- draws a warning as soon as the arguments are read, before anything is contacted, naming the `@path` form that command takes. `alcove init`, which has no credential flag, names the configuration-file form instead.
 - **What a saved configuration holds.** A command that writes a configuration -- a quick exchange run with `--save`, or `invite`/`accept` -- records the `@path` reference, not the resolved secret. A literal credential is saved as-is, with a warning naming the field and the `@path` form; move the value into a file before you commit or share the configuration. A URL password that begins with `@` cannot be saved, since it would read as a reference: `init`, `invite`, `accept`, and a `--save` run refuse it before connecting, and you pass `--server-password @path` instead.
 - **Permissions.** A configuration a command creates is owner-only (mode `0600`; on Windows, an access list granting only your account). A command that edits an existing `alcove.yaml` -- `config set`, `accept` or `invite` reusing one, or `exchange` recording a pin -- keeps its permissions and never widens them (on Windows it makes the file owner-only), and where `alcove.yaml` is a link it writes the file the link names and leaves the link in place ([how](spec/CREDENTIAL_STORAGE.md#rewriting-the-configuration-in-place)). A file it cannot write, or one in a folder it cannot write, is left unchanged, and the command stops naming it.
-- **Paths in a reference.** A relative reference written in the configuration file, such as `@secrets/pw`, resolves against the folder holding that file, whatever directory the command runs in. One given on the command line resolves against the working directory. A command that saves it decides whether the file lies inside the configuration's folder by where the file is, links followed, not by the text. A file inside is saved relative to the folder: as typed when the command runs in that folder, and otherwise in your own words below the folder, whether you gave it relative, absolute or with `~/`, with a link name or `..` you typed kept. A path typed in the folder that goes up out of it and back in by the folder's name, such as `@../cfg/pw` in `cfg`, is kept, and the command warns that it will not be found once the folder is renamed or mounted under another name. A file outside is saved as an absolute path, and the command warns, whichever folder it runs in: a relative path joined to the working directory with any `..` kept, an absolute or `~/`-relative one such as `@~/.ssh/id_rsa` as typed. Where a reference cannot be read, the error names the setting or flag, the reference as written, and the absolute path it tried, for example `cannot read the @-file reference @../shared/pw (/home/op/configs/../shared/pw) in connection.server.password`. Which paths follow which rule: [The working directory](#the-working-directory).
 - **When it is read.** A saved `@path` is resolved when the configuration loads, before any network activity. A file that has been moved, deleted, made unreadable, or emptied fails the load with a usage error naming the reference, and no connection is attempted.
 
 Written with `@path` references, the configuration holds no secret and can be committed to version control. That protects its author, not whoever runs it: never run `alcove exchange` against a configuration from an untrusted source. The run reads every `@path` it names from your disk with your privileges, and for an SFTP exchange sends the resolved `server.password` to the configured `server.host`. An invitation holds no credential, so only a substituted configuration file reaches this. Threat model: [Configuration-file trust boundary](SECURITY_DESIGN.md#configuration-file-trust-boundary).
@@ -169,13 +100,7 @@ Every command removes surrounding whitespace from the `--key-file` value, includ
 - **The example.** The refusals show `--identity "YOUR NAME, YOUR ORGANIZATION"`. That exact value, as an `--identity` value or an answer to `accept`'s question, exits 64, so a copied remedy never becomes your name.
 - **Signing.** A certificate authorizes an exact identity string, and `alcove signing fingerprint` binds the name as you type it. So a signing key bound to a padded value, or to accented letters your system types in another Unicode form, diverges from a flag value the other commands trim and put in the usual form (NFC), and an exchange that signs under it is refused before it runs ([Signing key and the agreed terms](#signing-key-and-the-agreed-terms)).
 
-**Paths.** A leading `~` (or `~/`) in a local path is expanded to the current user's home directory; `~user` is not resolved. A `..` after it is left for the system to resolve, on the command line as in `alcove.yaml`, so `~/lnk/../id.json` names one file wherever it is written. Which paths are expanded:
-
-- The path inside an `@`-file reference, wherever one is resolved.
-- `--config-file` and `--key-file`, on every command; surrounding whitespace is removed, and a value left empty is a usage error (exit 64).
-- On `alcove exchange`, the input and output paths and `signing.identity_file`.
-- On `alcove signing fingerprint`, `--identity-file`; on `alcove record verify`, `RECORD`, `--keys`, `--signed-record`, `--identity-file`, and `signing.identity_file`.
-- Not the quick exchange's positionals, and no positional path on `alcove invite` or `alcove accept`: there a `~/` path is taken literally and creates a directory named `~`, so pass an absolute path.
+**Paths.** A relative path on the command line is read from the working directory, and one written in `alcove.yaml` from the folder holding that file; where a leading `~` is expanded, the forms refused, and how a command saves a path you give it are in [Local paths the file names](spec/EXCHANGE_FILE.md#local-paths-the-file-names).
 
 Arguments after a `--` separator are always positional, so a path beginning with `-` is given as `alcove exchange [options] -- -input.csv ./results`. An argument past the last positional a command takes is a usage error (exit 64) that shows the command's usage.
 
@@ -202,10 +127,10 @@ The host must be a server name or an IP address, an IPv6 literal written in brac
 **Durations and timeouts.** A duration on the command line is a positive integer and a required one-character unit: `s`, `m`, `h`, or `d` (`45s`, `30m`, `2h`, `1d`). A bare number such as `30` is refused, naming the suffixed form to use. This applies to every duration option, including `--expires-in`, `--accept-timeout`, `--connection-timeout`, `--peer-timeout`, and `--inactivity-timeout`. The defaults of `--connection-timeout`, `--peer-timeout`, and `--inactivity-timeout`, and the configuration fields behind them, are in [Shared options](EXCHANGE_REFERENCE.md#shared-options).
 
 - **Ceiling.** `--connection-timeout`, `--peer-timeout`, `--inactivity-timeout`, `--ignore-files-older-than`, `--accept-timeout`, and `doctor host-key`'s `--connect-timeout` take at most `2147483s` (about 24 days), the longest wait a timer can hold; a larger value is a usage error naming the flag and the maximum, before any connection, token, or file write. `--expires-in` has its own one-year ceiling.
-- **`--polling-frequency`** sets how often the `sftp` and `filedrop` channels poll the shared folder, overriding `poll_interval_ms` (default `5s` on `sftp`, `250ms` on `filedrop`). It also accepts a millisecond unit (`100ms`), which no other duration option does. Every wait for the partner's next file costs up to one interval, so the interval adds up across a run: on a small exchange each linking key takes six to ten intervals ([FILE_SYNC_RUN.md](spec/FILE_SYNC_RUN.md#poll-interval-and-step-pace)). The `sftp` default stays within SFTP servers' anti-flood limits: lower it only where you control the server. The `filedrop` default is shorter because a shared folder has no server to flood. On `sftp` a value below `1s` draws an information line, not a refusal, since it can trip a server's anti-flood protection; on `filedrop` no value draws one. A value above `2147483647ms` (about 24 days) is a usage error, and `poll_interval_ms` has the same maximum.
+- **`--polling-frequency`** sets [`poll_interval_ms`](EXCHANGE_REFERENCE.md#sftp-and-shared-folder-options) for one run. It also accepts a millisecond unit (`100ms`), which no other duration option does. On `sftp` a value below `1s` draws an information line, not a refusal, since it can trip a server's anti-flood protection; on `filedrop` no value draws one. A value above `2147483647ms` (about 24 days) is a usage error.
 - **Where the connection flags apply.** `--polling-frequency` and the other connection-tuning flags take effect on the commands that open a live connection: the quick exchange, `alcove exchange`, and the online `invite`/`accept`. On an offline `invite`/`accept` they are reported as ignored; set the field under `connection.options` in the written configuration. The exceptions are `--peer-timeout` and `--inactivity-timeout`, which an [acceptance that runs the exchange itself](#accepting-and-running-a-webrtc-exchange) applies.
-- **`--inactivity-timeout`** sets how long a partner that has arrived may send nothing before the exchange fails, overriding `inactivity_timeout_ms` for this run. On `sftp` and `filedrop` it also bounds each single operation on the server or folder. It defaults to one hour. On `sftp` and `filedrop`, a run that sets no value waits longer during matching on a large exchange, for a time set from both parties' record counts; a value given here is used as is ([Shared options](EXCHANGE_REFERENCE.md#shared-options)). On `webrtc`, during matching each sign from the partner that it is still working restarts it, and two minutes with nothing from the partner ends the run, whatever this value is ([WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)). The project's WebSocket relay closes a pairing idle for about 2 hours 26 minutes ([WEBSOCKET_RELAY.md](spec/WEBSOCKET_RELAY.md#quotas)), so a longer value there waits no longer. A command that writes a configuration records it there.
-- **`--ignore-files-older-than`** applies with `--retain-files`, on `sftp` and `filedrop`: a run ignores an unanswered file an earlier attempt left, yours or your partner's, once it is older than the duration, so the run can start. One of yours whose name this run's `peer_id` could write is never ignored. It overrides [`ignore_files_older_than_ms`](EXCHANGE_REFERENCE.md#directory-exclusivity). Unset, it is this side's peer timeout, or on an online `alcove invite` its wait, at most 15 minutes, except that a first `alcove accept` meets your partner's youngest unanswered file at any age and ignores the others. It also takes `infinite`, which never ignores one; `0s` is refused.
+- **`--inactivity-timeout`** sets [`inactivity_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options) for one run. A command that writes a configuration records it there.
+- **`--ignore-files-older-than`** applies with `--retain-files`, on `sftp` and `filedrop`, and overrides [`ignore_files_older_than_ms`](EXCHANGE_REFERENCE.md#sftp-and-shared-folder-options). It also takes `infinite`, which never ignores one; `0s` is refused.
 
 ### What the CSV read refuses
 
@@ -221,22 +146,16 @@ The row check applies to `alcove exchange`, the quick exchange form, `alcove inv
 
 ### The field delimiter
 
-`--csv-delimiter` sets the field delimiter of the CSV a command reads and of the result file it writes. The default is a comma. The configuration field is [`csv_delimiter`](EXCHANGE_REFERENCE.md#csv_delimiter); the flag replaces it for one run.
+`--csv-delimiter` sets the field delimiter of the CSV a command reads and of the result file it writes. The configuration field is [`csv_delimiter`](EXCHANGE_REFERENCE.md#csv_delimiter), which says what it accepts and how the result file follows it; the flag replaces it for one run. Any other value is a usage error (exit 64) before anything is sent. For a tab: `alcove exchange --csv-delimiter tab data.tsv results.tsv`.
 
-- **Accepted values.** One character -- a tab, or a printable ASCII character other than the double quote -- or `detect`. Anything else is a usage error (exit 64) before anything is sent. Write a tab as `tab` or `\t`: `alcove exchange --csv-delimiter tab data.tsv results.tsv`.
-- **The result follows it.** A run that reads pipes writes pipes. A run that names `detect`, or nothing, writes commas. A field holding the delimiter, a double quote, or a line break is quoted.
-- **It is local.** The delimiter is not part of the linkage terms, the invitation, or the exchange record, and the two parties need not use the same one.
 - **Where it applies.** `alcove exchange`, the quick exchange form, `alcove invite`, `alcove accept`, `alcove init`, and `alcove record verify`. Other commands report it as an unknown option.
 - **Where it is recorded.** `alcove init`, a quick exchange run with `--save`, and the configurations `invite`/`accept` write record it as `csv_delimiter`. A flag is never written into a configuration Alcove only read; where that configuration governs later runs, a flag naming a different delimiter is reported, and later runs use the file's value. A run given no flag uses its configuration's `csv_delimiter`: for `alcove invite` and `alcove accept` the one at the config path, for `alcove exchange` the one it runs from, and for `alcove record verify` the one passed as `--config-file`, so pass the exchange's configuration there to re-read its files by the delimiter they were written with.
-- **`detect`** takes the delimiter from the file, among the comma, tab, pipe, semicolon, and the ASCII record and unit separators; a file separated by anything else is read with commas.
-
-A file read with the wrong delimiter parses as a single column, and is refused before anything is sent. Where the header holds a `;` or a `|`, the refusal names that separator and the setting to give it; otherwise it names the delimiter and the `detect` choice.
 
 ### A column with no values
 
 A command that runs an exchange stops before it connects when a column it matches on has no value in any row of the input file, because the column was exported empty or its values are in a form the cleaning steps do not read. Nothing is sent, your partner is not contacted, no configuration or key file is written or changed, and the command exits 64 naming each column. What counts as blank, and what the check does not see: [Columns that may be blank](EXCHANGE_REFERENCE.md#columns-that-may-be-blank).
 
-A Social Security number column that holds only the last four digits, such as `8924` or `***-**-8924`, stops the command the same way, since the keys that need the full number would find nothing. The message says that the column holds only the last four digits, and shows none of them. To match on the last four digits alone, name the column `ssn4` in the file before you create the invitation. In a quick exchange, both parties name theirs `ssn4`.
+A Social Security number column that holds only the last four digits stops the command the same way. To match on the last four digits alone, name the column `ssn4` in the file before you create the invitation. In a quick exchange, both parties name theirs `ssn4`.
 
 Correct the input file and run again. Where the column may be blank, or you want to match without the full number, say so:
 
@@ -244,8 +163,6 @@ Correct the input file and run again. Where the column may be blank, or you want
 - **With no configuration yet**, on a quick exchange, `alcove invite` or `alcove accept`, add `--allow-blank-column=COLUMN`, once for each column. A name the input file does not have is a usage error (exit 64). A configuration the command writes keeps the names in `allowed_blank_columns`, so later runs do not stop. Over a configuration the command keeps, the flag has no effect, and a warning says to set `allowed_blank_columns` there.
 
 An `alcove invite` or `alcove accept` that runs no exchange does not check for a blank column; the first `alcove exchange` does.
-
-Alcove does not tell your partner about this setting. Your partner's software may be able to tell that the column had no values.
 
 ## Initialization
 
@@ -1109,12 +1026,10 @@ On a quick exchange the display is the only statement of what is sent, since not
 
 ### Your partner's first payload columns
 
-A configuration with no `linkage_terms.payload.receive` takes the columns your partner's terms declare it sends on the first run, and records them as `payload.receive` ([Leaving `payload.receive` unset](EXCHANGE_REFERENCE.md#leaving-payloadreceive-unset)). This holds for `alcove exchange`, the online `alcove invite` and `alcove accept`, and a quick exchange run with `--save`. A quick exchange without `--save` records nothing, but asks the same question at a terminal unless it is given `--consent-to-terms`.
+A configuration with no `linkage_terms.payload.receive` takes the columns your partner's terms declare it sends on the first run, and records them as `payload.receive`. Which commands record them, when a run asks first, and when it takes them without asking: [Leaving `payload.receive` unset](EXCHANGE_REFERENCE.md#leaving-payloadreceive-unset). A quick exchange without `--save` records nothing, but asks the same question at a terminal unless it is given `--consent-to-terms`.
 
-- **At a terminal**, the run shows those columns and asks whether to take them. Yes records them and the run continues. No ends the run (exit 64) before any of your linkage keys or payload is sent, and records nothing; your partner's run ends with a partner refusal (exit 76). Running again asks again.
-- **Unattended** -- no terminal on stdin, an `INPUT_FILE` of `-`, a quick exchange given `--consent-to-terms`, `alcove accept --consent-to-terms`, or a run the [console](CONSOLE.md) drives -- the run takes the columns without asking and writes one line naming each column and the configuration it wrote them to, or saying it wrote them to none. The line is written at every `--log-level`, `silent` included, to stderr or the `--log-file`, without a timestamp prefix. With `--event-stream` the run also emits a `warning` event whose `source` is `payloadReceiveTaken` ([CLI_EVENTS.md](spec/CLI_EVENTS.md#payload-columns-taken-without-asking)).
-
-Nothing is asked where your partner declares no column, or where you already hold a list. A later difference from a list is a terms change.
+- **Answering no** ends the run before any of your linkage keys or payload is sent; your partner's run ends with a partner refusal (exit 76). Running again asks again.
+- **The line a run writes when it takes the columns without asking** is written at every `--log-level`, `silent` included, to stderr or the `--log-file`, without a timestamp prefix. With `--event-stream` the run also emits a `warning` event whose `source` is `payloadReceiveTaken` ([CLI_EVENTS.md](spec/CLI_EVENTS.md#payload-columns-taken-without-asking)).
 
 ### When your partner's terms change
 
@@ -1179,9 +1094,9 @@ Finding a path between two parties behind NAT needs a STUN server, which tells e
 
 That disclosure is connection metadata -- this host's public address, and the fact of a session -- never exchange content. Set `stun` to your own server to avoid it.
 
-A `stun` list replaces the built-in default rather than adding to it, so a list you set is the list actually used. An **empty** list is not "no STUN": to the ICE layer an empty list and an absent one both mean "use the default". To gather host candidates only -- for two parties on the same network, or a VPN -- give a single unreachable entry, for example `stun:127.0.0.1:3478`. That is the supported no-STUN idiom; it costs about five seconds of gathering while the unreachable entry times out, and it works only where a direct path exists. Each entry must name a host: a bare `stun:`, which an empty environment substitution can leave behind, is a usage error (exit 64). The same host requirement applies to a `turn` entry's `url`.
+A `stun` list replaces the built-in default rather than adding to it, so a list you set is the list actually used. An **empty** list is not "no STUN": to the ICE layer an empty list and an absent one both mean "use the default". To gather host candidates only -- for two parties on the same network, or a VPN -- give a single unreachable entry, for example `stun:127.0.0.1:3478`. That is the supported no-STUN idiom; it costs about five seconds of gathering while the unreachable entry times out, and it works only where a direct path exists.
 
-You may list several STUN servers, one per entry or several in one entry separated by commas; a `turn` entry's `url` may list several the same way, each keeping the entry's credential. A run reads such an entry as separate urls. When one of them is not a valid url, an empty one after a trailing comma included, the command refuses to load the file and names the setting and which url, never its text; correct or remove that url in the file ([A relay entry listing several urls](spec/EXCHANGE_FILE.md#a-relay-entry-listing-several-urls)).
+What an entry may hold: [`connection.stun`](EXCHANGE_REFERENCE.md#connectionstun).
 
 What a STUN server's operator observes: [What supporting services can observe](../PRIVACY.md#what-supporting-services-can-observe).
 
@@ -1208,37 +1123,15 @@ connection:
     - url: turns:relay.example.org:443?transport=tcp
 ```
 
-- The credential differs each run, since the secret rotates, and nothing derived from it is written to the configuration or the key file.
-- It is valid for one hour, and the run states when it expires. Each ten-minute connection attempt while waiting for the partner derives a fresh one, so a `peer_timeout_ms` longer than an hour still reaches the relay. Once the partner connects it is not renewed. Its expiry stops a new relay allocation and does not end one already open, so a relayed exchange is not cut when the credential expires while the relay keeps the allocation.
-- A run with no shared secret refuses the entry, naming its url, before anything is dialed.
-- An invitation's relay is listed after these entries ([`invitation_relay`](EXCHANGE_REFERENCE.md#connectioninvitation_relay)). Which relay a run allocates on, and when it enrolls at the invitation's registrar: [the stated limit](spec/RELAY_CREDENTIALS.md#the-invitations-relay-locator).
+How long that credential lasts, and which relay a run allocates on: [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn).
 
-**An entry naming Cloudflare gets a credential minted from your Cloudflare account each run**, in place of one you mint by hand:
-
-```yaml
-  turn:
-    - provider: cloudflare
-      key_id: "0123456789abcdef0123456789abcdef"
-      api_token: "@/run/secrets/cloudflare-turn-token"
-```
-
-- Put the TURN key's API token in a file readable only by you and name it with `@`. A token written in the configuration works, with a warning to move it into a file. A token holding a space, a line break or a non-ASCII character is refused before Cloudflare is asked: copy it from the Cloudflare dashboard again.
-- A run mints only for the TURN entry it uses: the first one [`allowed_relays`](#using-only-the-relays-you-choose) keeps, where an entry naming Cloudflare counts as `turn.cloudflare.com`. An entry naming Cloudflare after another kept entry, or after a first one naming Cloudflare, is not minted.
-- The run uses Cloudflare's `turns:` urls on `turn.cloudflare.com`, port 443 first, with a credential valid for one hour, and states when it expires. A connection attempt that would outlast it gets a new one.
-- Cloudflare learns this machine's network address from the request, as it does from the relay.
-- If Cloudflare refuses, the run stops before anything is dialed and names the HTTP status: 401 or 403, check the token and `key_id`; 404, check `key_id`.
-- An invitation you create leaves the entry out, since your partner cannot mint under your account.
-- A run against Cloudflare's live API is not yet recorded for this form. The fields and limits: [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn).
+**An entry naming Cloudflare gets a credential minted from your Cloudflare account each run**, in place of one you mint by hand. Its fields, what a run does with it, and what to check when Cloudflare refuses: [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn).
 
 **A relayed exchange has been verified against the project's standing relay:** a CLI party with UDP blocked outright completed an authenticated exchange whose data-channel traffic the relay transported, over TURN-over-TLS on 443. werift verifies the TURN server's certificate, so a relay presenting a certificate the CLI host does not trust yields no relay candidate and no relayed path. Verify relayed connectivity in your own environment before depending on it.
 
 **A relay is a fallback.** A run gathers host, server-reflexive, and relay candidates, and ICE settles on whichever pair works first, which on a network where a direct path exists is a direct one. The relay carries the exchange where no direct path works.
 
-**Refused before anything is dialed** (usage error, exit 64):
-
-- A `url` that names no host.
-- A `transport` other than unset, lowercase `tcp`, or `udp` on a `turn:` url -- for example `TCP`, `quic`, an empty value, or `udp` on a `turns:` url -- which the ICE layer would otherwise drop silently.
-- A key the connection block does not define, such as `allowed_relay` for `allowed_relays`, or a `server` key written beside `server` rather than under it.
+**Refused before anything is dialed** (usage error, exit 64): a `url` or `transport` that [`connection.turn`](EXCHANGE_REFERENCE.md#connectionturn) does not allow, and a key the connection block does not define, such as `allowed_relay` for `allowed_relays`, or a `server` key written beside `server` rather than under it.
 
 #### Using only the relays you choose
 
@@ -1271,21 +1164,9 @@ connection:
 
 #### A WebSocket relay of your own
 
-A WebSocket relay carries an exchange over one `wss://` connection from each party, for a network whose inspection stops WebRTC and TURN; when a run uses one and how it is admitted are in [COMMUNICATION.md](COMMUNICATION.md#websocket-relay). Name yours in [`connection.websocket_relay`](EXCHANGE_REFERENCE.md#connectionwebsocket_relay):
+A WebSocket relay carries an exchange over one `wss://` connection from each party, for a network whose inspection stops WebRTC and TURN; when a run uses one and how it is admitted are in [COMMUNICATION.md](COMMUNICATION.md#websocket-relay). Name yours in [`connection.websocket_relay`](EXCHANGE_REFERENCE.md#connectionwebsocket_relay), which says when a run falls back to it and when your invitations name it.
 
-```yaml
-connection:
-  turn:
-    - url: turns:relay.example.org:443?transport=tcp
-  relay_registrar:
-    url: https://registrar.example.org
-    exchange_id: q3-linkage-7f2c
-  websocket_relay: wss://wsrelay.example.org/relay
-```
-
-- **A run falls back to it.** A run dials the relay as it starts waiting for your partner, and moves the exchange onto it only when no WebRTC path opens or your partner's side already moved there; it logs which path carried the exchange. An invitation's WebSocket relay is dialed the same way.
-- **Your invitations name it** where [`allowed_relays`](EXCHANGE_REFERENCE.md#connectionallowed_relays) keeps it, with the `relay_registrar` `exchange_id` beside it where that is set.
-- **The relay needs the exchange's key.** Enroll the exchange at the registrar of the relay's host as [above](#registering-the-relay-key-at-your-relay). A run with no shared secret is refused before it dials (exit 64).
+- **The relay needs the exchange's key.** Enroll the exchange at the registrar of the relay's host as [above](#registering-the-relay-key-at-your-relay).
 - **A WebSocket relay set alone is enrolled by its owner.** A `relay_registrar` needs a `turn` entry beside it that sets no `username` or `credential`, and is otherwise refused (exit 64). With `websocket_relay` and no such entry, name no registrar.
 
 What the relay's operator sees: [What supporting services can observe](../PRIVACY.md#what-supporting-services-can-observe).
@@ -1294,11 +1175,7 @@ What the relay's operator sees: [What supporting services can observe](../PRIVAC
 
 `--include-matching-key`, or [`include_matching_key: true`](EXCHANGE_REFERENCE.md#include_matching_key) in the configuration, adds a last column, `matched_on_key`, to the result file, holding the `name` of the linkage key each pair matched on. `alcove accept` takes the flag for a run it makes ([When an acceptance runs the exchange](#when-an-acceptance-runs-the-exchange)).
 
-- **It is local to your run.** Nothing extra is sent, and your partner's result, the agreed terms, and the exchange record are unchanged.
-- **It requires `cascade`, `psi`, and a result for you.** Under `single-pass`, `psi-c`, or your own `expects_output: false`, the flag is refused (exit 64) before your partner is contacted, and the configuration key when the configuration is read.
-- **It names the key, not the value** that matched through `split_on`, `swap`, or `generate_fuzzy_comparisons`. A [key that runs only where a field is missing](EXCHANGE_REFERENCE.md#keys-that-run-only-where-a-field-is-missing) is named with whose record had no valid date of birth.
-- **The flag wins over the configuration.** `--include-matching-key` turns the column on for one run and `--no-include-matching-key` turns it off, whatever a valid `include_matching_key` says; a scheduled run that always wants the column sets the key instead.
-- **Its name is fixed.** A partner payload column or one of your own named `matched_on_key` is renamed; only an identifier column of that name moves the key column to `own_matched_on_key`.
+The flag wins over the configuration: `--include-matching-key` turns the column on for one run and `--no-include-matching-key` turns it off. It is refused (exit 64) before your partner is contacted on the exchanges that refuse the configuration key.
 
 ### Sweeping a stale exchange directory
 
@@ -1310,7 +1187,7 @@ A crashed or mismatched prior run can leave protocol files in an `sftp`/`filedro
 
 An `sftp` or `filedrop` exchange writes each file under a temporary name and renames it. Against a server that refuses renames, the run fails at its first write, quoting the server's answer and naming `--write-without-renaming` as a possible cause; the same answer can mean a missing file or a permissions problem.
 
-`--write-without-renaming` (or `write_without_renaming: true` under `connection.options`) writes every file directly under its final name. Use it only where the shared folder never passes a partly written file to your partner: Alcove cannot check that, and states it in a notice before it connects (a `warning` event with `source` `writeWithoutRenaming` on the [event stream](spec/CLI_EVENTS.md#warning-sources)); the pre-run display says so too. Your partner does not need the option. Limits: [EXCHANGE_REFERENCE.md](EXCHANGE_REFERENCE.md#setting-write_without_renaming).
+`--write-without-renaming` (or `write_without_renaming: true` under `connection.options`) writes every file directly under its final name. When to use it, and its limits: [Setting `write_without_renaming`](EXCHANGE_REFERENCE.md#setting-write_without_renaming). The notice a run states before it connects is a `warning` event with `source` `writeWithoutRenaming` on the [event stream](spec/CLI_EVENTS.md#warning-sources).
 
 ## The result file
 
@@ -1455,30 +1332,9 @@ The configuration file defaults to `./alcove.yaml` -- a relative path, resolved 
 
 The key file defaults to the `.alcove.key` beside the configuration file: in the folder `--config-file` names, or the working directory where it is not given. With `--config-file /srv/alcove/agency-b/alcove.yaml`, every command reads and writes `/srv/alcove/agency-b/.alcove.key`, whatever directory it runs in. Where that folder holds no `.alcove.key`, a command uses an `alcove.key` there, the name the web app's download has, and saves the next secret to that same file, owner-only. Where both are there, it uses `.alcove.key`, and warns, naming the two, where they differ. It tries no other name and no other folder. `alcove invite` and `alcove accept` refuse an `alcove.key` there as they refuse a `.alcove.key`, since a new `.alcove.key` would be used in its place. The exception is `alcove accept` with a configuration kept beside the key file, which [replaces the secret in that file](#taking-a-new-invitation-into-a-kept-configuration). A configuration that names a `key_store` keeps its key there and reads no key file. To keep the key file elsewhere, pass `--key-file`.
 
-Every other relative path given on the command line resolves against the working directory: `--key-file`, the `INPUT_FILE` and `OUTPUT_FOLDER` positionals, `--log-file`, `--identity-file`, and an `@path` flag value.
-
-A relative path written in the configuration file resolves against the folder holding that file instead: `signing.identity_file`, `key_store.auth.service_account_token`, and every `@path` reference, such as `connection.server.private_key` (see [Configuration](#configuration)). A shared folder (`path`, `inbound_path`, `outbound_path`) must be written absolute. A command that writes a path you gave it into the configuration -- `config set`, a `--save` run, `invite`, `accept` -- saves it so it names the same file from the configuration's folder, relative to that folder where the file lies inside it. Whether the file lies inside is decided by where the file is, links followed, not by the text.
-
-A path in one of those settings that cannot name its file on this system is refused (exit 64), by `alcove exchange` as it loads the configuration, before it connects to the server or your partner and before it writes anything (a configuration with a `key_store` signs in to the store first). On Linux and macOS, and so in a container, that is a path beginning with a Windows drive, such as `C:\data\pw`, `C:/data/pw` or `C:pw`; write `./C:pw` for a file of that name beside the configuration. On Windows, it is a drive-relative path such as `C:pw`, which names a file from the current folder of that drive, or a root-relative path such as `\data\pw`, which names a file from the root of the current drive. The error names the setting, the path as written, and the configuration's folder. On Linux and macOS, a command that saves a path to a file in the configuration's folder writes `./` in front of a name like `C:pw`, so the next run reads that file: `C:pw` typed in that folder, or `cfg/C:pw` typed outside it, is saved as `./C:pw`. A Windows drive path such as `C:\data\pw`, typed on Linux or macOS in the configuration's folder, is refused, naming the flag and the path as given, before anything is written: it is most likely a path on another machine. A root-relative `\data\pw` on Windows is refused the same way.
-
-Where the file lies outside the configuration's folder, the path is saved as an absolute path -- a relative path joined to the working directory, an absolute or `~/` path as typed -- and the command warns, naming the setting and the saved path, whichever folder it runs in. Such a path is not found once the configuration is used on another machine or mounted in a container. To keep the configuration portable, move the file into the configuration's folder.
+Every other path: **Paths** under [Configuration](#configuration).
 
 On Windows a command Alcove prints for you to copy has each path in double quotes, where Command Prompt still replaces `%NAME%`, PowerShell still expands `$NAME` and a backtick, and Windows PowerShell 5.1 drops a double quote inside a name: run a command whose path holds `%` in PowerShell, and put a path holding `$` or a backtick in single quotes there.
-
-Alcove joins a relative path to its folder as text and leaves each `..` for the system to resolve as it opens the file, so `../shared/pw` in `/home/op/configs/alcove.yaml` is the path `/home/op/configs/../shared/pw`. Where a link comes before the `..`, the system follows the link first, as it does for any path you type. An error about such a file names the setting, the path as written, and the joined path tried.
-
-A folder you name is read the same way when Alcove uses a file inside it, such as a result or exchange record in `OUTPUT_FOLDER`, a message in a shared folder, or the signing key beside a configuration. With `out` a link, `out/..` is the folder above the one `out` leads to, and the shared-folder warnings and the paths Alcove prints refer to that folder. Windows applies the `..` to the text first.
-
-A command that saves a path you gave with a `..` keeps the `..`:
-
-- A file inside the configuration's folder is saved relative to it: as typed when the command runs in that folder, and otherwise as the part of your path below the folder (`../cfg/a/b/../c` for a configuration in `../cfg` is saved as `a/b/../c`). Either way, a path whose first name would read as a Windows drive is saved with `./` in front, such as `./C:id.json` for a file named `C:id.json`, typed as `C:id.json` or from outside the folder.
-- A path typed in the configuration's folder that goes up out of it and back in, such as `../cfg/id.json` typed in `cfg`, is saved as typed, and the command warns, naming the setting and the saved path: the path names the folder by its name, so it is not found once the folder is renamed or mounted under another name, as in a container. To keep the configuration portable, give the path from the folder with no `..`, such as `id.json`.
-- A file outside the folder is saved as the working directory and the path joined as text, so the system resolves it as it would have from where you typed it. This holds in the configuration's folder too: `../shared/pw` typed in `/home/op/configs` is saved as `/home/op/configs/../shared/pw`, with the warning.
-- Whether a file lies inside the folder is decided by where the system finds it, not by the text. Where a link leads out of the folder, the file is outside it, and so is a path the system cannot open, such as one with a `..` after a folder that is not there.
-
-Earlier releases resolved those paths against the working directory. Where a relative path in the configuration names a file from the working directory and a different file, or none, from the configuration's folder, the command reads the path from the configuration's folder and warns once, before it writes anything. The warning names the setting, the path as written, the file the command reads, and the file earlier releases read. If you meant the working directory's file, write its path in that setting. A path that names one file from both, through a link or the same folder, draws no warning, and neither does a setting the command does not read, such as `signing.identity_file` under `alcove relay check`.
-
-Earlier releases also read and wrote the default key file in the working directory. Where `--config-file` names a configuration in another folder, no `--key-file` is given, and the working directory holds a `.alcove.key` that is not the key file beside the configuration, the command uses the one beside the configuration and warns once, naming both. If you meant the working directory's key file, name it with `--key-file`. Where the configuration's folder holds no key file and the working directory does, a command that reads the key file says so before it refuses, naming the working directory's file.
 
 One directory per exchange partner is the intended layout, and it is what makes the single `cd` enough.
 
@@ -1529,9 +1385,9 @@ Both parties have to be running at once for an exchange to happen, on every chan
 
 Two runs of the same exchange must not overlap: they share one key file, whose secret each rotates, and on `sftp` and `filedrop` one shared folder, which has to be dedicated to a single active exchange between exactly two parties ([Directory exclusivity](EXCHANGE_REFERENCE.md#directory-exclusivity)). A scheduler starts the next run on time whether or not the previous one has finished, so set an interval longer than the run's own waiting budget -- `--peer-timeout` defaults to one hour on `sftp` and `filedrop`, and a partner that never appears waits it out, and add 11 minutes where the run [starts the server](EXCHANGE_REFERENCE.md#on-demand-server-provisioning) -- or serialize the job with a lock so the scheduler skips a start while a run is still going. An outer timeout in the job line is a worthwhile safety check either way.
 
-On `sftp` and `filedrop`, set a stable [`peer_id`](EXCHANGE_REFERENCE.md#connectionoptions) for a scheduled exchange: a protocol file a killed run leaves behind then becomes an immediate start-up refusal naming that file. It requires `timestamp_in_filename: true`, and a stable id makes this party's runs linkable to each other in the partner's logs. Neither party's id may fit the other's `peer_id` pattern, which usually comes from both setting the same `peer_id`. Each party then takes the other's hello for its own leftover, and the start-up refusal or peer timeout says so: give one side a `peer_id` with different text ([Fields in `peer_id`](EXCHANGE_REFERENCE.md#fields-in-peer_id)). If the partner's file transfer refuses a file name it has passed before, put [fields](EXCHANGE_REFERENCE.md#fields-in-peer_id) such as `%Y%m%d-%H%M%S` in `peer_id` or `--peer-id`, which Alcove fills in for each run; a crontab line writes each `%` as `\%`. Scheduled runs with `--retain-files` that reuse one folder need such fields: each run ignores the earlier runs' files by name, and a run that writes a name an earlier one used stops ([Directory exclusivity](EXCHANGE_REFERENCE.md#directory-exclusivity)).
+On `sftp` and `filedrop`, set a stable [`peer_id`](EXCHANGE_REFERENCE.md#sftp-and-shared-folder-options) for a scheduled exchange: a protocol file a killed run leaves behind then becomes an immediate start-up refusal naming that file. Which two ids cannot be used together, and the fields that give each run a file name of its own, for a file transfer that refuses a name it has passed before: [Fields in `peer_id`](EXCHANGE_REFERENCE.md#fields-in-peer_id).
 
-On `webrtc`, a longer `--peer-timeout` is made of fresh connection attempts of about ten minutes, each a new registration with the coordination server, so a partner who starts at any point in it is met ([WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#connection-attempts)). The budget is checked as each attempt starts, so a partner whose offer arrives up to 30 s past its end can still be met. A partner that appears and then goes quiet is held to [`inactivity_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options) instead: unless the configuration or `--inactivity-timeout` sets it, a wait of one hour that each sign from the partner that it is still working restarts during matching, and two minutes with nothing from the partner ends the run whatever the value is ([WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#the-wait-through-a-partners-psi-step)). Teardown after a successful exchange inherits neither budget and is bounded separately.
+On `webrtc`, a longer `--peer-timeout` is made of fresh connection attempts of about ten minutes, each a new registration with the coordination server, so a partner who starts at any point in it is met ([WEBRTC_TRANSPORT.md](spec/WEBRTC_TRANSPORT.md#connection-attempts)). A partner that appears and then goes quiet is held to [`inactivity_timeout_ms`](EXCHANGE_REFERENCE.md#shared-options) instead. Teardown after a successful exchange inherits neither budget and is bounded separately.
 
 A rendezvous that finds a partner hello already in the folder and never gets an answer behind it fails well inside the timeout, naming the file: the shape a run killed outright leaves. Recovery: [Directory exclusivity](EXCHANGE_REFERENCE.md#directory-exclusivity).
 
