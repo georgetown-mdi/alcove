@@ -527,7 +527,8 @@ function MatchKeyDetails({ summary }: { summary: InvitationKeySummary }) {
  *
  * `perspective` selects the heading, intro, and viewer-centric framing for the
  * two contexts this renders in (`review`, `proposing`); `framing`
- * overrides only the heading/intro strings, for terms no invitation holds. All partner-controlled free text is sanitized via
+ * overrides only the heading/intro strings and the legal agreement's heading,
+ * for terms no invitation holds. All partner-controlled free text is sanitized via
  * {@link summarizeInvitation}, mirroring the CLI's `displayInvitation`.
  */
 export function InvitationTerms({
@@ -600,7 +601,8 @@ export function InvitationTerms({
   // appear, announcing them to assistive tech.
   headingRef?: Ref<HTMLHeadingElement>;
   /** A framing override: replaces ONLY the perspective-derived heading and intro
-   * copy, for terms no invitation holds: the console's direct exchange (the
+   * copy, and the legal agreement's heading where `agreementHeading` is given,
+   * for terms no invitation holds: the console's direct exchange (the
    * operator's own inferred terms, no partner review/consent) and the terms a
    * saved exchange takes on from its partner. Paired with
    * `perspective="proposing"`, so every viewer-centric block still renders as the

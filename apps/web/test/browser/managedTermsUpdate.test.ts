@@ -840,7 +840,7 @@ describe("applying a partner's terms update", () => {
 
   /** Agency B, which accepted Agency A's terms while A sent only `notes`. */
   async function storedAgencyB(
-    metadata: Metadata = inferMetadata(LINKAGE_COLUMNS, []),
+    metadata: Metadata | "inferred" = inferMetadata(LINKAGE_COLUMNS, []),
     workingDirectoryHandle?: FileSystemDirectoryHandle,
   ): Promise<RunnableManagedExchangeRecord> {
     const { linkageTerms } = await decodeTermsUpdate(
@@ -861,7 +861,7 @@ describe("applying a partner's terms update", () => {
             { ...linkageTerms, payload: { send: [{ name: "notes" }] } },
             "Agency B",
           ),
-          metadata,
+          ...(metadata !== "inferred" && { metadata }),
           expectedPartnerDeduplicate: false,
         }),
         side: "acceptor",
@@ -1012,6 +1012,56 @@ describe("applying a partner's terms update", () => {
       runExchange(ownEnd, "responder", own, { psiLibrary }),
     ]);
     expect(result.associationTable?.[0]).toHaveLength(1);
+  });
+
+  test("a column chosen where the exchange declares none keeps them inferred, and the review says the cleaning is kept", async () => {
+    const directory = await folder(
+      "terms-update-inferred",
+      `${[...LINKAGE_COLUMNS, "notes", "daytime"].join(",")}\n`,
+    );
+    const record = await storedAgencyB("inferred", directory);
+    renderSection(record);
+    await checkUpdate(await updateAddingPhone());
+
+    const cleaningKept = page.getByText(
+      /your exchange keeps the cleaning listed below/,
+    );
+    await userEvent.selectOptions(phoneColumn(), "daytime");
+    await expect.element(cleaningKept).toBeVisible();
+    await expect
+      .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
+      .not.toBeInTheDocument();
+    await expectNoAxeViolations(document.body);
+    await userEvent.click(acceptButton());
+    await expect
+      .element(page.getByText(TERMS_UPDATE_APPLIED_TEXT))
+      .toBeInTheDocument();
+    const saved = (await getManagedExchange(record.id))!.exchangeFile;
+    expect(saved).not.toHaveProperty("metadata");
+    expect(
+      saved.standardization?.find(({ output }) => output === "phone")?.input,
+    ).toBe("daytime");
+  });
+
+  test("the review of the record identifier chosen says what a later file and the result file lose, and not that the file is the wrong one", async () => {
+    const directory = await folder(
+      "terms-update-identifier",
+      `${["id", ...LINKAGE_COLUMNS].join(",")}\n`,
+    );
+    renderSection(await storedAgencyB("inferred", directory));
+    await checkUpdate(await updateAddingPhone());
+    await userEvent.selectOptions(phoneColumn(), "id");
+    await expect
+      .element(
+        page.getByText(/A column that only a later file has is not used/),
+      )
+      .toBeVisible();
+    await expect
+      .element(page.getByText(/your own row number, and not your column id/))
+      .toBeVisible();
+    await expect
+      .element(page.getByText(NO_DECLARED_COLUMNS_TEXT))
+      .not.toBeInTheDocument();
   });
 
   test("reads the folder's file, and saves nothing where that file changed before Accept", async () => {

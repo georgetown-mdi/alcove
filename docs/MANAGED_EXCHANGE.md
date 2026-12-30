@@ -1976,6 +1976,9 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
   run shows it, then the new terms in full, with the column each field is
   matched on. **Accept** saves your partner's terms, and the next run uses them;
   **Decline** leaves the exchange as it is.
+  Where the new terms leave your result file no linkage key to name
+  (count-only, single-pass, or no result for you), **Accept** also turns off
+  `include_matching_key`, and the check says so.
   - **A change to what is matched on** needs your input file, so the page can
     check that your columns cover the new terms. It reads the first rows of
     `input.csv` in the exchange's folder, or, where there is no folder or its
@@ -1984,18 +1987,20 @@ holds its shared secret. It does for a saved exchange what `alcove terms update`
     columns of its own needs the file for any update, to show what it sends.
   - **A field you have no column for** gets a list of your file's columns to
     choose from. None is chosen for you. Choosing one matches on it and does
-    not send it to your partner. **Accept** is offered once every linkage key
+    not change whether it is sent to your partner. **Accept** is offered once every linkage key
     has the columns it needs. Where your file has no column for a field, add it
     to the file, or decline and ask your partner for terms without it.
   - **Your cleaning steps** follow the change: the steps of a field your partner
     dropped go, and, where the exchange states its cleaning, a new field gets
-    the built-in steps, with the date format your file uses.
+    the built-in steps, with the date format your file uses. A field that had
+    steps keeps them on the column you choose for it.
+  - **What else changes on your side** is said above the new terms before you
+    accept: that the exchange keeps the cleaning or the columns each run used to
+    take from your file, or that your result file starts with another column or
+    holds other columns of yours.
   - **Nothing is saved** where your file's columns or date formats, or the
     exchange itself, changed between the review and **Accept**. The page says
     which, and you check again.
-  Where the new terms leave your result file no linkage key to name
-  (count-only, single-pass, or no result for you), **Accept** also turns off
-  `include_matching_key`, and the check says so.
 
 Making and applying an update are not offered once the secret has expired, or
 where the terms name no identity for you. An update made while a run is in

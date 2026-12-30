@@ -1,11 +1,14 @@
 /**
  * What the review of a partner's changed terms says, for a terms update and
- * for terms kept from a scheduled run alike: the full new terms, the input
+ * for terms kept from a run alike: the full new terms, the input
  * file they need, the columns to choose, and why they cannot be accepted yet.
  */
 
+import {
+  displayText,
+  sanitizeForDisplay,
+} from "@alcove/untrusted-text/sanitizeForDisplay";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
-import { sanitizeForDisplay } from "@alcove/untrusted-text/sanitizeForDisplay";
 
 import { SEMANTIC_TYPE_LABELS } from "@psi/metadataEditing";
 import { fieldLabels } from "@psi/authoring/linkageFieldLabel";
@@ -19,6 +22,7 @@ import type {
   ManagedTermsShortfall,
 } from "@psi/managed/managedTermsDecision";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
+import type { ManagedOwnSideEffects } from "@psi/managed/managedTermsColumns";
 
 /** What frames the full new terms, which no invitation holds. */
 export const NEW_TERMS_FRAMING = {
@@ -48,8 +52,8 @@ export const TERMS_COLUMNS_HEADING = "Choose your column for each of these";
 
 export const TERMS_COLUMNS_TEXT =
   "The new terms match on these, and your exchange has no column for them. " +
-  "Choosing a column matches on it. It does not send the column to your " +
-  "partner.";
+  "Choosing a column matches on it. It does not change whether the column " +
+  "is sent to your partner.";
 
 /** The placeholder of a column choice. */
 export const CHOOSE_COLUMN_LABEL = "Choose a column";
@@ -64,6 +68,52 @@ export function termsFieldLabel(
     fieldLabels(terms.linkageFields).get(field.name) ??
       SEMANTIC_TYPE_LABELS[field.type],
   );
+}
+
+/** What accepting does to this party's own side that neither the terms nor the
+ * columns and cleaning listed under them show. */
+export function termsOwnSideNotes(
+  effects: ManagedOwnSideEffects,
+): Array<Displayable> {
+  const { rowLabel, resultColumnsLost, resultColumnsGained } = effects;
+  const named = (columns: ReadonlyArray<string>) =>
+    sanitizeForDisplay(columns.join(", "));
+  const labelText = (label: string | undefined) =>
+    label === undefined
+      ? displayText`your own row number`
+      : displayText`your column ${sanitizeForDisplay(label)}`;
+  return [
+    ...(effects.cleaningStored
+      ? [
+          displayText`Until now each run filled in your cleaning from your file. If you accept, your exchange keeps the cleaning listed below, and reads later files by the same column names and date formats.`,
+        ]
+      : []),
+    ...(effects.columnsStored
+      ? [
+          displayText`Until now each run worked out your columns from your file. If you accept, your exchange keeps this file's list of columns. A column that only a later file has is not used, and is left out of your result file.`,
+        ]
+      : []),
+    ...(effects.columnsNotScreenedBy.length > 0
+      ? [
+          displayText`Cleaning that counts how many people share a value, or that checks the last name, does not read these columns: ${named(effects.columnsNotScreenedBy)}.`,
+        ]
+      : []),
+    ...(rowLabel !== undefined
+      ? [
+          displayText`The first column of your result file will hold ${labelText(rowLabel.after)}, and not ${labelText(rowLabel.before)}.`,
+        ]
+      : []),
+    ...(resultColumnsLost.length > 0
+      ? [
+          displayText`Your result file will no longer hold these columns of yours: ${named(resultColumnsLost)}.`,
+        ]
+      : []),
+    ...(resultColumnsGained.length > 0
+      ? [
+          displayText`Your result file will also hold these columns of yours: ${named(resultColumnsGained)}.`,
+        ]
+      : []),
+  ];
 }
 
 const DEAD_KEYS_TEXT =

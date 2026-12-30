@@ -5,10 +5,12 @@ import {
   inferMetadata,
 } from "@alcove/linkage-terms/metadata";
 import { UsageError } from "@alcove/errors/errors";
+import { buildOutputTable } from "@alcove/exchange/payloadExchange";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
+import { undeclaredColumnsForOwnResult } from "@alcove/exchange/exchange";
 
 import {
   buildManagedExchangeRecord,
@@ -27,6 +29,7 @@ import { readManagedInputHeader } from "@psi/managed/managedInputHandle";
 
 import {
   termsNotAcceptableText,
+  termsOwnSideNotes,
   termsShortfallText,
 } from "@recurring/managedTermsReviewModel";
 import { ownSideOfTermsRows } from "@recurring/managedDetailModel";
@@ -56,7 +59,8 @@ const partnerBefore: LinkageTerms = getDefaultLinkageTerms(
 const ownTerms = deriveAcceptedLinkageTerms(partnerBefore, "Agency B");
 
 function recordHolding(
-  own: Pick<ExchangeSpec, "metadata" | "standardization"> = {
+  own: Pick<ExchangeSpec, "metadata" | "standardization"> &
+    Partial<Pick<ExchangeSpec, "includeOwnColumns">> = {
     metadata: OWN_METADATA,
   },
 ): ManagedExchangeRecord {
@@ -125,7 +129,7 @@ const PHONE: LinkageField = { name: "phone", type: "phone_number" };
 const ROW = {
   first_name: "Ada",
   last_name: "Lovelace",
-  dob: "1965-12-10",
+  dob: "12/31/1965",
   ssn: "123456781",
   notes: "n",
   daytime: "202-555-0143",
@@ -249,7 +253,7 @@ describe("this party's own cleaning", () => {
   const authored = () => ({
     metadata: OWN_METADATA,
     standardization: getDefaultStandardization(OWN_METADATA, ownTerms, {
-      dateInputFormat: "YYYY-MM-DD",
+      dateInputFormat: "MM/DD/YYYY",
     }),
   });
   const outputs = (exchangeFile: ExchangeSpec) =>
@@ -350,6 +354,201 @@ describe("this party's own cleaning", () => {
       over(FILE_COLUMNS, [{ field: "phone", column: "daytime" }]),
     );
     expect(exchangeFile).not.toHaveProperty("standardization");
+  });
+});
+
+describe("the cleaning a field had, once a column is chosen for it", () => {
+  const lastName = fieldOfType("last_name");
+  const steps = [
+    { function: "to_upper_case" as const },
+    { function: "substring" as const, params: { start: 0, length: 4 } },
+  ];
+  const ownCleaning = getDefaultStandardization(OWN_METADATA, ownTerms).map(
+    (entry) =>
+      entry.output === lastName
+        ? { output: lastName, input: "last_name", steps, maxPeoplePerValue: 7 }
+        : entry,
+  );
+  const renamed = FILE_COLUMNS.map((name) =>
+    name === "last_name" ? "daytime_name" : name,
+  );
+
+  test.each([
+    ["declared", { metadata: OWN_METADATA }],
+    ["inferred", {}],
+  ])(
+    "keeps its steps and limit on the chosen column, with %s columns, and the review shows them",
+    (_, columns) => {
+      const record = recordHolding({
+        ...columns,
+        standardization: ownCleaning,
+      });
+      const decision = decideManagedTermsChange(
+        record,
+        adding({ name: "last four", type: "ssn4" }),
+        over(renamed, [{ field: lastName, column: "daytime_name" }]),
+      );
+      expect(decision.acceptable).toBe(true);
+      const { standardization } = decision.exchangeFile;
+      expect(standardization?.slice(0, ownCleaning.length)).toEqual(
+        ownCleaning.map((entry) =>
+          entry.output === lastName
+            ? { ...entry, input: "daytime_name" }
+            : entry,
+        ),
+      );
+      const cleaning = ownSideOfTermsRows(
+        decision.exchangeFile,
+        decision.matchedColumns,
+      ).find(({ label }) => label === "Cleaning");
+      expect(cleaning?.values).toContainEqual(
+        expect.stringMatching(
+          /from column daytime_name: 2 steps, not the built-in ones; .*more than 7 people/,
+        ),
+      );
+    },
+  );
+});
+
+describe("a column chosen where the exchange declares none of its own", () => {
+  const withRow = (columns: ReadonlyArray<string>) =>
+    Object.fromEntries(
+      columns.map((name) => [
+        name,
+        (ROW as Record<string, string>)[name] ?? "x",
+      ]),
+    );
+  /** The result file's header for a run under `exchangeFile` over `columns`. */
+  const resultHeader = (
+    exchangeFile: ExchangeSpec,
+    columns: Array<string>,
+  ): Array<string> => {
+    const rows = [withRow(columns)];
+    const prepared = prepareManagedRerunExchange(exchangeFile, rows, columns);
+    expect(disclosedColumnNames(prepared.metadata)).toEqual([]);
+    return buildOutputTable(
+      [[0], [0]],
+      rows,
+      prepared.metadata,
+      { columns: [], rowIndices: [], rows: [] },
+      prepared.includeOwnColumns,
+      undeclaredColumnsForOwnResult(prepared),
+    ).headers;
+  };
+  const notesOf = (
+    ...change: Parameters<typeof decideManagedTermsChange>
+  ): string =>
+    termsOwnSideNotes(decideManagedTermsChange(...change).ownSideEffects!).join(
+      " ",
+    );
+
+  test("is stored as cleaning alone, and this and a later result file keep every column", () => {
+    const record = recordHolding({ includeOwnColumns: "all" });
+    const change = [
+      record,
+      adding(PHONE),
+      over(FILE_COLUMNS, [{ field: "phone", column: "daytime" }], {
+        dob: ["12/31/1965", "01/22/1970"],
+      }),
+    ] as const;
+    const { acceptable, exchangeFile } = decideManagedTermsChange(...change);
+    expect(acceptable).toBe(true);
+    expect(exchangeFile).not.toHaveProperty("metadata");
+    const { standardization, linkageTerms } = exchangeFile;
+    expect(standardization?.filter(({ output }) => output !== "phone")).toEqual(
+      getDefaultStandardization(
+        inferMetadata(LINKAGE_COLUMNS, []),
+        linkageTerms,
+        { dateInputFormat: "MM/DD/YYYY" },
+      ),
+    );
+    expect(
+      standardization?.find(({ output }) => output === "phone")?.input,
+    ).toBe("daytime");
+
+    for (const columns of [FILE_COLUMNS, [...FILE_COLUMNS, "county"]])
+      expect(resultHeader(exchangeFile, columns)).toEqual(
+        resultHeader(record.exchangeFile, columns),
+      );
+    expect(resultHeader(exchangeFile, [...FILE_COLUMNS, "county"])).toEqual(
+      expect.arrayContaining(["notes", "daytime", "evening", "county"]),
+    );
+    expect(notesOf(...change)).toMatch(/keeps the cleaning listed below/);
+    expect(notesOf(...change)).not.toMatch(/result file/);
+  });
+
+  test("declares every column of the file where it is the record identifier, and the review says what changes", () => {
+    const columns = ["id", ...FILE_COLUMNS];
+    const record = recordHolding({ includeOwnColumns: "all" });
+    const change = [
+      record,
+      adding({ name: "member number", type: "common_id" }),
+      over(columns, [{ field: "member number", column: "id" }]),
+    ] as const;
+    const { acceptable, exchangeFile } = decideManagedTermsChange(...change);
+    expect(acceptable).toBe(true);
+    expect(exchangeFile).not.toHaveProperty("standardization");
+    expect(exchangeFile.metadata?.map(({ name }) => name)).toEqual(columns);
+    expect(resultHeader(exchangeFile, columns)).toEqual([
+      "your_row",
+      "partner_row",
+      ...columns,
+    ]);
+    const notes = notesOf(...change);
+    expect(notes).toMatch(/only a later file has/);
+    expect(notes).toMatch(/hold your own row number, and not your column id/);
+    expect(notes).not.toMatch(/no longer hold/);
+  });
+
+  test("is said not to count toward the cleaning's screens where it is a name", () => {
+    const columns = ["last_name", "dob", "ssn", "given"];
+    const change = [
+      recordHolding({}),
+      adding({ name: "last four", type: "ssn4" }),
+      over(columns, [{ field: fieldOfType("first_name"), column: "given" }]),
+    ] as const;
+    expect(decideManagedTermsChange(...change).acceptable).toBe(true);
+    expect(notesOf(...change)).toMatch(/does not read these columns: given\./);
+  });
+});
+
+describe("what accepting changes in the result file", () => {
+  const notesOf = (decision: ReturnType<typeof decideManagedTermsChange>) =>
+    termsOwnSideNotes(decision.ownSideEffects!).join(" ");
+
+  test("is said where the new terms match on the common ID that labelled the rows", () => {
+    const decision = decideManagedTermsChange(
+      recordHolding({
+        metadata: [
+          ...OWN_METADATA,
+          {
+            name: "medicaid_id",
+            type: "common_id",
+            role: "linkage",
+            isPayload: false,
+          },
+        ],
+      }),
+      adding({ name: "member number", type: "common_id" }),
+      over([...FILE_COLUMNS, "medicaid_id"]),
+    );
+    expect(decision.missing).toEqual([]);
+    expect(notesOf(decision)).toMatch(
+      /your own row number, and not your column medicaid_id/,
+    );
+  });
+
+  test("is said where a chosen column joins it, and nothing is said where nothing changes", () => {
+    const choosing = (column: string) =>
+      decideManagedTermsChange(
+        recordHolding({ metadata: OWN_METADATA, includeOwnColumns: "all" }),
+        adding(PHONE),
+        over(FILE_COLUMNS, [{ field: "phone", column }]),
+      );
+    expect(notesOf(choosing("evening"))).toMatch(
+      /will also hold .*: evening\./,
+    );
+    expect(notesOf(choosing("daytime"))).toBe("");
   });
 });
 

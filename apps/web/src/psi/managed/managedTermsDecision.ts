@@ -1,6 +1,6 @@
 /**
  * The one decision on a partner's changed terms between runs, whether they
- * came in a terms update or were kept from a scheduled run: the document
+ * came in a terms update or were kept from a run: the document
  * accepting them stores, the fields the input file has no column for, and
  * whether they may be accepted (docs/spec/MANAGED_EXCHANGE_RUNS.md, "The
  * columns a terms change matches on").
@@ -16,6 +16,7 @@ import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import {
   managedMetadataOver,
   managedMissingFields,
+  managedOwnSideEffects,
   sameManagedInputHeader,
 } from "./managedTermsColumns";
 import { applyManagedExchangeTermsChange } from "./managedRecordTerms";
@@ -28,6 +29,7 @@ import type {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import type {
   ManagedInputHeader,
+  ManagedOwnSideEffects,
   ManagedTermsColumns,
 } from "./managedTermsColumns";
 import type { ExchangeSpec } from "@alcove/exchange-file/exchangeSpec";
@@ -62,6 +64,9 @@ export interface ManagedTermsDecision {
   columnChoices: ReadonlyArray<string>;
   /** The column each field a key reads is matched on, by field name. */
   matchedColumns: ReadonlyMap<string, string>;
+  /** What else accepting changes on this party's own side, once the input file
+   * is read. */
+  ownSideEffects?: ManagedOwnSideEffects;
   /** How many keys drop every record by a rule of their own, which no column
    * mends. */
   deadKeyCount: number;
@@ -185,6 +190,7 @@ export function decideManagedTermsChange(
         !supplying.has(name),
     ),
     matchedColumns: matchedIn(exchangeFile),
+    ownSideEffects: managedOwnSideEffects(before, exchangeFile, header),
     deadKeyCount: verdict.deadKeys.length,
     acceptable: !matching || verdict.fullySatisfied,
   };

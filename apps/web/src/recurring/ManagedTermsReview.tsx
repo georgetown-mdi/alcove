@@ -25,6 +25,7 @@ import {
   termsFieldLabel,
   termsNotAcceptableText,
   termsNotRunnableText,
+  termsOwnSideNotes,
 } from "./managedTermsReviewModel";
 import {
   NO_DECLARED_COLUMNS_TEXT,
@@ -64,10 +65,14 @@ export function ManagedTermsReviewBody({
   const { exchangeFile, missing } = decision;
   const { linkageTerms } = exchangeFile;
   const blocked = termsNotAcceptableText(decision);
+  const notes =
+    decision.acceptable && decision.ownSideEffects !== undefined
+      ? termsOwnSideNotes(decision.ownSideEffects)
+      : [];
   const sentKnown = exchangeFile.metadata !== undefined || header !== undefined;
   const wrongFile =
     header !== undefined &&
-    exchangeFile.metadata !== undefined &&
+    record.exchangeFile.metadata !== undefined &&
     inputFileNewColumns(record.exchangeFile, header.columns).noneDeclared;
   return (
     <>
@@ -116,6 +121,11 @@ export function ManagedTermsReviewBody({
       )}
       <StatusRegion>
         {blocked !== undefined && <p className={styles.small}>{blocked}</p>}
+        {notes.map((note) => (
+          <p key={note} className={styles.small}>
+            {note}
+          </p>
+        ))}
       </StatusRegion>
       {sentKnown && (
         <div>

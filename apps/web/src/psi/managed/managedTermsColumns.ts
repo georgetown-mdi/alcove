@@ -8,14 +8,22 @@
  */
 
 import {
+  MAX_NAME_LENGTH,
+  linkageKeyFieldNames,
+} from "@alcove/linkage-terms/linkageTermsSchema";
+import {
   inferMetadata,
   inferMetadataForEveryColumn,
   isDisclosedToPartner,
+  ownResultColumnNames,
+  undeclaredColumnNames,
 } from "@alcove/linkage-terms/metadata";
+import {
+  matchedFieldColumns,
+  withCommonIdAsRowLabel,
+} from "@alcove/standardization/standardization";
 import { getDefaultStandardization } from "@alcove/standardization/builtInStandardization";
 import { inferDateFormat } from "@alcove/standardization/date";
-import { linkageKeyFieldNames } from "@alcove/linkage-terms/linkageTermsSchema";
-import { matchedFieldColumns } from "@alcove/standardization/standardization";
 import { unsatisfiedFieldColumns } from "@alcove/standardization/linkageSatisfiability";
 
 import { applyDisclosure } from "../metadataEditing";
@@ -127,9 +135,16 @@ export function managedMissingFields(
  * built-in cleaning of the column it reads where the document states its
  * cleaning, since a field it does not state would be matched on uncleaned, and
  * each pick that names a missing field and a column of the file binds that
- * column. A pick marks the column as matched on and never changes whether it
- * is sent. A document that states no cleaning still states none, except where
- * the column's type alone does not bind a picked column.
+ * column, under the field's own cleaning entry where one was kept. A pick
+ * never changes whether the column is sent. A document that states no cleaning
+ * still states none, unless a picked column's type alone does not bind it: it
+ * then states the built-in cleaning of every field that has one, and an entry
+ * for every picked column.
+ *
+ * A document that declares no `metadata` still declares none where a cleaning
+ * entry alone binds each picked column, so its runs keep inferring the file's
+ * columns. The record identifier binds only once it is declared as matched on,
+ * so a pick of it declares every column of the file.
  */
 export function managedOwnColumnsUnder(
   before: ExchangeSpec,
@@ -180,23 +195,27 @@ function ownColumnsWith(
   header: ManagedInputHeader,
   picked: ReadonlyMap<string, string>,
 ): ManagedOwnColumns {
+  const own = managedMetadataOver(before.metadata, header);
   const metadata =
-    picked.size === 0
-      ? before.metadata
+    before.metadata === undefined && bindsUndeclared(own, picked)
+      ? undefined
       : metadataBinding(
-          managedMetadataOver(before.metadata, header),
+          before.metadata ?? everyColumnDeclared(own, header),
           terms,
           header,
           picked,
         );
-  const resolved = managedMetadataOver(metadata, header);
   const kept = keptCleaning(before, terms);
   if (kept === undefined) {
-    const byType = matchedFieldColumns(resolved, terms, undefined);
+    const byType = matchedFieldColumns(metadata ?? own, terms, undefined);
     if ([...picked].every(([field, column]) => byType.get(field) === column))
       return { metadata, standardization: undefined };
   }
-  const stated = (kept ?? []).filter(({ output }) => !picked.has(output));
+  const resolved = metadata ?? metadataBinding(own, terms, header, picked);
+  const stated = (kept ?? []).map((entry) => ({
+    ...entry,
+    input: picked.get(entry.output) ?? entry.input,
+  }));
   const cleaned = new Set(stated.map(({ output }) => output));
   const typeBefore = new Map(
     before.linkageTerms.linkageFields.map(({ name, type }) => [name, type]),
@@ -210,17 +229,45 @@ function ownColumnsWith(
   const added = terms.linkageFields.flatMap((field) => {
     const isNew =
       kept === undefined || typeBefore.get(field.name) !== field.type;
-    const input =
-      picked.get(field.name) ??
-      (isNew && !cleaned.has(field.name)
-        ? byDefault.get(field.name)
-        : undefined);
+    const input = cleaned.has(field.name)
+      ? undefined
+      : (picked.get(field.name) ??
+        (isNew ? byDefault.get(field.name) : undefined));
     const column = resolved.find(({ name }) => name === input);
     return column === undefined
       ? []
       : [builtInCleaningOf(terms, field, column, header)];
   });
   return { metadata, standardization: [...stated, ...added] };
+}
+
+/** Whether a cleaning entry alone binds each picked column beside `inferred`:
+ * one it leaves out, or already matches on. */
+function bindsUndeclared(
+  inferred: Metadata,
+  picked: ReadonlyMap<string, string>,
+): boolean {
+  const columns = new Set(picked.values());
+  return inferred.every(
+    ({ name, role }) => role === "linkage" || !columns.has(name),
+  );
+}
+
+/** `inferred` with every other column of the file declared unused, in the
+ * order a result file holds them. A name the schema refuses is left out. */
+function everyColumnDeclared(
+  inferred: Metadata,
+  header: ManagedInputHeader,
+): Metadata {
+  const undeclared = undeclaredColumnNames(header.columns, inferred).filter(
+    (name) => name.length <= MAX_NAME_LENGTH,
+  );
+  return [
+    ...inferred,
+    ...inferMetadataForEveryColumn(undeclared, []).map((column) =>
+      applyDisclosure(column, "ignored"),
+    ),
+  ];
 }
 
 /** The cleaning entries of the fields `terms` still declare under the type
@@ -302,4 +349,112 @@ function metadataBinding(
       ? applyDisclosure(column, sent ? "payload" : "ignored")
       : column;
   });
+}
+
+/** What a terms change does to this party's own side beyond the terms, the
+ * columns matched on, and the cleaning. */
+export interface ManagedOwnSideEffects {
+  /** The document states its cleaning, which each run filled in before. */
+  cleaningStored: boolean;
+  /** The document declares its columns, which each run inferred before. */
+  columnsStored: boolean;
+  /** The columns newly matched on as a name or a date of birth that the
+   * shared-value and last-name rules of the cleaning do not read, since the
+   * document does not declare them. */
+  columnsNotScreenedBy: ReadonlyArray<string>;
+  /** The record identifier in the result file's first column, `undefined` for
+   * the row index; absent where it does not change. */
+  rowLabel?: { before: string | undefined; after: string | undefined };
+  /** This party's columns the result file no longer holds. */
+  resultColumnsLost: ReadonlyArray<string>;
+  /** This party's columns the result file did not hold. */
+  resultColumnsGained: ReadonlyArray<string>;
+}
+
+/** The types the shared-value and last-name rules read a column of
+ * (`personColumns` and `lastNameColumn`). */
+const SCREENING_TYPES: ReadonlySet<LinkageField["type"]> = new Set([
+  "first_name",
+  "last_name",
+  "date_of_birth",
+]);
+
+/** What storing `after` in place of `before` does to this party's own side,
+ * over the file with `header`. */
+export function managedOwnSideEffects(
+  before: ExchangeSpec,
+  after: ExchangeSpec,
+  header: ManagedInputHeader,
+): ManagedOwnSideEffects {
+  const { algorithm, output, linkageFields } = after.linkageTerms;
+  const givesTable = output.expectsOutput && algorithm !== "psi-c";
+  const was = ownResultColumns(before, header);
+  const is = givesTable ? ownResultColumns(after, header) : was;
+  const declared = managedMetadataOver(after.metadata, header);
+  const matched = matchedFieldColumns(
+    declared,
+    after.linkageTerms,
+    after.standardization,
+  );
+  const boundBefore = new Set(
+    before.standardization?.map(({ input }) => input),
+  );
+  return {
+    cleaningStored:
+      before.standardization === undefined &&
+      after.standardization !== undefined,
+    columnsStored:
+      before.metadata === undefined && after.metadata !== undefined,
+    columnsNotScreenedBy: linkageFields.flatMap(({ name, type }) => {
+      const column = matched.get(name);
+      return column !== undefined &&
+        SCREENING_TYPES.has(type) &&
+        !boundBefore.has(column) &&
+        !declared.some((own) => own.type === type && own.role === "linkage")
+        ? [column]
+        : [];
+    }),
+    ...(was.label !== is.label && {
+      rowLabel: { before: was.label, after: is.label },
+    }),
+    resultColumnsLost: [...was.columns].filter((name) => !is.columns.has(name)),
+    resultColumnsGained: [...is.columns].filter(
+      (name) => !was.columns.has(name),
+    ),
+  };
+}
+
+/** This party's columns of the file that a run under `document` writes into
+ * the result file, and the one that labels its rows. */
+function ownResultColumns(
+  document: ExchangeSpec,
+  header: ManagedInputHeader,
+): { label: string | undefined; columns: ReadonlySet<string> } {
+  const { includeOwnColumns, linkageTerms, standardization } = document;
+  const metadata = withCommonIdAsRowLabel(
+    managedMetadataOver(document.metadata, header),
+    header.columns,
+    linkageTerms,
+    standardization,
+  );
+  const label = metadata.find(({ role }) => role === "identifier")?.name;
+  const own =
+    includeOwnColumns === undefined
+      ? []
+      : ownResultColumnNames(
+          metadata,
+          includeOwnColumns,
+          document.metadata === undefined
+            ? undeclaredColumnNames(header.columns, metadata)
+            : [],
+        );
+  const inFile = new Set(header.columns);
+  return {
+    label,
+    columns: new Set(
+      [...(label === undefined ? [] : [label]), ...own].filter((name) =>
+        inFile.has(name),
+      ),
+    ),
+  };
 }
