@@ -400,7 +400,8 @@ and the rotation history, and no rotation-in-flight marker or previous secret.
   without a relay and a side. The record then holds the relay as
   `sftpRelayUrl` and the document without its `sftp_relay` line, which the
   export writes back from the record, and [runs over
-  SFTP](#a-record-that-runs-over-sftp) with a key of its own.
+  SFTP](#a-record-that-runs-over-sftp). It is stored with nothing to sign in
+  with, and its page asks for the person's own private key file or password.
 - Every configuration the configuration-only import refuses, and the app's
   backup artifact chosen as the configuration.
 - A pair whose exchange a stored record already is, where the rule below

@@ -32,6 +32,7 @@ import {
   managedSshCredential,
   readManagedSftpCredential,
   rememberManagedSftpCredential,
+  withSignInsRemoved,
 } from "@psi/managed/managedSftpCredential";
 import { betweenVisitNotice } from "@psi/managed/betweenVisitNotice";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
@@ -40,6 +41,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { getManagedLocalState } from "@psi/managed/managedLocalState";
 import { importManagedExchangeFile } from "@psi/managed/managedExchangeImport";
+import { managedStoredCopy } from "@psi/managed/managedPairRecognition";
 import { recentRunsOf } from "@psi/managed/managedRecordLastRun";
 import { recordedRunFailure } from "@recurring/managedRunLaunchModel";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
@@ -58,6 +60,7 @@ import type {
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
 import type { FakeIndexedDb } from "../../utils/fakeIndexedDb";
+import type { ManagedImportLiveCopyError } from "@psi/managed/managedExchangeImport";
 import type { ManagedSftpCredentialRead } from "@psi/managed/managedSftpCredential";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
@@ -507,6 +510,17 @@ describe("removing what is remembered", () => {
           sftpExchange({ hostKeyFingerprint: `SHA256:${"k".repeat(43)}` }),
         );
         await store(record);
+        const { method } = heldCredential(
+          await readManagedSftpCredential(record),
+        );
+        const copy = managedStoredCopy(record);
+        const asked = withSignInsRemoved(
+          [copy],
+          buildManagedExchangeRecord(imported),
+        );
+        expect(await asked).toEqual([
+          kept ? copy : { ...copy, signInRemoved: method },
+        ]);
         const outcome = await replaceManagedExchangeFromImport(
           record.id,
           record.sharedSecret,
@@ -519,6 +533,26 @@ describe("removing what is remembered", () => {
       }
     },
   );
+});
+
+test("an import of a backup from another relay says which saved sign-in it removes, and nothing where none is saved", async () => {
+  const saved = await savedAs(sftpExchange());
+  const backup = serializeManagedExchangeArtifact(
+    encodeManagedExchangeArtifact({
+      ...saved,
+      sharedSecret: generateSharedSecret(),
+      sftpRelayUrl: OTHER_RELAY,
+    }),
+  );
+  const asked = async () =>
+    await importManagedExchangeFile(backup).then(
+      () => undefined,
+      (error: unknown) => (error as ManagedImportLiveCopyError).copies,
+    );
+  const copy = managedStoredCopy(saved);
+  expect(await asked()).toEqual([copy]);
+  await storeBrowserMadeKey(saved.id);
+  expect(await asked()).toEqual([{ ...copy, signInRemoved: "browser-key" }]);
 });
 
 test.each([

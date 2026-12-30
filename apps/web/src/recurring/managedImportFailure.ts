@@ -258,6 +258,29 @@ function listedOrders(
     .join("");
 }
 
+/** The sentence, for each of `copies` whose saved SFTP sign-in a replace
+ * removes, that says so. Empty where none is removed. */
+function signInsRemoved(copies: ReadonlyArray<ManagedStoredCopy>): string {
+  return copies
+    .map(({ label, signInRemoved }, index) => {
+      if (signInRemoved === undefined) return "";
+      const named =
+        copies.length === 1
+          ? "it"
+          : label === ""
+            ? `listed exchange ${index + 1}`
+            : `"${label}"`;
+      return (
+        ` Replacing ${named} changes its server, user name or relay, so ` +
+        (signInRemoved === "browser-key"
+          ? "the SFTP key an earlier version of Alcove made for it in this " +
+            "browser will be removed and cannot be recovered."
+          : "the SFTP sign-in saved for it in this browser will be removed.")
+      );
+    })
+    .join("");
+}
+
 /**
  * What a backup import says when it stops to ask: one or more listed exchanges
  * have the same agreed terms and side, and a different secret. Either copy may
@@ -273,7 +296,9 @@ function listedOrders(
 export function liveCopyImportReason(
   copies: ReadonlyArray<ManagedStoredCopy>,
 ): string {
-  const separate = " If it is a separate exchange, add it as a new one.";
+  const lastSentences =
+    signInsRemoved(copies) +
+    " If it is a separate exchange, add it as a new one.";
   if (copies.length === 1) {
     const [{ label, state, order }] = copies;
     const named = label === "" ? "an exchange in the list" : `"${label}"`;
@@ -282,7 +307,7 @@ export function liveCopyImportReason(
         `Nothing was imported: ${named} has this backup's terms and side but ` +
         "no key file. If the backup is of that exchange, replace the saved " +
         "copy with it." +
-        separate
+        lastSentences
       );
     const found =
       `Nothing was imported: ${named} has this backup's terms and side, ` +
@@ -291,15 +316,15 @@ export function liveCopyImportReason(
       return (
         `${found} This backup is newer: replace the saved copy with it, ` +
         "keeping its run history and accounting." +
-        separate
+        lastSentences
       );
     if (order === "import-older")
-      return `${found} This backup is older, so keep the saved copy.${separate}`;
+      return `${found} This backup is older, so keep the saved copy.${lastSentences}`;
     return (
       `${found} If it ran elsewhere since it last ran here, replace the ` +
       "saved copy with this backup, keeping its run history and accounting; " +
       "otherwise keep the saved copy." +
-      separate
+      lastSentences
     );
   }
   const names = listedNames(copies.map(({ label }) => label));
@@ -310,7 +335,7 @@ export function liveCopyImportReason(
       "this backup's terms and side. If it is newer than one, replace that " +
       "copy, keeping its run history and accounting; otherwise keep them." +
       orders +
-      separate
+      lastSentences
     );
   const runsHere = copies.some(({ state }) => state === "runs-here");
   return (
@@ -322,7 +347,7 @@ export function liveCopyImportReason(
         "ran here; its run history and accounting are kept."
       : "") +
     orders +
-    separate
+    lastSentences
   );
 }
 
@@ -368,7 +393,9 @@ export const STORED_COPY_IMPORT_TITLE =
 export function storedCopyImportReason(
   copies: ReadonlyArray<ManagedStoredCopy>,
 ): string {
-  const separate = " If they are a separate exchange, add them as a new one.";
+  const lastSentences =
+    signInsRemoved(copies) +
+    " If they are a separate exchange, add them as a new one.";
   if (copies.length === 1) {
     const [{ label, state, order }] = copies;
     const named = label === "" ? "an exchange in the list" : `"${label}"`;
@@ -376,7 +403,7 @@ export function storedCopyImportReason(
       return (
         `Nothing was imported: ${named} has these files' terms and side but ` +
         "no key file. If they belong to it, complete it with these files." +
-        separate
+        lastSentences
       );
     const found =
       `Nothing was imported: ${named} runs here with these files' terms and ` +
@@ -385,18 +412,18 @@ export function storedCopyImportReason(
       return (
         `${found} These files are newer: replace the saved copy with them, ` +
         "keeping its run history and accounting." +
-        separate
+        lastSentences
       );
     if (order === "import-older")
       return (
         `${found} These files are older, so cancel to keep the saved copy.` +
-        separate
+        lastSentences
       );
     return (
       `${found} If it ran from these files since it last ran here, replace ` +
       "the saved copy with them, keeping its run history and accounting; " +
       "otherwise cancel." +
-      separate
+      lastSentences
     );
   }
   const runsHere = copies.some(({ state }) => state === "runs-here");
@@ -410,7 +437,7 @@ export function storedCopyImportReason(
         "it last ran here; its run history and accounting are kept."
       : "") +
     listedOrders(copies, "These files are") +
-    separate
+    lastSentences
   );
 }
 

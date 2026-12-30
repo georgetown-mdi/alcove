@@ -93,6 +93,7 @@ import { MAX_CONFIGURATION_IMPORT_BYTES } from "./managedCommandLineDocument";
 import { managedKeptFromStored } from "./managedRecordImport";
 import { orderManagedStoredCopies } from "./managedCopyOrder";
 import { raisedStandingCondition } from "./managedRecordLastRun";
+import { withSignInsRemoved } from "./managedSftpCredential";
 
 import type {
   ImportedDisclosureAccounting,
@@ -253,24 +254,37 @@ export interface ManagedImportDeps {
   markImported: (id: string, at: string) => Promise<void>;
   /** The moment of the import; injected so the marker date is the caller's clock. */
   now: () => Date;
-  /** State which copy is newer on each stored copy the import asks about
-   * ({@link orderManagedStoredCopies}); absent, the question states none. */
-  orderCopies?: ManagedOrderCopies;
+  /** Add to each stored copy the import asks about what the question states of
+   * it ({@link describeStoredCopies}); absent, the question states neither. */
+  describeCopies?: ManagedDescribeCopies;
 }
 
-/** {@link orderManagedStoredCopies} as an import calls it. */
-type ManagedOrderCopies = (
+/** {@link describeStoredCopies} as an import calls it. */
+type ManagedDescribeCopies = (
   copies: ReadonlyArray<ManagedStoredCopy>,
   imported: ManagedExchangeRecord,
 ) => Promise<ReadonlyArray<ManagedStoredCopy>>;
 
-/** `copies` with the order `orderCopies` states, or as they are without it. */
-async function orderedCopies(
+/** `copies` with which copy is newer, and the SFTP sign-in a replace removes. */
+async function describeStoredCopies(
   copies: ReadonlyArray<ManagedStoredCopy>,
   imported: ManagedExchangeRecord,
-  orderCopies: ManagedOrderCopies | undefined,
 ): Promise<ReadonlyArray<ManagedStoredCopy>> {
-  return orderCopies === undefined ? copies : orderCopies(copies, imported);
+  return withSignInsRemoved(
+    await orderManagedStoredCopies(copies, imported),
+    imported,
+  );
+}
+
+/** `copies` as `describeCopies` returns them, or as they are without it. */
+async function describedCopies(
+  copies: ReadonlyArray<ManagedStoredCopy>,
+  imported: ManagedExchangeRecord,
+  describeCopies: ManagedDescribeCopies | undefined,
+): Promise<ReadonlyArray<ManagedStoredCopy>> {
+  return describeCopies === undefined
+    ? copies
+    : describeCopies(copies, imported);
 }
 
 /**
@@ -341,7 +355,7 @@ const defaultDeps: ManagedImportDeps = {
   install: installImported,
   markImported: markManagedExchangeImported,
   now: () => new Date(),
-  orderCopies: orderManagedStoredCopies,
+  describeCopies: describeStoredCopies,
 };
 
 /**
@@ -459,7 +473,11 @@ export async function importManagedExchange(
     );
   if (reconciled.kind === "live-copy")
     throw new ManagedImportLiveCopyError(
-      await orderedCopies(reconciled.copies, reconstructed, deps.orderCopies),
+      await describedCopies(
+        reconciled.copies,
+        reconstructed,
+        deps.describeCopies,
+      ),
     );
   if (reconciled.kind === "chosen-copy-changed")
     throw new ManagedImportChosenCopyError("changed");
@@ -655,8 +673,8 @@ export interface ManagedPairImportDeps {
   markImported: (id: string, at: string) => Promise<void>;
   /** The moment of the import. */
   now: () => Date;
-  /** As {@link ManagedImportDeps.orderCopies}. */
-  orderCopies?: ManagedOrderCopies;
+  /** As {@link ManagedImportDeps.describeCopies}. */
+  describeCopies?: ManagedDescribeCopies;
   /** Read this browser's signing identity stored under a fingerprint,
    * checked against its certificate; `getSigningIdentity` where absent. */
   readSigningIdentity?: (
@@ -672,7 +690,7 @@ const defaultPairDeps: ManagedPairImportDeps = {
   install: defaultDeps.install,
   markImported: markManagedExchangeKeyImported,
   now: () => new Date(),
-  orderCopies: orderManagedStoredCopies,
+  describeCopies: describeStoredCopies,
   readSigningIdentity: getSigningIdentity,
 };
 
@@ -813,7 +831,7 @@ export async function importManagedCommandLinePair(
   }
   if (reconciled.kind === "stored-copy")
     throw new ManagedImportStoredCopyError(
-      await orderedCopies(reconciled.copies, imported, deps.orderCopies),
+      await describedCopies(reconciled.copies, imported, deps.describeCopies),
     );
   if (reconciled.kind === "chosen-copy-changed")
     throw new ManagedImportChosenCopyError("changed");

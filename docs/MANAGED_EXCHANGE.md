@@ -1454,8 +1454,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   file's `connection.sftp_relay`, or else from this browser's SFTP relay
   setting, and the import does not finish without one. The exchange then
   runs here as [An exchange run over SFTP](#an-exchange-run-over-sftp)
-  states, signing in with a key of its own; a credential the file names is
-  kept for the command line.
+  states. It holds nothing to sign in with, so its page asks for your own
+  private key file or password; a credential the file names is kept for the
+  command line.
 - **Refuses a second copy.** An exchange is recognized by its shared secret: if
   this browser already holds the key file's secret, nothing is imported and the
   refusal names the exchange.
@@ -1464,7 +1465,9 @@ copy that falls behind can no longer connect to your partner. The pair import:
   receive count only where both state them, since a first run fills them in.
   You can complete or replace that copy with the files, keeping its run
   history, schedule, and accounting of disclosures as one entry; keep it; or
-  add the files as a new exchange. Where the files do not list the columns you
+  add the files as a new exchange. Where replacing it changes its server, port,
+  username or SFTP relay and an SFTP sign-in is saved for it, the question says
+  that the sign-in will be removed. Where the files do not list the columns you
   receive, completing or replacing keeps the list stored here, and the same
   goes for the Allowed relays: runs here then do not use a relay from the files
   that the kept list leaves out, and the import names each one. Where the files

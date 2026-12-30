@@ -40,7 +40,7 @@ What has to change is the signing side, which reads the private key as a JWK.
 The last measurement bears on part 1: a member outside the versioned body is invisible to the fingerprint and discarded on read, so a certificate can state nothing more about its key without a new certificate version.
 
 Browser behavior was not driven here.
-The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, Browser SFTP client key), and the browser suite runs `@alcove/signing`'s signing path in Chromium.
+The non-extractable key in IndexedDB is measured in Chromium for the SFTP client key (`CREDENTIAL_STORAGE.md`, A saved exchange's SFTP sign-in), and the browser suite runs `@alcove/signing`'s signing path in Chromium.
 Stage 2's own unit test makes the first two signing measurements a check.
 
 ## 1. Whether a certificate records how its key is held

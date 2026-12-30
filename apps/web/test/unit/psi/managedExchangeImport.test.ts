@@ -443,21 +443,21 @@ describe("a backup reconciles against the exchange it holds", () => {
     const copies: Array<ManagedStoredCopy> = [
       { id: "listed-id", label: "Riverbend quarterly", state: "runs-here" },
     ];
-    const orderCopies = vi.fn((listed: ReadonlyArray<ManagedStoredCopy>) =>
+    const describeCopies = vi.fn((listed: ReadonlyArray<ManagedStoredCopy>) =>
       Promise.resolve(
         listed.map((copy) => ({ ...copy, order: "import-newer" as const })),
       ),
     );
     const deps = {
       ...recordingDeps({ kind: "live-copy", copies }),
-      orderCopies,
+      describeCopies,
     };
     const bytes = goodBytes();
 
     await expect(importManagedExchangeFile(bytes, deps)).rejects.toMatchObject({
       copies: [{ ...copies[0], order: "import-newer" }],
     });
-    expect(orderCopies).toHaveBeenCalledWith(
+    expect(describeCopies).toHaveBeenCalledWith(
       copies,
       expect.objectContaining({
         sharedSecret: JSON.parse(bytes).key.sharedSecret,

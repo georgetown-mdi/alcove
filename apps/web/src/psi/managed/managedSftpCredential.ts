@@ -15,6 +15,7 @@ import { BrowserSshSignInKeyUnusableError } from "../transport/browserSsh/browse
 import {
   MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
+  getManagedExchange,
   requestPersistentStorage,
   runTransaction,
 } from "./managedExchangeStore";
@@ -31,6 +32,7 @@ import type {
 } from "../transport/browserSsh/browserSshClient";
 import type { KeyFileKind } from "../transport/browserSsh/keyFileKeyPair";
 import type { ManagedExchangeRecord } from "./managedExchangeRecord";
+import type { ManagedStoredCopy } from "./managedPairRecognition";
 
 /** A remembered sign-in, as its stored value was read. */
 export type ManagedSftpCredential =
@@ -189,6 +191,32 @@ export async function forgetManagedSftpCredential(id: string): Promise<void> {
       store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
       return () => undefined;
     },
+  );
+}
+
+/**
+ * `copies` with the sign-in that replacing each one with `imported` removes
+ * ({@link ManagedStoredCopy.signInRemoved}). A copy that cannot be read is
+ * returned as it was: this only adds to the import's question.
+ */
+export async function withSignInsRemoved(
+  copies: ReadonlyArray<ManagedStoredCopy>,
+  imported: ManagedExchangeRecord,
+): Promise<Array<ManagedStoredCopy>> {
+  return await Promise.all(
+    copies.map(async (copy) => {
+      try {
+        const stored = await getManagedExchange(copy.id);
+        if (stored === undefined || sameSftpAccountAndRelay(stored, imported))
+          return copy;
+        const read = await readManagedSftpCredential(stored);
+        return read.kind === "held"
+          ? { ...copy, signInRemoved: read.credential.method }
+          : copy;
+      } catch {
+        return copy;
+      }
+    }),
   );
 }
 
