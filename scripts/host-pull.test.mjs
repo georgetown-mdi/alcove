@@ -25,6 +25,7 @@ import {
   OTHER,
   PULL_DIR,
   REPOSITORY_URL,
+  SITE_CHECK,
   TIP,
   describeOnScriptHost,
   downloads,
@@ -45,6 +46,7 @@ import {
   workflowRuns,
   writeStub,
 } from "./lib/hostPullFixture.mjs";
+import { parseWorkflow, readWorkflows } from "./lib/workflows.mjs";
 
 // The relay host's pull from main (infra/host-pull): pull.sh through its checks,
 // downloads and staging against a fixture host (lib/hostPullFixture.mjs), its
@@ -193,6 +195,55 @@ describeOnScriptHost("pull.sh", () => {
     expect(r.record.reason).not.toContain("Nightly");
     expect(downloads(r.calls)).toEqual([]);
     untouched(h);
+  });
+
+  const siteCheck = (fields) =>
+    workflowRun(SITE_CHECK, { event: "workflow_run", ...fields });
+
+  it.each([
+    ["failed", { conclusion: "failure" }],
+    ["has not completed", { status: "in_progress", conclusion: null }],
+  ])("installs a tip whose check of the deployed web app %s", (_, fields) => {
+    const h = host();
+    h.runs([...GREEN, siteCheck(fields)]);
+    const r = outcome(h, "updated", 0);
+    expect(r.stderr).toContain(`CI passed on ${TIP}: 4 succeeded`);
+  });
+
+  it.each([
+    ["Deploy to Cloudflare Pages", "main"],
+    ["Release", "v1.2.3"],
+  ])(
+    "refuses a tip whose %s run failed, whether that check passed or failed",
+    (name, head_branch) => {
+      for (const conclusion of ["success", "failure"]) {
+        const h = host();
+        h.runs([
+          ...GREEN,
+          workflowRun(name, { head_branch, conclusion: "failure" }),
+          siteCheck({ conclusion }),
+        ]);
+        const r = outcome(h, "refused", 1);
+        expect(r.record.reason).toBe(
+          `CI did not pass on ${TIP}: ${name} (${head_branch})`,
+        );
+        untouched(h);
+      }
+    },
+  );
+
+  // GitHub gives a run the event that started its workflow, so a workflow with
+  // no trigger but workflow_run has no push run for the pull to count.
+  it("runs the check of the deployed web app from workflow_run alone", () => {
+    const running = readWorkflows(repo).filter(({ source }) =>
+      source.includes("node scripts/check-served-assets.mjs"),
+    );
+    expect(running.map(({ path }) => path)).toEqual([
+      ".github/workflows/served_assets_check.yaml",
+    ]);
+    const document = parseWorkflow(running[0].path, running[0].source);
+    expect(document.name).toBe(SITE_CHECK);
+    expect(Object.keys(document.on)).toEqual(["workflow_run"]);
   });
 
   it("installs a tip whose cancelled push runs each have a successful twin", () => {

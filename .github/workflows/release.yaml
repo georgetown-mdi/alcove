@@ -2027,29 +2027,27 @@ jobs:
           DEPLOYMENT_URL: ${{ needs.pages.outputs.demoUrl }}
         run: node scripts/check-served-security-txt.mjs
 
-  # As in pages_deploy.yaml: every file the site's pages name, asked for at
-  # production's public name. It publishes nothing, and no job here waits on it.
-  check-served-assets:
-    name: Check the files the site's pages name
+  # As in pages_deploy.yaml: hands the addresses to served_assets_check.yaml,
+  # which starts when this run ends. No job here waits on this one.
+  deployed-addresses:
+    name: Record the deployments' addresses
     needs: pages
     if: ${{ needs.pages.outputs.uploaded == 'true' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-      - name: Check the site
+      - name: Write the addresses
         env:
-          DEPLOYMENT_URL: ${{ needs.pages.outputs.siteUrl }}
-          PUBLIC_URL: https://psi.alcoveproject.org
-        run: node scripts/check-served-assets.mjs
+          DEPLOYED: ${{ toJSON(needs.pages.outputs) }}
+        run: printf '%s\n' "${DEPLOYED}" >deployed-addresses.json
+      - name: Upload the addresses
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deployed-addresses-${{ github.run_attempt }}
+          path: deployed-addresses.json
+          if-no-files-found: error
+          retention-days: 30
 
   # The release's image builds on the same matrix, on Ubuntu 26.04. A dispatch
   # can come from any branch, so this job holds no write permission by design.

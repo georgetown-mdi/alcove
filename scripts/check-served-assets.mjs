@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Asks a deployed web app for every file its pages name, and fails, naming the
 // address, on one that is missing, answers with a page, or has the wrong type.
-// Run by pages_deploy.yaml on the staging and production sites and by
-// release.yaml on the production site, after each upload of one. The demo
-// site's uploads are not checked.
+// Run by served_assets_check.yaml on the site and on the demo site, after each
+// run of pages_deploy.yaml or release.yaml that uploaded them.
 //
 // The pages are read at DEPLOYMENT_URL, the deployment the upload made, so the
 // files are that build's. The files are asked for at PUBLIC_URL, the name
-// people open, because Cloudflare's cache is in front of that name alone.
+// people open, because Cloudflare's cache is in front of that name alone. A
+// staging deploy of the demo site has no such name, and gives its deployment's
+// address as both.
 //
 // The pages of one build name every file under its /assets/ between them: the
 // tags name what a route loads at once, and a <meta> lists the rest
@@ -267,7 +268,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (problems.length > 0) {
     for (const problem of problems) console.error(problem);
     console.error(
-      "The site may show blank pages, and nothing was rolled back. Open it, then re-run this job to check again. A re-run counts only while this is the site's latest deploy; after a newer one, look at that deploy's run instead. If a file still answers with a page, clear Cloudflare's cache for its address.",
+      "The site may show blank pages, and nothing was rolled back. Open it, then re-run this job to check again. A re-run counts only while this is the site's latest deploy; after a newer one, look at that deploy's check instead. If a file still answers with a page, clear Cloudflare's cache for its address.",
     );
     process.exit(1);
   }

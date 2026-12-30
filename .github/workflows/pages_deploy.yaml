@@ -462,28 +462,26 @@ jobs:
           DEPLOYMENT_URL: ${{ needs.deploy.outputs.demoUrl }}
         run: node scripts/check-served-security-txt.mjs
 
-  # Asks for every file the site's pages name, in a job of its own so that its
-  # result hides no other check's. The files are asked for at the name people
-  # open, since Cloudflare's cache is in front of that name alone.
-  # The script asks again for a few minutes while a new file answers 404, so
-  # this job's limit is longer than the one above.
-  check-served-assets:
-    name: Check the files the site's pages name
+  # Hands the addresses above to served_assets_check.yaml, which starts when
+  # this run ends and asks for every file the deployed pages name. That check is
+  # not a job here because a failed job of this run holds the relay host's daily
+  # update (infra/host-pull/README.md). Runs no repository code.
+  deployed-addresses:
+    name: Record the deployments' addresses
     needs: deploy
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The script is dependency-free, so a plain pinned Node suffices.
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26"
-      - name: Check the site
+      - name: Write the addresses
         env:
-          DEPLOYMENT_URL: ${{ needs.deploy.outputs.siteUrl }}
-          PUBLIC_URL: ${{ github.ref == 'refs/heads/main' && 'https://psi.alcoveproject.org' || 'https://staging.alcoveproject.org' }}
-        run: node scripts/check-served-assets.mjs
+          DEPLOYED: ${{ toJSON(needs.deploy.outputs) }}
+        run: printf '%s\n' "${DEPLOYED}" >deployed-addresses.json
+      - name: Upload the addresses
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deployed-addresses-${{ github.run_attempt }}
+          path: deployed-addresses.json
+          if-no-files-found: error
+          retention-days: 30

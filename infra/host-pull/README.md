@@ -52,6 +52,8 @@ Run a newer copy's `infra/host-pull/install.sh` there once, as root ([Install](#
    A run's workflow is its `workflow_id`, the number GitHub assigns its workflow file, not its `name`, which a workflow can set per run and two files can share.
    A cancelled run with no such twin, and a run with any other conclusion, such as `failure` or `timed_out`, refuse the tip.
    Runs triggered by any other event, such as the scheduled nightly workflows or Dependabot's, do not gate the pull.
+   The check of the deployed web app's files ([`served_assets_check.yaml`](../../.github/workflows/served_assets_check.yaml)) is one of these: `workflow_run` starts it when a deploy or a release ends, so its failure shows as a failed run of its own and the pull goes ahead.
+   The deploy's and the release's own runs are push runs and do gate it, their checks of the served `security.txt` among them.
 3. Downloads `alcove-broker-core-<commit>.tar.gz` and its Sigstore bundle from the `broker-core-build` prerelease ([docs/RELEASES.md](../../docs/RELEASES.md#the-broker-core-build)) and verifies the signature with the command in [`infra/broker/README.md`, Install](../broker/README.md#install), step 5.
    The identity is the publishing workflow on `refs/heads/main`, and `--certificate-github-workflow-sha` is the tip from step 1, so a correctly signed archive of any other commit is refused, whichever its form, before it is unpacked or anything in it runs.
 4. Makes a new tree, `/opt/alcove-broker/trees/<commit>`, as [the archive's form](#the-two-archive-forms) says.
