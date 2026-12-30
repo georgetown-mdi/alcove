@@ -4,8 +4,8 @@ name: PSI Engine
 # clang-format lint, the packed core's C++ tests in WebAssembly as well, and
 # the JavaScript package on both backends (WebAssembly and the native N-API
 # addon). The vendored tarball in lib/ is not built here:
-# psi_engine_release.yaml builds it, with Bazel, and releases it, and
-# psi_engine_rebuild.yaml checks it.
+# psi_engine_release.yaml builds it and releases it, and psi_engine_rebuild.yaml
+# checks it.
 #
 # Built to be a required status check, so the workflow runs on EVERY pull
 # request: a `paths:`-filtered required check leaves an unrelated pull request

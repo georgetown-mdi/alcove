@@ -10,8 +10,9 @@
 set -euo pipefail
 
 ZIG=0.12.0
-# The release hash and sha256 values are the 4.0.10 entry of bazel/revisions.bzl
-# in github.com/emscripten-core/emsdk at tag 4.0.10.
+# Version 4.0.10. The release hash and sha256 values are that version's entry in
+# bazel/revisions.bzl at commit 62a853cd3b3134398ce85cde8bb5cbb2ef0194cb of
+# github.com/emscripten-core/emsdk, which tag 4.0.10 names.
 EMSCRIPTEN=8103ffedfb0c42d231c6af6859a5a1a832260b43
 emscripten_url=https://storage.googleapis.com/webassembly/emscripten-releases-builds
 

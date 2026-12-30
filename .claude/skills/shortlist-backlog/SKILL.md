@@ -99,9 +99,10 @@ Return ONLY this, as raw text (it is data for the caller, not a message):
      change to the fork georgetown-mdi/OpenMinedPSI itself. The engine's
      builds and releases run in this repository's workflows
      (.github/workflows/psi_engine_release.yaml). Engine source or
-     Bazel work under engine/ is container work when the container has the
-     engine tooling (`command -v bazel` succeeds in it; .devcontainer/README.md,
-     Building the engine), and a host session otherwise. A change here to the
+     build work under engine/ is container work when the container has the
+     engine tooling (`command -v cmake && test -n "$ENGINE_TOOLS"` succeeds in
+     it; .devcontainer/README.md, Building the engine), and a host session
+     otherwise. A change here to the
      vendored lib/openmined-psi.js-<version>.tgz alone is not engine work:
      .github/workflows/psi_revendor.yaml makes it in CI.
    - A build-and-test loop needing what the container lacks

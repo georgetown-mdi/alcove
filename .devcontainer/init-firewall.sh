@@ -8,8 +8,8 @@ IFS=$'\n\t'        # vars, and pipeline failures; stricter word splitting.
 #   - registry.npmjs.org -- the only host outside GitHub that a real `npm ci`
 #     trace in this image (cold cache) contacted; package.json allowScripts
 #     refuses the cpu-features build, so node-gyp fetches nothing.
-#   - nodejs.org -- engine/MODULE.bazel.lock names it as the source of the
-#     engine build's Node toolchain.
+#   - nodejs.org -- Node's releases, whose SHASUMS256.txt a move of the engine's
+#     or the native Windows install's Node pin reads.
 #   - GitHub's published IP ranges -- the trace's other two hosts (github.com and
 #     release-assets.githubusercontent.com, which resolves into 185.199.108.0/22)
 #     both fall in these, and they also cover gh, the API, and raw.

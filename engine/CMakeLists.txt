@@ -68,10 +68,15 @@ if(NOT MSVC)
     -ffile-prefix-map=${FETCHCONTENT_BASE_DIR}/absl-src=external/abseil-cpp+)
 endif()
 
-# Both patches must apply whole and, with -F0, with every context line as it
-# was; engine/DEPENDENCY_PINS.md, Moving the patched BoringSSL. SOURCE_SUBDIR
-# names no directory, so BoringSSL's own CMakeLists, which needs NASM on Windows
-# and builds more than libcrypto, is not run.
+# The first patch adds OPENSSL_thread_stop(), which the addon calls when its
+# worker thread ends (napi/psi_napi.cpp). The second adds
+# EC_POINT_point2oct_batch(), which encodes each masked batch with one field
+# inversion.
+#
+# Both must apply whole and, with -F0, with every context line as it was;
+# engine/DEPENDENCY_PINS.md, Moving the patched BoringSSL. SOURCE_SUBDIR names no
+# directory, so BoringSSL's own CMakeLists, which needs NASM on Windows and
+# builds more than libcrypto, is not run.
 #
 # FetchContent patches again only when the text of PATCH_COMMAND changes, so
 # each patch's sha256 is in it. In a folder that holds patched source, an edited
