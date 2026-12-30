@@ -18,7 +18,7 @@ const ZIP = [0x50, 0x4b, 0x03, 0x04];
 const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
 /** `signature` and then bytes a CSV parse would make rows of. */
-function spreadsheetBytes(signature: ReadonlyArray<number>): Uint8Array {
+function spreadsheetBytes(signature: ReadonlyArray<number>) {
   return new Uint8Array([
     ...signature,
     ...new TextEncoder().encode('\0\0a;b\n"c,d\n'),

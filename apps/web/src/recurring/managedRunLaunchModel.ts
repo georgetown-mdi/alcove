@@ -27,8 +27,8 @@ import {
   failureCauseOf,
   failureCauseSentence,
 } from "@alcove/failure-causes/failureCause";
-import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { divergentPartnerCertificate } from "@alcove/core/exchange/signingChecks";
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { partnerCertificateCondition } from "@alcove/signing/signingIdentity";
 import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
 import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorForDisplay";
@@ -75,7 +75,6 @@ import {
   matchingColumnBlankText,
   noDirectConnectionText,
   oversizedInputText,
-  spreadsheetInputText,
   partnerDataUnusableText,
   partnerRefusedCertificateText,
   recordedRelayStep,
@@ -83,6 +82,7 @@ import {
   sentence,
   sharedNameText,
   signingIdentityMissingText,
+  spreadsheetInputText,
   statesNothingSent,
   storageText,
   termsShortfallText,

@@ -8,12 +8,12 @@ import {
   CSV_DELIMITER_LOCAL_NOTICE,
   CsvDelimiterField,
 } from "@components/CsvDelimiterField";
-import { FileDropzone } from "@components/FileDropzone";
-import { FirstRows } from "@components/FirstRows";
 import {
   fileRejectionMessage,
   refuseSpreadsheetFile,
 } from "@components/csvIntake";
+import { FileDropzone } from "@components/FileDropzone";
+import { FirstRows } from "@components/FirstRows";
 import { resolveCsvDelimiter } from "@components/csvDelimiterChoice";
 
 import { fileCardMeta } from "@psi/formatting";
