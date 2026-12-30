@@ -112,7 +112,7 @@ See [Reading a host key with `doctor host-key`](https://alcoveproject.org/docs/C
 
 Because the only content accessible to the container is what is in `WORK_PATH`, we recommend making a new directory and placing the file you wish to link in it.
 
-If you use Docker Desktop -- on Mac, Windows, or Linux -- skip this paragraph: it makes the mounted directory reachable by the container, so the commands above work as written. The container runs unprivileged, as uid 1000. Under Docker Engine on Linux the directory keeps its own ownership, so give it to that uid once -- `sudo chown 1000:1000 WORK_PATH` -- if your account is not itself uid 1000. If an earlier Alcove image has already written into that directory, the files it left belong to root, and the directory needs `sudo chown -R 1000:1000 WORK_PATH` to hand those over as well. See [The user the image runs as](https://alcoveproject.org/docs/DEPLOYMENT#the-user-the-image-runs-as) for both, and for the alternative of running the container as your own account.
+If you use Docker Desktop -- on Mac, Windows, or Linux -- skip this paragraph: it makes the mounted directory reachable by the container, so the commands above work as written. The container runs unprivileged, as uid 1000. Under Docker Engine on Linux the directory keeps its own ownership, so give it to that uid once -- `sudo chown 1000:1000 WORK_PATH` -- if your account is not itself uid 1000. If an earlier Alcove image has already written into that directory, the files it left belong to root, and the directory needs `sudo chown -R 1000:1000 WORK_PATH` to hand those over as well. See [The user the image runs as](https://alcoveproject.org/docs/RUNNING_THE_CONTAINER#the-user-the-image-runs-as) for both, and for the alternative of running the container as your own account.
 
 The output file is a CSV giving the linkage between the two parties' records. See [Output](docs/spec/PROTOCOL.md#output) for the exact column layout and naming rules.
 
@@ -163,7 +163,7 @@ For an SFTP or WebRTC exchange, which syncs no folder with your partner, the thr
 
 Publishing to `127.0.0.1` keeps the unauthenticated console reachable only from this machine, and works the same on Linux, macOS, and Windows. For SFTP and WebRTC exchanges and the other settings, see the [console guide](https://alcoveproject.org/docs/CONSOLE).
 
-The `serve` role also runs as your own account with `--user`, and then needs `JOB_SFTP_CREDENTIAL_DIR` set to a path that account can create, outside every folder you mounted. [The user the image runs as](https://alcoveproject.org/docs/DEPLOYMENT#the-user-the-image-runs-as) gives the console form of the command.
+The `serve` role also runs as your own account with `--user`, and then needs `JOB_SFTP_CREDENTIAL_DIR` set to a path that account can create, outside every folder you mounted. [The user the image runs as](https://alcoveproject.org/docs/RUNNING_THE_CONTAINER#the-user-the-image-runs-as) gives the console form of the command.
 
 ## More on the command line app
 

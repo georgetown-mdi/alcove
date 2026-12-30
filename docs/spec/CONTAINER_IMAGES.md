@@ -420,7 +420,7 @@ been re-taken on that build.
 
 `support/fips-base/Dockerfile` layers a released `-fips` image onto a base image
 the builder names, and leaves that base's FIPS module as it is. The guide is in
-[DEPLOYMENT.md](../DEPLOYMENT.md#building-on-your-agencys-fips-base-image), and
+[RUNNING_THE_CONTAINER.md](../RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image), and
 the bases it was measured on are in
 [fips-variant-image.md](../notes/fips-variant-image.md#on-an-agencys-own-base-image).
 

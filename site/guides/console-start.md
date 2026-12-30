@@ -73,6 +73,8 @@ The first start downloads the image from Docker Hub. If that download is refused
 
 You should see: a line ending `Listening on http://0.0.0.0:3000`. That is the address inside the container; you open the one in the next step.
 
+If a firewall limits what this computer can reach, send your network team [Network and firewall requirements](../../docs/NETWORK_REQUIREMENTS.md).
+
 ### 3. Open the console
 
 In a browser on the same computer, open `http://127.0.0.1:3000`.
@@ -224,4 +226,4 @@ Mount the folder first. Then add it as a [shared folder](#your-working-folder), 
 
 :::
 
-More detail: [Check a folder before the console uses it](../../docs/DEPLOYMENT.md#the-user-the-image-runs-as).
+More detail: [Check a folder before the console uses it](../../docs/RUNNING_THE_CONTAINER.md#the-user-the-image-runs-as).

@@ -96,7 +96,7 @@ cosign verify-attestation \
 
 - The two `--certificate-` arguments are the signature command's, and pin the signer the same way: the attestation is made by the same release workflow at the same tag.
 - `--type` selects the SLSA build provenance attestation.
-- This is the check an admission policy makes from the registry ([Admitting only the released image](DEPLOYMENT.md#admitting-only-the-released-image)).
+- This is the check an admission policy makes from the registry ([Admitting only the released image](RUNNING_THE_CONTAINER.md#admitting-only-the-released-image)).
 - The Docker Hub copy has an attestation of its own, made in place under the same identity, rather than a copy of the one on ghcr.io.
 - **Earlier releases.** Releases up to and including v0.9.0-beta.1 have only GitHub's copy, so this command reports no attestation for them. Check those in GitHub's store, below.
 
@@ -193,7 +193,7 @@ Its attestation's subject is `ghcr.io/georgetown-mdi/alcove-sftp-relay`. The com
 
 ## Helm chart
 
-The Helm chart for the command line app on Kubernetes ([Installing with Helm](DEPLOYMENT.md#installing-with-helm)) is published as `alcove-chart` at `ghcr.io/georgetown-mdi/alcove-chart` and `docker.io/gumdi/alcove-chart`, the same package under the same digest, with its signature on each registry. Its one tag is the release's version, `X.Y.Z`. `helm install` does not check the signature, so verify it first, with either command:
+The Helm chart for the command line app on Kubernetes ([Installing with Helm](RUNNING_THE_CONTAINER.md#installing-with-helm)) is published as `alcove-chart` at `ghcr.io/georgetown-mdi/alcove-chart` and `docker.io/gumdi/alcove-chart`, the same package under the same digest, with its signature on each registry. Its one tag is the release's version, `X.Y.Z`. `helm install` does not check the signature, so verify it first, with either command:
 
 ```sh
 cosign verify \
@@ -214,7 +214,7 @@ cosign verify \
 Each release attaches a manifest of the hosted web application it deploys, `alcove-hosted-web-X.Y.Z.manifest.json`. It is a JSON file that names the release version and the commit built. For each site the release builds it lists every file with its size and SHA-256:
 
 - `site` is the hosted application, `psi.alcoveproject.org`.
-- `demo` is the [demo site](DEPLOYMENT.md#the-demo-site), `demo.alcoveproject.org`.
+- `demo` is the [demo site](../infra/hosted/README.md#the-demo-site), `demo.alcoveproject.org`.
 
 The release signs the manifest with Cosign under the same identity as the images and attests its build provenance. `scripts/hosted-site-manifest.mjs` writes it, and the same script compares it.
 

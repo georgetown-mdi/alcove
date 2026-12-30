@@ -4,7 +4,7 @@
  * it for a supervisor such as the console.
  */
 
-/** The origin of the project's demo site (docs/DEPLOYMENT.md, The demo site),
+/** The origin of the project's demo site (infra/hosted/README.md, The demo site),
  * whose invitation links a build offering its default relay switched off
  * refuses on its start page. */
 export const DEMO_SITE_ORIGIN = "https://demo.alcoveproject.org";

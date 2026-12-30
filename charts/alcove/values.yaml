@@ -1,5 +1,6 @@
 # One scheduled exchange run by the command line app: the manifests in
-# docs/DEPLOYMENT.md, Kubernetes and OpenShift, rendered from these values.
+# docs/RUNNING_THE_CONTAINER.md, Kubernetes and OpenShift, rendered from these
+# values.
 
 image:
   repository: docker.io/gumdi/alcove
@@ -50,10 +51,10 @@ signing:
   identitySecret: ""
 
 # The shared secret kept in a Vault or OpenBao KV version 2 secret in place of
-# the key file (docs/DEPLOYMENT.md, Keeping the key in Vault). With backend set
-# to vault, the chart adds these as the key_store block of config.alcoveYaml,
-# creates no key claim, and passes no --key-file. No token or secret goes here:
-# the run signs in with the pod's service account token.
+# the key file (docs/RUNNING_THE_CONTAINER.md, Keeping the key in Vault). With
+# backend set to vault, the chart adds these as the key_store block of
+# config.alcoveYaml, creates no key claim, and passes no --key-file. No token or
+# secret goes here: the run signs in with the pod's service account token.
 keyStore:
   # Empty: the key file on the key volume. vault: a Vault or OpenBao server.
   backend: ""

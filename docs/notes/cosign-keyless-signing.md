@@ -219,7 +219,7 @@ entry that sends Kyverno an update only when it changes an image:
 request.operation == 'CREATE' || object.spec.containers.map(c, c.image) != oldObject.spec.containers.map(c, c.image) || object.spec.?initContainers.orValue([]).map(c, c.image) != oldObject.spec.?initContainers.orValue([]).map(c, c.image)
 ```
 
-The policies in `docs/DEPLOYMENT.md` have the entry, and differ from that form
+The policies in `docs/RUNNING_THE_CONTAINER.md` have the entry, and differ from that form
 only in lacking the two additions for the run's own registry. With the entry,
 the run created pods of the release from both registries, of busybox, and of
 the copy with neither, and repeated the pod updates and the running-work steps

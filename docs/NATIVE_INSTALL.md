@@ -23,15 +23,17 @@ If the release you want has none, use the container image, or the [web app](WEB_
 - **SFTP to a server on another computer completed**, with a small test file and a test SFTP server on the same local network. It took 1 minute when [checking for files](CLI.md#changing-your-own-settings) every 200 milliseconds, and 16 minutes with the default of every 5 seconds. Check more often only if you control the server. A distant server takes longer, because each linkage key needs many round trips.
 - **Not tested yet:** Windows on ARM.
 
+If a firewall limits what this computer can reach, send your network team [Network and firewall requirements](NETWORK_REQUIREMENTS.md).
+
 ## What you give up
 
 The project does not audit this install, because it does not have the resources to do more.
-A security team that wants to harden Alcove should start from the container image ([DEPLOYMENT.md](DEPLOYMENT.md#docker-deployment)).
+A security team that wants to harden Alcove should start from the container image ([RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md#docker-deployment)).
 
 | | Container image | This install |
 | --- | --- | --- |
 | Files Alcove can reach | The folders you mount | Every file your Windows account can reach |
-| Network | [Can be cut off or limited](DEPLOYMENT.md#restricting-the-containers-outbound-network-access) | Whatever your computer allows; [firewall rules](#limit-what-alcove-can-reach-with-the-firewall) can limit it to an SFTP server |
+| Network | [Can be cut off or limited](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access) | Whatever your computer allows; [firewall rules](#limit-what-alcove-can-reach-with-the-firewall) can limit it to an SFTP server |
 | Alcove's program files | The running program cannot change them | Your account can change them, unless Alcove is installed [for every user](#for-every-user) |
 | FIPS | The `-fips` image embeds a [validated module](COMPLIANCE_CRYPTOGRAPHY.md#fips-140) | No validated module |
 | The matching engine's compiled code | [Compared with a rebuild from source](spec/THIRD_PARTY_CODE.md#the-vendored-openminedpsijs-addon) | Not compared; its build provenance is checked |
@@ -275,7 +277,7 @@ What the rules do not cover:
 - **A WebRTC exchange.** It has to reach other addresses, which these rules block.
 
 They were tried with a command line exchange, an install for every user, one SFTP server, and Windows' default of allowing outbound connections.
-For the container image, see [Restricting the container's outbound network access](DEPLOYMENT.md#restricting-the-containers-outbound-network-access).
+For the container image, see [Restricting the container's outbound network access](RUNNING_THE_CONTAINER.md#restricting-the-containers-outbound-network-access).
 
 ## Check a network shared folder
 
@@ -317,5 +319,6 @@ If you will not run an exchange whose `alcove.yaml` names a file there again, de
 
 - [CLI.md](CLI.md) - every command, scheduling, recovery, and exit codes
 - [CONSOLE.md](CONSOLE.md) - the console's screens and settings
-- [DEPLOYMENT.md](DEPLOYMENT.md) - the container image, and the network links each kind of exchange opens
+- [RUNNING_THE_CONTAINER.md](RUNNING_THE_CONTAINER.md) - the container image
+- [NETWORK_REQUIREMENTS.md](NETWORK_REQUIREMENTS.md) - the network links each kind of exchange opens
 - [SECURITY_DESIGN.md](SECURITY_DESIGN.md#single-party-console-trust-boundary) - who can reach the console, and what it trusts

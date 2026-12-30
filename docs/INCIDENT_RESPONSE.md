@@ -161,7 +161,7 @@ The services, and where each one's deploy path is documented:
 
 - **The pages.** Cloudflare Pages serves the hosted web application at `psi.alcoveproject.org`, its `staging` previews at `staging.alcoveproject.org`, the demo site at `demo.alcoveproject.org`, and the project site at `alcoveproject.org`. Each is uploaded by a workflow ([infra/hosted/README.md](../infra/hosted/README.md#deploying-to-cloudflare-pages), [The project site](../infra/hosted/README.md#the-project-site)).
 - **The redirects.** `data-bridge.org`, `www.data-bridge.org`, `psi.data-bridge.org`, `staging.data-bridge.org` and `demo.data-bridge.org` serve no page: a redirect rule in the `data-bridge.org` zone answers each with a permanent redirect to its `alcoveproject.org` counterpart. Both zones are in the project's Cloudflare account, and their settings, records and redirect rules are declared in [infra/hosted/README.md](../infra/hosted/README.md#redirecting-to-the-second-zone).
-- **The relay host.** One AWS instance in `us-west-2` runs the coordination server, the TURN relay, the WebSocket relay, the relay registrar, and the 443 front and TLS front before them ([DEPLOYMENT.md](DEPLOYMENT.md#the-projects-hosted-web-deployment)). It takes each new commit of `main` through [the host pull](../infra/host-pull/README.md).
+- **The relay host.** One AWS instance in `us-west-2` runs the coordination server, the TURN relay, the WebSocket relay, the relay registrar, and the 443 front and TLS front before them ([infra/hosted/README.md](../infra/hosted/README.md#the-projects-hosted-web-deployment)). It takes each new commit of `main` through [the host pull](../infra/host-pull/README.md).
 
 What each service sees and keeps is stated in [PRIVACY.md](../PRIVACY.md#hosted-web-application).
 
@@ -185,7 +185,7 @@ Open a draft GitHub security advisory from the repository's Security tab at the 
 
 ### Stop or roll back the pages
 
-The pages are rolled back, not stopped: no deploy path takes a Pages project offline, and the OpenTofu root refuses to remove one (`prevent_destroy`, [infra/hosted/README.md](../infra/hosted/README.md#what-it-describes)).
+The pages are rolled back, not stopped: no deploy path takes a Pages project offline, and the OpenTofu root refuses to remove one (`prevent_destroy`, [infra/hosted/README.md](../infra/hosted/README.md#what-this-root-declares)).
 
 After a deploy-token incident, rotate the token first ([Rotate a leaked credential](#rotate-a-leaked-credential)), then roll back and delete deployments as below.
 

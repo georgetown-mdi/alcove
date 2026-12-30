@@ -68,7 +68,7 @@ At the first that fails, write `D/summary.md` naming it, run Step 7's clean-up f
   Without the second a saved exchange stops at **Choose folder**, which the CLI cannot answer; with it the app asks for a file at each run, as in Firefox (measured 2026-12-24).
   No trial therefore covers a run with nobody present.
 - **Staging.** `curl -sS -o /dev/null -w '%{http_code}\n' https://staging.alcoveproject.org/` prints `200`.
-  The target is staging, never production (`docs/DEPLOYMENT.md` names both).
+  The target is staging, never production (`infra/hosted/README.md` names both).
 - **Coordination server.** `curl -sS -m 10 https://signal.alcoveproject.org/api/health` prints `ready`.
 - **Staging head.** `git fetch origin staging`, then record `git rev-parse origin/staging`.
   The deploy's footer reads `Commit <short sha>`; the smoke records it, and that commit is the one the day tests.

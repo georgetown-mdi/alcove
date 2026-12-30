@@ -585,7 +585,7 @@ touched reddens the weekly run rather than waiting for a release to refuse it.
 
 `support/fips-base/Dockerfile` puts a released `-fips` Alcove on a base image an
 agency chooses, and leaves that base's `fips.so` as it is. The guide is in
-[DEPLOYMENT.md](../DEPLOYMENT.md#building-on-your-agencys-fips-base-image); the
+[RUNNING_THE_CONTAINER.md](../RUNNING_THE_CONTAINER.md#building-on-your-agencys-fips-base-image); the
 files and what the build refuses are in
 [CONTAINER_IMAGES.md](../spec/CONTAINER_IMAGES.md#the-build-on-an-agencys-base-image).
 

@@ -225,7 +225,7 @@ describe("the Kubernetes versions CI tests", () => {
     REPOSITORY_ROOT,
     ".github/workflows/image_smoke.yaml",
   ).jobs.kubernetes_example.strategy;
-  const docLines = read("docs/DEPLOYMENT.md").split("\n");
+  const docLines = read("docs/RUNNING_THE_CONTAINER.md").split("\n");
   const start = docLines.indexOf("#### Versions tested");
   const end = docLines.findIndex(
     (line, index) => index > start && /^#{2,4} /.test(line),
@@ -245,7 +245,7 @@ describe("the Kubernetes versions CI tests", () => {
     expect(new Set(versions).size).toBe(versions.length);
   });
 
-  it("lists the same versions in docs/DEPLOYMENT.md, each with the date it was added", () => {
+  it("lists the same versions in docs/RUNNING_THE_CONTAINER.md, each with the date it was added", () => {
     expect(start).not.toBe(-1);
     expect(docRows.map((cells) => cells[2])).toEqual(
       matrix.include.map(({ node_image }) => nodeImageVersion(node_image)),
@@ -314,9 +314,9 @@ describe("readBackFailures", () => {
 
 // The batch settings the doc's prose states, held against the manifests it
 // prints, and the re-invite codes against the CLI's exit-code table.
-describe("the Kubernetes example in docs/DEPLOYMENT.md", () => {
+describe("the Kubernetes example in docs/RUNNING_THE_CONTAINER.md", () => {
   const objects = parseAllDocuments(
-    exampleManifests(read("docs/DEPLOYMENT.md")),
+    exampleManifests(read("docs/RUNNING_THE_CONTAINER.md")),
   ).map((document) => document.toJS());
   const job = objects.find(({ kind }) => kind === "Job");
   const cronJob = objects.find(({ kind }) => kind === "CronJob");
@@ -421,10 +421,10 @@ describe("the Kubernetes example in docs/DEPLOYMENT.md", () => {
 // The admission policies' pin, held to the `cosign verify` pair
 // VERIFYING_A_RELEASE.md publishes, which check:release-signing holds to
 // release.yaml.
-describe("the admission policies in docs/DEPLOYMENT.md", () => {
+describe("the admission policies in docs/RUNNING_THE_CONTAINER.md", () => {
   const policies = parseAllDocuments(
     exampleManifests(
-      read("docs/DEPLOYMENT.md"),
+      read("docs/RUNNING_THE_CONTAINER.md"),
       "### Admitting only the released image",
     ),
   ).map((document) => document.toJS());
