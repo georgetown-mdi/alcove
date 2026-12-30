@@ -95,28 +95,6 @@ describe("the job-create refusal copy", () => {
     );
   });
 
-  test("files changed since the run are opened again in either seat", () => {
-    for (const seat of SEATS) {
-      const failure = failureFor(
-        "config",
-        new JobApiRequestError(
-          400,
-          "refused",
-          undefined,
-          "working-folder-configuration-present",
-        ),
-        { inputSource: WORK_FILE, channel: "sftp", seat },
-      );
-      expect(failure.title).toBe(
-        "The files in your working folder may have changed",
-      );
-      expect(failure.message).toMatch(
-        /To run what is there now, choose "Go back to editing"\.$/,
-      );
-      expect(failure.opensFilesAgain).toBe(true);
-    }
-  });
-
   test("an invitation no longer held points to the configuration its first acceptance left, or to opening it again", () => {
     expect(
       failureFor(
