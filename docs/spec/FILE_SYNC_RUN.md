@@ -4,7 +4,7 @@ title: "File-sync phases, timing and errors"
 
 # File-sync phases, timing and errors
 
-This document specifies how a run of the file-sync transport goes: the phases and the directory contents legal in each, the session lifetime across an idle boundary, the poll interval and step pace, the error taxonomy, the SFTP rename retry, writing without renaming, the wait through a partner's PSI step, and the sender-side attribution of peer silence.
+This document specifies how a run of the file-sync transport goes: the phases and the directory contents legal in each, the session lifetime across an idle boundary, the clearing of an interrupted run, the poll interval and step pace, the error taxonomy, the SFTP rename retry, writing without renaming, the wait through a partner's PSI step, and the sender-side attribution of peer silence.
 It is part of the file-sync transport state model. The filename grammar, the five enforcement sites that a site number here refers to, the invariants and the preconditions are in [FILE_SYNC.md](FILE_SYNC.md). It does not cover the modes the two parties choose (see [FILE_SYNC_MODES.md](FILE_SYNC_MODES.md)) or the memory bounds of a round (see [FILE_SYNC_MEMORY.md](FILE_SYNC_MEMORY.md)).
 Intended readers are developers and designers.
 
@@ -133,6 +133,30 @@ A run that read its partner's abort marker does not drain either: the token show
 `close()` ends the transport last, after `cleanup()`. That wait is bounded on the same terms as the drain and for the same reason, by `CONNECTION_CLOSE_TIMEOUT_MS` (30s) applied as `min(CONNECTION_CLOSE_TIMEOUT_MS, inactivity_timeout_ms)`, internal-only rather than a config setting. It bounds `@alcove/file-sync`'s **wait** for a transport it does not own, not the connection itself -- abandoning the wait closes nothing -- so a transport holding a session is obliged to bound its own close and close from its own side (`FileTransportClient.end`); the SFTP channel's forced close is specified in [SFTP_SESSION_RECOVERY.md](SFTP_SESSION_RECOVERY.md#the-connections-terminal-close). A rejection is logged at debug and teardown proceeds, so a transport that cannot finish closing never changes what the run produced or reported.
 
 Above those waits sits the run's own teardown ceiling, **3 min** on both file-based channels: the point at which a finished CLI run stops waiting for its transport to close, whatever is still running beneath. It is above the rendezvous settle (30 s), the drain (60 s), and the transport close (30 s) together, with the SFTP adapter's own client-close, forced-close and deferred-cleanup drains smaller again, so reaching it means a close overran every bound beneath it. Reaching it stops the wait and reports it on the operator log, and changes no exit code; where that close sits against the run's terminal event, and the budget within which the process then returns, are in [CLI_EVENTS.md](CLI_EVENTS.md#terminal-event-guarantees) and [WEBRTC_TRANSPORT.md](WEBRTC_TRANSPORT.md#budgets).
+
+## Clearing an interrupted run
+
+A process that ends without `close()` leaves its files in the directory, and a partner that met it goes on waiting for it. A run that knows the id of this party's interrupted run can clear both before its own rendezvous: `FileSyncConnection.clearInterruptedRun` ([interruptedRun.ts](../../packages/file-sync/src/internal/interruptedRun.ts)), called between `open()` and `synchronize()`. The hosted inviter calls it where it waits on an SFTP invitation again after a reload; no other run does.
+
+It reads the names in the directory and acts only on files named by the interrupted run's id, and on the messages of the partner bound to it. A partner is ended by a **stop message**: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
+
+**Delete mode.**
+
+1. The interrupted run's hello alone, with no partner file and no record that a partner arrived: the hello is deleted. A partner that joined since the listing has deleted it, and step 2 applies.
+2. Otherwise this party's unread messages are deleted and the stop message is written as `<id>-<bytes>.json`. The run waits up to `TERMINAL_FRAME_DRAIN_TIMEOUT_MS` (60 s), or `inactivity_timeout_ms` if shorter, for the partner to delete it.
+3. Once it is read, the partner's messages are deleted unread, since the partner writes its own abort, and closes, only once the message before is consumed. This ends when the partner's files are gone, or after the same bound again. A hello first listed after the stop message was read is a new run's and is left.
+4. The interrupted run's remaining files, the stop message among them, are deleted.
+
+**Retain mode.** Nothing is deleted.
+
+1. A hello nobody answered is acknowledged under its own writer's id, so it counts as [answered](FILE_SYNC_MODES.md#reusing-a-retain-mode-directory) and every later scan ignores it.
+2. For an answered one, the partner's hello is acknowledged if it was not, and the stop message takes the interrupted run's next `<NNN>`. The run then acknowledges each message of the partner's until the partner has acknowledged the stop message and at least one message of the partner's is acknowledged, or the same bound passes. The partner's abort is gated on the acknowledgment of the message before it: without that, its run waits out its `inactivity_timeout_ms`.
+
+The interrupted run was in lock rendezvous where it deleted files; lockless rendezvous without retain mode is refused.
+
+**Stated limits.** A partner that does not list the directory within the bound does not read the stop message in delete mode, and waits out its own `inactivity_timeout_ms`; in retain mode the message stays for it. A partner run started while the stop message is in the directory is refused at entry in delete mode. Where the interrupted run's partner has already ended, the new run waits out the bound before it listens. A process interrupted again while clearing leaves its stop message, which the next clearing deletes in delete mode; in retain mode that clearing writes another, and waits out the bound where the partner has already stopped.
+
+**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an invitation over SFTP offered back after a reload").
 
 ## Session lifetime across an idle boundary
 

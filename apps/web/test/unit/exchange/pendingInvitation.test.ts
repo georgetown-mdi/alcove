@@ -16,6 +16,7 @@ import { MAX_TEXT_LENGTH } from "@alcove/linkage-terms/linkageTermsSchema";
 
 import {
   clearPendingInvitation,
+  keptSftpRunRecord,
   offerPendingInvitation,
   onInvitationExpiry,
   prunePendingInvitation,
@@ -28,6 +29,7 @@ import {
   generateInvitation,
 } from "../../../src/psi/invitation.js";
 
+import type { CommittedHostedSftp } from "../../../src/exchange/hostedSftpRun.js";
 import type { InvitationLocation } from "../../../src/psi/invitation.js";
 
 const location: InvitationLocation = {
@@ -610,6 +612,199 @@ describe("the invitation kept for a resume", () => {
   test("clearing removes the entry", async () => {
     writePendingInvitation(await mint(), context);
     clearPendingInvitation();
+    expect(storage.getItem(STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe("an SFTP invitation kept for a resume", () => {
+  const RELAY_URL = "wss://relay.example.org/sftp";
+  const FINGERPRINT = "SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s";
+  const RUN_ID = "3f0c2f0e-6c0b-4f43-9f0e-2d8c3c1f7a10";
+  const RETAIN = {
+    retainFiles: true,
+    locklessRendezvous: true,
+    timestampInFilename: true,
+  };
+  const oneFolder = {
+    host: "sftp.example.org",
+    port: 2222,
+    path: "/county/ dropbox",
+  };
+  const twoFolders = {
+    host: "sftp.example.org",
+    inboundPath: "/county/in",
+    outboundPath: "/county/out",
+  };
+
+  function hostedSftp(
+    folders: typeof oneFolder | typeof twoFolders = oneFolder,
+    {
+      retain = "inboundPath" in folders,
+      pinned = false,
+    }: { retain?: boolean; pinned?: boolean } = {},
+  ): CommittedHostedSftp {
+    return {
+      connection: {
+        channel: "sftp",
+        server: {
+          ...folders,
+          username: "ana",
+          ...(pinned && { hostKeyFingerprint: [FINGERPRINT] }),
+        },
+        ...(retain && { options: RETAIN }),
+      },
+      relayUrl: RELAY_URL,
+    };
+  }
+
+  async function mintOver({ connection, relayUrl }: CommittedHostedSftp) {
+    const {
+      username: _u,
+      hostKeyFingerprint: _k,
+      ...folders
+    } = connection.server;
+    return generateInvitation({
+      allowedRelays: undefined,
+      inviterName: "County Health Dept",
+      file: Readable.from(CSV),
+      location,
+      connectionEndpoint: { channel: "sftp", ...folders, relayUrl },
+      retainsFiles: connection.options?.retainFiles === true,
+    });
+  }
+
+  async function keep(run: CommittedHostedSftp) {
+    const minted = await mintOver(run);
+    writePendingInvitation(minted, { ...context, hostedSftp: run });
+    return minted;
+  }
+
+  const entry = () =>
+    JSON.parse(storage.getItem(STORAGE_KEY) ?? "null") as Record<
+      string,
+      unknown
+    > & { sftp: Record<string, unknown> };
+
+  test.each([
+    ["one folder, its files removed", hostedSftp()],
+    ["one folder, its files kept", hostedSftp(oneFolder, { retain: true })],
+    ["separate folders", hostedSftp(twoFolders)],
+    ["a typed server fingerprint", hostedSftp(oneFolder, { pinned: true })],
+  ])("reads back as the connection it was created on: %s", async (_, run) => {
+    const minted = await keep(run);
+    const pending = await readPendingInvitation(new Date());
+    expect(pending?.hostedSftp).toEqual(run);
+    expect(pending?.invitation.encoded).toBe(minted.encoded);
+  });
+
+  test("holds no password, nor anything that differs with it", async () => {
+    const written: Array<string> = [];
+    const watched = (): Storage => {
+      const store = memoryStorage();
+      const { setItem } = store;
+      store.setItem = (key, value) => {
+        written.push(key, value);
+        setItem(key, value);
+      };
+      return store;
+    };
+    const minted = await mintOver(hostedSftp());
+    const writesFor = async (password: string) => {
+      storage = watched();
+      vi.stubGlobal("sessionStorage", storage);
+      vi.stubGlobal("localStorage", watched());
+      written.length = 0;
+      const run = hostedSftp();
+      const typed = {
+        ...run,
+        password,
+        connection: {
+          ...run.connection,
+          server: { ...run.connection.server, password },
+        },
+      };
+      writePendingInvitation(minted, { ...context, hostedSftp: typed });
+      const record = keptSftpRunRecord(minted.encoded);
+      record.began(RUN_ID);
+      record.partnerArrived(RUN_ID);
+      writePendingInvitation(minted, { ...context, hostedSftp: typed });
+      await readPendingInvitation(new Date());
+      return [...written];
+    };
+    const first = await writesFor("first-example-password");
+    expect(first).toHaveLength(8);
+    expect(first.join()).not.toContain("first-example-password");
+    expect(await writesFor("another-example-password")).toEqual(first);
+    expect(Object.keys(entry().sftp).sort()).toEqual(["run", "username"]);
+  });
+
+  test("keeps the last run through a rewrite, for the run after a reload to clear", async () => {
+    const run = hostedSftp();
+    const minted = await keep(run);
+    const record = keptSftpRunRecord(minted.encoded);
+    expect(record.interrupted()).toBeUndefined();
+    record.began(RUN_ID);
+    expect(record.interrupted()).toEqual({ id: RUN_ID, partnerArrived: false });
+    record.partnerArrived(RUN_ID);
+    writePendingInvitation(minted, { ...context, hostedSftp: run });
+    expect(record.interrupted()).toEqual({ id: RUN_ID, partnerArrived: true });
+    expect((await readPendingInvitation(new Date()))?.hostedSftp).toEqual(run);
+  });
+
+  test("another invitation's run is neither read nor written over it", async () => {
+    await keep(hostedSftp());
+    const before = storage.getItem(STORAGE_KEY);
+    const other = keptSftpRunRecord((await mint()).encoded);
+    other.began(RUN_ID);
+    expect(other.interrupted()).toBeUndefined();
+    expect(storage.getItem(STORAGE_KEY)).toBe(before);
+  });
+
+  test.each<[string, (sftp: Record<string, unknown>) => unknown]>([
+    ["has no SFTP fields", () => undefined],
+    ["holds SFTP fields that are not an object", () => "ana"],
+    ["has no username", ({ username: _username, ...rest }) => rest],
+    ["holds an empty username", (sftp) => ({ ...sftp, username: "" })],
+    [
+      "holds a username over the bound",
+      (sftp) => ({ ...sftp, username: "u".repeat(4097) }),
+    ],
+    [
+      "holds a username the form refuses",
+      (sftp) => ({ ...sftp, username: " " }),
+    ],
+    [
+      "holds a malformed server fingerprint",
+      (sftp) => ({ ...sftp, hostKeyFingerprint: "SHA256:short" }),
+    ],
+    ["holds a password", (sftp) => ({ ...sftp, password: "typed" })],
+    ["holds a server", (sftp) => ({ ...sftp, host: "elsewhere.example" })],
+    [
+      "holds a run id this app does not write",
+      (sftp) => ({ ...sftp, run: { id: "../partner" } }),
+    ],
+    [
+      "holds a run with an extra member",
+      (sftp) => ({ ...sftp, run: { id: RUN_ID, path: "/elsewhere" } }),
+    ],
+  ])("an entry that %s is not offered and is removed", async (_, damage) => {
+    await keep(hostedSftp());
+    const kept = entry();
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...kept, sftp: damage(kept.sftp) }),
+    );
+    expect(await readPendingInvitation(new Date())).toBeUndefined();
+    expect(storage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  test("SFTP fields beside an invitation over WebRTC are refused", async () => {
+    writePendingInvitation(await mint(), context);
+    storage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ ...entry(), sftp: { username: "ana" } }),
+    );
+    expect(await readPendingInvitation(new Date())).toBeUndefined();
     expect(storage.getItem(STORAGE_KEY)).toBeNull();
   });
 });

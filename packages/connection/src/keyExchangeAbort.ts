@@ -7,6 +7,9 @@ import {
   annotationOf,
 } from "@alcove/errors/failureAnnotation";
 
+/** The abort of the key exchange that states no cause. */
+export const KEY_EXCHANGE_ABORT = { kexMsg: "abort" } as const;
+
 /**
  * Whether `frame` is an abort of the key exchange, read off the `kexMsg`
  * discriminant alone.

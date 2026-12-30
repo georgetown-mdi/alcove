@@ -63,6 +63,13 @@ export const PARTNER_FILE_TOO_OLD_RUN_NOTICE =
   "run, so this run is waiting for a new one. Ask your partner to start their " +
   "run again.";
 
+/** The notice a browser SFTP run raises where the page was reloaded after the
+ * partner had met the run before it, which can no longer go on. */
+export const PARTNER_RUN_ENDED_RUN_NOTICE =
+  "Your partner had already started this exchange when this page was " +
+  "reloaded, so their run was ended. Ask your partner to start their run " +
+  "again with the same invitation.";
+
 /** What a WebRTC run states, once, when the coordination server first refuses
  * its registration because it still holds this side's id. The run withdraws it
  * ({@link withdrawRunWarning}) as soon as the server admits a registration it
@@ -74,6 +81,7 @@ export const HELD_ID_RUN_NOTICE =
 /** The notices that say what a run is doing before it meets the partner. */
 const NOTICES_OF_THE_WAIT: ReadonlyArray<string> = [
   PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_RUN_NOTICE,
   HELD_ID_RUN_NOTICE,
 ];
 

@@ -21,6 +21,7 @@ import {
 } from "@alcove/file-sync/fileSyncNames";
 import { DEFAULT_PEER_INACTIVITY_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 import { FileSyncConnection } from "@alcove/file-sync/fileSyncConnection";
+import { KEY_EXCHANGE_ABORT } from "@alcove/connection/keyExchangeAbort";
 import { deriveAbortToken } from "@alcove/session/auth";
 import { failureCauseOf } from "@alcove/failure-causes/failureCause";
 import { fromEventConnection } from "@alcove/connection/messageConnection";
@@ -73,7 +74,22 @@ export type SftpRunConnectionOptions = BrowserSftpEndpoint & {
   /** Called before the wait when the run ignores a file of the partner's for
    * its age and has no other to meet. */
   onPartnerFileTooOld?: () => void;
+  /** Where the page keeps its run, so that the files of one a reload
+   * interrupted are cleared before the next meets the partner. */
+  runRecord?: SftpRunRecord;
+  /** Called where the interrupted run had met the partner, whose own run was
+   * therefore ended. */
+  onPartnerRunEnded?: () => void;
 };
+
+/** What a page keeps of its SFTP run, to outlast a reload. */
+export interface SftpRunRecord {
+  /** The run a reload interrupted, by the id its files are named by. */
+  interrupted: () => { id: string; partnerArrived: boolean } | undefined;
+  /** Takes a run's id before it writes its first file. */
+  began: (id: string) => void;
+  partnerArrived: (id: string) => void;
+}
 
 function partnerRole(role: HandshakeRole): HandshakeRole {
   return role === "initiator" ? "responder" : "initiator";
@@ -138,8 +154,14 @@ function folderErrorFor(
 export async function openSftpRunConnection(
   options: SftpRunConnectionOptions,
 ): Promise<RunConnection> {
-  const { connection, signal, meetYoungestPartnerHello, onPartnerFileTooOld } =
-    options;
+  const {
+    connection,
+    signal,
+    meetYoungestPartnerHello,
+    onPartnerFileTooOld,
+    runRecord,
+    onPartnerRunEnded,
+  } = options;
   signal.throwIfAborted();
   const transport = transportFor(options);
   const fileSync = new FileSyncConnection(transport, {
@@ -167,8 +189,19 @@ export async function openSftpRunConnection(
   signal.addEventListener("abort", onAbort, { once: true });
   try {
     await fileSync.open(connection);
+    const interrupted = runRecord?.interrupted();
+    if (interrupted !== undefined) {
+      const outcome = await fileSync.clearInterruptedRun({
+        ...interrupted,
+        stopMessage: KEY_EXCHANGE_ABORT,
+      });
+      signal.throwIfAborted();
+      if (outcome === "partner-stopped") onPartnerRunEnded?.();
+    }
+    runRecord?.began(fileSync.id);
     await fileSync.synchronize();
     signal.throwIfAborted();
+    runRecord?.partnerArrived(fileSync.id);
     const handshakeRole = fileSync.handshakeRole;
     if (handshakeRole === undefined)
       throw new InternalConsistencyError(

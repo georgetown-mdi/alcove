@@ -10,7 +10,10 @@ import { useState } from "react";
 
 import { DEFAULT_PEER_TIMEOUT_MS } from "@alcove/connection-settings/waitDefaults";
 
-import { PARTNER_FILE_TOO_OLD_RUN_NOTICE } from "@psi/runWarnings";
+import {
+  PARTNER_FILE_TOO_OLD_RUN_NOTICE,
+  PARTNER_RUN_ENDED_RUN_NOTICE,
+} from "@psi/runWarnings";
 import { establishBrowserHostKeyTrust } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import { invitationUsable } from "@psi/formatting";
 import { readSftpRelaySetting } from "@psi/transport/sftpRelaySetting";
@@ -26,6 +29,7 @@ import type { ReactElement } from "react";
 import type { RunConnection } from "@psi/transport/runConnection";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { SftpRelayRead } from "@psi/transport/sftpRelaySetting";
+import type { SftpRunRecord } from "@psi/transport/sftpRunConnection";
 
 /** What a confirmed server key is kept for. */
 export interface ConfirmedHostKeyScope {
@@ -215,6 +219,8 @@ export interface HostedSftpRunOptions {
   /** This run accepts the invitation, so it meets the inviter's waiting file
    * however old it is. */
   accepting?: boolean;
+  /** Where the page keeps this run, so that a reload can wait again. */
+  runRecord?: SftpRunRecord;
 }
 
 /**
@@ -232,7 +238,13 @@ export interface HostedSftpRunOptions {
 export async function openHostedSftpRun(
   hosted: HostedSftpRun,
   invitation: { basis: object; expires: string | undefined },
-  { signal, onRunNotice, onWaitUntil, accepting }: HostedSftpRunOptions,
+  {
+    signal,
+    onRunNotice,
+    onWaitUntil,
+    accepting,
+    runRecord,
+  }: HostedSftpRunOptions,
 ): Promise<RunConnection> {
   const { openSftpRunConnection, browserSftpHostKeyProbe } =
     await import("@psi/transport/sftpRunConnection");
@@ -287,6 +299,8 @@ export async function openHostedSftpRun(
       signal,
       meetYoungestPartnerHello: accepting === true,
       onPartnerFileTooOld: () => onRunNotice(PARTNER_FILE_TOO_OLD_RUN_NOTICE),
+      ...(runRecord !== undefined && { runRecord }),
+      onPartnerRunEnded: () => onRunNotice(PARTNER_RUN_ENDED_RUN_NOTICE),
     });
   });
   hosted.onSignedIn?.(connection);

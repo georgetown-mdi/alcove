@@ -51,6 +51,11 @@ import {
   type PartnerWait,
 } from "./fileSyncMessageLoop.ts";
 import { MAX_FRAME_SIZE_BYTES } from "@alcove/connection/frameSize";
+import {
+  clearInterruptedRun,
+  type InterruptedRun,
+  type InterruptedRunOutcome,
+} from "./internal/interruptedRun.ts";
 import { joinFileSyncPath } from "./internal/fileSyncPath.ts";
 import { renameOwnTemp } from "./internal/fileSyncWrite.ts";
 import {
@@ -1305,6 +1310,48 @@ export class FileSyncConnection extends EventEmitter<Events, never> {
    */
   get selectedVersions(): RendezvousSelectedVersions | undefined {
     return this.versionsSelected;
+  }
+
+  /**
+   * Clears from the folder what a run of this party's left when it ended
+   * without {@link close}, and ends the run of a partner bound to it. Called
+   * between {@link open} and {@link synchronize}. It waits up to
+   * {@link TERMINAL_FRAME_DRAIN_TIMEOUT_MS} for such a partner to read the stop
+   * message, and in delete mode as long again for its files to go. See
+   * docs/spec/FILE_SYNC_RUN.md#clearing-an-interrupted-run.
+   */
+  async clearInterruptedRun(
+    run: InterruptedRun,
+  ): Promise<InterruptedRunOutcome> {
+    if (!this.connected || this.path === undefined)
+      throw new InternalConsistencyError("not connected");
+    if (this.peerId) throw new InternalConsistencyError("already synchronized");
+    if (this.options.locklessRendezvous && !this.options.retainFiles)
+      throw new InternalConsistencyError(
+        "an interrupted run is cleared in lock rendezvous or retain mode only",
+      );
+    const clearing = clearInterruptedRun(
+      {
+        client: this.client,
+        inboundPath: this.path,
+        outboundPath: this.outbound ?? this.path,
+        options: this.options,
+        partnerReadMs: Math.min(
+          TERMINAL_FRAME_DRAIN_TIMEOUT_MS,
+          this.inactivityBudgetMs(),
+        ),
+        log: this.log,
+        signal: this.abortController.signal,
+        wait: (ms) => this.wait(ms),
+      },
+      run,
+    );
+    // close() waits for this as it does for a rendezvous in flight.
+    this.rendezvousInFlight = clearing.then(
+      () => {},
+      () => {},
+    );
+    return clearing;
   }
 
   // The entry guards for synchronize(); returns the directory scope the

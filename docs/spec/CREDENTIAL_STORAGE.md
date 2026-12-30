@@ -1190,6 +1190,12 @@ web application writes it nowhere.
   in `apps/web/src/psi/transport/browserSsh/browserSftpTransport.ts`), and the
   hosted form holds it apart from the connection's values
   (`HostedSftpConnectionFields`, `apps/web/src/web/`).
+- **The entry kept for a reload.** The entry the tab keeps to offer an
+  invitation back holds the username, and neither the password nor anything
+  derived from it (`sftpFieldsToKeep` in
+  `apps/web/src/exchange/pendingInvitationSftp.ts`); an entry read back with
+  any other member is removed. The offer asks for the password again, and
+  drops it when the invitation is discarded or left.
 - **The field.** It is a password input with `autocomplete="new-password"`, as
   the console's pasted credential field is, since the value is the SFTP
   server's password and never one the browser saved for this site. Whether a
@@ -1204,7 +1210,9 @@ web application writes it nowhere.
 **Held by**: `apps/web/test/browser/browserSshClient.test.ts` (password
 sign-in, a refused password, and a key-only server, against OpenSSH's sshd);
 `apps/web/test/browser/hostedSftpConnection.test.ts` (the typed password absent
-from the connection, the URL, cookies, and both storages).
+from the connection, the URL, cookies, and both storages);
+`apps/web/test/unit/exchange/pendingInvitation.test.ts` (every write of the
+entry kept for a reload identical whatever the password).
 
 ## Vault key store
 
