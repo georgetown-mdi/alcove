@@ -150,11 +150,6 @@ import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { z } from "zod";
 
-/** Upper bound, in bytes, on a configuration file this import will read, applied
- * before the bounded parse. The same cap the backup artifact takes: both are
- * small operator-held documents, and one control reads either. */
-export const MAX_CONFIGURATION_IMPORT_BYTES = 1_000_000;
-
 /** Upper bound, in bytes, on a key file this app will read, applied before the
  * sensitive parse's own structural bound. The file holds two secrets, a few
  * instants, and at most {@link ROTATION_HISTORY_MAX_ENTRIES} history entries,

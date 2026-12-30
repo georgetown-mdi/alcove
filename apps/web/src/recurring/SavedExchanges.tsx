@@ -32,6 +32,7 @@ import {
   ManagedImportSftpRelayNeededError,
   ManagedImportSigningIdentityNeededError,
 } from "@psi/managed/managedCommandLineImport";
+import { MAX_CONFIGURATION_IMPORT_BYTES } from "@psi/managed/managedCommandLineDocument";
 import { heldSigningIdentityFingerprints } from "@psi/signingIdentityStore";
 import { listManagedLocalState } from "@psi/managed/managedLocalState";
 import { readDisclosureAccounting } from "@psi/disclosureAccountingStore";
@@ -98,7 +99,7 @@ import { importedSentence, noteImported } from "./importedExchange";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
 import { PARTNER_NAME_NOTE } from "./managedDetailModel";
 import { loadSavedExchanges } from "./savedExchangesLoad";
-import { managedImportGrantNotice } from "./managedImportGrantNotice";
+import { managedBackupImportedNotices } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
 import { useStoreRefresh } from "./useStoreRefresh";
 
@@ -874,9 +875,10 @@ const KEY_FILE_CHOOSER_NOTE =
  *
  * An import that could not bring the source's working folder stops here
  * with that notice and a button onward, rather than taking the operator
- * straight to the exchange ({@link managedImportGrantNotice}): the folder is
+ * straight to the exchange ({@link managedBackupImportedNotices}): the folder is
  * what they have to choose again, and the notice is only read where it is
- * shown. A pair import stops the same way to say the exchange now runs
+ * shown. A backup whose accounting of disclosures was not restored stops the
+ * same way. A pair import stops the same way to say the exchange now runs
  * here and to name the settings it keeps without a control
  * ({@link pairImportedNotice}), and an `alcove.yaml` imported alone to name the
  * settings it left out ({@link configurationImportedNotice}). An import with
@@ -949,7 +951,8 @@ type ImportOutcome =
       kind: "grant-notice";
       id: string;
       label: string;
-      notice: ManagedImportGrantNotice;
+      /** At least one, in the order they are shown. */
+      notices: Array<ManagedImportGrantNotice>;
     }
   | { kind: "failure"; failure: ImportFailureAlert }
   /** The listed exchanges a backup may be a copy of, and the file to replace
@@ -1051,10 +1054,14 @@ function useImportFile(): {
     const primaryFile =
       choice.kind === "one" ? choice.file : choice.configurationFile;
     const keyFile = choice.kind === "pair" ? choice.keyFile : undefined;
-    // Cap each file before reading it: every file here is a small operator-held
-    // document, so an over-cap one is refused rather than read into memory ahead
-    // of the bounded parse.
-    if (primaryFile.size > MAX_IMPORT_FILE_BYTES) {
+    // Cap each file before reading it, so an over-cap one is refused rather than
+    // read into memory ahead of the bounded parse. Only a file chosen alone can
+    // be a backup, which has the larger cap.
+    const primaryCap =
+      keyFile === undefined
+        ? MAX_IMPORT_FILE_BYTES
+        : MAX_CONFIGURATION_IMPORT_BYTES;
+    if (primaryFile.size > primaryCap) {
       setOutcome(fileRefusal(UNREADABLE_IMPORT_REASON));
       return;
     }
@@ -1086,6 +1093,7 @@ function useImportFile(): {
         const {
           record,
           missingGrants,
+          accountingNotRestored,
           unreadKeyFileFields,
           unusedTurnProvider,
           settingsLeftOut,
@@ -1099,10 +1107,9 @@ function useImportFile(): {
                 undefined,
                 pairAnswer,
               );
-        const notice =
+        const leftOutNotice =
           keySource === undefined
-            ? (managedImportGrantNotice(missingGrants) ??
-              configurationImportedNotice(settingsLeftOut))
+            ? configurationImportedNotice(settingsLeftOut)
             : pairImportedNotice(
                 record,
                 {
@@ -1112,12 +1119,16 @@ function useImportFile(): {
                 },
                 kept,
               );
-        if (notice !== undefined) {
+        const notices = [
+          ...managedBackupImportedNotices(missingGrants, accountingNotRestored),
+          ...(leftOutNotice !== undefined ? [leftOutNotice] : []),
+        ];
+        if (notices.length > 0) {
           setOutcome({
             kind: "grant-notice",
             id: record.id,
             label: record.label,
-            notice,
+            notices,
           });
           return;
         }
@@ -1233,7 +1244,10 @@ function importOutcomeSpoken(outcome: ImportOutcome): string {
     case "none":
       return "";
     case "grant-notice":
-      return `${importedSentence(outcome.label)} ${outcome.notice.title}.`;
+      return [
+        importedSentence(outcome.label),
+        ...outcome.notices.map(({ title }) => `${title}.`),
+      ].join(" ");
     case "live-copy":
       return `${LIVE_COPY_IMPORT_TITLE}.`;
     case "stored-copy":
@@ -1263,8 +1277,8 @@ function ImportFailure({ failure }: { failure: ImportFailureAlert }) {
   }
 }
 
-/** The alerts an import control shows under its lead: the grant notice with its
- * button onward, the question a possible copy of a listed exchange asks, and the
+/** The alerts an import control shows under its lead: the notices, the first with
+ * the button onward, the question a possible copy of a listed exchange asks, and the
  * refusal. */
 function ImportOutcomeAlerts({
   outcome,
@@ -1357,33 +1371,38 @@ function ImportOutcomeAlerts({
           </div>
         </Alert>
       )}
-      {grantNotice !== undefined && (
+      {grantNotice?.notices.map((notice, index) => (
         <Alert
+          key={notice.title}
           color="warn"
           role="presentation"
-          title={grantNotice.notice.title}
+          title={notice.title}
           mb="sm"
           classNames={{ body: styles.wrapLongText }}
         >
-          <p className={styles.small}>{grantNotice.notice.lead}</p>
-          <ul className={styles.small}>
-            {grantNotice.notice.consequences.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          <Button
-            mt="sm"
-            onClick={() =>
-              void navigate({
-                to: "/saved/$id",
-                params: { id: grantNotice.id },
-              })
-            }
-          >
-            Open this exchange
-          </Button>
+          <p className={styles.small}>{notice.lead}</p>
+          {notice.consequences.length > 0 && (
+            <ul className={styles.small}>
+              {notice.consequences.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          {index === 0 && (
+            <Button
+              mt="sm"
+              onClick={() =>
+                void navigate({
+                  to: "/saved/$id",
+                  params: { id: grantNotice.id },
+                })
+              }
+            >
+              Open this exchange
+            </Button>
+          )}
         </Alert>
-      )}
+      ))}
       {failure !== undefined && <ImportFailure failure={failure} />}
     </>
   );

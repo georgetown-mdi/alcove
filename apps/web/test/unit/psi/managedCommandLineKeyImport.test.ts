@@ -1080,6 +1080,7 @@ describe("importing a configuration with its key file", () => {
       "2026-07-14T12:00:00.000Z",
       expect.objectContaining({ sharedSecret: record.sharedSecret }),
       "command-line",
+      undefined,
     );
     expect(result.record).toBe(record);
     expect(deps.installed).toHaveLength(0);

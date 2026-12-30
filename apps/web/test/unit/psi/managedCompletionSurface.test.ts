@@ -17,7 +17,7 @@ describe("managedRerunCompletion", () => {
   });
 
   test("with an exporter wired, the surface offers the refresh and holds the hook", () => {
-    const downloadUpdatedBackup = vi.fn(() => Promise.resolve());
+    const downloadUpdatedBackup = vi.fn(() => Promise.resolve(false));
     const hook: ManagedBackupExportHook = { downloadUpdatedBackup };
     const completion = managedRerunCompletion(hook);
     expect(completion.backupAffordance).toBe("offer-refresh");
@@ -25,7 +25,7 @@ describe("managedRerunCompletion", () => {
   });
 
   test("the offered hook is the injected exporter -- the action calls it", async () => {
-    const downloadUpdatedBackup = vi.fn(() => Promise.resolve());
+    const downloadUpdatedBackup = vi.fn(() => Promise.resolve(false));
     const completion = managedRerunCompletion({ downloadUpdatedBackup });
     await completion.backupHook?.downloadUpdatedBackup();
     expect(downloadUpdatedBackup).toHaveBeenCalledTimes(1);

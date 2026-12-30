@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   Alert,
@@ -72,6 +79,7 @@ import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
 import { runHoldMessage } from "./managedRunHoldModel";
 
 import {
+  BackupLeftOutAccountingAlert,
   BackupPanel,
   BackupRefusedAlert,
   FolderWriteNote,
@@ -182,6 +190,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const parkedResultsRead = reads.parkedResults.read;
   const exportBusy = exports.export.kind === "busy";
   const exportFailed = exports.export.kind === "failed";
+  const { accountingLeftOut } = exports;
   const runnable = load.kind === "runnable" ? load : undefined;
   const record = runnable?.record;
   const localState = runnable?.localState;
@@ -310,8 +319,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
       : unusablePartnerDataWarning(record, Date.now());
 
   const runHold = record !== undefined ? managedRunHold(record) : undefined;
-  const refusedBackup =
-    record !== undefined ? backupRefusal(record) : undefined;
+  const refusedBackup = useMemo(
+    () => (record !== undefined ? backupRefusal(record) : undefined),
+    [record],
+  );
 
   const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
   // The run view shows a run's warnings and notices while it goes on and beside
@@ -452,6 +463,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     Nothing changed here; try again.
                   </Alert>
                 )}
+                {accountingLeftOut && <BackupLeftOutAccountingAlert />}
                 {refusedBackup === undefined ? (
                   <BusyButton
                     mt="sm"
@@ -726,6 +738,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
               record={load.record}
               host={host}
               accountingRead={accountingRead}
+              backupLeftOutAccounting={
+                load.backupMarker?.accountingLeftOut === true
+              }
               unfiledDisclosureRead={reads.unfiled}
               unrecordedRunFlagged={managedUnrecordedRunFlagged(reads, id)}
               parkedResultsRead={parkedResultsRead}

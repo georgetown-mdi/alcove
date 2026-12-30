@@ -12,11 +12,16 @@ export type ManagedExportRequest =
 /** The exports' whole state. */
 export interface ManagedExportsState {
   export: ManagedExportRequest;
+  /** Whether the updated backup a finished run's screen downloaded does not hold
+   * the accounting of disclosures, which was too large for it. The backup panel
+   * reads the stored marker instead. */
+  accountingLeftOut: boolean;
 }
 
 /** No export this visit. */
 export const MANAGED_EXPORTS_INITIAL: ManagedExportsState = {
   export: { kind: "idle" },
+  accountingLeftOut: false,
 };
 
 /** The exports' events. `backup-exported` also marks the backup on the loaded
@@ -24,7 +29,7 @@ export const MANAGED_EXPORTS_INITIAL: ManagedExportsState = {
  * ends an export that marked nothing, a run-lock refusal included. */
 export type ManagedExportAction =
   | { type: "export-started" }
-  | { type: "export-finished" }
+  | { type: "export-finished"; accountingLeftOut?: boolean }
   | { type: "export-failed" }
   | { type: "backup-exported" };
 
@@ -35,10 +40,14 @@ export function managedExportsReducer(
 ): ManagedExportsState {
   switch (action.type) {
     case "export-started":
-      return { ...state, export: { kind: "busy" } };
-    case "export-finished":
+      return { export: { kind: "busy" }, accountingLeftOut: false };
     case "backup-exported":
-      return { ...state, export: { kind: "idle" } };
+      return MANAGED_EXPORTS_INITIAL;
+    case "export-finished":
+      return {
+        export: { kind: "idle" },
+        accountingLeftOut: action.accountingLeftOut === true,
+      };
     case "export-failed":
       return { ...state, export: { kind: "failed" } };
   }

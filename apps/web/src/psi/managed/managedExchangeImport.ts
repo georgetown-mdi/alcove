@@ -42,6 +42,11 @@
  * all, only on the operator's word. A fresh install holds a new `id` and NO
  * working-folder grant: the operator grants the folder again.
  *
+ * The backup's accounting of disclosures is installed with a fresh record, and
+ * merged into the stored one on a replace, one entry per run. One that cannot be
+ * read never refuses the import: the result says that the history was not
+ * restored ({@link ManagedAccountingNotRestored}).
+ *
  * Every import reports whether this browser lacks the source's device-local
  * working folder. The artifact has no field for a File System Access handle, only
  * a marker saying the source had one, so a fresh install holds no folder and a
@@ -56,7 +61,10 @@
  * (see {@link ./managedFailureTiers.ts}).
  */
 
-import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
+import {
+  parseSensitiveJson,
+  parseSensitiveYaml,
+} from "@alcove/document-schema/sensitiveFile";
 
 import { getSigningIdentity } from "../signingIdentityStore";
 
@@ -66,7 +74,6 @@ import {
 } from "./managedExchangeArtifact";
 
 import {
-  MAX_CONFIGURATION_IMPORT_BYTES,
   ManagedPairSigningRefusedError,
   readManagedCommandLineConfigurationImport,
   readManagedCommandLinePairImport,
@@ -82,10 +89,15 @@ import {
   markManagedExchangeImported,
   markManagedExchangeKeyImported,
 } from "./managedLocalState";
+import { MAX_CONFIGURATION_IMPORT_BYTES } from "./managedCommandLineDocument";
 import { managedKeptFromStored } from "./managedRecordImport";
 import { orderManagedStoredCopies } from "./managedCopyOrder";
 import { raisedStandingCondition } from "./managedRecordLastRun";
 
+import type {
+  ImportedDisclosureAccounting,
+  ManagedPlatformGrant,
+} from "./managedExchangeArtifact";
 import type {
   ManagedBackupImportOptions,
   ManagedBackupReconcileOutcome,
@@ -104,7 +116,6 @@ import type {
   ManagedPairImportOptions,
   ManagedStoredCopy,
 } from "./managedPairRecognition";
-import type { ManagedPlatformGrant } from "./managedExchangeArtifact";
 import type { NewManagedExchange } from "./managedRecordBuild";
 
 import type {
@@ -113,6 +124,7 @@ import type {
   ManagedSettingLeftOut,
 } from "./managedCommandLineImport";
 import type { BrowserSigningIdentity } from "../signingIdentityStore";
+import type { StoredDisclosureAccounting } from "../disclosureAccounting";
 
 /**
  * Raised when an import is refused because a record this browser holds already
@@ -190,31 +202,36 @@ type ManagedReplace = (
   at: string,
   imported: ManagedExchangeRecord,
   source: ManagedImportSource,
+  accounting?: StoredDisclosureAccounting,
 ) => Promise<ManagedReplaceOutcome>;
 
 /** Install an imported record as a new managed exchange. `source` is the file it
- * was read from: only a backup's record keeps a relay url that is not valid. */
+ * was read from: only a backup's record keeps a relay url that is not valid, and
+ * only a backup brings an `accounting`. */
 type ManagedInstall = (
   record: ManagedExchangeRecord,
   source: ManagedImportSource,
+  accounting?: StoredDisclosureAccounting,
 ) => Promise<ManagedExchangeRecord>;
 
-/** The replaced record, or the refusal a replace that wrote nothing is. */
+/** The replace that landed, or the refusal a replace that wrote nothing is. */
 async function replacedOrRefuse(
   replace: ManagedReplace,
   target: { id: string; sharedSecret?: string },
   at: string,
   imported: ManagedExchangeRecord,
   source: ManagedImportSource,
-): Promise<ManagedExchangeRecord> {
+  accounting?: StoredDisclosureAccounting,
+): Promise<Extract<ManagedReplaceOutcome, { kind: "replaced" }>> {
   const replaced = await replace(
     target.id,
     target.sharedSecret,
     at,
     imported,
     source,
+    accounting,
   );
-  if (replaced.kind === "replaced") return replaced.record;
+  if (replaced.kind === "replaced") return replaced;
   throw new ManagedImportChosenCopyError(replaced.kind);
 }
 
@@ -309,10 +326,11 @@ export function managedInstallFields(
 async function installImported(
   record: ManagedExchangeRecord,
   source: ManagedImportSource,
+  accounting?: StoredDisclosureAccounting,
 ): Promise<ManagedExchangeRecord> {
   const fields = managedInstallFields(record);
   return source === "backup"
-    ? createManagedExchangeFromBackup(fields)
+    ? createManagedExchangeFromBackup(fields, accounting)
     : createManagedExchange(fields);
 }
 
@@ -327,6 +345,33 @@ const defaultDeps: ManagedImportDeps = {
   orderCopies: orderManagedStoredCopies,
 };
 
+/**
+ * Why a landed backup import did not restore the accounting of disclosures the
+ * exchange had: `"unreadable"`, the file's does not validate; `"left-out"`, the
+ * file was written without it, since it was too large; `"stored-unreadable"`, the
+ * accounting of the saved copy it replaced cannot be read, so nothing was merged
+ * into it.
+ */
+export type ManagedAccountingNotRestored =
+  "unreadable" | "left-out" | "stored-unreadable";
+
+/** The accounting to store, or why there is none where the file says there was
+ * one. */
+function accountingToStore(accounting: ImportedDisclosureAccounting): {
+  accounting?: StoredDisclosureAccounting;
+  notRestored?: ManagedAccountingNotRestored;
+} {
+  switch (accounting.kind) {
+    case "none":
+      return {};
+    case "accounting":
+      return { accounting: accounting.accounting };
+    case "left-out":
+    case "unreadable":
+      return { notRestored: accounting.kind };
+  }
+}
+
 /** What an import leaves the operator with: the record, and the grants they have to
  * take again on this browser before an unattended run can use them. */
 export interface ManagedImportResult {
@@ -335,6 +380,9 @@ export interface ManagedImportResult {
   /** The grants the source record held that {@link record} does not, in the order
    * they are presented. Empty when there is nothing to take again. */
   missingGrants: Array<ManagedPlatformGrant>;
+  /** On a backup import, why the accounting of disclosures did not come with
+   * it; absent where it did, or where the file holds none. */
+  accountingNotRestored?: ManagedAccountingNotRestored;
   /** On a pair import, the names of the fields its key file holds that the
    * import did not read ({@link readManagedCommandLinePairImport}). */
   unreadKeyFileFields?: Array<string>;
@@ -371,7 +419,8 @@ function grantsMissingHere(
  * marks it imported and backed up as of the import instant. A replace marks the
  * record in its own write ({@link replaceManagedExchangeFromImport}). Returns
  * the installed or replaced record, with the grants it does not hold that its
- * source did.
+ * source did, and why the accounting of disclosures was not restored where it was
+ * not.
  *
  * The import mark on a fresh install is best-effort after the install succeeds: a
  * valid record is already durable, so a failed marker write must not report the
@@ -396,8 +445,12 @@ export async function importManagedExchange(
   deps: ManagedImportDeps = defaultDeps,
   options: ManagedBackupImportOptions = {},
 ): Promise<ManagedImportResult> {
-  const { record: reconstructed, heldGrants } =
-    importManagedExchangeArtifact(source);
+  const {
+    record: reconstructed,
+    heldGrants,
+    accounting: imported,
+  } = importManagedExchangeArtifact(source);
+  const { accounting, notRestored } = accountingToStore(imported);
   const at = deps.now().toISOString();
   const reconciled = await deps.reconcile(reconstructed, options);
   if (reconciled.kind === "held")
@@ -418,13 +471,18 @@ export async function importManagedExchange(
       at,
       reconstructed,
       "backup",
+      accounting,
     );
+    const cause = replaced.accountingNotMerged
+      ? "stored-unreadable"
+      : notRestored;
     return {
-      record: replaced,
-      missingGrants: grantsMissingHere(heldGrants, replaced),
+      record: replaced.record,
+      missingGrants: grantsMissingHere(heldGrants, replaced.record),
+      ...(cause !== undefined ? { accountingNotRestored: cause } : {}),
     };
   }
-  const installed = await deps.install(reconstructed, "backup");
+  const installed = await deps.install(reconstructed, "backup", accounting);
   try {
     await deps.markImported(installed.id, at);
   } catch {
@@ -435,13 +493,16 @@ export async function importManagedExchange(
   return {
     record: installed,
     missingGrants: grantsMissingHere(heldGrants, installed),
+    ...(notRestored !== undefined
+      ? { accountingNotRestored: notRestored }
+      : {}),
   };
 }
 
-/** Upper bound, in bytes, on a file this import will read: the picker in
- * `SavedExchanges.tsx` refuses a file above this cap before reading it. The two
- * per-leg constants below name each leg's intended bound; both equal this value
- * today. */
+/** Upper bound, in bytes, on a file chosen alone: the picker in
+ * `SavedExchanges.tsx` refuses a file above this cap before reading it. It is the
+ * larger of the two legs' bounds, and {@link managedImportFileKind} holds a file
+ * that is not a backup to the configuration's own. */
 export const MAX_IMPORT_FILE_BYTES = Math.max(
   MAX_ARTIFACT_IMPORT_BYTES,
   MAX_CONFIGURATION_IMPORT_BYTES,
@@ -451,10 +512,10 @@ export const MAX_IMPORT_FILE_BYTES = Math.max(
  * Which of the two files an import was given, decided on what the bytes hold.
  * The backup artifact is a JSON document tagged with an `artifactVersion`; a
  * command-line configuration is the YAML the CLI loads, which has no such
- * field. The probe reads the bytes through the sensitive-YAML chokepoint (YAML
- * being a superset of the artifact's JSON), and each leg then parses the file
- * again through its own trust boundary, so no leg validates what another
- * decoded.
+ * field. The probe reads the bytes as JSON, which every backup is and which
+ * parses a large one at a cost the YAML parser does not, and otherwise as YAML,
+ * up to the configuration's own bound. Each leg then parses the file again
+ * through its own trust boundary, so no leg validates what another decoded.
  *
  * Bytes that parse as neither are the backup leg's: its refusal is the one that
  * tells an operator to check the file they chose, and a file this app never
@@ -473,17 +534,28 @@ export function managedImportFileKind(
 function probeImportFile(
   source: string,
 ): "backup" | "command-line-configuration" | "unparseable" {
+  if (taggedAsBackup(source, parseSensitiveJson)) return "backup";
+  if (source.length > MAX_CONFIGURATION_IMPORT_BYTES) return "unparseable";
+  const tagged = taggedAsBackup(source, parseSensitiveYaml);
+  if (tagged === undefined) return "unparseable";
+  return tagged ? "backup" : "command-line-configuration";
+}
+
+/** Whether `parse` reads `source` as a document tagged as a backup, or
+ * `undefined` where it does not parse. */
+function taggedAsBackup(
+  source: string,
+  parse: typeof parseSensitiveJson,
+): boolean | undefined {
   let probed: unknown;
   try {
-    probed = parseSensitiveYaml(source, "managed exchange import");
+    probed = parse(source, "managed exchange import");
   } catch {
-    return "unparseable";
+    return undefined;
   }
-  const tagged =
-    typeof probed === "object" &&
-    probed !== null &&
-    "artifactVersion" in probed;
-  return tagged ? "backup" : "command-line-configuration";
+  return (
+    typeof probed === "object" && probed !== null && "artifactVersion" in probed
+  );
 }
 
 /**
@@ -730,16 +802,16 @@ export async function importManagedCommandLinePair(
   const at = deps.now().toISOString();
   const reconciled = await deps.reconcile(imported, at, options);
   if (reconciled.kind === "completed") return landed(reconciled.record);
-  if (reconciled.kind === "replace")
-    return landed(
-      await replacedOrRefuse(
-        deps.replace,
-        reconciled,
-        at,
-        imported,
-        "command-line",
-      ),
+  if (reconciled.kind === "replace") {
+    const replaced = await replacedOrRefuse(
+      deps.replace,
+      reconciled,
+      at,
+      imported,
+      "command-line",
     );
+    return landed(replaced.record);
+  }
   if (reconciled.kind === "stored-copy")
     throw new ManagedImportStoredCopyError(
       await orderedCopies(reconciled.copies, imported, deps.orderCopies),

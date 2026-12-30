@@ -1167,17 +1167,16 @@ with its schedule as it was.
 
 The first run elsewhere moves the exchange: it replaces the shared secret, and
 the copy here can no longer connect to your partner. The page says so beside the
-download, says that the [accounting of
-disclosures](#the-accounting-of-disclosures) stays in this browser and is not in
-the file, and, on an exchange scheduled here, says to turn the schedule here
-off. Over WebRTC, a run of the copy here after a run elsewhere meets no partner,
+download, says that the file contains the [accounting of
+disclosures](#the-accounting-of-disclosures), and, on an exchange scheduled
+here, says to turn the schedule here off. Over WebRTC, a run of the copy here after a run elsewhere meets no partner,
 since where the two parties meet is derived from the secret; its no-show message
 and missed-window notification say that importing the exchange again here makes
 it runnable. Over SFTP, the two meet in the exchange folder and their key
 exchange fails, unless the partner kept the earlier secret. Importing the newer
 backup here asks about the older copy: choose to replace it, and it takes the
-backup's secret and terms in place, keeping its run history and accounting of
-disclosures. Where the backup does not list the columns you receive, or sets no
+backup's secret and terms in place, keeping its run history and adding the
+backup's accounting of disclosures to its own. Where the backup does not list the columns you receive, or sets no
 Allowed relays, the list stored here is kept. Where it does not name your
 partner's fingerprint, the one stored here is kept too, and signed runs check
 your partner's certificate against it.
@@ -1193,7 +1192,10 @@ change of secret also puts the backup state back to asking for a backup.
 text, like the command line's `.alcove.key` ([Key file
 security](SECURITY_DESIGN.md#key-file-security)). Store it where only you can
 read it, never send it over an unencrypted channel, and use an encrypted
-location or a secrets manager if you want it encrypted at rest. It stays usable
+location or a secrets manager if you want it encrypted at rest. It also shows
+whoever reads it your partner's name and the categories, counts, and dates of
+what you disclosed, from the accounting of disclosures, unless that was [too
+large](#the-accounting-of-disclosures) for it. The secret stays usable
 until a run changes the secret or the secret expires. If a copy leaks, follow
 the [compromise response](SECURITY_DESIGN.md#compromise-response): tell your
 partner over another channel and send a fresh invitation.
@@ -1262,8 +1264,8 @@ Two things are not in the files:
 
 - **The schedule.** The command line does not read it; the cron entry or
   scheduled task is the schedule there, set to the window the partner expects.
-- **The accounting of disclosures**, which stays in this browser. The backup
-  panel says so once for both downloads.
+- **The accounting of disclosures**, which the backup file contains and these
+  files do not. To keep a copy with them, export the accounting as CSV.
 
 `alcove.yaml` holds the TURN, STUN and WebSocket relay addresses of the
 exchange's Connection settings, and the relay your partner's invitation named,
@@ -2050,9 +2052,16 @@ exchange's page, below its run history.
 - **It is exportable** as a CSV, one row per run. A run's own record file,
   written to the working folder and offered to download when a run you start
   completes, can also go to an auditor, and the verify page checks one.
-- **It stays in this browser, and is removed with the exchange.** Nothing prunes
-  it, and it is not in the backup file. Export it before removing or handing off
-  the exchange.
+- **It is removed with the exchange, and a backup file contains a copy.**
+  Nothing prunes it. A backup's copy is as of when the backup was made, so a run
+  filed after that is only in the next one, and [importing the
+  backup](#eviction-recovery-is-the-import-flow) restores it. Export it, or take
+  a backup, before removing the exchange. An accounting too large for the file
+  is left out of it whole ([the
+  bound](spec/MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact)). The
+  exchange's page then says that the latest backup does not contain it, whether
+  you downloaded that backup or a scheduled run wrote it, and an import of that
+  file says so too. Export it as CSV.
 
 ### When a run's record is missing from the accounting
 
@@ -2124,8 +2133,10 @@ files a record until the accounting is cleared. Take both steps, in order:
 
 A cleared accounting shows empty until the next run files into it. Where the run
 history records a completed run, the page names the two ways an accounting is
-emptied: clearing it, or restoring the exchange from a backup file, which holds
-none. Where the stored records are too damaged to download, the page says so;
+emptied: clearing it, or importing the exchange from a file that holds no
+accounting, which the command line's files and a backup from an earlier version
+of the app do not. A backup you took before the records became unreadable may
+hold a copy of them; keep it. Where the stored records are too damaged to download, the page says so;
 clearing still lets the exchange file again.
 
 ### When the accounting could not be read right now
@@ -2236,7 +2247,10 @@ writes a new backup there without asking:
 - **When.** After every scheduled run that completes, once its results are
   delivered, and only where the folder grant still holds with nobody present,
   the same check the results write makes.
-- **What.** The same contents **Back up this exchange** downloads, under a name
+- **What.** The same contents **Back up this exchange** downloads, the accounting
+  of disclosures included unless it is [too
+  large](#the-accounting-of-disclosures), with this run's entry where the run
+  could file it, under a name
   stating the exchange's label and the date and time it was written ([the exact
   name](spec/MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)),
   in the working folder and nowhere else.
@@ -2292,8 +2306,9 @@ names them all and offers three answers:
 
 - **Replace saved copy**, when the backup is newer because the exchange ran
   on another device. The saved copy takes the backup's secret, terms, and
-  schedule in place, and keeps its label, working folder, run history, and
-  [accounting of disclosures](#the-accounting-of-disclosures). It is refused
+  schedule in place, and keeps its label, working folder, and run history. The
+  backup's [accounting of disclosures](#the-accounting-of-disclosures) is added
+  to its own, each run once. It is refused
   while a run of that exchange is in progress. A configuration-only copy can be
   replaced by a backup of that exchange.
 - **Keep saved copy**, when the backup is older: nothing is imported.
@@ -2307,6 +2322,17 @@ rule](spec/MANAGED_EXCHANGE_CUSTODY.md#replacing-a-saved-copy)). Replacing a cop
 with an older backup leaves it holding a secret your partner has moved past, and
 its next run fails to connect; import the newer backup or re-invite. Importing
 the same backup again after a replace is refused as already here.
+
+**A backup restores the accounting of disclosures.** An exchange added from a
+backup shows the entries the backup holds. Where they could not be restored, the
+exchange is imported all the same and the page says **The accounting of
+disclosures was not restored** and why: the backup's copy is damaged or from a
+version of the app that this one cannot read, it was too large for the file, or
+the accounting of the saved copy you replaced cannot be read. Where it was too
+large, the file holds no copy of it: if the exchange is still in the browser
+that made the backup, export the accounting there as CSV. Otherwise, keep the
+backup file: it may be the only copy of those records. An import refused because
+this browser already holds the backup's secret restores no entries.
 
 **A refused file says why.** A file that does not parse leaves only the file
 itself to check. A file the format rejects, such as a backup exported by a newer

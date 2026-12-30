@@ -48,12 +48,11 @@ import type {
 import type { ExchangeRecord } from "@alcove/records/exchangeRecord";
 
 /** Read the stored accounting value under `id`, unparsed, or `undefined` when the
- * exchange has none. The one place the disclosure store is read from: every
- * reading of an accounting is this one round trip, held afterwards to whichever
- * parse the caller needs.
+ * exchange has none. Every reading of an accounting on its own is this one round
+ * trip, held afterwards to whichever parse the caller needs.
  *
  * @throws if the database does not open, or the transaction does not complete. */
-function readStoredValue(id: string): Promise<unknown> {
+export function readStoredDisclosureAccounting(id: string): Promise<unknown> {
   return runTransaction(
     MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
     "readonly",
@@ -117,7 +116,7 @@ export async function readDisclosureAccounting(
 ): Promise<DisclosureAccountingRead> {
   let raw: unknown;
   try {
-    raw = await readStoredValue(id);
+    raw = await readStoredDisclosureAccounting(id);
   } catch {
     return { kind: "unavailable" };
   }
@@ -143,8 +142,8 @@ export async function readDisclosureAccounting(
  * the unreadable value restores appendability; the next run starts a fresh
  * accounting.
  *
- * DESTRUCTIVE and irreversible: the entries are the exchange's disclosure history
- * and nothing else holds them. It is never a read's side effect -- the surface
+ * DESTRUCTIVE and irreversible: the entries are the exchange's disclosure history,
+ * and nothing else in this browser holds them. It is never a read's side effect -- the surface
  * that offers it confirms explicitly and offers the export first. Idempotent: a
  * reset of an exchange with no accounting resolves without error.
  */

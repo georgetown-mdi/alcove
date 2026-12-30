@@ -53,6 +53,7 @@ import { appendSanitizedRunWarning } from "../runWarnings";
 
 import { CLOSE_OUTCOME_WARNINGS } from "../exchangeLifecycle";
 import { delayUntilAborted } from "../delayUntilAborted";
+import { readStoredDisclosureAccounting } from "../disclosureAccountingStore";
 
 import {
   MAX_PARKED_RESULT_BYTES,
@@ -795,6 +796,7 @@ async function recordUnattendedRefusal(
 export function browserFolderBackupDeps(): ManagedFolderBackupDeps {
   return {
     readRecord: getManagedExchange,
+    readAccounting: readStoredDisclosureAccounting,
     writeToFolder: (record, fileName, content) =>
       writeBackupToWorkingFolder(record, fileName, content),
     removeFromFolder: (record, fileName) =>
@@ -866,6 +868,11 @@ export async function backUpUnattendedRun(
         `scheduled managed exchange ${id} backed up into its working folder ` +
           `as ${backup.fileName}`,
       );
+      if (backup.accountingLeftOut)
+        log.warn(
+          `scheduled managed exchange ${id}: its accounting of disclosures is ` +
+            `too large for a backup, so ${backup.fileName} does not hold it`,
+        );
       break;
     case "no-folder":
       break;

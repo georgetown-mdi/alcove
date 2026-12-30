@@ -1,6 +1,10 @@
+import {
+  FormatMigrationError,
+  declaresLaterFormatVersion,
+} from "@alcove/document-schema/formatMigration";
 import { describe, expect, test } from "vitest";
-import { FormatMigrationError } from "@alcove/document-schema/formatMigration";
 import { KeyFileSchema } from "@alcove/session/keyFile";
+import { UsageError } from "@alcove/errors/errors";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { parseExchangeSpec } from "@alcove/core/config/exchangeSpec";
@@ -9,6 +13,17 @@ import { parseSensitiveYaml } from "@alcove/document-schema/sensitiveFile";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { ZodError } from "zod";
 
+import {
+  MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS,
+  MAX_ARTIFACT_IMPORT_BYTES,
+  composeManagedBackup,
+  encodeManagedExchangeArtifact,
+  importManagedExchangeArtifact,
+  keyFileFieldsFromRecord,
+  parseManagedExchangeArtifact,
+  reconstructRecordFromArtifact,
+  serializeManagedExchangeArtifact,
+} from "@psi/managed/managedExchangeArtifact";
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
   NO_STANDING_CONDITION,
@@ -26,20 +41,20 @@ import {
   retryPendingManagedRelayRegistration,
 } from "@psi/managed/managedRelayRegistration";
 import {
+  UNREADABLE_IMPORT_REASON,
+  importFailureReason,
+} from "@recurring/managedImportFailure";
+import {
   buildManagedExchangeRecord,
   composeManagedExchangeFile,
 } from "@psi/managed/managedRecordBuild";
-import {
-  encodeManagedExchangeArtifact,
-  importManagedExchangeArtifact,
-  keyFileFieldsFromRecord,
-  parseManagedExchangeArtifact,
-  reconstructRecordFromArtifact,
-  serializeManagedExchangeArtifact,
-} from "@psi/managed/managedExchangeArtifact";
+import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { MANAGED_RELAY_REENROLLMENT_STEP } from "@psi/managed/managedFailureCopy";
+import { MAX_CONFIGURATION_IMPORT_BYTES } from "@psi/managed/managedCommandLineDocument";
 import { managedInstallFields } from "@psi/managed/managedExchangeImport";
 import { webFailureMessage } from "@exchange/webFailureRemedy";
+
+import { builtDisclosure } from "../../utils/disclosureFixtures";
 
 import type {
   ManagedExchangeRecord,
@@ -579,6 +594,72 @@ describe("rejection of malformed or tampered imports", () => {
         ],
       }),
     );
+  });
+
+  describe("everything but the accounting is held to a configuration's bound", () => {
+    const refused = (edit: (artifact: any) => void) => {
+      const artifact = JSON.parse(goodBytes());
+      edit(artifact);
+      const bytes = JSON.stringify(artifact);
+      expect(bytes.length).toBeLessThan(MAX_ARTIFACT_IMPORT_BYTES);
+      let refusal: unknown;
+      try {
+        importManagedExchangeArtifact(bytes);
+      } catch (error) {
+        refusal = error;
+      }
+      expect(refusal).toBeInstanceOf(UsageError);
+      expect(importFailureReason(refusal)).toBe(UNREADABLE_IMPORT_REASON);
+    };
+
+    test("an exchange document over it is refused, however little of it is settings", () => {
+      refused((artifact) => {
+        artifact.exchangeDocument += `# ${"x".repeat(MAX_CONFIGURATION_IMPORT_BYTES)}\n`;
+      });
+    });
+
+    test("the document is measured in bytes", () => {
+      refused((artifact) => {
+        artifact.exchangeDocument += `# ${"\u20ac".repeat(MAX_CONFIGURATION_IMPORT_BYTES / 2)}\n`;
+      });
+    });
+
+    test("the other fields are refused over it, together", () => {
+      refused((artifact) => {
+        artifact.local.lastRun = {
+          at: "2026-07-14T12:00:00.000Z",
+          outcome: "failed",
+          failureKind: "matching-column-blank",
+          blankColumns: Array.from({ length: 5000 }, (_, index) => ({
+            name: `${"x".repeat(250)}${index}`,
+            type: "last_name",
+          })),
+        };
+      });
+    });
+  });
+
+  test("an accounting close to the file's cap is written and read back", async () => {
+    const { record: entry } = await builtDisclosure({});
+    const accounting = {
+      version: DISCLOSURE_ACCOUNTING_VERSION,
+      entries: Array.from({ length: 11_000 }, (_, index) => ({
+        ...entry,
+        bindingNonce: index.toString().padStart(43, "A"),
+      })),
+    };
+
+    const { serialized, accountingLeftOut } = composeManagedBackup(
+      runnableRecord(newExchange()),
+      accounting,
+    );
+
+    expect(accountingLeftOut).toBeUndefined();
+    expect(serialized.length).toBeGreaterThan(0.8 * MAX_ARTIFACT_IMPORT_BYTES);
+    expect(importManagedExchangeArtifact(serialized).accounting).toEqual({
+      kind: "accounting",
+      accounting,
+    });
   });
 
   describe("an unknown member named with a secret", () => {
@@ -1379,4 +1460,93 @@ describe("the signing identity", () => {
       parseManagedExchangeArtifact(JSON.stringify(artifact)),
     ).toThrow(ZodError);
   });
+});
+
+describe("the accounting of disclosures in a backup", () => {
+  async function accountingOfTwoRuns() {
+    const built = [
+      await builtDisclosure({ createdAt: "2026-07-01T09:00:00.000Z" }),
+      await builtDisclosure({
+        createdAt: "2026-08-01T09:00:00.000Z",
+        outcome: "receipt-swap-terminated",
+      }),
+    ];
+    return {
+      built,
+      accounting: {
+        version: DISCLOSURE_ACCOUNTING_VERSION,
+        entries: built.map(({ record }) => record),
+      },
+    };
+  }
+
+  const backupBytes = (accounting?: unknown) =>
+    serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(
+        runnableRecord(newExchange({ schedule })),
+        accounting,
+      ),
+    );
+
+  test("holds each run's record as stored, and none of its verification keys", async () => {
+    const { built, accounting } = await accountingOfTwoRuns();
+
+    const bytes = backupBytes(accounting);
+
+    expect(importManagedExchangeArtifact(bytes).accounting).toEqual({
+      kind: "accounting",
+      accounting,
+    });
+    for (const { keys } of built)
+      for (const salt of Object.values(keys.salts))
+        expect(bytes).not.toContain(salt);
+  });
+
+  test("an exchange with none writes no accounting, and a backup from before it held one still imports", () => {
+    const written = JSON.parse(backupBytes()) as Record<string, unknown>;
+    expect(written).not.toHaveProperty("disclosureAccounting");
+
+    const served = {
+      ...written,
+      artifactVersion: "alcove-managed-exchange-backup/v6",
+    };
+    const imported = importManagedExchangeArtifact(JSON.stringify(served));
+
+    expect(imported.accounting).toEqual({ kind: "none" });
+    expect(imported.record.schedule).toEqual(schedule);
+  });
+
+  test("a page at the version production serves names the file as a newer version's", async () => {
+    const { accounting } = await accountingOfTwoRuns();
+    const served = {
+      ...MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS,
+      current: "alcove-managed-exchange-backup/v6",
+      steps: MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS.steps.filter(
+        ({ from }) => from !== "alcove-managed-exchange-backup/v6",
+      ),
+    };
+
+    expect(
+      declaresLaterFormatVersion(JSON.parse(backupBytes(accounting)), served),
+    ).toBe(true);
+  });
+
+  test.each([
+    ["an entry that is no exchange record", { entries: [{ not: "a record" }] }],
+    ["a member the format does not name", { planted: "text" }],
+    ["a later version", { version: "alcove-disclosure-accounting/v99" }],
+    ["entries that are no list", { entries: "text" }],
+  ])(
+    "one with %s leaves the exchange restorable and is reported",
+    async (_what, damage) => {
+      const { accounting } = await accountingOfTwoRuns();
+
+      const imported = importManagedExchangeArtifact(
+        backupBytes({ ...accounting, ...damage }),
+      );
+
+      expect(imported.accounting).toEqual({ kind: "unreadable" });
+      expect(imported.record.schedule).toEqual(schedule);
+    },
+  );
 });

@@ -9,7 +9,9 @@ import {
   appendDisclosureRecord,
   appendToStoredDisclosureAccounting,
   classifyRefusedDisclosureAccounting,
+  mergeIntoStoredDisclosureAccounting,
   parseDisclosureAccounting,
+  parseImportedDisclosureAccounting,
   parseStoredDisclosureAccounting,
   storedEntriesAheadOfThisBuild,
   storedEnvelopeAheadOfThisBuild,
@@ -653,5 +655,102 @@ describe("an accounting a later build files", () => {
       stored: { version: DISCLOSURE_ACCOUNTING_VERSION, entries },
       migrationFailure: expect.any(FormatMigrationError),
     });
+  });
+});
+
+describe("a backup's accounting", () => {
+  const JULY = "2026-07-01T09:00:00.000Z";
+  const AUGUST = "2026-08-01T09:00:00.000Z";
+  const SEPTEMBER = "2026-09-01T09:00:00.000Z";
+  const OCTOBER = "2026-10-01T09:00:00.000Z";
+
+  const accountingOf = (...entries: ReadonlyArray<unknown>) => ({
+    version:
+      DISCLOSURE_ACCOUNTING_VERSION as typeof DISCLOSURE_ACCOUNTING_VERSION,
+    entries,
+  });
+  const runsAt = (...instants: ReadonlyArray<string>) =>
+    Promise.all(instants.map((createdAt) => disclosureRecord({ createdAt })));
+
+  test("merges into a stored one with every run of both, one entry per run, in run order", async () => {
+    const [july, august, september, october] = await runsAt(
+      JULY,
+      AUGUST,
+      SEPTEMBER,
+      OCTOBER,
+    );
+
+    const merged = mergeIntoStoredDisclosureAccounting(
+      accountingOf(july, september),
+      accountingOf(july, august, october),
+    );
+
+    expect(merged).toEqual(accountingOf(july, august, september, october));
+    expect(parseDisclosureAccounting(merged).entries).toHaveLength(4);
+  });
+
+  test("a run both hold keeps the stored entry, and one the file repeats is added once", async () => {
+    const [july, august] = await runsAt(JULY, AUGUST);
+    const altered = { ...july, recordsExposed: july.recordsExposed + 1 };
+
+    expect(
+      mergeIntoStoredDisclosureAccounting(
+        accountingOf(july),
+        accountingOf(altered, august, august),
+      ),
+    ).toEqual(accountingOf(july, august));
+  });
+
+  test("each side keeps its own order where a clock moved back between its runs", async () => {
+    const [july, august, september] = await runsAt(JULY, AUGUST, SEPTEMBER);
+
+    const merged = mergeIntoStoredDisclosureAccounting(
+      accountingOf(september, july),
+      accountingOf(august),
+    );
+
+    expect(merged).toEqual(accountingOf(august, september, july));
+  });
+
+  test("with none stored it is the file's own entries", async () => {
+    const [july, august] = await runsAt(JULY, AUGUST);
+
+    expect(
+      mergeIntoStoredDisclosureAccounting(
+        undefined,
+        accountingOf(july, august),
+      ),
+    ).toEqual(accountingOf(july, august));
+  });
+
+  test("a stored one this build cannot read refuses the merge", async () => {
+    const [july] = await runsAt(JULY);
+
+    for (const stored of [
+      accountingOf({ not: "a record" }),
+      { version: "alcove-disclosure-accounting/v99", entries: [] },
+      "damaged",
+    ])
+      expect(() =>
+        mergeIntoStoredDisclosureAccounting(stored, accountingOf(july)),
+      ).toThrow();
+  });
+
+  test("is validated entry by entry, and stores nothing the record format does not name", async () => {
+    const [july] = await runsAt(JULY);
+
+    expect(
+      parseImportedDisclosureAccounting(
+        accountingOf({ ...july, planted: "text" }),
+      ),
+    ).toEqual(accountingOf(july));
+    for (const raw of [
+      accountingOf(july, { ...july, createdAt: "yesterday" }),
+      { ...accountingOf(july), planted: true },
+      { entries: [july] },
+      [july],
+      "damaged",
+    ])
+      expect(() => parseImportedDisclosureAccounting(raw)).toThrow();
   });
 });

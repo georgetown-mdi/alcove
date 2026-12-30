@@ -6,6 +6,7 @@ import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 
 import {
+  MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
   MANAGED_EXCHANGE_LOCAL_STORE_NAME,
   MANAGED_EXCHANGE_STORE_NAME,
   clearManagedExchanges,
@@ -22,7 +23,14 @@ import {
   readRecordAndMarkBackedUp,
   recordManagedExchangeLastRun,
   replaceManagedExchangeFromImport,
+  runTransaction,
 } from "@psi/managed/managedExchangeStore";
+import {
+  MAX_ARTIFACT_IMPORT_BYTES,
+  encodeManagedExchangeArtifact,
+  importManagedExchangeArtifact,
+  serializeManagedExchangeArtifact,
+} from "@psi/managed/managedExchangeArtifact";
 import {
   ManagedImportChosenCopyError,
   ManagedImportLiveCopyError,
@@ -32,12 +40,8 @@ import {
 import {
   appendDisclosureRecordToStore,
   readDisclosureAccounting,
+  readStoredDisclosureAccounting,
 } from "@psi/disclosureAccountingStore";
-import {
-  encodeManagedExchangeArtifact,
-  importManagedExchangeArtifact,
-  serializeManagedExchangeArtifact,
-} from "@psi/managed/managedExchangeArtifact";
 import {
   getManagedLocalState,
   listManagedLocalState,
@@ -49,6 +53,7 @@ import {
   runnableManagedExchange,
   runnableManagedExchangeOrRefuse,
 } from "@psi/managed/managedExchangeRecord";
+import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { deriveManagedFailureTier } from "@psi/managed/managedFailureTiers";
 import { exportManagedBackup } from "@psi/managed/managedExchangeExport";
@@ -267,7 +272,7 @@ describe("the backup marker persists beside the record", () => {
         record.id,
         record.sharedSecret,
         "2026-07-14T13:00:00.000Z",
-        unreadable,
+        { savedAs: unreadable },
       ),
     ).rejects.toThrow();
 
@@ -522,6 +527,35 @@ describe("the export binds the marker to the bytes it serialized", () => {
   });
 });
 
+const RAN_HERE = "2026-07-01T09:00:00.000Z";
+const RAN_ELSEWHERE = "2026-07-08T09:00:00.000Z";
+
+/** The bytes a backup of the stored exchange `id` downloads. */
+async function downloadedBackup(id: string): Promise<string> {
+  let bytes: string | undefined;
+  await exportManagedBackup(id, {
+    readAndMark: readRecordAndMarkBackedUp,
+    download: (_fileName, content) => {
+      bytes = content;
+    },
+    now: () => new Date(),
+  });
+  if (bytes === undefined) throw new Error("the backup was not downloaded");
+  return bytes;
+}
+
+/** Store `value` as the accounting of `id`, whatever it is. */
+async function putStoredAccounting(id: string, value: unknown): Promise<void> {
+  await runTransaction(
+    MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME,
+    "readwrite",
+    ({ store }) => {
+      store(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME).put(value, id);
+      return () => undefined;
+    },
+  );
+}
+
 describe("a backup restores the exchange it holds", () => {
   test("a backup export marks the record and its file restores the exchange", async () => {
     // The export the indicator is about, end to end against the real store: it marks
@@ -550,6 +584,57 @@ describe("a backup restores the exchange it holds", () => {
     );
     expect(restored.sharedSecret).toBe(source.sharedSecret);
     expect(restored.exchangeFile).toEqual(source.exchangeFile);
+  });
+
+  test("a backup its accounting was too large for says so on the stored marker", async () => {
+    const source = await createRunnableExchange(newExchange());
+    await downloadedBackup(source.id);
+    expect((await getManagedLocalState(source.id))?.backup).not.toHaveProperty(
+      "accountingLeftOut",
+    );
+
+    await putStoredAccounting(source.id, {
+      padding: "x".repeat(MAX_ARTIFACT_IMPORT_BYTES),
+    });
+    await downloadedBackup(source.id);
+
+    expect((await getManagedLocalState(source.id))?.backup).toMatchObject({
+      savedAs: { kind: "downloaded" },
+      accountingLeftOut: true,
+    });
+  });
+
+  test("a restore after an eviction brings the accounting back", async () => {
+    const source = await createRunnableExchange(newExchange());
+    for (const createdAt of [RAN_HERE, RAN_ELSEWHERE])
+      await appendDisclosureRecordToStore(
+        source.id,
+        await disclosureRecord({ createdAt }),
+      );
+    const before = await readDisclosureAccounting(source.id);
+    const bytes = await downloadedBackup(source.id);
+
+    await clearManagedExchanges();
+    const { record, accountingNotRestored } =
+      await importManagedExchange(bytes);
+
+    expect(accountingNotRestored).toBeUndefined();
+    expect(before.kind).toBe("accounting");
+    expect(await readDisclosureAccounting(record.id)).toEqual(before);
+  });
+
+  test("an accounting this build cannot read is no bar to the backup or the restore", async () => {
+    const source = await createRunnableExchange(newExchange());
+    await putStoredAccounting(source.id, { damaged: true });
+    const bytes = await downloadedBackup(source.id);
+
+    await clearManagedExchanges();
+    const { record, accountingNotRestored } =
+      await importManagedExchange(bytes);
+
+    expect(record.sharedSecret).toBe(source.sharedSecret);
+    expect(accountingNotRestored).toBe("unreadable");
+    expect(await readDisclosureAccounting(record.id)).toEqual({ kind: "none" });
   });
 
   test("importing over a LIVE secret-match refuses, writing nothing", async () => {
@@ -687,9 +772,6 @@ describe("a backup reconciles per exchange, whatever else is listed", () => {
 });
 
 describe("a backup replaces the saved copy it is chosen for", () => {
-  const RAN_HERE = "2026-07-01T09:00:00.000Z";
-  const RAN_ELSEWHERE = "2026-07-08T09:00:00.000Z";
-
   /** A saved copy that last ran here, holding an accounting entry, and a
    * backup of the same exchange that ran on another device since: its secret
    * rotated there, and its last run is the later one. */
@@ -751,6 +833,62 @@ describe("a backup replaces the saved copy it is chosen for", () => {
     const local = await getManagedLocalState(stale.id);
     expect(local?.backup).toBeDefined();
     expect(local?.imported).toBeDefined();
+  });
+
+  test("a replaced copy keeps its own runs and gains the backup's, one entry per run in run order", async () => {
+    const { stale, newer } = await staleCopyAndNewerBackup();
+    const [shared, later] = [
+      await disclosureRecord({ createdAt: RAN_ELSEWHERE }),
+      await disclosureRecord({ createdAt: "2026-07-15T09:00:00.000Z" }),
+    ];
+    await appendDisclosureRecordToStore(stale.id, shared);
+    const between = await disclosureRecord({
+      createdAt: "2026-07-05T09:00:00.000Z",
+    });
+    const bytes = serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(newer, {
+        version: DISCLOSURE_ACCOUNTING_VERSION,
+        entries: [between, shared, later],
+      }),
+    );
+
+    const { accountingNotRestored } = await importManagedExchange(
+      bytes,
+      undefined,
+      { into: stale.id },
+    );
+
+    expect(accountingNotRestored).toBeUndefined();
+    const read = await readDisclosureAccounting(stale.id);
+    if (read.kind !== "accounting") throw new Error(read.kind);
+    expect(read.accounting.entries.map(({ createdAt }) => createdAt)).toEqual([
+      RAN_HERE,
+      between.createdAt,
+      RAN_ELSEWHERE,
+      later.createdAt,
+    ]);
+  });
+
+  test("a replaced copy whose own accounting cannot be read keeps it as stored", async () => {
+    const { stale, newer } = await staleCopyAndNewerBackup();
+    const damaged = { damaged: true };
+    await putStoredAccounting(stale.id, damaged);
+    const bytes = serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(newer, {
+        version: DISCLOSURE_ACCOUNTING_VERSION,
+        entries: [await disclosureRecord()],
+      }),
+    );
+
+    const { record, accountingNotRestored } = await importManagedExchange(
+      bytes,
+      undefined,
+      { into: stale.id },
+    );
+
+    expect(record.sharedSecret).toBe(newer.sharedSecret);
+    expect(accountingNotRestored).toBe("stored-unreadable");
+    expect(await readStoredDisclosureAccounting(stale.id)).toEqual(damaged);
   });
 
   test("a configuration-only copy is named as one, and replaced leaves one runnable entry", async () => {

@@ -3807,7 +3807,7 @@ describe("console inviter exchange record on a terminated run", () => {
       )
       .toBeInTheDocument();
     // The keys half is offered, and offered accurately: this run wrote no result
-    // file, so there is nothing for the salts beside the record to open.
+    // file to check the record against, and the keys are private all the same.
     await expect
       .element(
         page.getByRole("link", {

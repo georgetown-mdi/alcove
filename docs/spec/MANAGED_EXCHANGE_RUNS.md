@@ -751,8 +751,8 @@ did not take it.
 
 **Why it cannot be a record field.** Two reasons, either sufficient. The export
 artifact must not hold row values, and a sibling store makes that exclusion
-structural, as it does for the markers and the accounting: the exporter reads
-only the record. And the record schema drops a member it does not name rather
+structural, as it does for the markers: the exporter reads only the record and
+the accounting, which holds no row value. And the record schema drops a member it does not name rather
 than rejecting it, so a delivery-state field on the record would make every
 later delivery shape a `schemaVersion` event, lest an older build drop the field
 at its next write.

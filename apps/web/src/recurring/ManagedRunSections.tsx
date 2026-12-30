@@ -14,7 +14,7 @@ import styles from "@styles/app.module.css";
 import { useHashTarget } from "@components/useHashTarget";
 
 import {
-  EXPORT_LEAVES_ACCOUNTING_NOTE,
+  COMMAND_LINE_LEAVES_ACCOUNTING_NOTE,
   RUN_IN_FLIGHT_EXPORT_NOTE,
   runElsewhereNotice,
 } from "./managedCronExportModel";
@@ -80,6 +80,29 @@ export function BackupRefusedAlert({ refusal }: { refusal: string }) {
   );
 }
 
+/** What a reader of the backup learns from the accounting in it. */
+const BACKUP_HOLDS_ACCOUNTING_NOTE =
+  "It also contains the accounting of disclosures, which shows whoever reads " +
+  "the file your partner's name and the categories, counts, and dates of what " +
+  "you disclosed.";
+
+/** What the latest backup does not hold, where the accounting of disclosures was
+ * too large for the file. */
+export function BackupLeftOutAccountingAlert() {
+  return (
+    <Alert
+      role="alert"
+      color="warn"
+      title="The latest backup does not contain the accounting of disclosures"
+      mb="sm"
+    >
+      The accounting was too large for a backup file. The backup still restores
+      the exchange. If this exchange&apos;s page lists the disclosures, export
+      them there as CSV to keep a copy.
+    </Alert>
+  );
+}
+
 /** The pre-run backup panel: the derived backup state ("backed up as of <date>" or
  * the actionable "Back up this exchange") and the download of the artifact this
  * browser restores from, which leaves this exchange runnable here. The state is
@@ -99,6 +122,7 @@ export function BackupPanel({
   onBackUp,
 }: BackupPanelProps) {
   const state = deriveManagedBackupState(marker);
+  const accountingLeftOut = marker?.accountingLeftOut === true;
   const sectionRef = useHashTarget<HTMLDivElement>(MANAGED_BACKUP_SECTION_ID);
   return (
     <div
@@ -123,12 +147,13 @@ export function BackupPanel({
         This browser restores the exchange from this file. It contains the
         shared secret in plain text, so keep it where only you can read it and
         never send it unencrypted.
+        {!accountingLeftOut && ` ${BACKUP_HOLDS_ACCOUNTING_NOTE}`}
       </p>
       {signsReceipts && (
         <p className={styles.small}>{BACKUP_LEAVES_SIGNING_KEY_NOTE}</p>
       )}
       <p className={styles.small}>{runElsewhereNotice(scheduleOn)}</p>
-      <p className={styles.small}>{EXPORT_LEAVES_ACCOUNTING_NOTE}</p>
+      <p className={styles.small}>{COMMAND_LINE_LEAVES_ACCOUNTING_NOTE}</p>
       {failed && (
         <Alert
           role="alert"
@@ -139,6 +164,7 @@ export function BackupPanel({
           Nothing changed here; try again.
         </Alert>
       )}
+      {accountingLeftOut && <BackupLeftOutAccountingAlert />}
       {refusal === undefined ? (
         <BusyButton mt="sm" variant="default" onClick={onBackUp} busy={busy}>
           Download a backup
