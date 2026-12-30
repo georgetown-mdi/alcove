@@ -409,7 +409,7 @@ The exchange's [accounting of disclosures](MANAGED_EXCHANGE.md#the-accounting-of
 - The entries hold partner-authored free text, which no length cap governs; every such value is escaped at its display sink and never rendered raw.
 - Nothing prunes the accounting, because a dropped entry would falsify it.
 
-It goes when the managed exchange is removed, in the same step; the alternative is exporting it and removing the exchange. Each backup file holds a copy as of when it was made, unless the accounting is too large for it, which stays wherever the file is kept, the working folder included, until the operator deletes it.
+It goes when the managed exchange is removed, in the same step; the alternative is exporting it and removing the exchange. Unless the accounting is too large for it, each backup file holds a copy as of when it was made. That copy stays wherever the file is kept, the working folder included, until the operator deletes it.
 
 The origin's ambient runtime surfaces are out of scope here: the IndexedDB database name is a fixed constant, and the Web Locks name a run holds includes the record's local UUID, so it reveals that a run is in flight, but both are visible only to a script that can read the whole record outright.
 

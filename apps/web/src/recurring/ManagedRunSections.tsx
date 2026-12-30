@@ -96,9 +96,9 @@ export function BackupLeftOutAccountingAlert() {
       title="The latest backup does not contain the accounting of disclosures"
       mb="sm"
     >
-      The accounting is too large for a backup file. The backup still restores
-      the exchange. To keep a copy of the accounting, export it as CSV from this
-      exchange&apos;s page.
+      The accounting was too large for a backup file. The backup still restores
+      the exchange. If this exchange&apos;s page lists the disclosures, export
+      them there as CSV to keep a copy.
     </Alert>
   );
 }

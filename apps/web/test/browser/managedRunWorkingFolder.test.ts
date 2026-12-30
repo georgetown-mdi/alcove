@@ -196,7 +196,7 @@ describe("a backup a scheduled run wrote into the working folder", () => {
     await expect
       .element(
         page.getByText(
-          "The latest backup does not contain the accounting of disclosures: the accounting is too large for a backup file. To keep a copy, export it as CSV.",
+          "The latest backup does not contain the accounting of disclosures, which was too large for a backup file. To keep a copy, export it as CSV.",
           { exact: false },
         ),
       )

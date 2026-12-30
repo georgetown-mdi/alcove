@@ -1550,7 +1550,7 @@ function DisclosureAccountingView({
       <p className={`${styles.small} ${styles.sub}`}>
         Kept in this browser until you remove the exchange.{" "}
         {leftOutOfBackup
-          ? "The latest backup does not contain the accounting of disclosures: the accounting is too large for a backup file."
+          ? "The latest backup does not contain the accounting of disclosures, which was too large for a backup file."
           : "Each backup file contains a copy as of when it was made."}{" "}
         {entries.length > 0 &&
           (leftOutOfBackup

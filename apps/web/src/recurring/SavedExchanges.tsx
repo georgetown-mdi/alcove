@@ -875,7 +875,7 @@ const KEY_FILE_CHOOSER_NOTE =
  *
  * An import that could not bring the source's working folder stops here
  * with that notice and a button onward, rather than taking the operator
- * straight to the exchange ({@link managedBackupImportedNotice}): the folder is
+ * straight to the exchange ({@link managedBackupImportedNotices}): the folder is
  * what they have to choose again, and the notice is only read where it is
  * shown. A backup whose accounting of disclosures was not restored stops the
  * same way. A pair import stops the same way to say the exchange now runs

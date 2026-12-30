@@ -2328,9 +2328,11 @@ backup shows the entries the backup holds. Where they could not be restored, the
 exchange is imported all the same and the page says **The accounting of
 disclosures was not restored** and why: the backup's copy is damaged or from a
 version of the app that this one cannot read, it was too large for the file, or
-the accounting of the saved copy you replaced cannot be read. Keep the backup
-file: it may be the only copy of those records. An import refused because this
-browser already holds the backup's secret restores no entries.
+the accounting of the saved copy you replaced cannot be read. Where it was too
+large, the file holds no copy of it: if the exchange is still in the browser
+that made the backup, export the accounting there as CSV. Otherwise, keep the
+backup file: it may be the only copy of those records. An import refused because
+this browser already holds the backup's secret restores no entries.
 
 **A refused file says why.** A file that does not parse leaves only the file
 itself to check. A file the format rejects, such as a backup exported by a newer
