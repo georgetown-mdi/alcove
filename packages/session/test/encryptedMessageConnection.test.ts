@@ -1779,6 +1779,24 @@ test("the outbound frame bound and the ceiling on a partner's set are forwarded,
   await twice.close();
 });
 
+test("markAllSentRead is forwarded to the inner transport", async () => {
+  const [, rawLocal] = createMessagePipe();
+  const markAllSentRead = vi.fn();
+  const conn = await EncryptedMessageConnection.create(
+    {
+      send: (data) => rawLocal.send(data),
+      receive: (timeoutMs) => rawLocal.receive(timeoutMs),
+      close: () => rawLocal.close(),
+      markAllSentRead,
+    },
+    V1_KEYING,
+    "initiator",
+  );
+  conn.markAllSentRead();
+  expect(markAllSentRead).toHaveBeenCalledOnce();
+  await conn.close();
+});
+
 describe("over an inner transport that implements none of the optional members", () => {
   async function wrapPlain() {
     const [, rawLocal] = createMessagePipe();
@@ -1797,10 +1815,11 @@ describe("over an inner transport that implements none of the optional members",
     await conn.close();
   });
 
-  test("holdInboundQueueBytes and markLastSentUnread do not throw", async () => {
+  test("holdInboundQueueBytes, markLastSentUnread and markAllSentRead do not throw", async () => {
     const conn = await wrapPlain();
     expect(() => conn.holdInboundQueueBytes(4096)).not.toThrow();
     expect(() => conn.markLastSentUnread()).not.toThrow();
+    expect(() => conn.markAllSentRead()).not.toThrow();
     await conn.close();
   });
 

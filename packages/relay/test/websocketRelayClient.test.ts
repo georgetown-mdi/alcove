@@ -28,6 +28,7 @@ import {
   fakeRelaySockets,
 } from "../src/testing/fakeRelaySocket.ts";
 
+import type { MessageConnection } from "@alcove/connection/messageConnection";
 import type { FailureCause } from "@alcove/failure-causes/failureCause";
 import type { InboundBoundOverrides } from "@alcove/webrtc/webrtcInboundBounds";
 import type {
@@ -1428,6 +1429,90 @@ describe.each([
     await connection.close();
     expect(socket.binarySent()).toEqual([]);
     expect(socket.closeCalls).toEqual([1000]);
+  });
+});
+
+describe.each([
+  ["resolves whatever the outcome", {}],
+  ["rejects unconfirmed", COMPLETING],
+])("a connection that ends before a close that %s", (_, app) => {
+  /** The close of a connection `act` ends after its last message is sent. */
+  async function closeAfter(
+    act: (socket: FakeRelaySocket, connection: MessageConnection) => unknown,
+  ) {
+    const outcomes: Array<RelayCloseOutcome> = [];
+    const { socket, connection } = await openStarted({
+      app,
+      onCloseOutcome: (outcome) => outcomes.push(outcome),
+    });
+    await connection.send("last");
+    await act(socket, connection);
+    const close = (): Promise<string> =>
+      connection.close().then(
+        () => "resolved",
+        (error: Error) => error.message,
+      );
+    return { closed: await close(), again: await close(), outcomes };
+  }
+
+  const UNCONFIRMED = {
+    closed:
+      app.unconfirmedClose === undefined
+        ? "resolved"
+        : "unconfirmed: peer-gone",
+    again: "resolved",
+    outcomes: ["peer-gone"],
+  };
+  const SILENT = { closed: "resolved", again: "resolved", outcomes: [] };
+
+  test.each<[string, (socket: FakeRelaySocket) => void]>([
+    ["the partner dropped", (s) => s.closedByRelay(4000)],
+    ["the link lost", (s) => s.closedByRelay(1006)],
+    [
+      "a relay close with 1000 and no sentinel of the partner's",
+      (s) => s.closedByRelay(1000),
+    ],
+    ["a message the client refuses", (s) => s.fromRelay(MALFORMED)],
+    [
+      "a socket closing with no event yet",
+      (s) => {
+        s.readyState = 2;
+        setTimeout(() => s.closedByRelay(1006), 0);
+      },
+    ],
+    ["a socket closed with no event yet", (s) => (s.readyState = 3)],
+  ])("reports the last message unconfirmed once: %s", async (_label, act) => {
+    expect(await closeAfter(act)).toEqual(UNCONFIRMED);
+  });
+
+  test("is silent behind the partner's sentinel, whatever the socket's close code", async () => {
+    for (const code of [1000, 1006])
+      expect(
+        await closeAfter((socket) => {
+          socket.fromRelay(packCloseSentinel());
+          socket.closedByRelay(code);
+        }),
+      ).toEqual(SILENT);
+  });
+
+  test("is silent where the partner's answer showed it had read every message", async () => {
+    for (const code of [1000, 1006, 4000])
+      expect(
+        await closeAfter(async (socket, connection) => {
+          deliver(socket, "answer");
+          socket.closedByRelay(code);
+          expect(await connection.receive()).toBe("answer");
+          connection.markAllSentRead?.();
+        }),
+      ).toEqual(SILENT);
+  });
+
+  test("is silent where this side sent nothing", async () => {
+    const onCloseOutcome = vi.fn();
+    const { socket, connection } = await openStarted({ app, onCloseOutcome });
+    socket.closedByRelay(1006);
+    await connection.close();
+    expect(onCloseOutcome).not.toHaveBeenCalled();
   });
 });
 

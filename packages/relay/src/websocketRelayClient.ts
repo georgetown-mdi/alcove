@@ -128,7 +128,8 @@ export interface WebSocketRelayApp {
   /** No proof could be made from the relay key. */
   proofNotMade: (cause: unknown) => ConnectionError;
   /** What a clean close rejects with where the partner's close did not
-   * confirm delivery; without it the close resolves whatever the outcome. */
+   * confirm delivery, a connection that ended before the close included;
+   * without it the close resolves whatever the outcome. */
   unconfirmedClose?: (
     outcome: Exclude<RelayCloseOutcome, "peer-closed">,
   ) => ConnectionError;
@@ -163,8 +164,9 @@ export interface WebSocketRelayClientOptions {
    * it, and 4000 for a pairing this side abandons because the partner did not
    * answer. */
   onSetupClose?: (code: number) => void;
-  /** Reports how a flushing close ended, once; any other close reports
-   * nothing. */
+  /** Reports how a flushing close ended, once, and `peer-gone` on the close of
+   * a connection that ended before it with the last message unconfirmed; any
+   * other close reports nothing. */
   onCloseOutcome?: (outcome: RelayCloseOutcome) => void;
   /** Builds the socket in place of {@link WebSocketRelayApp.openSocket}: tests,
    * and the command line's relay check, which watches each socket through it. */
@@ -1018,6 +1020,15 @@ function forwardingConnection(
         return outcome;
       };
 
+      /** The report of a close that found the connection ended. The partner's
+       * sentinel confirms delivery there; a relay close with 1000 does not. */
+      const reportEndedUnconfirmed = (): void => {
+        if (peerCloseRead || !controls.sentMayBeUnread()) return;
+        options.onCloseOutcome?.("peer-gone");
+        if (app.unconfirmedClose !== undefined)
+          throw app.unconfirmedClose("peer-gone");
+      };
+
       /** Resolves once the socket has closed, or the wait for it runs out. */
       const socketClosed = (): Promise<void> =>
         new Promise((resolve) => {
@@ -1051,15 +1062,18 @@ function forwardingConnection(
             return;
           }
           sendStopped = true;
-          if (socket.readyState === SOCKET_CLOSED) return;
-          const answering = peerCloseRead || flush;
-          socket.close(
-            answering
-              ? WebSocketRelayCloseCode.normal
-              : RELAY_ABANDON_CLOSE_CODE,
-          );
-          if (answering && app.completesClose) await socketClosed();
+          if (socket.readyState !== SOCKET_CLOSED) {
+            const answering = peerCloseRead || flush;
+            socket.close(
+              answering
+                ? WebSocketRelayCloseCode.normal
+                : RELAY_ABANDON_CLOSE_CODE,
+            );
+            if (answering && app.completesClose) await socketClosed();
+          }
+          if (flush) reportEndedUnconfirmed();
         },
+        closeAfterEnd: reportEndedUnconfirmed,
         exchangesStillWorkingFrames: () => true,
       };
     },

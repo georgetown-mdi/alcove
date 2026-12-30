@@ -602,7 +602,10 @@ export async function exchangePayloads(
   if (handshakeRole === "initiator") {
     await beforeLocalPayload?.();
     await sendPayloadReportingHandOff(conn, localPayload, onLocalPayloadSent);
-    return receivePayload(conn, maxPartnerRows);
+    const answer = await receivePayload(conn, maxPartnerRows);
+    // The responder sends its payload once it has read this party's.
+    conn.markAllSentRead?.();
+    return answer;
   }
   const partnerPayload = await receivePayload(conn, maxPartnerRows);
   // This is the exchange's terminal frame on an unsigned run; on a signing

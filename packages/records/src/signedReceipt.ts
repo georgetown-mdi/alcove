@@ -944,6 +944,8 @@ export async function exchangeSignedReceipt(
   if (handshakeRole === "initiator") {
     await conn.send(localFrame);
     const partnerWire = await receiveAfterTerms(conn, receiptWireSchema);
+    // The responder sends its frame once it has read this party's.
+    conn.markAllSentRead?.();
     partner = await verifyPartnerReceipt(
       partnerWire,
       content,

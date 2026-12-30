@@ -269,6 +269,7 @@ export function webRtcMessageConnection(
   return new QueuedMessageConnection(
     (controls) => {
       let peerCloseRead = false;
+      let acknowledgedAtEnd = false;
       let sendStopped = false;
       const sendWake = sendWindowWake(SEND_WINDOW_POLL_INTERVAL_MS);
       const wake = sendWake.wake;
@@ -322,9 +323,19 @@ export function webRtcMessageConnection(
         ),
       );
 
+      // The report of a close that found the connection ended.
+      const reportEndedUnconfirmed = (): void => {
+        if (!peerCloseRead && !acknowledgedAtEnd && controls.sentMayBeUnread())
+          throw finalFrameUnconfirmed("link-lost");
+      };
+
       return {
         ...framed.hooks,
+        closeAfterEnd: reportEndedUnconfirmed,
         close: async (closeOptions) => {
+          // Read ahead of the teardown, which ends the association.
+          acknowledgedAtEnd = session.outboundAcknowledged();
+          const ended = channel.readyState !== "open";
           sendStopped = true;
           wake();
           channel.removeEventListener("bufferedamountlow", wake);
@@ -381,6 +392,7 @@ export function webRtcMessageConnection(
             await closeChannel(channel, session, channelCloseTimeoutMs);
           await session.close();
           if (unconfirmed !== undefined) throw unconfirmed;
+          if (closeOptions?.flush && ended) reportEndedUnconfirmed();
         },
         exchangesStillWorkingFrames: () => true,
         // No `setInboundFrameCap`: this transport bounds its inbound path with

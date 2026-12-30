@@ -327,6 +327,71 @@ test("a clean close requests a flush; an error teardown does not", async () => {
   expect(failed.close).toHaveBeenCalledWith();
 });
 
+// --- the close of a connection that already ended ----------------------------
+
+function makeReporting() {
+  let controls!: TransportControls;
+  const closeAfterEnd = vi.fn();
+  const conn = new QueuedMessageConnection((c) => {
+    controls = c;
+    return { send: vi.fn(), close: vi.fn(), closeAfterEnd };
+  });
+  return { conn, controls, closeAfterEnd };
+}
+
+test.each(["fail", "finish"] as const)(
+  "the first close after %s runs closeAfterEnd, and a later one does not",
+  async (ending) => {
+    const { conn, controls, closeAfterEnd } = makeReporting();
+    controls[ending](new ConnectionError("ended", "transport"));
+    expect(closeAfterEnd).not.toHaveBeenCalled();
+    await conn.close();
+    await conn.close();
+    expect(closeAfterEnd).toHaveBeenCalledOnce();
+  },
+);
+
+test("a close during a pending drain runs closeAfterEnd and keeps the buffered frame", async () => {
+  const { conn, controls, closeAfterEnd } = makeReporting();
+  controls.deliver("tail", 4);
+  controls.finish(new ConnectionError("peer closed", "transport"));
+  await conn.close();
+  expect(closeAfterEnd).toHaveBeenCalledOnce();
+  expect(await conn.receive()).toBe("tail");
+  await conn.close();
+  expect(closeAfterEnd).toHaveBeenCalledOnce();
+});
+
+test("a close of an open connection does not run closeAfterEnd, nor does a second one", async () => {
+  const { conn, controls, closeAfterEnd } = makeReporting();
+  await conn.close();
+  controls.fail(new ConnectionError("late drop", "transport"));
+  await conn.close();
+  expect(closeAfterEnd).not.toHaveBeenCalled();
+});
+
+test("what closeAfterEnd throws rejects that close alone", async () => {
+  const { conn, controls, closeAfterEnd } = makeReporting();
+  const unconfirmed = new ConnectionError("unconfirmed", "transport");
+  closeAfterEnd.mockImplementation(() => {
+    throw unconfirmed;
+  });
+  controls.fail(new ConnectionError("ended", "transport"));
+  await expect(conn.close()).rejects.toBe(unconfirmed);
+  await expect(conn.close()).resolves.toBeUndefined();
+});
+
+test("a sent message may be unread until markAllSentRead, and the next one may be again", async () => {
+  const { conn, controls } = makeReporting();
+  expect(controls.sentMayBeUnread()).toBe(false);
+  await conn.send("first");
+  expect(controls.sentMayBeUnread()).toBe(true);
+  conn.markAllSentRead();
+  expect(controls.sentMayBeUnread()).toBe(false);
+  await conn.send("second");
+  expect(controls.sentMayBeUnread()).toBe(true);
+});
+
 test("createMessagePipe: receive has no inactivity deadline", async () => {
   const [, b] = createMessagePipe();
   let settled = false;
