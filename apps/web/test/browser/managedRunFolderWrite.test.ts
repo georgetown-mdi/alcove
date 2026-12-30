@@ -13,14 +13,19 @@ import { createElement } from "react";
 import "@mantine/core/styles.css";
 
 import {
+  PARKED_RESULTS_VERSION,
+  runReceiptFileName,
+  runResultsFileName,
+} from "@psi/parkedResults";
+import {
   clearManagedExchanges,
   createManagedExchange,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
 import { RUN_IN_FLIGHT_EXPORT_NOTE } from "@recurring/managedCronExportModel";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+import { noteUnfiledDisclosureRun } from "@psi/unfiledDisclosureStore";
 import { readParkedResults } from "@psi/parkedResultsStore";
-import { runResultsFileName } from "@psi/parkedResults";
 
 import { builtDisclosure } from "../utils/disclosureFixtures";
 
@@ -40,14 +45,16 @@ import type { RunResultsFolderWrite } from "@psi/managed/managedWorkingDirectory
 // folder the operator granted, under the name a scheduled run would use, and
 // still offers the download, and writes its exchange record there with the
 // record's keys and agreed terms, as a run that stopped after it sent does. A
-// write that does not land is reported beside the download, which stays, and
-// a record's, where the page is gone, at the next visit. An exchange holding no folder grant writes nothing.
+// write that does not land is reported beside the download, which stays, or,
+// where the page was left, at the next visit. An exchange holding no folder
+// grant writes nothing. A signed receipt goes with the results.
 
 const RESULTS_CSV = "id,county\nA-19,Riverbend\n";
 const RUN_AT = "2026-03-01T14:00:00.000Z";
 const LABEL = "Riverbend quarterly";
 const RESULTS_LOST_LOG =
-  "the working folder did not take the run's results, and this browser kept no copy of them";
+  "the working folder did not take the run's results, and this browser kept no copy";
+const RECEIPT_JSON = '{"receipt":true}';
 
 vi.mock("@tanstack/react-router", async () =>
   (await import("./moduleMocks")).reactRouterMock(),
@@ -65,7 +72,8 @@ const log = getLogger("ManagedRunSurface");
 // the write's own outcome once it has run. `refuseBytes` has the write's stream
 // refuse the bytes after the results entry is created. `audit` is the record the
 // run reports, and `fails` has it stop with that error afterwards. `holdRun`
-// keeps a completed run from resolving until the test releases it.
+// keeps a completed run from resolving until the test releases it. `signs` has
+// a completed run build a signed receipt.
 const stub = vi.hoisted(() => ({
   allocated: true,
   hold: undefined as Promise<void> | undefined,
@@ -77,6 +85,7 @@ const stub = vi.hoisted(() => ({
   filed: true,
   fails: undefined as Error | undefined,
   holdRun: undefined as Promise<void> | undefined,
+  signs: false,
 }));
 
 // The driver is stubbed to a completed run: its results file built through the
@@ -102,15 +111,29 @@ vi.mock("@psi/managed/managedRunDriver", async (importOriginal) => {
       const blob = new Blob([RESULTS_CSV], { type: "text/csv" });
       const { holdRun } = stub;
       if (holdRun !== undefined) stub.started?.();
+      const receipt = stub.signs
+        ? {
+            receipt: {
+              receiptUrl: config.urls.create(
+                new Blob([RECEIPT_JSON], { type: "application/json" }),
+              ),
+              receiptFileName: "alcove-receipt-stub.json",
+              ownFingerprint: "own",
+              partnerFingerprint: "partner",
+            },
+          }
+        : {};
       const result = {
         exchange:
           stub.intersectionCount !== undefined
             ? {
+                ...receipt,
                 kind: "counted",
                 intersectionCount: stub.intersectionCount,
                 countReportedByPartner: false,
               }
             : {
+                ...receipt,
                 kind: "matched",
                 resultsUrl: stub.allocated
                   ? config.urls.create(blob)
@@ -215,6 +238,16 @@ async function entryNames(
   return names.sort();
 }
 
+/** The field a browser that grants no folder takes the input file in. */
+async function inputFileField(): Promise<HTMLElement> {
+  await expect
+    .element(
+      page.getByRole("heading", { level: 2, name: "Choose your input file." }),
+    )
+    .toBeInTheDocument();
+  return document.querySelector('input[type="file"]') as HTMLElement;
+}
+
 /** The not-written note beside the download, and the download itself. */
 async function expectNotWrittenBesideDownload(): Promise<void> {
   await expect
@@ -262,6 +295,7 @@ afterEach(async () => {
   stub.filed = true;
   stub.fails = undefined;
   stub.holdRun = undefined;
+  stub.signs = false;
   await clearManagedExchanges();
   const root = await navigator.storage.getDirectory();
   for (const name of FOLDER_NAMES.splice(0))
@@ -324,6 +358,67 @@ describe("an attended run of an exchange holding a folder grant", () => {
     await expectNotWrittenBesideDownload();
     expect(await stub.written).toMatchObject({ kind: "write-failed" });
     expect(await entryNames(folder)).toEqual([]);
+  });
+});
+
+describe("the signed receipt of an attended run holding a folder grant", () => {
+  const receiptFile = runReceiptFileName(LABEL, RUN_AT);
+
+  test("goes in the folder beside the results, under the scheduled run's name", async () => {
+    stub.signs = true;
+    const folder = await opfsFolder("attended-receipt");
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: folder }),
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    await runToCompletion();
+
+    await expect
+      .element(
+        page.getByText(
+          `signed receipt was also written to ${receiptFile} in that folder.`,
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(await entryNames(folder)).toEqual([
+      receiptFile,
+      runResultsFileName(LABEL, RUN_AT),
+    ]);
+    const written = await (await folder.getFileHandle(receiptFile)).getFile();
+    expect(await written.text()).toBe(RECEIPT_JSON);
+    await expect
+      .element(page.getByRole("link", { name: /signed receipt/i }))
+      .toBeInTheDocument();
+  });
+
+  test("is stated beside its download where the folder did not take it", async () => {
+    expectConsole(
+      "error",
+      "TypeMismatchError: The path supplied exists, but was not an entry of requested type.",
+    );
+    stub.signs = true;
+    const folder = await opfsFolder("attended-receipt-refused");
+    await folder.getDirectoryHandle(receiptFile, { create: true });
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: folder }),
+    );
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    await runToCompletion();
+
+    await expect
+      .element(
+        page.getByText(
+          "The signed receipt was not written to that folder: the write failed.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("link", { name: /signed receipt/i }))
+      .toBeInTheDocument();
   });
 });
 
@@ -528,6 +623,16 @@ describe("an attended run that completes after its page was left", () => {
   async function completeAfterLeaving(
     folder: FileSystemDirectoryHandle,
   ): Promise<string> {
+    const id = await leaveThenComplete(folder);
+    await expect.poll(() => stub.written).toBeDefined();
+    await stub.written;
+    return id;
+  }
+
+  /** Leave the page while the run is under way, then let the run complete. */
+  async function leaveThenComplete(
+    folder: FileSystemDirectoryHandle | undefined,
+  ): Promise<string> {
     let release: () => void = () => undefined;
     stub.holdRun = new Promise((resolve) => {
       release = resolve;
@@ -536,18 +641,37 @@ describe("an attended run that completes after its page was left", () => {
       stub.started = resolve;
     });
     const { id } = await createManagedExchange(
-      newExchange({ workingDirectoryHandle: folder }),
+      newExchange(
+        folder === undefined ? {} : { workingDirectoryHandle: folder },
+      ),
     );
     app.render(createElement(ManagedRunSurface, { id }));
+    if (folder === undefined)
+      await userEvent.upload(
+        page.elementLocator(await inputFileField()),
+        new File(["ssn\n"], "input.csv", { type: "text/csv" }),
+      );
     const runButton = page.getByRole("button", { name: "Run exchange" });
     await expect.element(runButton).toBeEnabled();
     await runButton.click();
     await started;
     app.unmount();
     release();
-    await expect.poll(() => stub.written).toBeDefined();
-    await stub.written;
     return id;
+  }
+
+  /** Open the exchange's page again and wait for its note of the run. */
+  async function expectNoteAtNextVisit(
+    id: string,
+    message: string,
+  ): Promise<void> {
+    await expect
+      .poll(() => readParkedResults(id))
+      .toMatchObject({ kind: "parked" });
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect
+      .element(page.getByText(message, { exact: false }))
+      .toBeInTheDocument();
   }
 
   test("writes its results to the folder with its record", async () => {
@@ -573,7 +697,7 @@ describe("an attended run that completes after its page was left", () => {
     expect(await readParkedResults(id)).toEqual({ kind: "none" });
   });
 
-  test("logs results the folder did not take, and leaves no entry that says otherwise", async () => {
+  test("says at the next visit that results the folder did not take were not kept, until they are cleared", async () => {
     const createdAt = new Date().toISOString();
     stub.audit = await builtDisclosure({ createdAt });
     const folder = await opfsFolder("attended-results-refused-after-leaving");
@@ -583,13 +707,87 @@ describe("an attended run that completes after its page was left", () => {
     const error = vi.spyOn(log, "error").mockImplementation(() => undefined);
 
     const id = await completeAfterLeaving(folder);
-    await flushPendingUpdates();
 
+    await expectNoteAtNextVisit(
+      id,
+      "The run completed, but its results were not kept: writing to the " +
+        "folder you chose failed.",
+    );
     expect(error).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining(RESULTS_LOST_LOG),
       expect.objectContaining({ name: "TypeMismatchError" }),
     );
-    expect(await readParkedResults(id)).toEqual({ kind: "none" });
+    expect(await readParkedResults(id)).toEqual({
+      kind: "parked",
+      results: {
+        version: PARKED_RESULTS_VERSION,
+        entries: [
+          {
+            kind: "files-not-kept",
+            runAt: createdAt,
+            fallback: "write-failed",
+            resultsNotKept: true,
+          },
+        ],
+      },
+    });
+
+    await page.getByRole("button", { name: "Clear what is kept here" }).click();
+    await page.getByRole("button", { name: "Clear these results" }).click();
+    await expect.poll(() => readParkedResults(id)).toEqual({ kind: "none" });
+  });
+
+  test("names every file the folder did not take in one note", async () => {
+    const createdAt = new Date().toISOString();
+    const keysFile = `alcove-record-${recordFileStamp(createdAt)}.keys.json`;
+    expectConsole("error", `Error: the folder already holds ${keysFile}`);
+    stub.audit = await builtDisclosure({ createdAt });
+    stub.signs = true;
+    const folder = await opfsFolder("attended-all-refused-after-leaving");
+    await folder.getFileHandle(keysFile, { create: true });
+    for (const name of [
+      runResultsFileName(LABEL, createdAt),
+      runReceiptFileName(LABEL, createdAt),
+    ])
+      await folder.getDirectoryHandle(name, { create: true });
+    vi.spyOn(log, "error").mockImplementation(() => undefined);
+
+    const id = await completeAfterLeaving(folder);
+
+    await expectNoteAtNextVisit(
+      id,
+      "The run completed, but its results and signed receipt were not kept: " +
+        "writing to the folder you chose failed.",
+    );
+    expect(await readParkedResults(id)).toMatchObject({
+      results: {
+        entries: [
+          {
+            kind: "files-not-kept",
+            runAt: createdAt,
+            resultsNotKept: true,
+            receiptNotKept: true,
+            recordNotWritten: "write-failed",
+          },
+        ],
+      },
+    });
+  });
+
+  test("says at the next visit that a run with no folder kept nothing", async () => {
+    vi.stubGlobal("showDirectoryPicker", undefined);
+    const createdAt = new Date().toISOString();
+    stub.audit = await builtDisclosure({ createdAt });
+
+    const id = await leaveThenComplete(undefined);
+
+    await expectNoteAtNextVisit(
+      id,
+      "left its page before downloading its files. The run completed, but its " +
+        "files were not kept: this browser has no " +
+        "folder for this exchange.",
+    );
+    expect(await stub.written).toEqual({ kind: "no-folder" });
   });
 
   test("writes its results where the folder refused its record, and leaves the next visit the note", async () => {
@@ -804,6 +1002,101 @@ describe("the completion screen while the folder write is under way", () => {
   });
 });
 
+describe("a backup offered while a run's disclosure is not in the accounting", () => {
+  const NOTICE = "The backup does not contain every disclosure";
+
+  async function savedExchange(): Promise<string> {
+    const folder = await opfsFolder("attended-backup-unfiled");
+    const { id } = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: folder }),
+    );
+    return id;
+  }
+
+  test("is stated on the page and on a finished run's screen", async () => {
+    const id = await savedExchange();
+    const { record } = await builtDisclosure({ createdAt: RUN_AT });
+    await noteUnfiledDisclosureRun(id, record, RUN_AT);
+    app.render(createElement(ManagedRunSurface, { id }));
+
+    await expect
+      .element(page.getByRole("button", { name: "Download a backup" }))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(NOTICE)).toBeInTheDocument();
+
+    await runToCompletion();
+
+    await expect
+      .element(page.getByRole("button", { name: "Download updated backup" }))
+      .toBeInTheDocument();
+    await expect.element(page.getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  test("goes once the record is filed", async () => {
+    const id = await savedExchange();
+    const { record } = await builtDisclosure({ createdAt: RUN_AT });
+    await noteUnfiledDisclosureRun(id, record, RUN_AT);
+    app.render(createElement(ManagedRunSurface, { id }));
+    await expect.element(page.getByText(NOTICE)).toBeInTheDocument();
+
+    await page
+      .getByRole("button", { name: /Add .* to the accounting/ })
+      .click();
+
+    await expect.element(page.getByText(NOTICE)).not.toBeInTheDocument();
+  });
+
+  test("is stated after a run that sent, stopped and could not file its record", async () => {
+    expectConsole("error", "Error: the channel dropped");
+    const id = await savedExchange();
+    const disclosure = await builtDisclosure({ createdAt: RUN_AT });
+    stub.audit = disclosure;
+    stub.filed = false;
+    stub.fails = new Error("the channel dropped");
+    let release: () => void = () => undefined;
+    stub.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      stub.started = resolve;
+    });
+    app.render(createElement(ManagedRunSurface, { id }));
+    const backup = page.getByRole("button", { name: "Download a backup" });
+    await expect.element(backup).toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(app.container.textContent).not.toContain("every disclosure");
+
+    await page.getByRole("button", { name: "Run exchange" }).click();
+    await started;
+    // The driver notes the run before it rejects.
+    await noteUnfiledDisclosureRun(id, disclosure.record, RUN_AT);
+    release();
+
+    await expect
+      .element(
+        page.getByText("agreed terms were written to the folder you chose", {
+          exact: false,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect.element(backup).toBeInTheDocument();
+    await expect.element(page.getByText(NOTICE)).toBeInTheDocument();
+  });
+
+  test("is not stated where every disclosure is filed", async () => {
+    const id = await savedExchange();
+    app.render(createElement(ManagedRunSurface, { id }));
+
+    await expect
+      .element(
+        page.getByText("It also contains the accounting", { exact: false }),
+      )
+      .toBeInTheDocument();
+    await flushPendingUpdates();
+    expect(app.container.textContent).not.toContain("every disclosure");
+  });
+});
+
 describe("an attended run whose results file the surface did not allocate", () => {
   test("logs that nothing was written to the folder, and writes nothing", async () => {
     stub.allocated = false;
@@ -833,17 +1126,8 @@ describe("an attended run of an exchange holding no folder grant", () => {
     const created = await createManagedExchange(newExchange());
     app.render(createElement(ManagedRunSurface, { id: created.id }));
 
-    await expect
-      .element(
-        page.getByRole("heading", {
-          level: 2,
-          name: "Choose your input file.",
-        }),
-      )
-      .toBeInTheDocument();
-    const fileInput = document.querySelector('input[type="file"]');
     await userEvent.upload(
-      page.elementLocator(fileInput as HTMLElement),
+      page.elementLocator(await inputFileField()),
       new File(["ssn\n"], "input.csv", { type: "text/csv" }),
     );
 

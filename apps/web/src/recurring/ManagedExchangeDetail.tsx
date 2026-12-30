@@ -1191,7 +1191,7 @@ export function ParkedResultsView({
    * its empty state for an exchange whose runs will land here. */
   scheduled: boolean;
   onRetryRead: () => void;
-  /** Remove everything this exchange's scheduled runs left here. Rejects on a
+  /** Remove everything this exchange's runs left here. Rejects on a
    * store failure, which the confirm shows while staying open. */
   onClear: () => Promise<void>;
 }) {
@@ -1203,7 +1203,7 @@ export function ParkedResultsView({
   shownBefore.current = true;
   return (
     <div className={styles.callout}>
-      <h2 className={styles.eyebrow}>Results from scheduled runs</h2>
+      <h2 className={styles.eyebrow}>Results from earlier runs</h2>
       {/* Not shown for a value this build cannot read: the retention it states
           is the one that does not apply to such a value, and the statement
           below says so. */}
@@ -1289,7 +1289,7 @@ export function ParkedResultsView({
 }
 
 /**
- * The control that removes what this exchange's scheduled runs left in this
+ * The control that removes what this exchange's runs left in this
  * browser, now rather than at the retention: the rows, the notes of results
  * written to the granted folder, and the states recorded where results were not
  * kept, in one step.

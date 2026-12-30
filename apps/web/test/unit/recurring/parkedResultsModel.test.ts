@@ -230,6 +230,59 @@ describe("the rows a returning operator reads", () => {
     );
   });
 
+  test("say which files of a run whose page was left were not kept, why, and what to do", () => {
+    const summaries = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "files-not-kept",
+          runAt: "2026-03-01T09:00:00.000Z",
+          fallback: "ungranted",
+          resultsNotKept: true,
+          receiptNotKept: true,
+          recordNotWritten: "ungranted",
+        },
+        {
+          kind: "files-not-kept",
+          runAt: "2026-03-08T09:00:00.000Z",
+          fallback: "write-failed",
+          receiptNotKept: true,
+        },
+        {
+          kind: "files-not-kept",
+          runAt: "2026-03-15T09:00:00.000Z",
+          resultsNotKept: true,
+        },
+      ],
+    })
+      .map((row) => row.summary)
+      .reverse();
+    const completed = "The run completed, but ";
+    const left =
+      "You started this run and left its page before its files were written. " +
+      completed;
+    expect(summaries).toEqual([
+      left +
+        "its results and signed receipt were not kept: this browser did not " +
+        "allow writing to the folder you chose. If you have no copy of the " +
+        "results, run the exchange again with your partner. Choose the folder " +
+        "again so later runs can write there. Its record, the record's keys, " +
+        "and the agreed terms were not all written to the folder you chose, " +
+        "so you may be unable to check this run later. The accounting of " +
+        "disclosures shows what the run disclosed.",
+      left +
+        "its signed receipt was not kept: writing to the folder you chose " +
+        "failed. Check that the folder still exists and has room, or choose a " +
+        "different one.",
+      "You started this run and left its page before downloading its files. " +
+        completed +
+        "its files were not kept: this browser has no folder for this " +
+        "exchange. If you have no copy of the results, run the exchange again " +
+        "with your partner. Next time, keep the page open until you have " +
+        "downloaded the files.",
+    ]);
+  });
+
   test("state a refusal as the run standing and the results gone, not a failed run", () => {
     const row = parkedResultsRows(results())[0];
     expect(row.summary).toContain("would not store");
@@ -559,7 +612,7 @@ describe("what the operator is told about keeping results here", () => {
 
   test("the unreadable statement says later runs can leave nothing while it is here", () => {
     expect(UNREADABLE_PARKED_RESULTS_NOTE).toContain(
-      "cannot leave its results or record that it could not",
+      "cannot leave its results, and no run can note here that its files were lost",
     );
     expect(UNREADABLE_PARKED_RESULTS_NOTE).toContain(
       "complete and file their disclosures",
@@ -579,7 +632,7 @@ describe("what the operator is told about keeping results here", () => {
 
   test("the clear statement names everything that goes and what stays", () => {
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
-      "everything scheduled runs left here",
+      "everything earlier runs left here",
     );
     expect(CLEAR_PARKED_RESULTS_NOTE).toContain(
       "results and signed receipts kept in this browser",

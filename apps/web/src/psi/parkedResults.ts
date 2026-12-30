@@ -10,7 +10,8 @@
  * write of its own, so the receipt and the results can land in different
  * places; the run's entry says where each went. A run's exchange record goes to
  * the folder too, and where the folder did not take it the entry says so; its
- * files are never kept here.
+ * files are never kept here. Nor is any file of a run the operator started:
+ * where its page was left, an entry names the files nothing kept.
  *
  * What this holds at rest is NOT what the managed record and the accounting of
  * disclosures hold. Those hold presence, shape, and aggregate counts; an entry
@@ -173,6 +174,23 @@ export interface RunRecordNotWritten extends ParkedRunEntry {
   attended?: true;
 }
 
+/** A completed run the operator started and left the page of, whose results or
+ * signed receipt nothing kept: the working folder did not take them, or none was
+ * held. The entry says so and holds nothing of the files. */
+export interface RunFilesNotKept extends ParkedRunEntry {
+  kind: "files-not-kept";
+  /** This entry holds no count. */
+  pairTableFactors?: never;
+  /** Set where the run built a results file that was not kept. */
+  resultsNotKept?: true;
+  /** Set where the run signed a receipt that was not kept. */
+  receiptNotKept?: true;
+  /** Why the working folder did not take them, where one was held
+   * ({@link ParkedResultsFallback}): the results' own cause where both are
+   * missing. */
+  fallback?: ParkedResultsFallback;
+}
+
 /** One entry of a managed exchange's parked results. */
 export type ParkedResultsEntry =
   | ParkedRunResults
@@ -180,7 +198,8 @@ export type ParkedResultsEntry =
   | RefusedRunResults
   | TooLargeRunResults
   | RunReceiptOnly
-  | RunRecordNotWritten;
+  | RunRecordNotWritten
+  | RunFilesNotKept;
 
 /** One managed exchange's parked results, oldest run first. */
 export interface ParkedResults {
@@ -225,11 +244,17 @@ const receiptDeliverySchema: ZodType<RunReceiptDelivery> = z.discriminatedUnion(
 /** The fields every entry holds, spread into each shape below: the union is
  * `.strict()` shape by shape, so a shared base has to be spread rather than
  * extended. */
-const runEntryFields = {
+const uncountedRunEntryFields = {
   runAt: z.iso.datetime(),
-  pairTableFactors: pairTableFactorsSchema.optional(),
   recordNotWritten: fallbackSchema.optional(),
   disclosureNotFiled: z.literal(true).optional(),
+};
+
+/** {@link uncountedRunEntryFields} and the declared record counts, which every
+ * shape but `files-not-kept` may hold. */
+const runEntryFields = {
+  ...uncountedRunEntryFields,
+  pairTableFactors: pairTableFactorsSchema.optional(),
 };
 
 const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
@@ -286,6 +311,15 @@ const entrySchema: ZodType<ParkedResultsEntry> = z.discriminatedUnion("kind", [
       recordNotWritten: fallbackSchema,
       stopped: z.literal(true).optional(),
       attended: z.literal(true).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...uncountedRunEntryFields,
+      kind: z.literal("files-not-kept"),
+      resultsNotKept: z.literal(true).optional(),
+      receiptNotKept: z.literal(true).optional(),
+      fallback: fallbackSchema.optional(),
     })
     .strict(),
 ]);
@@ -399,7 +433,7 @@ export function runResultsFileName(label: string, stampedAt: string): string {
   return `alcove-results-${slug === "" ? "" : `${slug}-`}${stamp}.csv`;
 }
 
-/** The name a scheduled run's signed receipt takes, stamped like its results
+/** The name a run's signed receipt takes, stamped like its results
  * file ({@link runResultsFileName}) so the two sort together. */
 export function runReceiptFileName(label: string, stampedAt: string): string {
   const slug = exchangeLabelFileFragment(label);

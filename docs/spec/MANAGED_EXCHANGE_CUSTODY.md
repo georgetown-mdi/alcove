@@ -661,7 +661,9 @@ writes hold it alike; the command-line export does not.
   run whose record was not
   filed](MANAGED_DISCLOSURE_ACCOUNTING.md#a-run-whose-record-was-not-filed)).
   It is the state of this browser's store. Once its record is filed here, the
-  next backup holds that entry.
+  next backup holds that entry. Until then both places that offer a backup say
+  that it does not contain that disclosure; for an entry with `mayHaveSent`, or a
+  note this build cannot read, they say that it may not.
 
 Stated limits:
 

@@ -35,6 +35,7 @@ import type {
   ParkedResultsEntry,
   ParkedRunResults,
   RefusedRunResults,
+  RunFilesNotKept,
   RunReceiptOnly,
   RunRecordNotWritten,
   TooLargeRunResults,
@@ -268,22 +269,23 @@ export async function recordRunReceipt(
 }
 
 /**
- * Record that the working folder did not take the exchange record of a run that
- * left nothing else here, so the next visit says so.
+ * Record what became of the files of a run that left none of them here: that the
+ * working folder did not take its exchange record, or that nothing kept the
+ * results or signed receipt of a run whose page was left.
  *
  * @throws if the entry cannot be written; the caller reports it to the
  *   diagnostic log.
  */
-export async function recordRunRecordNotWritten(
+export async function recordRunFilesNotWritten(
   id: string,
-  entry: RunRecordNotWritten,
+  entry: RunRecordNotWritten | RunFilesNotKept,
   now: number = Date.now(),
 ): Promise<void> {
   await appendEntry(id, entry, now);
 }
 
 /**
- * Remove everything this exchange's scheduled runs left here, in one transaction:
+ * Remove everything this exchange's runs left here, in one transaction:
  * the parked rows, the notes saying where results were written, and the states
  * recorded where results were not kept. The key itself goes, so no envelope is
  * left at rest either.

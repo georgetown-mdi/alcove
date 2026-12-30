@@ -48,8 +48,8 @@ import {
   recordParkedResultsRefusal,
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
+  recordRunFilesNotWritten,
   recordRunReceipt,
-  recordRunRecordNotWritten,
 } from "../../../src/psi/parkedResultsStore.js";
 import { MAX_PARKED_RESULT_BYTES } from "../../../src/psi/resultSizeProjection.js";
 
@@ -112,7 +112,7 @@ vi.mock("../../../src/psi/parkedResultsStore.js", () => ({
   recordResultsTooLarge: vi.fn(),
   recordResultsWrittenToFolder: vi.fn(),
   recordRunReceipt: vi.fn(),
-  recordRunRecordNotWritten: vi.fn(),
+  recordRunFilesNotWritten: vi.fn(),
 }));
 
 // The record store is IndexedDB too. The backup a completed run takes reads the
@@ -145,7 +145,7 @@ const mockedRefusal = vi.mocked(recordParkedResultsRefusal);
 const mockedWrittenNote = vi.mocked(recordResultsWrittenToFolder);
 const mockedTooLarge = vi.mocked(recordResultsTooLarge);
 const mockedReceipt = vi.mocked(recordRunReceipt);
-const mockedRecordNote = vi.mocked(recordRunRecordNotWritten);
+const mockedRecordNote = vi.mocked(recordRunFilesNotWritten);
 
 const RECORD = {
   id: "record-under-test",

@@ -44,6 +44,7 @@ import type {
 import type { Algorithm } from "@alcove/linkage-terms/algorithm";
 import type { Displayable } from "@alcove/untrusted-text/sanitizeForDisplay";
 import type { UnfiledDisclosure } from "@psi/unfiledDisclosure";
+import type { UnfiledDisclosureRead } from "@psi/unfiledDisclosureStore";
 
 /**
  * One fact of one disclosure: its label, the display values it holds (several,
@@ -539,6 +540,61 @@ export function mayHaveSentRuns(
   return disclosures
     .filter((disclosure) => !knownToHaveDisclosed(disclosure))
     .map(({ at }) => ({ at, when: dateTimeLabel(new Date(at)) }));
+}
+
+/** What both backup offers say where a run's disclosure is not in the
+ * accounting. */
+export interface BackupMissingDisclosureNote {
+  title: string;
+  message: string;
+}
+
+const MISSING_DISCLOSURE_REMEDY =
+  "The accounting of disclosures on this exchange's page says what to do.";
+
+/**
+ * What no backup file holds: the disclosure of a run whose record is not in the
+ * accounting. `undefined` where nothing says that a run is missing. A run that
+ * may have sent, or a note this build cannot read, is stated as possibly
+ * missing, beside a run known to be missing too. `flagged` is the marker for a
+ * run this browser could store nothing about.
+ */
+export function backupMissingDisclosureNote(
+  read: UnfiledDisclosureRead | undefined,
+  flagged: boolean,
+): BackupMissingDisclosureNote | undefined {
+  const noted = read?.kind === "unfiled" ? read.disclosures : [];
+  const missing = noted.filter(knownToHaveDisclosed).length + (flagged ? 1 : 0);
+  const unknown =
+    !noted.every(knownToHaveDisclosed) ||
+    read?.kind === "unreadable" ||
+    read?.kind === "stale-page";
+  if (missing > 0)
+    return {
+      title: "The backup does not contain every disclosure",
+      message:
+        (missing === 1
+          ? "A run of this exchange disclosed your columns, and its record is " +
+            "not in the accounting of disclosures, so a backup does not " +
+            "contain that disclosure. "
+          : "Some runs of this exchange disclosed your columns, and their " +
+            "records are not in the accounting of disclosures, so a backup " +
+            "does not contain those disclosures. ") +
+        (unknown
+          ? "The backup may lack the disclosures of other runs too. "
+          : "") +
+        MISSING_DISCLOSURE_REMEDY,
+    };
+  if (unknown)
+    return {
+      title: "The backup may not contain every disclosure",
+      message:
+        "A run of this exchange disclosed your columns, or may have, and its " +
+        "record may not be in the accounting of disclosures. A backup " +
+        "contains only what is in the accounting. " +
+        MISSING_DISCLOSURE_REMEDY,
+    };
+  return undefined;
 }
 
 /** How many runs the accounting is short, stated beside the entries it does

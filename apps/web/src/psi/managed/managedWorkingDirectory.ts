@@ -351,7 +351,7 @@ export async function writeRunResultsToWorkingFolder(
 }
 
 /**
- * Write a completed scheduled run's signed receipt into the working folder its
+ * Write a completed run's signed receipt into the working folder its
  * record holds, under {@link runReceiptFileName}'s name, by the same rule as its
  * results ({@link writeRunResultsToWorkingFolder}).
  *

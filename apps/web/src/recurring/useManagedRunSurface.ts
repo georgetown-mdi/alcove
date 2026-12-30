@@ -16,7 +16,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import {
   clearParkedResults,
-  recordRunRecordNotWritten,
+  recordRunFilesNotWritten,
 } from "@psi/parkedResultsStore";
 import {
   dropMayHaveSentRun,
@@ -54,6 +54,7 @@ import {
   storedWorkingDirectoryUsable,
   unallocatedResultsMessage,
   workingDirectoryGrantSupported,
+  writeRunReceiptToWorkingFolder,
   writeRunRecordToWorkingFolder,
   writeRunResultsToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
@@ -82,7 +83,10 @@ import {
   classifyManagedRunFailure,
   termsChangeTakenOnFailure,
 } from "./managedRunLaunchModel";
-import { stoppedRunRecordNote } from "./attendedFolderWriteModel";
+import {
+  leftPageEntry,
+  stoppedRunRecordNote,
+} from "./attendedFolderWriteModel";
 import { termsProposalFailureText } from "./managedTermsChangeModel";
 import { useManagedRunInFlight } from "./useManagedRunInFlight";
 
@@ -102,10 +106,13 @@ import { useManagedSurfaceReads } from "./useManagedSurfaceReads";
 import { useStoreRefresh } from "./useStoreRefresh";
 
 import type {
+  AttendedFolderDeliveries,
+  LeftPageRun,
+} from "./attendedFolderWriteModel";
+import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "@psi/managed/managedExchangeRecord";
-import type { AttendedFolderDeliveries } from "./attendedFolderWriteModel";
 import type { BrowserHostKeyTrustDeps } from "@psi/transport/browserSsh/browserHostKeyTrust";
 import type { BuiltExchangeRecord } from "@alcove/records/exchangeRecord";
 import type { DivergentPartnerCertificate } from "@alcove/exchange/signingChecks";
@@ -353,6 +360,7 @@ export function useManagedRunSurface(
     id,
     reads,
     finishedAt,
+    liveFailure?.runNumber,
     load.refresh?.started ?? 0,
     dispatchSurface,
   );
@@ -428,29 +436,30 @@ export function useManagedRunSurface(
           whenDiagnostic(() => console.error(write.error));
         return write.kind === "no-folder" ? undefined : write;
       };
-      // With the surface torn down, a record the folder did not take is stated
+      // With the surface torn down, files the folder did not take are stated
       // at the next visit.
-      const noteRecordAfterTeardown = async (
-        write: AttendedFolderDeliveries["record"],
+      const noteAfterTeardown = async (
+        writes: Pick<LeftPageRun, "results" | "receipt" | "record">,
+        endedAt: string,
       ): Promise<void> => {
-        const audit = disclosed.audit;
-        if (audit === undefined || write === undefined) return;
-        if (write.kind === "written") return;
-        await recordRunRecordNotWritten(launched.id, {
-          kind: "record-not-written",
-          runAt: audit.record.createdAt,
-          recordNotWritten: write.kind,
-          ...(disclosed.filed === false ? { disclosureNotFiled: true } : {}),
-          ...(audit.record.outcome === "completed" ? {} : { stopped: true }),
-          attended: true,
-        }).catch((error: unknown) => {
-          log.error(
-            `managed exchange ${launched.id}: this browser would not store ` +
-              `the note that the run's exchange record is not in the working ` +
-              `folder:`,
-            error,
-          );
+        const { audit, filed } = disclosed;
+        const entry = leftPageEntry({
+          ...writes,
+          runAt: runFilesStamp(audit, endedAt),
+          stopped: audit !== undefined && audit.record.outcome !== "completed",
+          disclosureNotFiled: filed === false,
         });
+        if (entry === undefined) return;
+        await recordRunFilesNotWritten(launched.id, entry).catch(
+          (error: unknown) => {
+            log.error(
+              `managed exchange ${launched.id}: this browser would not store ` +
+                `the note that the working folder does not hold all of the ` +
+                `run's files:`,
+              error,
+            );
+          },
+        );
       };
       try {
         const reread = await getManagedExchange(record.id).catch(
@@ -545,9 +554,13 @@ export function useManagedRunSurface(
         const folderHeld =
           directory !== undefined && storedWorkingDirectoryUsable(directory);
         const csv =
-          folderHeld && result.exchange.kind === "matched"
+          result.exchange.kind === "matched"
             ? created.get(result.exchange.resultsUrl)
             : undefined;
+        const receipt =
+          result.exchange.receipt === undefined
+            ? undefined
+            : created.get(result.exchange.receipt.receiptUrl);
         if (
           folderHeld &&
           result.exchange.kind === "matched" &&
@@ -559,29 +572,37 @@ export function useManagedRunSurface(
               "no results were written to the working folder",
             ),
           );
+        const stampedAt = runFilesStamp(disclosed.audit, result.lastRun.at);
         const writeFiles = async () => ({
           record: await writeRecord(),
+          receipt:
+            receipt === undefined
+              ? undefined
+              : await writeRunReceiptToWorkingFolder(
+                  launched,
+                  stampedAt,
+                  receipt,
+                ),
           results:
             csv === undefined
               ? undefined
-              : await writeRunResultsToWorkingFolder(
-                  launched,
-                  runFilesStamp(disclosed.audit, result.lastRun.at),
-                  csv,
-                ),
+              : await writeRunResultsToWorkingFolder(launched, stampedAt, csv),
         });
         const reportAfterTeardown = async (
           writes: Awaited<ReturnType<typeof writeFiles>>,
         ): Promise<void> => {
-          const { results } = writes;
-          if (results?.kind === "ungranted" || results?.kind === "write-failed")
-            log.error(
-              `managed exchange ${launched.id}: the run's page was left and ` +
-                `the working folder did not take the run's results, and this ` +
-                `browser kept no copy of them; the run itself completed:`,
-              results.kind === "ungranted" ? results.state : results.error,
-            );
-          await noteRecordAfterTeardown(writes.record);
+          for (const [file, write] of [
+            ["results", writes.results],
+            ["signed receipt", writes.receipt],
+          ] as const)
+            if (write?.kind === "ungranted" || write?.kind === "write-failed")
+              log.error(
+                `managed exchange ${launched.id}: the run's page was left and ` +
+                  `the working folder did not take the run's ${file}, and ` +
+                  `this browser kept no copy; the run itself completed:`,
+                write.kind === "ungranted" ? write.state : write.error,
+              );
+          await noteAfterTeardown(writes, result.lastRun.at);
         };
         // The run can resolve after the surface unmounts; the getter can flip true
         // across the await even though the launch check above narrowed it (ESLint
@@ -600,7 +621,12 @@ export function useManagedRunSurface(
             : result.lastRunNotSavedReason,
         });
         if (!folderHeld) return;
-        if (csv === undefined && disclosed.audit === undefined) return;
+        if (
+          csv === undefined &&
+          receipt === undefined &&
+          disclosed.audit === undefined
+        )
+          return;
         dispatchSurface({
           type: "folder-write-started",
           directoryName: directory.name,
@@ -613,12 +639,20 @@ export function useManagedRunSurface(
           await reportAfterTeardown(writes);
           return;
         }
-        const { record: recordWrite, results: resultsWrite } = writes;
-        if (resultsWrite?.kind === "write-failed")
-          whenDiagnostic(() => console.error(resultsWrite.error));
+        const {
+          record: recordWrite,
+          receipt: receiptWrite,
+          results: resultsWrite,
+        } = writes;
+        for (const write of [resultsWrite, receiptWrite])
+          if (write?.kind === "write-failed")
+            whenDiagnostic(() => console.error(write.error));
         const deliveries: AttendedFolderDeliveries = {
           ...(resultsWrite !== undefined && resultsWrite.kind !== "no-folder"
             ? { results: resultsWrite }
+            : {}),
+          ...(receiptWrite !== undefined && receiptWrite.kind !== "no-folder"
+            ? { receipt: receiptWrite }
             : {}),
           ...(recordWrite !== undefined ? { record: recordWrite } : {}),
         };
@@ -633,7 +667,11 @@ export function useManagedRunSurface(
       } catch (error) {
         const recordWrite = await writeRecord();
         if (controller.signal.aborted) {
-          await noteRecordAfterTeardown(recordWrite);
+          if (disclosed.audit !== undefined)
+            await noteAfterTeardown(
+              { record: recordWrite },
+              disclosed.audit.record.createdAt,
+            );
           return;
         }
         if (recordWrite !== undefined) {
@@ -1094,7 +1132,7 @@ export function useManagedRunSurface(
     }
   }
 
-  // Remove everything this exchange's scheduled runs left in this browser, then
+  // Remove everything this exchange's runs left in this browser, then
   // read the store again: what the section shows afterwards is what the store
   // holds, not an assumption that the delete took. A rejection reaches the
   // control, which keeps its confirm open and states the failure.

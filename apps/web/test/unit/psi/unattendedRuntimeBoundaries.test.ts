@@ -788,6 +788,10 @@ const FOLDER_WRITE = "writeResultsToWorkingDirectory";
  * through, which never replaces a record the folder already holds. */
 const RUN_RECORD_WRITER = "writeRunRecordToWorkingFolder";
 
+/** The writer both runs of a recurring exchange write their signed receipt
+ * through. */
+const RUN_RECEIPT_WRITER = "writeRunReceiptToWorkingFolder";
+
 /** The writer the backup a scheduled run takes after its rotation goes
  * through, which never replaces a name the folder already holds. */
 const BACKUP_WRITER = "writeBackupToWorkingFolder";
@@ -838,6 +842,13 @@ describe("writing a run's results into the granted folder", () => {
     expect(appSymbolSites(RUN_RECORD_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: writeUnattendedRecordToFolder",
       "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeRecord",
+    ]);
+  });
+
+  test("writes the signed receipt there from both runs, and from nowhere else", () => {
+    expect(appSymbolSites(RUN_RECEIPT_WRITER)).toEqual([
+      "psi/managed/managedScheduleRuntime.ts: deliverUnattendedReceipt",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeFiles",
     ]);
   });
 

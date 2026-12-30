@@ -616,17 +616,28 @@ is kept here; the exchange's page says where each went. A run with no results
 file keeps its receipt the same way, and so does a run whose results this
 browser would not store. The exchange's page offers a kept receipt for
 download, and the clear control removes it with the results. A kept receipt
-holds no row of your data.
+holds no row of your data. A run you start writes its receipt to the folder
+under the same name, and never keeps it in this browser.
 
-An attended re-run also writes its results and its record into the working
-folder, beside the downloads its completion screen offers. Leaving the page
-stops a run that is still exchanging. A run that had already finished exchanging
-still writes its files. Where the browser asks again for folder
-access, the re-run asks for edit access before it reads its input, and declining
+An attended re-run also writes its results, its signed receipt, and its record
+into the working folder, beside the downloads its completion screen offers.
+Leaving the page stops a run that is still exchanging. A run that had already
+finished exchanging still writes its files. Where the browser asks again for
+folder access, the re-run asks for edit access before it reads its input, and declining
 stops the run before it connects. Where the folder does not take a file, the
-completion screen says so, and nothing is kept in the browser: if you had left
-the page without downloading them, results the folder did not take are lost, and
-the exchange's page does not say so at your next visit.
+completion screen says so and still offers the download.
+
+**If you leave the page of a run you started** before its files are written, and
+the folder does not take the results or the signed receipt, they are lost: this
+browser keeps no copy. The exchange's page says so at your next visit, with the
+cause and what to do. It says the same where the exchange has no folder and you
+left before the completion screen appeared. It cannot say so where this browser
+had no room to store that note, or where the page says that something stored for
+the exchange cannot be read. If you have no copy of the results,
+run the exchange again with your partner. The clear control removes the note.
+Once the completion screen has said that the folder did not take a file, or has
+offered the downloads of an exchange with no folder, leaving the page leaves no
+note, and a file you did not download is lost.
 
 ### The between-visit notification
 
@@ -2082,7 +2093,11 @@ above the entries:
   naming the run; record that run in your own compliance material too. A note
   a newer version wrote names its run after a reload to the current version,
   or once the newer version is deployed again.
-- **It is removed with the exchange**, and it is not in the backup file.
+- **It is removed with the exchange**, and it is not in the backup file. While
+  the note says that a run's record is missing, or may be, the page says beside
+  each backup download that the backup does not contain that disclosure, or may
+  not. For a run that only the marker below reports, it says so only on the visit
+  that shows the marker.
 
 A run whose tab or browser closed after it was about to send your columns may
 file no record either, and this browser cannot tell whether your partner
