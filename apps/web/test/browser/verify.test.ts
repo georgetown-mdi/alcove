@@ -499,8 +499,6 @@ async function expectBothVerdictsGone() {
     .not.toBeInTheDocument();
 }
 
-// The slowest full-suite run measured under container load (load average ~26
-// on 10 cores) took 24 s for one test here; 40 s is a 1.7x margin over it.
 /** Verify a fresh record and its keys with `input` and `result` re-supplied. */
 async function verifyWithCsvs(input: File, result: File): Promise<void> {
   const { record, keys } = await buildFixture();
@@ -519,6 +517,8 @@ async function verifyWithCsvs(input: File, result: File): Promise<void> {
   );
 }
 
+// The slowest full-suite run measured under container load (load average ~26
+// on 10 cores) took 24 s for one test here; 40 s is a 1.7x margin over it.
 describe("verify receipt screen", { timeout: 40_000 }, () => {
   test("full happy path: record + keys + re-supplied files reach a verified verdict", async () => {
     const { record, keys } = await buildFixture();

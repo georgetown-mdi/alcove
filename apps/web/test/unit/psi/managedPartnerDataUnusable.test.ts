@@ -274,7 +274,7 @@ describe("the warning that partner data could not be used, after later runs", ()
       "a run that failed before any data moved",
       { at: LATER, outcome: "failed", failureKind: "input" } as const,
       "Last run could not use your input file",
-      "; check that it is a CSV file and that this app can open its folder",
+      "; check that it is a CSV file and, if this exchange has a folder, that this app can open it",
     ],
     [
       "a dropped connection",

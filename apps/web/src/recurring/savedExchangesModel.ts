@@ -244,7 +244,7 @@ function tierStatus(
         return `Last run stopped: ${MISSING_INPUT_CLAUSE} (${at}); put the file there`;
       return entry.oversizedInput === true
         ? `Last run stopped: ${OVERSIZED_INPUT_CLAUSE} (${at}); put a smaller file in place or use the command-line tool`
-        : `Last run could not use your input file (${at}); check that it is a CSV file and that this app can open its folder`;
+        : `Last run could not use your input file (${at}); check that it is a CSV file and, if this exchange has a folder, that this app can open it`;
     case "terms-shortfall":
       return `Last run stopped before connecting (${at}); settle the terms or use a covering file`;
     case "matching-column-blank":
