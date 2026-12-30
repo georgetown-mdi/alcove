@@ -221,7 +221,8 @@ function ledgerTermsOfStatedTerms(terms: LinkageTerms): InviterLedgerTerms {
  * `transport` is the one the chooser shows as selected, the build's default
  * until the operator picks a card, and `runMode` how this build runs it, so
  * the How it runs row matches it. `sendsInvitation` is false for a run of an
- * opened `alcove.yaml`, which has no invitation to expire.
+ * opened `alcove.yaml`, which makes no invitation here, so the draft's
+ * lifetime does not apply.
  *
  * The send row names the operator's OWN disclosed CSV headers, so they take the
  * isolation their column-name surfaces show them with ({@link isolatedColumnName})
