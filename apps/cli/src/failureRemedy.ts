@@ -1668,6 +1668,10 @@ export type RunEnding = (
       readonly authenticationFailed?: boolean;
       /** The partner check is what failed, not another security check. */
       readonly partnerNotVerified?: boolean;
+      /** An abort that states nothing ended the key exchange over SFTP, on a
+       * run that is not known to be the inviting side's: an inviting partner
+       * that starts again sends one (`partnerStoppedKeyExchange`). */
+      readonly partnerStoppedKeyExchange?: boolean;
       /** The SFTP server presented a host key this side refused. The failure's
        * own step says what to do about the server. */
       readonly hostKeyRefused?: boolean;
@@ -1926,19 +1930,49 @@ export interface RunKeyFileState {
   readonly keyStoreKind: KeyStoreKind;
 }
 
+type AuthenticatingSetup = Pick<OnlineSetupConfiguration, "kept">;
+
+const newSecretStep = (
+  kind: KeyStoreKind,
+  onlineSetup: AuthenticatingSetup | undefined,
+): string =>
+  onlineSetup === undefined
+    ? newInvitationRemedy(kind, "holds-key")
+    : onlineSetupRemedy(kind, onlineSetup.kept);
+
 /** The cause first where the catalog names it, then the step. */
 const authenticationFailedStep = (
   kind: KeyStoreKind,
-  onlineSetup: Pick<OnlineSetupConfiguration, "kept"> | undefined,
+  onlineSetup: AuthenticatingSetup | undefined,
   ending: Extract<RunEnding, { kind: "failed" }>,
 ): string =>
-  (ending.partnerNotVerified === true
-    ? `${failureCauseSentence({ kind: "partner-not-verified" })} A retry `
-    : "Authentication failed, and a retry ") +
-  `with this ${keyStoreWords(kind).noun} fails the same way. ` +
-  (onlineSetup === undefined
-    ? newInvitationRemedy(kind, "holds-key")
-    : onlineSetupRemedy(kind, onlineSetup.kept));
+  ending.partnerStoppedKeyExchange === true
+    ? partnerStoppedKeyExchangeStep(kind, onlineSetup)
+    : (ending.partnerNotVerified === true
+        ? `${failureCauseSentence({ kind: "partner-not-verified" })} A retry `
+        : "Authentication failed, and a retry ") +
+      `with this ${keyStoreWords(kind).noun} fails the same way. ` +
+      newSecretStep(kind, onlineSetup);
+
+/** What this side saw of the abort, which nothing authenticates, then the
+ * step. */
+function partnerStoppedKeyExchangeStep(
+  kind: KeyStoreKind,
+  onlineSetup: AuthenticatingSetup | undefined,
+): string {
+  const happened =
+    "A message in the exchange folder ended this run before the two sides " +
+    "had verified each other, as can happen when your partner starts their " +
+    "run again.";
+  const same =
+    onlineSetup === undefined
+      ? `with the same ${keyStoreWords(kind).noun}`
+      : "with the same invitation";
+  return (
+    `${happened} Run the same command again, ${same}. If that run ends the ` +
+    `same way, start over. ${newSecretStep(kind, onlineSetup)}`
+  );
+}
 
 /**
  * The line stating what `state` leaves the two parties holding on a run that

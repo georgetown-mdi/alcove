@@ -136,7 +136,7 @@ Above those waits sits the run's own teardown ceiling, **3 min** on both file-ba
 
 ## Clearing an interrupted run
 
-A process that ends without `close()`, or whose session is lost for good before `close()` can delete, leaves its files in the directory, and a partner that met it goes on waiting for it. A run that knows the id of this party's interrupted run can clear both before its own rendezvous: `FileSyncConnection.clearInterruptedRun` ([interruptedRun.ts](../../packages/file-sync/src/internal/interruptedRun.ts)), called between `open()` and `synchronize()`. The hosted inviter calls it where it runs an SFTP invitation again, on the same page or after a reload, and still holds a record of the last run; no other run does.
+A process that ends without `close()`, or whose session is lost for good before `close()` can delete, leaves its files in the directory, and a partner that met it goes on waiting for it. A run that knows the id of this party's interrupted run can clear both before its own rendezvous: `FileSyncConnection.clearInterruptedRun` ([interruptedRun.ts](../../packages/file-sync/src/internal/interruptedRun.ts)), called between `open()` and `synchronize()`. The hosted inviter calls it where it runs an SFTP invitation again, on the same page or after a reload, and still holds a record of the last run; no other run does. A CLI run keeps no record, so after one that crashed or was killed the next clears nothing (**Stated limits**, below).
 
 **When a run is recorded.** The record is the run's id, taken before its first write, and the partner's, taken as the rendezvous commits it (`onPartnerMet`). `close()` decides whether it is dropped (`onNothingLeftToClear`), whatever ended the run:
 
@@ -161,6 +161,15 @@ A kept record stays until a later run has cleared it and takes its place. A clea
 **How long.** The bound is `TERMINAL_FRAME_DRAIN_TIMEOUT_MS` (60 s), or `inactivity_timeout_ms` if shorter, for the whole clearing in retain mode, and twice that in delete mode. Every file operation is checked against it before it starts, however many files the directory holds: one that would start later is refused and the clearing fails, with an error that says to try again and, if it recurs, to remove the files the earlier run left. An operation under way when the bound passes is let finish, up to the transport's own limit for one operation, and where it was the write of a temporary file, one deletion of that file follows. A wait on the partner that reaches its end is not a failure.
 
 **The stop message.** A partner is ended by a stop message: an object message under the interrupted run's id holding the key exchange's abort with no cause, `{"kexMsg":"abort"}`. A partner in its key exchange fails on it as on any abort; one past it refuses an unencrypted message on an encrypted channel. The stop message authenticates nothing, and gives whoever can write the directory nothing they did not have: they can write the same file.
+
+**What the stopped partner reports.** Only a hosted inviter clears, so only the accepting side has a report of its own for the stop message. In its key exchange over SFTP, an accepting side that reads an abort with no hello, history proof or behind notice, before any check of its own has failed (`partnerStoppedKeyExchange`), reports that a message in the exchange folder ended the run before the two sides had verified each other. It does not say who sent the message. The web app offers **Try again** and keeps the invitation, and the CLI says to run the same command again with the same key file or invitation. The new run must pass the same key exchange.
+
+These keep the report they had:
+
+- The inviting side: the web app's inviter, and an online `alcove invite`. An `alcove exchange` does not know which side it is on over SFTP, whether its shared secret is in a key file or a Vault `key_store`, so it gives the accepting side's report on either.
+- A check that fails on the partner's own side, and every other channel. A copy of the secret that is behind has a report of its own.
+- A run in the console, which says not to retry, although the line the CLI logs for the same run says to run again: the CLI's `error` event names only the cause, `partner-not-verified` ([CLI_EVENTS.md](CLI_EVENTS.md#the-failure-cause)).
+- A partner past its key exchange. The web app reports the refused unencrypted message as a failed partner check and asks for a new invitation, although the clearing side waits on the same one.
 
 **Delete mode.**
 
@@ -189,9 +198,11 @@ In delete mode the partner's id can be unknown: the run was cut before it commit
 
 A partner counts as told once this run's abort or abort marker is written, whether or not it was read. In delete mode, a partner that has stopped reading the directory by then leaves its last message there, and the next run is refused at entry while that message is there.
 
+After a CLI run that crashed or was killed, a partner that met it is not told and waits out its own `inactivity_timeout_ms`. In delete mode the files stay and can stall the next run or have it refused at entry, until [`--sweep-exchange-files`](../CLI.md#sweeping-a-stale-exchange-directory) or a person removes them; in retain mode the next run ignores them ([Reusing a retain-mode directory](FILE_SYNC_MODES.md#reusing-a-retain-mode-directory)).
+
 A temporary file (`temp-<uuid>.tmp`) that a lost session left names no run, so clearing leaves it; no run reads one. A record is gone with the entry that holds it: after the operator discards or replaces the invitation, or it expires, files that a lost session left stay, and a run on a new invitation in the same directory can meet the old hello.
 
-**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an invitation over SFTP offered back after a reload"); the page's record, `apps/web/test/unit/psi/browserSsh/sftpRunConnectionInterruptedRun.test.ts`; the wait for an earlier `close()`, `apps/web/test/unit/exchange/hostedSftpRunRetry.test.ts`.
+**Held by**: `packages/file-sync/test/fileSyncInterruptedRun.test.ts`; against OpenSSH's sshd and the CLI, `apps/web/test/browser/hostedSftpScreenExchange.test.ts` ("an invitation over SFTP offered back after a reload"); the page's record, `apps/web/test/unit/psi/browserSsh/sftpRunConnectionInterruptedRun.test.ts`; the wait for an earlier `close()`, `apps/web/test/unit/exchange/hostedSftpRunRetry.test.ts`; what the stopped partner reports, `packages/session/test/kex.test.ts`, `apps/web/test/unit/exchange/stoppedKeyExchangeFailure.test.ts` and `apps/cli/test/integration/stoppedKeyExchange.test.ts`.
 
 ## Session lifetime across an idle boundary
 

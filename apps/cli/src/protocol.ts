@@ -36,7 +36,10 @@ import {
   isTrustBoundaryFailure,
 } from "@alcove/connection/failureClass";
 import { describeKexSuite, detectSupportedVersions } from "@alcove/session/kex";
-import { partnerAbortedKeyExchange } from "@alcove/connection/keyExchangeAbort";
+import {
+  partnerAbortedKeyExchange,
+  partnerStoppedKeyExchange,
+} from "@alcove/connection/keyExchangeAbort";
 import { runsSinglePassLink } from "@alcove/linkage-terms/linkageTermsPolicy";
 import {
   describeResolvedMatching,
@@ -3243,6 +3246,12 @@ export async function runProtocol(
           authenticationFailed:
             run.authStarted && authenticationFailed && !stepsSeeRefusal,
           partnerNotVerified,
+          // Only a hosted inviter ends its partner's run this way. An `alcove
+          // exchange` does not know its side over SFTP, so it reports it too.
+          partnerStoppedKeyExchange:
+            connection.channel === "sftp" &&
+            onlineSetup?.accepting !== false &&
+            partnerStoppedKeyExchange(reported),
           hostKeyRefused: stepsSeeRefusal,
           exchangeComplete: run.exchangeComplete,
         },

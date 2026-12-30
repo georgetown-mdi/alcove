@@ -39,3 +39,29 @@ export function markPartnerAbortedKeyExchange<E extends object>(error: E): E {
 export function partnerAbortedKeyExchange(error: unknown): boolean {
   return annotationOf(error, PARTNER_ABORTED_KEY_EXCHANGE) === true;
 }
+
+const PARTNER_STOPPED_KEY_EXCHANGE = annotationKey<true>(
+  "partner stopped key exchange",
+);
+
+/** `error`, marked as {@link markPartnerAbortedKeyExchange} does and as
+ * raised on an abort that states nothing ({@link KEY_EXCHANGE_ABORT}), with no
+ * check of this side's failed. */
+export function markPartnerStoppedKeyExchange<E extends object>(error: E): E {
+  return annotate(
+    markPartnerAbortedKeyExchange(error),
+    PARTNER_STOPPED_KEY_EXCHANGE,
+    true,
+  );
+}
+
+/**
+ * Whether `error`, or a link of its cause chain, was raised on an abort of the
+ * key exchange that states nothing, with no check of this side's failed: what
+ * a partner that starts again sends this run over SFTP
+ * (docs/spec/FILE_SYNC_RUN.md, Clearing an interrupted run). The abort is not
+ * authenticated, so it does not show who sent it.
+ */
+export function partnerStoppedKeyExchange(error: unknown): boolean {
+  return annotationOf(error, PARTNER_STOPPED_KEY_EXCHANGE) === true;
+}

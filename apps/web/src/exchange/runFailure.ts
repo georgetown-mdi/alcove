@@ -36,6 +36,7 @@ import { PARTNER_REFUSED_EXIT_CODE } from "@alcove/cli-contract";
 import { divergentPartnerCertificate } from "@alcove/exchange/signingChecks";
 import { isPartnerProtocolRefusal } from "@alcove/connection/failureClass";
 import { partnerDidNotAnswerAtRelay } from "@alcove/relay/relayFallback";
+import { partnerStoppedKeyExchange } from "@alcove/connection/keyExchangeAbort";
 
 import {
   BrowserSftpFileHandlingMismatchError,
@@ -1614,7 +1615,7 @@ function ownConfigurationContent(
 function securityContent(
   category: ExchangeErrorCategory,
   error: unknown,
-  { seat, openedConfiguration }: ResolvedFailureContext,
+  { channel, seat, openedConfiguration }: ResolvedFailureContext,
 ): FailureContent | undefined {
   if (category !== "security") return undefined;
   // A refusal the console relayed whose own message states the cause and the
@@ -1706,6 +1707,26 @@ function securityContent(
       offersStartPage: true,
       ...reportedCauseFields(sanitizedFailureMessage(error)),
     };
+  // Only the inviting side ends its partner's run this way, so the inviter's
+  // seat keeps the copy below. Nothing authenticates the abort, so this copy
+  // states only that a message ended the run. The exchange category offers the
+  // retry and keeps the invitation.
+  if (
+    channel === "sftp" &&
+    seat === "acceptor" &&
+    partnerStoppedKeyExchange(error)
+  )
+    return {
+      category: "exchange",
+      title: PARTNER_STOPPED_KEY_EXCHANGE_TITLE,
+      message:
+        "The run ended before the two sides had verified each other. This can " +
+        "happen when your partner starts their run again. None of your data " +
+        "was sent.",
+      retryStep:
+        "Choose Try again to run with the same invitation. If that run ends " +
+        "the same way, ask your partner for a new invitation.",
+    };
   // The authenticated key exchange failed closed: this connection could not
   // be confirmed as the invited partner. Not retryable -- a silent retry
   // would re-run into the same wrong secret, or into a peer that is
@@ -1726,6 +1747,11 @@ function securityContent(
         : "Do not retry; start over with a fresh invitation."),
   };
 }
+
+/** The accepting side's title where an abort that states nothing ended an SFTP
+ * run's key exchange. */
+export const PARTNER_STOPPED_KEY_EXCHANGE_TITLE =
+  "A message in the folder ended this run";
 
 /** The step each seat's alert states beside its retry where the run did not
  * connect and a relay may help, and what the alert offers with it: the

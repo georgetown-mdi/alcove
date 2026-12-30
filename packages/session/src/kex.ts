@@ -25,7 +25,10 @@ import {
   failureCauseOf,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
-import { markPartnerAbortedKeyExchange } from "@alcove/connection/keyExchangeAbort";
+import {
+  markPartnerAbortedKeyExchange,
+  markPartnerStoppedKeyExchange,
+} from "@alcove/connection/keyExchangeAbort";
 import {
   drawRotationValue,
   unwrapRotationValue,
@@ -1269,6 +1272,17 @@ export async function responderMessage2(
   return { message, schedules, verifier };
 }
 
+// The generic failure on `abort` read in place of a message, before any check
+// of this side's failed.
+function partnerAbortFailure(abort: KexAbort): AuthenticationError {
+  const failure = new AuthenticationError(GENERIC_FAILURE);
+  return abort.hello === undefined &&
+    abort.historyProof === undefined &&
+    abort.behindNotice === undefined
+    ? markPartnerStoppedKeyExchange(failure)
+    : markPartnerAbortedKeyExchange(failure);
+}
+
 // Reads the reply a responder makes to an abort holding a proof, within the
 // per-message bound: a behind notice that verifies under this side's current
 // verifier is a LocalCopyBehindError, and anything else, silence included, the
@@ -1356,10 +1370,7 @@ async function responderFailsOnAbort(
   candidates: KexCandidates,
   shares: HandshakeShares,
 ): Promise<never> {
-  if (abort.historyProof === undefined)
-    throw markPartnerAbortedKeyExchange(
-      new AuthenticationError(GENERIC_FAILURE),
-    );
+  if (abort.historyProof === undefined) throw partnerAbortFailure(abort);
   const peerProof = decodeBase64Url(abort.historyProof);
   const matchedAt =
     peerProof === undefined
@@ -1547,8 +1558,9 @@ export async function runKex(
     const msg2 = KexMsg2Schema.safeParse(reply);
     if (!msg2.success) {
       await sendAbort(conn);
-      const failure = new AuthenticationError(GENERIC_FAILURE);
-      throw refusal.success ? markPartnerAbortedKeyExchange(failure) : failure;
+      throw refusal.success
+        ? partnerAbortFailure(refusal.data)
+        : new AuthenticationError(GENERIC_FAILURE);
     }
     const peerHello = readHello(msg2.data.hello);
     if (peerHello === undefined) {
@@ -1702,7 +1714,10 @@ export async function runKex(
     const msg1 = KexMsg1Schema.safeParse(received);
     if (!msg1.success) {
       await sendAbort(conn);
-      throw new AuthenticationError(GENERIC_FAILURE);
+      const abort = KexAbortSchema.safeParse(received);
+      throw abort.success
+        ? partnerAbortFailure(abort.data)
+        : new AuthenticationError(GENERIC_FAILURE);
     }
     const peerHello = readHello(msg1.data.hello);
     if (peerHello === undefined) {

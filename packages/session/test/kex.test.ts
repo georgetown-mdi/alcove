@@ -16,6 +16,10 @@ import {
   type KeyAgreementBlocks,
 } from "../src/kex.ts";
 import { KEX_MESSAGE_MAX_BYTES } from "@alcove/connection/frameSize";
+import {
+  partnerAbortedKeyExchange,
+  partnerStoppedKeyExchange,
+} from "@alcove/connection/keyExchangeAbort";
 import { encodeHello, helloPrologue } from "@alcove/connection/versionHello";
 import {
   deriveNextSecret,
@@ -1396,6 +1400,92 @@ test("the responder folds an explicit abort delivered as msg3 into a generic fai
   await expect(responder).rejects.toThrow(GENERIC_FAILURE);
   // An abort is not answered: the initiator has stopped.
   await expect(connA.receive(50)).rejects.toThrow();
+});
+
+describe("the mark of an abort that states nothing", () => {
+  const marks = (failure: unknown) => ({
+    aborted: partnerAbortedKeyExchange(failure),
+    stopped: partnerStoppedKeyExchange(failure),
+  });
+
+  // One side's failure on `frame`, read in place of the message named.
+  async function failureOn(
+    inPlaceOf: "message 1" | "message 2" | "message 3",
+    frame: unknown,
+  ): Promise<unknown> {
+    const [peer, own] = createMessagePipe();
+    const run = runKex(
+      own,
+      inPlaceOf === "message 2" ? "initiator" : "responder",
+      PSK_A,
+      false,
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    if (inPlaceOf === "message 3") {
+      const eph = await generateEphemeral();
+      await peer.send({
+        kexMsg: "1",
+        hello: HELLO_WIRE,
+        e: sharesOf(toBase64Url(eph.publicKey)),
+        reqEnc: false,
+      });
+      await peer.receive();
+    }
+    await peer.send(frame);
+    return run;
+  }
+
+  test.each(["message 1", "message 2", "message 3"] as const)(
+    "is set where the abort comes in place of %s",
+    async (inPlaceOf) => {
+      const failure = await failureOn(inPlaceOf, { kexMsg: "abort" });
+      expect(failure).toBeInstanceOf(AuthenticationError);
+      expect(marks(failure)).toEqual({ aborted: true, stopped: true });
+    },
+  );
+
+  test.each([
+    ["message 1", { hello: HELLO_WIRE }],
+    ["message 1", { historyProof: "AA" }],
+    ["message 2", { hello: HELLO_WIRE }],
+    ["message 2", { historyProof: "AA" }],
+    ["message 3", { hello: HELLO_WIRE }],
+    ["message 3", { behindNotice: { count: 1, tag: "AA" } }],
+  ] as const)(
+    "is not set where the abort in place of %s holds %o",
+    async (inPlaceOf, holding) => {
+      const failure = await failureOn(inPlaceOf, {
+        kexMsg: "abort",
+        ...holding,
+      });
+      expect(marks(failure)).toEqual({ aborted: true, stopped: false });
+    },
+  );
+
+  test.each(["message 1", "message 2", "message 3"] as const)(
+    "is not set where this side refuses %s",
+    async (inPlaceOf) => {
+      const failure = await failureOn(inPlaceOf, { kexMsg: "abort", more: 1 });
+      expect(failure).toBeInstanceOf(AuthenticationError);
+      expect(marks(failure)).toEqual({ aborted: false, stopped: false });
+    },
+  );
+
+  test("is set on neither side where the secrets differ", async () => {
+    const [connA, connB] = createMessagePipe();
+    const settled = await Promise.allSettled([
+      runKex(connA, "initiator", PSK_A, false),
+      runKex(connB, "responder", PSK_B, false),
+    ]);
+    expect(
+      settled.map((side) => side.status === "rejected" && marks(side.reason)),
+    ).toEqual([
+      { aborted: true, stopped: false },
+      { aborted: true, stopped: false },
+    ]);
+  });
 });
 
 describe("the responder's checks on message 3", () => {
