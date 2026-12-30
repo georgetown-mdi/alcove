@@ -92,6 +92,7 @@ import type {
   LinkageTerms,
   TransformStep,
 } from "@alcove/linkage-terms/linkageTermsSchema";
+import type { HostedSftpRunState } from "@exchange/hostedSftpRun";
 import type { PreparedExchange } from "@alcove/exchange/exchange";
 
 // The hosted build's instructions link, written out so a changed target fails.
@@ -163,8 +164,9 @@ const sftpSignInHarness = vi.hoisted(() => ({
   held: new Map<string, unknown>(),
 }));
 vi.mock("@exchange/hostedSftpRun", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@exchange/hostedSftpRun")>();
+  const actual = await importOriginal<{
+    useHostedSftpRun: () => HostedSftpRunState;
+  }>();
   const { useId } = await import("react");
   return {
     ...actual,
