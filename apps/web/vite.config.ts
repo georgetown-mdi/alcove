@@ -580,8 +580,6 @@ export default defineConfig((configEnv) => {
             ],
             // A suite's tests share one page, whose session storage would otherwise
             // carry an invitation one test minted into the next test's file step.
-            // The second file gives `vi.waitFor` and `vi.waitUntil`, which have
-            // no setting, the limit `expect.poll` has here.
             setupFiles: [
               "./test/browser/clearSessionStorage.ts",
               "./test/browser/longerWaits.ts",

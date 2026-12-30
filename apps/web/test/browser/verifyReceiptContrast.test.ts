@@ -152,7 +152,9 @@ async function uploadTo(label: string, chosen: File): Promise<void> {
   const input = document.querySelector(selector);
   if (input === null) throw new Error(`the '${label}' input left the DOM`);
   await userEvent.upload(page.elementLocator(input), chosen);
-  await expect.element(page.getByText(chosen.name)).toBeInTheDocument();
+  await expect
+    .element(page.getByText(chosen.name, { exact: true }))
+    .toBeInTheDocument();
 }
 
 /** Every element with a text node of its own matching `text`, each measured

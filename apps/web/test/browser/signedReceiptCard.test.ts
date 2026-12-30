@@ -653,7 +653,7 @@ describe("a new signing key", () => {
     const said = listenForStatus();
     await turnSigningOn();
     await expect
-      .poll(() => said.heard(), { timeout: 5000 })
+      .poll(() => said.heard())
       .toEqual(expect.arrayContaining([MADE]));
     expect(said.heard().slice(-3)).toEqual([MAKING_SIGNING_KEY, READY, MADE]);
 
@@ -663,9 +663,7 @@ describe("a new signing key", () => {
     await userEvent.click(makeButton("Dana Okafor"));
     gate.open();
     await expect.poll(() => spokenNow()).toEqual([READY]);
-    await expect
-      .poll(() => said.heard().slice(before), { timeout: 5000 })
-      .toEqual([MADE]);
+    await expect.poll(() => said.heard().slice(before)).toEqual([MADE]);
     await expect.element(makeButton("Dana Okafor")).toHaveFocus();
     expect(await listSigningIdentities()).toHaveLength(2);
     said.stop();
@@ -674,7 +672,7 @@ describe("a new signing key", () => {
   test("whose make fails says nothing again of the key made before it", async () => {
     app.render(createElement(Harness));
     await turnSigningOn();
-    await expect.poll(() => spokenNow(), { timeout: 5000 }).toContain(MADE);
+    await expect.poll(() => spokenNow()).toContain(MADE);
     const said = listenForStatus();
     const full = Promise.reject<void>(new Error("the store is full"));
     full.catch(() => undefined);

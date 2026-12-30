@@ -401,19 +401,16 @@ describe("console strand recovery panel", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Discard" })
       .click();
-    await vi.waitFor(
-      () => {
-        expect(
-          api.captured.some((r) => r.url === "/api/jobs/job-live/cancel"),
-        ).toBe(true);
-        expect(
-          api.captured.some(
-            (r) => r.url === "/api/jobs/job-live" && r.method === "DELETE",
-          ),
-        ).toBe(true);
-      },
-      { timeout: 4000 },
-    );
+    await vi.waitFor(() => {
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-live/cancel"),
+      ).toBe(true);
+      expect(
+        api.captured.some(
+          (r) => r.url === "/api/jobs/job-live" && r.method === "DELETE",
+        ),
+      ).toBe(true);
+    });
     // The recovery record is cleared, and the panel renders nothing.
     await vi.waitFor(() =>
       expect(window.localStorage.getItem(ATTACHMENT_KEY)).toBeNull(),
@@ -447,19 +444,15 @@ describe("console strand recovery panel", () => {
       )
       .toBeInTheDocument();
     // The second ask of the slot follows an answer that the run is going.
-    await vi.waitFor(
-      () =>
-        expect(
-          api.captured.filter((r) => r.url === "/api/jobs/slot").length,
-        ).toBeGreaterThan(1),
-      { timeout: 6000 },
+    await vi.waitFor(() =>
+      expect(
+        api.captured.filter((r) => r.url === "/api/jobs/slot").length,
+      ).toBeGreaterThan(1),
     );
     expect(title.query()).toBeNull();
 
     await page.getByRole("button", { name: "Stop this exchange" }).click();
-    await vi.waitFor(() => expect(title.query()).not.toBeNull(), {
-      timeout: 6000,
-    });
+    await vi.waitFor(() => expect(title.query()).not.toBeNull());
   });
 
   test("cancelling the discard confirm removes nothing and keeps the record", async () => {
@@ -823,7 +816,7 @@ describe("console strand recovery panel", () => {
       .getByRole("button", { name: "Discard" })
       .click();
     await expect
-      .element(page.getByText("The exchange was discarded."), { timeout: 4000 })
+      .element(page.getByText("The exchange was discarded."))
       .toBeInTheDocument();
   }
 
@@ -908,9 +901,7 @@ describe("console strand recovery panel", () => {
       const api = await watchRun([TAKEN_EVENT], { folder });
       // The stream ends, and its reconnection is told the job is gone.
       api.forget();
-      await expect
-        .element(page.getByText(line), { timeout: 5000 })
-        .toBeInTheDocument();
+      await expect.element(page.getByText(line)).toBeInTheDocument();
       await expect
         .element(page.getByTestId("run-notices"))
         .toHaveTextContent(TAKEN_DECLARED);
@@ -1693,19 +1684,16 @@ describe("console lobby occupancy probe (no stored attachment)", () => {
       .getByRole("dialog")
       .getByRole("button", { name: "Discard" })
       .click();
-    await vi.waitFor(
-      () => {
-        expect(
-          api.captured.some((r) => r.url === "/api/jobs/job-probe/cancel"),
-        ).toBe(true);
-        expect(
-          api.captured.some(
-            (r) => r.url === "/api/jobs/job-probe" && r.method === "DELETE",
-          ),
-        ).toBe(true);
-      },
-      { timeout: 4000 },
-    );
+    await vi.waitFor(() => {
+      expect(
+        api.captured.some((r) => r.url === "/api/jobs/job-probe/cancel"),
+      ).toBe(true);
+      expect(
+        api.captured.some(
+          (r) => r.url === "/api/jobs/job-probe" && r.method === "DELETE",
+        ),
+      ).toBe(true);
+    });
     await vi.waitFor(() =>
       expect(
         page
@@ -1884,7 +1872,7 @@ describe("console strand recovery panel run warnings", () => {
     await expect.element(page.getByText(NOT_EMPTY_LEAD)).toBeInTheDocument();
     // The one line spoken of the finished run has its warnings in it.
     await expect
-      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .poll(() => status.heard().join("\n"))
       .toMatch(/has finished\. The exchange reported 2 warnings\.$/m);
     status.stop();
   });

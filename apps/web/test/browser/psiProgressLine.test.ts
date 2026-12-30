@@ -98,7 +98,7 @@ test("the time left gives way to words once the reports stop", async () => {
     () => {
       expect(app.container.textContent).toContain("Step 1 of 2, still working");
     },
-    { timeout: 6000, interval: 100 },
+    { interval: 100 },
   );
 });
 

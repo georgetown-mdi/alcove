@@ -91,9 +91,11 @@ describe("a saved exchange holding a relay url that is not valid", () => {
     await expect.element(page.getByText(HOLD_TITLE)).toBeInTheDocument();
     await expect
       .element(
-        page.getByText("Line 1 of TURN server urls under Connection settings", {
-          exact: false,
-        }),
+        page
+          .getByLabelText(HOLD_TITLE)
+          .getByText("Line 1 of TURN server urls under Connection settings", {
+            exact: false,
+          }),
       )
       .toBeInTheDocument();
     await expect

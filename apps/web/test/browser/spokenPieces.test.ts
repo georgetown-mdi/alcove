@@ -110,15 +110,15 @@ describe("a drop zone's file button", () => {
     onTestFinished(() => listening.stop());
     await pick("clients.csv");
     await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
+      .poll(() => listening.heard())
       .toEqual(["You chose clients.csv."]);
     await pick("clients.csv");
     await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
+      .poll(() => listening.heard())
       .toEqual(["You chose clients.csv.", "You chose clients.csv."]);
     nameChosen("sample.csv");
     await expect
-      .poll(() => listening.heard().at(-1), { timeout: 5000 })
+      .poll(() => listening.heard().at(-1))
       .toBe("You chose sample.csv.");
   });
 
@@ -131,9 +131,7 @@ describe("a drop zone's file button", () => {
     await new Promise((resolve) => setTimeout(resolve, 1200));
     expect(listening.heard()).toEqual([]);
     app.render(zone({ chosenName: "next.csv" }));
-    await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
-      .toEqual(["You chose next.csv."]);
+    await expect.poll(() => listening.heard()).toEqual(["You chose next.csv."]);
   });
 
   test("the button whose file the page drops is replaced, unless it has the focus", async () => {
@@ -280,9 +278,7 @@ describe("a drop zone's file button", () => {
       await expect
         .element(page.getByText(reason, { exact: true }).last())
         .toBeVisible();
-      await expect
-        .poll(() => listening.heard(), { timeout: 5000 })
-        .toEqual(heard);
+      await expect.poll(() => listening.heard()).toEqual(heard);
       expect(performance.now() - pickedAt).toBeGreaterThanOrEqual(
         AFTER_FILE_DIALOG_MS,
       );
@@ -291,7 +287,7 @@ describe("a drop zone's file button", () => {
 
     await pick("clients.csv");
     await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
+      .poll(() => listening.heard())
       .toEqual([reason, reason, "You chose clients.csv."]);
     expect(page.getByText(reason).query()).toBeNull();
   });
@@ -465,7 +461,7 @@ describe("the line that says a step can be left", () => {
     onTestFinished(() => listening.stop());
     app.render(step("sample.csv"));
     await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
+      .poll(() => listening.heard())
       .toEqual(["You chose sample.csv.", "Ready to continue."]);
   });
 
@@ -487,9 +483,7 @@ describe("the line that says a step can be left", () => {
     await new Promise((resolve) => setTimeout(resolve, 2300));
     expect(listening.heard()).toEqual([]);
     await userEvent.tab();
-    await expect
-      .poll(() => listening.heard(), { timeout: 5000 })
-      .toEqual(["Ready to continue."]);
+    await expect.poll(() => listening.heard()).toEqual(["Ready to continue."]);
   });
 });
 

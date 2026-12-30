@@ -13,7 +13,6 @@ import {
   SAVE_CONFIGURATION_LABEL,
   START_OPENED_EXCHANGE_LABEL,
 } from "@console/mountedConfiguration";
-import { AFTER_OTHER_LINES_MS } from "@components/useDeferredAnnouncement";
 import { ConsoleAcceptorScreen } from "@console/ConsoleAcceptorScreen";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { DirectExchangeScreen } from "@console/DirectExchangeScreen";
@@ -230,7 +229,6 @@ test.each([
       .poll(
         () =>
           page.getByTestId("blank-columns-announcement").element().textContent,
-        { timeout: 5 * AFTER_OTHER_LINES_MS },
       )
       .toBe(sentence);
     // An opened configuration left as written lists no problem of its own.

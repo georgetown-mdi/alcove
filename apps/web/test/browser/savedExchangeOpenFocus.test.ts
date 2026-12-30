@@ -317,7 +317,7 @@ describe("an exchange an import has just opened", () => {
     );
     await expect.element(heading("Riverbend quarterly")).toBeInTheDocument();
     await expect
-      .poll(() => status.heard(), { timeout: 5000 })
+      .poll(() => status.heard())
       .toContain('Imported "Riverbend quarterly".');
     status.stop();
 

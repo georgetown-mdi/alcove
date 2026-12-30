@@ -568,9 +568,7 @@ describe("the list", () => {
     ): Promise<Array<string>> {
       const before = status.heard().length;
       await act();
-      await expect
-        .poll(() => status.heard().slice(before), { timeout: 5000 })
-        .toContain(text);
+      await expect.poll(() => status.heard().slice(before)).toContain(text);
       await flushPendingUpdates();
       expect(region.isConnected).toBe(true);
       return status.heard().slice(before);

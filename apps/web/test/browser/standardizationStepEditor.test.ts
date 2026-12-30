@@ -452,7 +452,9 @@ describe("StandardizationStepEditor raw-pattern authoring (per-party, ungated)",
     );
     // The step renders labeled, with the "advanced" risk badge, and an EDITABLE
     // Pattern input (the per-party gate is gone).
-    await expect.element(page.getByText("Filter (regex)")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Filter (regex)", { exact: true }))
+      .toBeInTheDocument();
     await expect.element(page.getByText("advanced")).toBeInTheDocument();
     await expect
       .element(page.getByRole("textbox", { name: "Pattern" }))
@@ -487,7 +489,9 @@ describe("StandardizationStepEditor raw-pattern authoring (per-party, ungated)",
         rawRows: [{ n: "MARY" }],
       }),
     );
-    await expect.element(page.getByText("Filter (regex)")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Filter (regex)", { exact: true }))
+      .toBeInTheDocument();
     await expect
       .element(page.getByRole("textbox", { name: "Pattern" }))
       .toHaveValue("^.{3,}$");
@@ -511,7 +515,9 @@ describe("StandardizationStepEditor raw-pattern authoring (per-party, ungated)",
       page.getByRole("textbox", { name: "Pattern" }),
       "^.{2,}$ ",
     );
-    await expect.element(page.getByText("Filter (regex)")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Filter (regex)", { exact: true }))
+      .toBeInTheDocument();
     expect(page.getByText(/at least two characters/).elements()).toHaveLength(
       0,
     );
