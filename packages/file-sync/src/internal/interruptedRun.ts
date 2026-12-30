@@ -46,6 +46,14 @@ export interface InterruptedRun {
 export type InterruptedRunOutcome = "partner-stopped" | "cleared";
 
 /** @internal */
+export interface InterruptedRunClearing {
+  outcome: InterruptedRunOutcome;
+  /** In delete mode, the id of the partner that read the stop message, where it
+   * is known: that partner can write its own abort after the clearing. */
+  stoppedPartnerId?: string;
+}
+
+/** @internal */
 export interface InterruptedRunDeps {
   client: FileTransportClient;
   inboundPath: string;
@@ -101,7 +109,7 @@ export const isRunFile = (name: string, id: string): boolean =>
 export async function clearInterruptedRun(
   deps: InterruptedRunDeps,
   run: InterruptedRun,
-): Promise<InterruptedRunOutcome> {
+): Promise<InterruptedRunClearing> {
   const { retainFiles } = deps.options;
   const boundMs = deps.partnerReadMs * (retainFiles ? 1 : 2);
   const deadline = Date.now() + boundMs;
@@ -122,7 +130,7 @@ export async function clearInterruptedRun(
     discardTemp: (path) => deps.client.safeDelete(path),
   };
   return retainFiles
-    ? clearRetained(clearing, run)
+    ? { outcome: await clearRetained(clearing, run) }
     : clearDeleting(clearing, run);
 }
 
@@ -285,19 +293,19 @@ async function acknowledgeStoppedPartner(
 async function clearDeleting(
   deps: Clearing,
   run: InterruptedRun,
-): Promise<InterruptedRunOutcome> {
+): Promise<InterruptedRunClearing> {
   const { client, outboundPath: path } = deps;
   const readBy = Date.now() + deps.partnerReadMs;
   let listed = await namesIn(deps, path);
   let partnerId = run.partnerId ?? partnerNamedIn(listed, run.id);
   while (partnerId === undefined) {
     const own = listed.filter((name) => isRunFile(name, run.id));
-    if (own.length === 0) return "cleared";
+    if (own.length === 0) return { outcome: "cleared" };
     const [hello] = own;
     if (own.length > 1 || parseSizedControlName(hello)?.type !== "hello") break;
     try {
       await client.delete(joinFileSyncPath(path, hello));
-      return "cleared";
+      return { outcome: "cleared" };
     } catch (err) {
       // A partner that joined since the listing deletes the hello itself.
       listed = await namesIn(deps, path);
@@ -328,9 +336,10 @@ async function clearDeleting(
     await sweepOwn(deps, run.id).catch(() => {});
     throw err;
   }
-  if (stopped && partnerId !== undefined)
+  if (!stopped) return { outcome: "cleared" };
+  if (partnerId !== undefined)
     await drainStoppedPartner(deps, partnerId, listed, seen);
-  return stopped ? "partner-stopped" : "cleared";
+  return { outcome: "partner-stopped", stoppedPartnerId: partnerId };
 }
 
 // A delete that fails for any reason but the file being gone ends the clearing,
@@ -382,7 +391,8 @@ function partnerNamedIn(
 // A stopped partner closes its connection only once its last message is read,
 // and then deletes its own files. Its messages are deleted unread here, since
 // no run is left to read them. A hello first listed after it stopped is a new
-// run's.
+// run's. Its files can be gone here before it writes its abort, which the
+// rendezvous then deletes (FileSyncRendezvous.takeStoppedPartnerMessages).
 async function drainStoppedPartner(
   deps: Clearing,
   partnerId: string,

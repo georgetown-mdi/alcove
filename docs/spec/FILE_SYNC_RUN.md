@@ -169,6 +169,13 @@ A kept record stays until a later run has cleared it and takes its place. A clea
 3. The interrupted run's remaining files, the stop message among them, are deleted.
 4. Where the stop message was read, that partner's messages are deleted unread, since the partner writes its own abort, and closes, only once the message before is consumed. This ends when that partner's files are gone, or at the clearing's bound; it is skipped where the partner's id is not known. A hello first listed after the stop message was read is a new run's and is left.
 
+   The partner's abort can still land after its last file is gone, and not every stopped partner writes one, so the run does not wait for it. The rendezvous that follows deletes it instead:
+
+   - Until the run meets a partner, its entry scan and each listing of its wait delete the messages of the id it stopped, and the entry scan does not count them as another run's files.
+   - This ends at the first listing that shows a hello or joining sentinel of that id. A fixed `peer_id` returns under the same id, and its messages are then read; where that first listing is the entry scan, a message of the id in it is refused as on any entry.
+   - Files of any other id are refused as on any entry ([I0](FILE_SYNC.md#invariants)), and a refused entry deletes nothing.
+   - No deletion starts once the run is closing or its wait for a partner has reached `peer_timeout_ms`.
+
 **Retain mode.** Nothing is deleted.
 
 1. A hello nobody answered is acknowledged under its own writer's id, so it counts as [answered](FILE_SYNC_MODES.md#reusing-a-retain-mode-directory) and every later scan ignores it.
@@ -176,7 +183,7 @@ A kept record stays until a later run has cleared it and takes its place. A clea
 
 The interrupted run was in lock rendezvous where it deleted files; lockless rendezvous without retain mode is refused.
 
-**Stated limits.** A partner that does not list the directory while the clearing waits for it does not read the stop message in delete mode, and waits out its own `inactivity_timeout_ms`; in retain mode the message stays for it. A partner run started while the stop message is in the directory is refused at entry in delete mode. Where the interrupted run's partner has already ended, the new run waits that wait out before it listens. A process interrupted again while clearing leaves its stop message, which the next clearing deletes in delete mode; in retain mode that clearing writes another, and waits out the bound where the partner has already stopped. That wait also follows a retain-mode run that the partner's key exchange abort ended, since `close()` does not know of it.
+**Stated limits.** A partner that does not list the directory while the clearing waits for it does not read the stop message in delete mode, and waits out its own `inactivity_timeout_ms`; in retain mode the message stays for it. A partner run started while the stop message is in the directory is refused at entry in delete mode. In delete mode, an abort that lands once the new run has met its next partner stays in the directory, and the partner that wrote it waits out the bound on its own `close()`. The new run holds the stopped partner's id in memory only: where that run ends before the abort lands, the abort refuses the next run at entry until its writer's own `close()` deletes it, or until someone does where that process is gone. A server whose listing is not a snapshot can show a returning partner's message without its hello, and that message is deleted. Where the interrupted run's partner has already ended, the new run waits that wait out before it listens. A process interrupted again while clearing leaves its stop message, which the next clearing deletes in delete mode; in retain mode that clearing writes another, and waits out the bound where the partner has already stopped. That wait also follows a retain-mode run that the partner's key exchange abort ended, since `close()` does not know of it.
 
 In delete mode the partner's id can be unknown: the run was cut before it committed the rendezvous, and the directory holds no lock of its or the hellos of several writers. Clearing then deletes nothing of anyone else's. A partner whose abort waits on its unread message waits out its `inactivity_timeout_ms`, and the new run is refused at entry while that message is there. Where the interrupted run's hello also stands alone, the partner is not told at all.
 

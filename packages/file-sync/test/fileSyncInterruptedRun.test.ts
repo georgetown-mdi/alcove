@@ -2,6 +2,7 @@
 // clears its files, ends the run of a partner bound to it, and then meets a
 // partner of its own.
 
+import { OtherRunFilesAtEntryError } from "@alcove/errors/errors";
 import { describe, expect, test } from "vitest";
 
 import { FileSyncConnection } from "../src/fileSyncConnection.ts";
@@ -341,6 +342,136 @@ describe("delete mode, beside files that are not the partner's", () => {
   });
 });
 
+// The partner writes its own abort once its message before is read, which can
+// be after the clearing has seen its last file go.
+describe("delete mode, the stopped partner's abort landing after the clearing", () => {
+  const THIRD = "5b0c52f1-6f1c-4d29-9d4b-0f0f4f6c1a11";
+
+  /** A new run whose clearing stopped the partner before it wrote its abort. */
+  async function clearedBeforeTheAbort(
+    files: Files,
+    secondTransport: MockClientOptions = {},
+  ) {
+    const first = await openParty(files, { peerId: "first" });
+    const partner = await openParty(files, { peerId: "partner" });
+    await Promise.all([first.conn.synchronize(), partner.conn.synchronize()]);
+    first.interrupt();
+    const read = received(partner.conn);
+    partner.conn.start();
+    const second = await openParty(
+      files,
+      { peerId: "new-run" },
+      undefined,
+      secondTransport,
+    );
+    expect(await second.conn.clearInterruptedRun(interruptedRun(first))).toBe(
+      "partner-stopped",
+    );
+    expect(await read).toEqual(STOP);
+    expect(names(files)).toEqual([]);
+    return { partner, second };
+  }
+  const abortOf = (partner: Party) => `${partner.conn.id}-28.json`;
+
+  test("before the entry check, it is deleted and the run meets its next partner", async () => {
+    const files: Files = new Map();
+    const { partner, second } = await clearedBeforeTheAbort(files);
+    await partner.conn.send(STOP);
+    expect(names(files)).toEqual([abortOf(partner)]);
+
+    const next = await openParty(files);
+    const exchanged = second.conn.synchronize();
+    await until(() => names(files).some((name) => name.includes("-hello-")));
+    expect(names(files)).not.toContain(abortOf(partner));
+    await partner.conn.close();
+    await Promise.all([exchanged, next.conn.synchronize()]);
+    expect(second.met).toEqual([next.conn.id]);
+  });
+
+  test("after the entry check, it is deleted while the run waits for its next partner", async () => {
+    const files: Files = new Map();
+    const { partner, second } = await clearedBeforeTheAbort(files);
+    const met = second.conn.synchronize();
+    await until(() => names(files).some((name) => name.includes("-hello-")));
+    await partner.conn.send(STOP);
+    files.set(`${DIR}/${THIRD}-28.json`, Buffer.from("x"));
+    await until(() => !names(files).includes(abortOf(partner)));
+    expect(names(files)).toContain(`${THIRD}-28.json`);
+    files.delete(`${DIR}/${THIRD}-28.json`);
+    await partner.conn.close();
+    await Promise.all([met, (await openParty(files)).conn.synchronize()]);
+  });
+
+  test("a message of a third party's is refused as another run's, and nothing is deleted", async () => {
+    const files: Files = new Map();
+    const { partner, second } = await clearedBeforeTheAbort(files);
+    await partner.conn.send(STOP);
+    files.set(`${DIR}/${THIRD}-28.json`, Buffer.from("x"));
+    const refusal = await second.conn.synchronize().catch((e: unknown) => e);
+    expect(refusal).toBeInstanceOf(OtherRunFilesAtEntryError);
+    expect((refusal as OtherRunFilesAtEntryError).fileNames).toEqual([
+      `${THIRD}-28.json`,
+    ]);
+    expect(names(files)).toEqual([`${THIRD}-28.json`, abortOf(partner)].sort());
+  });
+
+  test("once the partner's id returns with a hello, a message of it is refused as another run's", async () => {
+    const files: Files = new Map();
+    const { partner, second } = await clearedBeforeTheAbort(files);
+    await partner.conn.send(STOP);
+    files.set(`${DIR}/partner-hello-48.json`, Buffer.from("x"));
+    await expect(second.conn.synchronize()).rejects.toThrow(
+      OtherRunFilesAtEntryError,
+    );
+    expect(names(files)).toContain(abortOf(partner));
+  });
+
+  test.each(["before", "after"])(
+    "a partner returning under its id %s the entry check is met, and its message read",
+    async (when) => {
+      const files: Files = new Map();
+      const { partner, second } = await clearedBeforeTheAbort(files);
+      await partner.conn.close();
+      const returning = await openParty(files, { peerId: "partner" });
+      const [earlier, later] =
+        when === "before" ? [returning, second] : [second, returning];
+      const waiting = earlier.conn.synchronize();
+      await until(() => names(files).some((name) => name.includes("-hello-")));
+      await Promise.all([waiting, later.conn.synchronize()]);
+      await returning.conn.send({ from: "returning" });
+      const got = received(second.conn);
+      second.conn.start();
+      expect(await got).toEqual({ from: "returning" });
+    },
+  );
+
+  // The returning partner starts at the same instant, wins the lock, and sends,
+  // all between two listings of the new run's.
+  test("a returning partner's message first listed beside its hello is read", async () => {
+    const files: Files = new Map();
+    let racing = false;
+    const { partner, second } = await clearedBeforeTheAbort(files, {
+      listScript: (listing) =>
+        racing && !listing.some(({ name }) => /^partner-\d+\.json$/.test(name))
+          ? listing.filter(({ name }) => !name.startsWith("partner-"))
+          : listing,
+    });
+    await partner.conn.close();
+    racing = true;
+    const met = second.conn.synchronize();
+    await until(() => names(files).some((name) => name.includes("-hello-")));
+    const returning = await openParty(files, { peerId: "partner" }, undefined, {
+      listScript: (listing, call) => (call === 0 ? [] : listing),
+    });
+    await returning.conn.synchronize();
+    await returning.conn.send({ from: "returning" });
+    await met;
+    const got = received(second.conn);
+    second.conn.start();
+    expect(await got).toEqual({ from: "returning" });
+  });
+});
+
 // The folder's writer decides how many files there are, and what a delete
 // finds. 100 ms is the wait for the partner here, so 200 ms is the bound in
 // delete mode.
@@ -418,6 +549,31 @@ describe("a clearing that outlasts its bound fails, whatever is in the folder", 
     const deleted = MANY.length - names(files).length;
     expect(deleted).toBeGreaterThan(0);
     expect(deleted).toBeLessThanOrEqual(41);
+  });
+
+  test("messages of the stopped partner's that land after the clearing", async () => {
+    const files: Files = new Map();
+    const second = await openParty(files, { peerTimeoutMs: 400 }, undefined, {
+      deleteDelayMs: 5,
+    });
+    const clearing = second.conn.clearInterruptedRun({
+      id: "own",
+      partnerId: "partner",
+      stopMessage: STOP,
+    });
+    await until(() => files.has(`${DIR}/own-28.json`));
+    files.delete(`${DIR}/own-28.json`);
+    expect(await clearing).toBe("partner-stopped");
+    placeAll(
+      files,
+      MANY.map((n) => `partner-${n}.json`),
+    );
+    await expect(second.conn.synchronize()).rejects.toThrow(
+      "Your partner did not arrive",
+    );
+    const deleted = MANY.length - names(files).length;
+    expect(deleted).toBeGreaterThan(0);
+    expect(deleted).toBeLessThanOrEqual(81);
   });
 });
 
