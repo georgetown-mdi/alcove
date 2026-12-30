@@ -197,7 +197,8 @@ keyFileTest(
   },
 );
 
-/** Every place a page could write or send to, watched. */
+/** Every place a page could write or send data to, watched. The worker's own
+ * script, which the browser fetches from the page's origin, is not one. */
 function watchedOutlets() {
   return {
     storage: vi.spyOn(Storage.prototype, "setItem"),
@@ -218,7 +219,7 @@ function watchedOutlets() {
 }
 
 keyFileTest(
-  "a read writes, logs and sends nothing, and a refusal's error has nothing of the file or passphrase",
+  "a read writes, logs and sends nothing of the file, and a refusal's error has nothing of the file or passphrase",
   async () => {
     const good = await commands.makeSshKeyFile({
       kind: "ecdsa-p256",

@@ -1241,8 +1241,10 @@ signs in with. No page offers it yet.
   or of a parser is reported as a damaged file. A worker that does not run says
   nothing about the file and is a `BcryptWorkerFailedError`, whose message says to
   reload the page. The file is read whole before
-  a session takes its key, so a refused file sends nothing. The message has
-  nothing of the file or the passphrase. It names a kind of key or a cipher only
+  a session takes its key, so nothing of a refused file or its passphrase is
+  sent. An encrypted OpenSSH file makes the page fetch the bcrypt worker's script
+  from its own origin, by a request that states neither. The message has nothing
+  of the file or the passphrase. It names a kind of key or a cipher only
   from a fixed table (`KEY_FILE_ALGORITHM_NAMES`, `browserSshErrors.ts`); an
   identifier the table lacks gets general words, since damage can make one of
   the key's own bytes.

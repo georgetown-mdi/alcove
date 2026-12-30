@@ -482,6 +482,30 @@ describe("refusals", () => {
     ).rejects.toBeInstanceOf(BcryptWorkerFailedError);
   });
 
+  toolTest(
+    "a worker the page cannot start is not a fault of the file",
+    async () => {
+      const { text } = makeSshKeyFile({ kind: "ed25519", encrypted: true });
+      vi.stubGlobal(
+        "Worker",
+        class {
+          constructor() {
+            throw new DOMException("", "SecurityError");
+          }
+        },
+      );
+      try {
+        const error = await readSshKeyFile(new Blob([text]), {
+          passphrase: KEY_FILE_PASSPHRASE,
+        }).catch((reason: unknown) => reason);
+        expect(error).toBeInstanceOf(BcryptWorkerFailedError);
+        expect(error).not.toBeInstanceOf(BrowserSshKeyFileError);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   test("an aborted read rejects with the signal's reason", async () => {
     const reason = new Error("stopped");
     await expect(

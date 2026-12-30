@@ -11,6 +11,17 @@ export class BcryptWorkerFailedError extends Error {
   }
 }
 
+function startWorker(): Worker {
+  try {
+    return new Worker(new URL("./bcryptPbkdf.worker.ts", import.meta.url), {
+      type: "module",
+    });
+  } catch {
+    // The constructor can throw as well as raise an error event.
+    throw new BcryptWorkerFailedError();
+  }
+}
+
 /**
  * Derive a key file's cipher key in a worker of its own, so the page stays
  * responsive. The passphrase's buffer is transferred to the worker, which
@@ -23,10 +34,7 @@ export function bcryptPbkdfInWorker(
 ): Promise<Uint8Array<ArrayBuffer>> {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
-    const worker = new Worker(
-      new URL("./bcryptPbkdf.worker.ts", import.meta.url),
-      { type: "module" },
-    );
+    const worker = startWorker();
     const settle = (finish: () => void) => {
       worker.terminate();
       signal?.removeEventListener("abort", onAbort);
