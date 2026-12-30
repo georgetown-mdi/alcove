@@ -23,7 +23,7 @@ import {
   joinedSetMemoryCheck,
   joinedSetRoomBytes,
   type HeldMemoryReadings,
-  INPUT_BYTES_PER_RECORD,
+  INPUT_FIXED_PART_RECORDS,
   inputMemoryNeedBytes,
   memoryWarning,
   partnerRoundShortfall,
@@ -118,10 +118,13 @@ describe("the budget", () => {
   // Each party's peak in the whole runs the input's figure covers:
   // docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round".
   it.each([
+    ["starter", 250_000, 624_971_776],
+    ["joiner", 250_000, 554_123_264],
     ["starter", 1_000_000, 1_169_129_472],
     ["joiner", 1_000_000, 1_060_814_848],
     ["starter", 2_000_000, 1_800_003_584],
     ["joiner", 2_000_000, 1_717_612_544],
+    ["starter, under the least heap,", 2_000_000, 1_854_562_304],
   ])(
     "covers the %s's peak in a whole run over %i records, %i bytes",
     (_party, records, peakBytes) => {
@@ -131,7 +134,14 @@ describe("the budget", () => {
     },
   );
 
-  it("counts the matching and the input a record", () => {
+  it("counts a small input a share of the fixed part, and a large one all of it", () => {
+    expect(inputMemoryNeedBytes(0)).toBe(0);
+    expect(inputMemoryNeedBytes(1_000)).toBeCloseTo(790_000);
+    expect(inputMemoryNeedBytes(INPUT_FIXED_PART_RECORDS)).toBe(197_500_000);
+    expect(inputMemoryNeedBytes(1_000_000)).toBe(520_000_000);
+  });
+
+  it("counts the matching and the input", () => {
     const { matchingBytes, inputBytes, needBytes } = assessPsiMemory(
       { roundElements: 3_000, inputRecords: 1_000 },
       {
@@ -143,7 +153,7 @@ describe("the budget", () => {
       },
     );
     expect(matchingBytes).toBe(psiRoundMemoryNeedBytes(3_000));
-    expect(inputBytes).toBe(1_000 * INPUT_BYTES_PER_RECORD);
+    expect(inputBytes).toBe(inputMemoryNeedBytes(1_000));
     expect(needBytes).toBe(matchingBytes + inputBytes);
   });
 

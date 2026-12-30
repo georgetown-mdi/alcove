@@ -46,7 +46,7 @@ import type { PartyRun } from "./completionRun";
 // last key's row covers it. Two modes, chosen by environment variable:
 //
 // - Both parties on this host over a local directory (the default). For small
-//   sizes: at 2^24 the pair needs about 28 GB.
+//   sizes: at 2^24 the pair needs about 26 GB.
 // - One party on this host, against a partner on another
 //   (ALCOVE_STRESS_COMPLETION_PARTY=starter or joiner, with
 //   ALCOVE_STRESS_COMPLETION_URL naming the shared directory as a file:// or

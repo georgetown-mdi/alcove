@@ -63,21 +63,24 @@ export class PackedStrings {
     return decode(bytes, at, prefix >> 1, (prefix & 1) === 1);
   }
 
-  /** Hold `value` at `index`, in place of any string set there before. */
+  /** Hold `value` at `index`. Throws where a string is already held there:
+   * every string in a block keeps its bytes, so {@link MOST_BLOCK_BYTES} bounds
+   * a block only while each index is set once. */
   set(index: number, value: string): void {
+    const position = Math.floor(index / BLOCK_ENTRIES);
     const slot = index % BLOCK_ENTRIES;
+    const start = this.blocks[position]?.starts[slot] ?? 0;
+    if (start !== 0 || this.long.has(index))
+      throw new Error(`a string is already held at index ${index}`);
     const { length } = value;
     const wide = isWide(value);
     if (length > LONGEST_IN_BLOCK) {
       const bytes = new Uint8Array(wide ? length * 2 : length);
       encode(value, wide, bytes, 0);
       this.long.set(index, { bytes, wide });
-      const block = this.blocks[Math.floor(index / BLOCK_ENTRIES)];
-      if (block !== undefined && slot < block.starts.length)
-        block.starts[slot] = 0;
       return;
     }
-    const block = this.blockAt(Math.floor(index / BLOCK_ENTRIES));
+    const block = this.blockAt(position);
     if (slot >= block.starts.length) {
       const starts = new Uint32Array(
         Math.min(BLOCK_ENTRIES, Math.max(slot + 1, block.starts.length * 2)),

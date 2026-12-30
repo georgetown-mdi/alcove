@@ -802,7 +802,8 @@ party logs against the one it was weighed at.
 **The CLI's own check.** The pre-contact check and the partner's-round check
 ([FILE_SYNC_MEMORY.md, Memory a PSI round needs](FILE_SYNC_MEMORY.md#memory-a-psi-round-needs))
 weigh the PSI round, `358,000,000 + 307 * n` bytes, and this party's input,
-520 bytes a record, a figure measured on file-sync runs
+90 MB and 430 bytes a record, with only a share of the 90 MB under 250,000
+records, figures measured on file-sync runs
 ([FILE_SYNC_MEMORY.md, The input beside the round](FILE_SYNC_MEMORY.md#the-input-beside-the-round)).
 No WebRTC peak has been fitted on the P-384 suite, nor with the parsed records
 and their cleaned values held as bytes, as the CLI holds them; the peaks above

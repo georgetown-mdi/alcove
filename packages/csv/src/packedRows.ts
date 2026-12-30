@@ -22,9 +22,10 @@ export class PackedCSVRows implements Iterable<CSVRow> {
     return this.rowCount;
   }
 
-  /** Add the cells `rows` hold in `columns`, at the end. */
+  /** Add the cells `rows` hold in `columns`, at the end. A name given twice is
+   * read once: a parsed header can repeat one, and a row holds one cell for it. */
   append(rows: ReadonlyArray<CSVRow>, columns: ReadonlyArray<string>): void {
-    for (const name of columns) {
+    for (const name of new Set(columns)) {
       let cells = this.columns.get(name);
       if (cells === undefined) {
         cells = new PackedStrings();

@@ -61,24 +61,26 @@ The heap ceiling is that need at the protocol's per-set maximum, 2^24 = 16,777,2
 
 ### The input beside the round
 
-A run also holds this party's input on the main thread: the parsed records, their cleaned values, and the round's value maps and result. The records and their cleaned values are held as bytes, one store a column and one a field (`PackedStrings`, `packages/large-collections/src/packedStrings.ts`), outside V8's heap, and a cell is made a string only while it is read; the maps and the result are on the heap. The checks count all of it at `520 * r` bytes for an input of `r` records (`inputMemoryNeedBytes`), so a run over `r` records needs `358,000,000 + 827 * r` bytes in all.
+A run also holds this party's input on the main thread: the parsed records, their cleaned values, and the round's value maps and result. The records and their cleaned values are held as bytes, one store a column and one a field (`PackedStrings`, `packages/large-collections/src/packedStrings.ts`), outside V8's heap, and a cell is made a string only while it is read; the maps and the result are on the heap. The checks count all of it at `90,000,000 + 430 * r` bytes for an input of `r` records (`inputMemoryNeedBytes`), so a run over `r` records needs `448,000,000 + 737 * r` bytes in all. Under 250,000 records the 90 MB is counted in proportion to the records, so such a run needs `358,000,000 + 1,097 * r`.
 
-The figure covers five whole runs of the built CLI, both parties on one host over a synced folder, on the four-column input of [Measured runs at 2^24](#measured-runs-at-224), half of it shared, under the images' heap setting: three at 1,000,000 records a side and two at 2,000,000. They ran on 2026-12-30 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.15.1), with other workloads beside them.
+The figure covers six whole runs of the built CLI, both parties on one host over a synced folder, on the four-column input of [Measured runs at 2^24](#measured-runs-at-224), half of it shared, under the images' heap setting: one at 250,000 records a side, three at 1,000,000 and two at 2,000,000. They ran on 2026-12-30 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.15.1), with other workloads beside them.
 
 **The PSI library in these runs was a stand-in**: a cheap function with the P-384 library's calls and buffer sizes, which takes seven linkage keys through in minutes and is no cryptography. On an earlier build the stand-in's peaks at 2,000,000 records were 1% to 5% over those of the P-384 library. Every party completed with the known result over seven linkage keys. For each size and party, the run with the highest peak:
 
 | Records a side | Party | Runs | Peak RSS | Reached in | Main-thread heap in use at that key's highest sample | Peak less the round's need, a record | Need over the peak |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| 250,000 | Starter | 1 | 624,971,776 bytes | the fourth key | 0.16 GB | 760.9 bytes | 1.2% |
+| 250,000 | Joiner | 1 | 554,123,264 bytes | after the last key | 0.13 GB | 477.5 bytes | 14.1% |
 | 1,000,000 | Starter | 3 | 1,169,129,472 bytes | the sixth key | 0.25 GB | 504.1 bytes | 1.4% |
 | 1,000,000 | Joiner | 3 | 1,060,814,848 bytes | the fifth key | 0.24 GB | 395.8 bytes | 11.7% |
-| 2,000,000 | Starter | 2 | 1,800,003,584 bytes | the first key | 0.37 GB | 414.0 bytes | 11.8% |
-| 2,000,000 | Joiner | 2 | 1,717,612,544 bytes | the first key | 0.17 GB | 372.8 bytes | 17.1% |
+| 2,000,000 | Starter | 2 | 1,800,003,584 bytes | the first key | 0.37 GB | 414.0 bytes | 6.8% |
+| 2,000,000 | Joiner | 2 | 1,717,612,544 bytes | the first key | 0.17 GB | 372.8 bytes | 11.9% |
 
-The round's need is 665,000,000 bytes over 1,000,000 elements and 972,000,000 over 2,000,000. The figure is 3% over the highest of the four, 504.1 bytes a record.
+The round's need is 434,750,000 bytes over 250,000 elements, 665,000,000 over 1,000,000 and 972,000,000 over 2,000,000. The line through the starter's peaks at 250,000 and 1,000,000 records, less the round's need, is 85.6 MB and 418.5 bytes a record; the figure is 3% over it, rounded. A unit test holds the need at or above every peak in the table.
 
-- **It counts too much at 2,000,000 records and over.** The need there, 2.01 GB, is 0.21 GB over the highest peak, so a process with memory between the two is warned of a run that fits. Part of the input's cost is fixed, and the figure puts all of it on the records. Past 2,000,000 records it is the line extended.
-- **It counts too little at 250,000 records.** One run there, on the same set-up, peaked at 624,971,776 bytes for the starter, 10% over the need of 565,000,000. A process with memory between the two gets no warning.
-- **A tight heap does not lower the peak much.** The runs of [The main thread's heap](#the-main-threads-heap) at the least heap limit peaked at 1.07 GB for 1,000,000 records and 1.85 GB for 2,000,000.
+- **The margin is small.** At 250,000 and 1,000,000 records the need is 1% over the highest peak, and 250,000 was run once. Past 2,000,000 records it is the line extended.
+- **Between 20,000 and 250,000 records nothing was measured.** At 20,000, runs of the same input with the P-384 library itself peaked at 271,921,152 bytes at most, against a need of 379,940,000.
+- **A tight heap does not lower the peak much.** The runs of [The main thread's heap](#the-main-threads-heap) at the least heap limit peaked at 1.07 GB for 1,000,000 records and 1.85 GB for 2,000,000, which the need covers too.
 - **One shape.** An input of wider or more columns takes more. With 16 short code columns and 120 characters of free text beside the four columns, 1,000,000 records a side (217 MB a file) peaked at 1,546,285,056 bytes, 30% over the need.
 
 ### How the ceiling reaches the engine
@@ -102,7 +104,7 @@ A command that runs an exchange, and `alcove record verify`, weigh the input's r
 - **The need** is 309 bytes a record (`MAIN_THREAD_HEAP_BYTES_PER_RECORD`), what a whole run takes. At Node's default limit of 4,395,630,592 bytes the warning starts past 14,225,341 records. The limit is V8's `heap_size_limit`, which counts the young generation's reserve beside `--max-old-space-size`; at a limit of several gigabytes the reserve is a few percent of it.
 - **The record count** is taken in two steps, the second only when the first does not fit. The first is the file's line count less the header, read without parsing. The parser takes one line ending from the start of the file -- LF, CRLF, or CR -- and reads the others as text, so the line count is the larger of the lines ended by an LF or a lone CR and the lines ended by a CR. A file too small to hold that many records at 2 bytes a record is not read. A line break inside a quoted field and a blank line each count as an extra record, and a byte-order mark adds none, so the line count is never under the parser's records and can be over them; unit tests hold it there for each ending and each of these forms.
 - **Both are decided on the parser's own count.** Where the line count does not fit, the parser that reads the input counts the file's records first, under the run's delimiter, one chunk at a time and keeping no row (`countCsvRecords`, over `@alcove/csv`'s `streamCSVRows`). A file the parser rejects is refused with the read's own error. A quoted field that never closes is held as text to the end of the file before that error, which on a large file is slow and can run out of memory.
-- **After the read is late for stdin or a pipe.** One the heap cannot hold ends in the V8 abort before its records are weighed.
+- **Stdin or a pipe is weighed after the read.** An exchange holds its rows outside the heap, so a refusal follows the whole read. `alcove record verify` holds them on the heap, and an input the heap cannot hold ends in the V8 abort before its records are weighed.
 
 **An offline `alcove invite`, and an `alcove accept` that runs no exchange, weigh nothing.** They hold the input's rows outside the heap and take about the same heap at any size. Measured 2026-12-30 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.15.1), on the built CLI, one process a run: the least `--max-old-space-size` at which an offline `invite` ends as it does under 8192, found by bisection to within 3% or 1 MiB, was 22 or 23 MiB at 500,000 and at 1,000,000 records, for the SSN, last name, and date of birth columns; for an id beside them; for those four and 120 characters of free text; and for the four and 16 short code columns.
 
@@ -153,7 +155,7 @@ Every exchange-running command (`alcove exchange`, zero-setup, the online `invit
 - **An `accept` that would not have run.** Whether a requested column is missing from the input, which stops an `accept` before its exchange, is known only from the parsed file, so such an `accept` can be warned or stopped for memory first.
 - **A need over it is a warning**, and the run goes on. The check of the input's record count gives it on stderr, in one message with the main thread's need ([The main thread's heap](#the-main-threads-heap)), and the event stream takes the same text under `memoryShortfall` ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)). It names the need, what the process has, and what to change: more memory, or the `NODE_OPTIONS=--max-old-space-size` line where a heap limit is what is short, or a smaller input (`memoryWarning`).
 
-The need for a small input is the 358 MB fixed part plus 827 bytes a record: a thousand records need 0.36 GB, which a unit test holds under a 512 MB container limit. A container memory limit below 358 MB therefore brings the warning on every run; the fixed part is not lowered for small inputs because it is the measured fit's intercept plus the process's baseline, not a margin.
+The need for an input under 250,000 records is the round's 358 MB fixed part plus 1,097 bytes a record: a thousand records need 0.36 GB, which a unit test holds under a 512 MB container limit. A container memory limit below 358 MB therefore brings the warning on every run; the fixed part is not lowered for small inputs because it is the measured fit's intercept plus the process's baseline, not a margin.
 
 ### The partner's round
 

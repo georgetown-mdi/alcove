@@ -63,13 +63,17 @@ test("adds to a block after a later one was begun", () => {
   ]);
 });
 
-test("a string set again takes the place of the one before", () => {
-  const packed = new PackedStrings();
+test("refuses a second string at an index, and keeps the first", () => {
   const long = "l".repeat(9000);
-  for (const value of ["short", long, "again", "\u4e2d", long]) {
-    packed.set(3, value);
-    expect(packed.get(3)).toBe(value);
-  }
+  for (const first of ["", "short", long])
+    for (const second of ["", "again", long]) {
+      const packed = new PackedStrings();
+      packed.set(3, first);
+      expect(() => packed.set(3, second)).toThrow(
+        "a string is already held at index 3",
+      );
+      expect(packed.get(3)).toBe(first);
+    }
 });
 
 // A block's offsets are 32-bit and each block has offsets of its own, so a

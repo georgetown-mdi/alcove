@@ -1969,7 +1969,7 @@ Every exchange-running command (the quick exchange, `alcove exchange`, the onlin
 memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; matching this run's 1,000,000 records needs about 0.67 GB and holding them as its input about 0.52 GB, with host memory 25.42 GB and no container memory limit
 ```
 
-The run needs the two together: about 1.2 GB for an input of 1,000,000 records, and about 8.6 GB for 10,000,000. What it has is the lesser of the machine's memory and the container's memory limit, and the matching alone is also held to the PSI engine's heap limit. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
+The run needs the two together: about 1.2 GB for an input of 1,000,000 records, and about 7.8 GB for 10,000,000. These figures are for four short columns a record; a wider input can need more memory than this, with no warning. What it has is the lesser of the machine's memory and the container's memory limit, and the matching alone is also held to the PSI engine's heap limit. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
 
 **When the run may need more than it has**, it warns before any network contact, naming both and what to change, and goes on. The warning is on `stderr` and, with `--event-stream`, under `memoryShortfall`. A run that does run out can end with exit 134 or 137. To avoid that:
 
@@ -1994,7 +1994,7 @@ NODE_OPTIONS=--max-old-space-size=19075 alcove exchange input.csv ./results
 ```
 
 - **An input the heap limit cannot hold is refused** before the run connects (exit 64), stating the record count, the least heap it needs, the limit, and the `NODE_OPTIONS` line to set. At Node's default that is an input of more than about 550 million records ([FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#the-least-an-input-takes)).
-- **Input from stdin or a pipe is checked once it has been read**, so one too large to read ends with exit 134 instead.
+- **Input from stdin or a pipe is checked once it has been read**, so a refusal comes only after the whole input has been read.
 - **A heap option you give is kept**, and the memory line states it.
 - **The figure assumes four columns a record**; an exchange that sends or receives many payload columns can run out of heap with no warning.
 

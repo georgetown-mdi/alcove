@@ -37,6 +37,16 @@ test("holds the rows of a file read in several chunks", async () => {
   expect([...packed]).toStrictEqual(whole);
 });
 
+// PapaParse renames a repeated name only where the header is the first line.
+test("holds the rows of a header that repeats a name after a blank line", async () => {
+  const { whole, packed } = await readBothWays("\nid,id,name\n1,2,Ann\n3,,Lee");
+  expect(whole).toStrictEqual([
+    { id: "2", name: "Ann" },
+    { id: "", name: "Lee" },
+  ]);
+  expect([...packed]).toStrictEqual(whole);
+});
+
 test("reads one cell, and one column, as from a list of rows", () => {
   const columns = ["id", "name"];
   const list = [{ id: "1", name: "" }, { id: "2" }, { id: "\ud800" }];
