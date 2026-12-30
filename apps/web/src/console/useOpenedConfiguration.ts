@@ -75,8 +75,8 @@ export interface ConfigurationSaveAction {
    * column roles or cleaning it left out of the file. */
   termsNotSaved: string | undefined;
   /** The save cannot be sent yet: the steps hold a setting it cannot write,
-   * which its card reports as a problem, or a start, an unconfirmed write or
-   * the edited-terms warning's own save holds it. */
+   * which its card reports as a problem, or a start, a stopped run's read, an
+   * unconfirmed write or the edited-terms warning's own save holds it. */
   held: boolean;
   onSave: () => void;
   /** Open the configuration again, offered beside a save refused over a file
@@ -274,7 +274,6 @@ export function useOpenedConfiguration({
   }
   function startOpening(): number {
     opening.current += 1;
-    mayHoldOtherFile.current = false;
     otherSettings.reset();
     openedRelay.reset();
     dispatch({ type: "mounted-configuration-reading" });
@@ -290,10 +289,17 @@ export function useOpenedConfiguration({
       if (started !== opening.current) return answer;
       if (asked !== generation.current) continue;
       dispatch({ type: "mounted-configuration-read", answer });
+      if (
+        answer.kind === "opened"
+          ? !stepsSealed.current
+          : answer.kind !== "unavailable"
+      )
+        mayHoldOtherFile.current = false;
       return answer;
     }
   }
   function openConfiguration(): void {
+    if (readingForRunNow.current) return;
     void changeConfiguration(async () => {
       await dropSuppliedCredentials();
       await reread();
@@ -304,10 +310,20 @@ export function useOpenedConfiguration({
   function rereadConfiguration(): void {
     void changeConfiguration(reread);
   }
-  // The console opens the file it answers a read with, so from the time a
-  // stopped run asks for it until the steps are filled, or the answer says no
-  // file was opened, the console may hold another file than they show.
+  // The console opens the file it answers a read with, so after a stopped
+  // run's read that had no answer it may hold another file than the steps show,
+  // until a read fills them or answers that no file was opened.
   const mayHoldOtherFile = useRef(false);
+  // The reducer drops a read where a minted invitation has sealed the steps.
+  const sealed = editor?.sealed === true;
+  const stepsSealed = useRef(sealed);
+  useEffect(() => {
+    stepsSealed.current = sealed;
+  });
+  // While a stopped run's read is under way the controls of every other action
+  // on the file are held, and no second read starts.
+  const readingForRunNow = useRef(false);
+  const [readingForRun, setReadingForRun] = useState(false);
   // `leave` runs in the same step as the steps are filled, so neither a start
   // nor a write comes between. `dropsCredentials` as `openConfiguration` drops
   // them, once the file opened.
@@ -320,34 +336,42 @@ export function useOpenedConfiguration({
     leave: () => void;
     dropsCredentials: boolean;
   }): ReturnType<BackToEditing> {
+    if (readingForRunNow.current) return undefined;
     let notOpened: string | undefined;
     await changeConfiguration(async () => {
-      for (;;) {
-        const asked = generation.current;
-        mayHoldOtherFile.current = true;
-        const answer = await fetchMountedConfiguration();
-        if (answer.kind === "opened" && dropsCredentials)
-          await dropSuppliedCredentials();
-        if (asked !== generation.current) continue;
-        if (answer.kind !== "opened") {
-          mayHoldOtherFile.current = answer.kind === "unavailable";
-          notOpened = fileNotOpenedLine(answer, label);
-          return;
+      readingForRunNow.current = true;
+      setReadingForRun(true);
+      try {
+        for (;;) {
+          const asked = generation.current;
+          const answer = await fetchMountedConfiguration();
+          if (answer.kind === "opened" && dropsCredentials)
+            await dropSuppliedCredentials();
+          if (asked !== generation.current) continue;
+          if (answer.kind !== "opened") {
+            mayHoldOtherFile.current = answer.kind === "unavailable";
+            notOpened = fileNotOpenedLine(answer, label);
+            break;
+          }
+          leave();
+          nextGeneration();
+          startOpening();
+          // The status reads as opened before and after this update, so the
+          // outcomes a change of it drops are dropped here.
+          save.clear();
+          termsUpdate.clearOutcomes();
+          dispatch({
+            type: "mounted-configuration-read",
+            answer: dropsCredentials
+              ? { ...answer, suppliedCredentials: undefined }
+              : answer,
+          });
+          mayHoldOtherFile.current = false;
+          break;
         }
-        leave();
-        nextGeneration();
-        startOpening();
-        // The status reads as opened before and after this update, so the
-        // outcomes a change of it drops are dropped here.
-        save.clear();
-        termsUpdate.clearOutcomes();
-        dispatch({
-          type: "mounted-configuration-read",
-          answer: dropsCredentials
-            ? { ...answer, suppliedCredentials: undefined }
-            : answer,
-        });
-        return;
+      } finally {
+        readingForRunNow.current = false;
+        setReadingForRun(false);
       }
     });
     return notOpened;
@@ -639,6 +663,7 @@ export function useOpenedConfiguration({
             : undefined,
         held:
           minting ||
+          readingForRun ||
           writeUnconfirmed ||
           save.ownSettingsHeld ||
           otherSettingsBlocked ||
@@ -652,6 +677,7 @@ export function useOpenedConfiguration({
     state: termsUpdate.saveAndMake,
     disabled:
       minting ||
+      readingForRun ||
       writeUnconfirmed ||
       otherSettingsBlocked ||
       openedRelayBlocked ||
@@ -671,6 +697,7 @@ export function useOpenedConfiguration({
     ? CONFIGURATION_BUSY_HOLD
     : undefined;
   const unsavedHeldReason = changesUnsaved ? UNSAVED_CHANGES_HOLD : undefined;
+  const readHeldReason = readingForRun ? CONFIGURATION_BUSY_HOLD : undefined;
   return {
     askSharedSigningKeys,
     changeConfiguration,
@@ -696,6 +723,7 @@ export function useOpenedConfiguration({
       unconfirmedWrite === undefined
         ? undefined
         : configurationNotReopenedReason(unconfirmedWrite.read),
+    readHeldReason,
     reopenLeavingRun,
     rereadAfterOwnRun,
     retryHeldReason:
@@ -703,7 +731,11 @@ export function useOpenedConfiguration({
     retryRun,
     runRewrites: {
       run: rewriteForRun,
-      heldReason: writeHeldReason ?? startHeldReason ?? unsavedHeldReason,
+      heldReason:
+        writeHeldReason ??
+        startHeldReason ??
+        readHeldReason ??
+        unsavedHeldReason,
     },
     runStart,
     saveBeforeStart,

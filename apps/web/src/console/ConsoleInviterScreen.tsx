@@ -272,6 +272,7 @@ export function ConsoleInviterScreen() {
     readAfterRunWrite,
     reopening,
     notReopenedReason,
+    readHeldReason,
     reopenLeavingRun,
     rereadAfterOwnRun,
     retryHeldReason,
@@ -996,6 +997,7 @@ export function ConsoleInviterScreen() {
                     failure === undefined ||
                     (ownRunStopped && failure.category === "output"),
                   discardedJob: ownRunStopped ? jobId : undefined,
+                  readHeldReason,
                   backToEditing: backToEditingFromReview,
                 }
               : undefined
@@ -1094,6 +1096,7 @@ export function ConsoleInviterScreen() {
                       update={termsUpdate}
                       configuration={mountedConfiguration}
                       writeHeldReason={writeHeldReason}
+                      readHeldReason={readHeldReason}
                       startHeldReason={startHeldReason}
                       applyHeldReason={termsApplyHeldReason}
                       changeConfiguration={changeConfiguration}
@@ -1201,7 +1204,7 @@ export function ConsoleInviterScreen() {
             onStartOver={startOver}
             onReplaceInvitation={startOver}
             backToEditing={backToEditing}
-            reopenHeldReason={startHeldReason}
+            reopenHeldReason={startHeldReason ?? readHeldReason}
             rewrites={runRewrites}
             onTermsApplied={readAfterLeftRunWrite}
             onTermsApplyUnconfirmed={() =>

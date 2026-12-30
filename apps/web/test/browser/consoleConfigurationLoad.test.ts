@@ -2768,7 +2768,7 @@ describe("the open configuration over the files it is derived across", () => {
     await page.getByLabelText("about", { exact: true }).fill(note);
   }
 
-  test("while a stopped run's file is being read, neither a save nor a terms update is sent", async () => {
+  test("while a stopped run's file is being read, its actions are held and no second read starts", async () => {
     await updateTermsBehindStoppedRun(undefined, {
       otherSettings: [
         {
@@ -2785,44 +2785,90 @@ describe("the open configuration over the files it is derived across", () => {
         ],
       },
     });
+    const apply = page.getByRole("button", {
+      name: APPLY_TERMS_LABEL,
+      exact: true,
+    });
+    const make = page.getByRole("button", {
+      name: MAKE_TERMS_UPDATE_LABEL,
+      exact: true,
+    });
     applyTermsRoute.answers.push({ status: "configuration-changed" });
-    await page
-      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
-      .click();
+    termsUpdateAnswer.body = { status: "configuration-changed" };
+    await apply.click();
+    await make.click();
+    await expect.poll(() => reopenButton().elements().length).toBe(2);
     await enterNote("a note");
+    const save = page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+    const saves = savedBodies.length;
     const reads = configReads.length;
     const release = holdAnswers(readHold);
-    await reopenButton().click();
+    await reopenButton().first().click();
     await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
-    const saves = savedBodies.length;
-    const save = page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
 
-    await save.click();
-    await flushPendingUpdates();
-    expect(savedBodies).toHaveLength(saves);
+    await expect.element(save).toBeDisabled();
+    await expect.element(make).toBeDisabled();
+    await expect.element(apply).toBeDisabled();
     await expect
-      .element(page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS))
-      .toBeVisible();
-    await page
-      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
-      .click();
+      .element(apply)
+      .toHaveAccessibleDescription(CONFIGURATION_BUSY_HOLD);
+    await expect.element(startOpened()).toBeDisabled();
+    for (const button of reopenButton().elements()) {
+      await expect
+        .element(button)
+        .toHaveAccessibleDescription(CONFIGURATION_BUSY_HOLD);
+      (button as HTMLButtonElement).click();
+    }
     await flushPendingUpdates();
-    expect(termsUpdateAnswer.requests).toBe(0);
-    await expect
-      .element(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS))
-      .toBeVisible();
+    expect(configReads).toHaveLength(reads + 1);
+    expect(page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS).query()).toBeNull();
+    expect(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS).query()).toBeNull();
 
     release();
-    await expect
-      .element(page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS))
-      .not.toBeInTheDocument();
-    await expect
-      .element(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS))
-      .not.toBeInTheDocument();
-    expect(discardedJobs).toEqual(["job-8"]);
+    await expect.poll(() => discardedJobs).toEqual(["job-8"]);
+    await expect.element(make).toBeEnabled();
+    expect(configReads).toHaveLength(reads + 1);
     await enterNote("another note");
     await save.click();
     await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+  });
+
+  test("a read the stopped run drops after a lost read leaves a terms update held", async () => {
+    await updateTermsBehindStoppedRun();
+    const apply = page.getByRole("button", {
+      name: APPLY_TERMS_LABEL,
+      exact: true,
+    });
+    const make = page.getByRole("button", {
+      name: MAKE_TERMS_UPDATE_LABEL,
+      exact: true,
+    });
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await apply.click();
+    failingRead.on = true;
+    await reopenButton().click();
+    await expect
+      .element(page.getByText(/it could not read your working folder/))
+      .toBeVisible();
+    failingRead.on = false;
+
+    const reads = configReads.length;
+    await apply.click();
+    await expect
+      .element(page.getByText(TERMS_APPLY_APPLIED_TEXT))
+      .toBeInTheDocument();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    await flushPendingUpdates();
+    await make.click();
+    await flushPendingUpdates();
+    expect(termsUpdateAnswer.requests).toBe(0);
+    const notMade = page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS);
+    await expect.element(notMade).toBeVisible();
+
+    await reopenButton().first().click();
+    await expect.element(notMade).not.toBeInTheDocument();
+    await make.click();
+    await vi.waitFor(() => expect(termsUpdateAnswer.requests).toBe(1));
   });
 
   test("a read for a stopped run whose answer is lost holds a terms update and a save until the file is opened", async () => {

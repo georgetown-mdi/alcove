@@ -37,8 +37,9 @@ import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserMod
 
 /** The outcomes the review step shows beside the action. One the console did
  * not confirm has its own alert (`UNCONFIRMED_WRITE_ALERTS`,
- * `mountedConfiguration.ts`), and where nothing was asked for because the
- * console may hold another file than the steps show. */
+ * `mountedConfiguration.ts`). `may-hold-another-file` is the page's own,
+ * shown where nothing was asked for because the console may hold another file
+ * than the steps show. */
 export type ShownTermsUpdateOutcome =
   | Exclude<TermsUpdateOutcome, { kind: "unconfirmed" }>
   | { kind: "may-hold-another-file" };

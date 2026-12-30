@@ -33,7 +33,8 @@ export function TermsUpdateOffer({
   onReopen,
 }: {
   state: ConsoleTermsUpdateState;
-  /** Whether no update can be made until the configuration is opened again. */
+  /** Whether no update can be made until the configuration is opened again,
+   * or while it is. */
   held?: boolean;
   /** Whether a start is under way, which holds both actions. */
   starting?: boolean;

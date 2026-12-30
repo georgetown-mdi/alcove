@@ -14,6 +14,7 @@ export function TermsUpdateSteps({
   update,
   configuration,
   writeHeldReason,
+  readHeldReason,
   startHeldReason,
   applyHeldReason,
   changeConfiguration,
@@ -23,6 +24,8 @@ export function TermsUpdateSteps({
   configuration: MountedConfigurationState;
   /** Why no write may be made until the configuration is opened again. */
   writeHeldReason: string | undefined;
+  /** Why none may be made while the file is read for a stopped run. */
+  readHeldReason: string | undefined;
   /** Why none may be made while a start is under way. */
   startHeldReason: string | undefined;
   /** Why the partner's update is not applied over the steps as they are, shown
@@ -37,7 +40,7 @@ export function TermsUpdateSteps({
     <>
       <TermsUpdateOffer
         state={update.made}
-        held={writeHeldReason !== undefined}
+        held={writeHeldReason !== undefined || readHeldReason !== undefined}
         starting={starting}
         fileTermsNote={termsUpdateFileTermsNote(configuration)}
         onMake={() => void changeConfiguration(update.make)}
@@ -47,6 +50,7 @@ export function TermsUpdateSteps({
         state={update.applied}
         heldReason={
           writeHeldReason ??
+          readHeldReason ??
           startHeldReason ??
           (termsApplyOffered(update.preview) ? applyHeldReason : undefined)
         }

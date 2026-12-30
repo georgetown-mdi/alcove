@@ -1335,7 +1335,8 @@ export const REOPEN_READS_FIRST =
   "deleted.";
 
 /** Why the start is held while the console opens, closes, saves, or updates
- * the configuration. */
+ * the configuration, and every action on it while it is read for a stopped
+ * run. */
 export const CONFIGURATION_BUSY_HOLD =
   "Wait until the console has finished with alcove.yaml.";
 

@@ -90,12 +90,14 @@ export function BackToEditingButton({
 
 /** The run that holds the review step's terms, or undefined for none:
  * `held` where it is still going or has finished, except one re-attached to
- * that finished without its results, and `discardedJob` the console job that
- * leaving it deletes, undefined where it stays there. */
+ * that finished without its results, `discardedJob` the console job that
+ * leaving it deletes, undefined where it stays there, and `readHeldReason`
+ * why its controls are held while the file is read for it. */
 export const RunBehindReviewContext = createContext<
   | {
       held: boolean;
       discardedJob: string | undefined;
+      readHeldReason: string | undefined;
       backToEditing: BackToEditing;
     }
   | undefined
@@ -134,7 +136,11 @@ export function ReopenConfigurationButton({
   return (
     <BackToEditingButton
       back={run.backToEditing}
-      heldReason={run.held ? RUN_GOING_OR_FINISHED_HOLD : startHold}
+      heldReason={
+        run.held
+          ? RUN_GOING_OR_FINISHED_HOLD
+          : (run.readHeldReason ?? startHold)
+      }
       recordConfirm={
         untakenRecordConfirm(recordOffer) && RECORD_NOT_OFFERED_CONFIRM
       }
