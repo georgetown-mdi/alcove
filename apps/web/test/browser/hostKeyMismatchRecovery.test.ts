@@ -37,7 +37,7 @@ import {
   failureFor,
 } from "@exchange/runFailure";
 import {
-  RETRY_SECRET_DESCRIPTION,
+  RETRY_PASSWORD_DESCRIPTION,
   SFTP_PASSWORD_LABEL,
 } from "@web/SftpSignInFields";
 import { emptySftpSignIn, sftpSignInError } from "@exchange/sftpSignIn";
@@ -363,7 +363,7 @@ describe("a browser SFTP run's retry takes the password again", () => {
       const missing = sftpSignInError(emptySftpSignIn("password")) ?? "";
       await expect.element(password).toHaveValue("");
       await expect
-        .element(page.getByText(RETRY_SECRET_DESCRIPTION))
+        .element(page.getByText(RETRY_PASSWORD_DESCRIPTION))
         .toBeVisible();
       await expect.element(retry).toBeEnabled();
 

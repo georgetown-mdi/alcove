@@ -448,7 +448,7 @@ How the key is generated and stored: [CREDENTIAL_STORAGE.md](spec/CREDENTIAL_STO
 A one-off SFTP exchange in the browser can sign in with the person's own SSH private key file. That key often opens more than this one account, so the page treats it more strictly than a password.
 
 - **What the page keeps.** Nothing at rest: the file, its passphrase and the key go to no browser storage, address, log or backup, and are not sent to the server, the relay or the partner. The key is dropped when the run completes or fails, and a reload loses it, so the person chooses the file again.
-- **What script in the page could do.** Script running in the app's origin while the file is open can read it as the person chooses it, or its passphrase as it is typed. Once the file is read, the key the page holds cannot be exported.
+- **What script in the page could do.** Script running in the app's origin can read the file as the person chooses it, or its passphrase as it is typed. Once the file is read, the key the page holds cannot be exported, but for as long as the page holds it, such script can use it to log in as the person.
 - **What the server sees.** One signature for each connection, made only after the server's own key was confirmed. The key signs in to the server the exchange names and to no other.
 - **A stated limit.** The browser's memory cannot be cleared on demand, so text of the file and the passphrase can stay in the tab's memory until the browser reclaims it.
 

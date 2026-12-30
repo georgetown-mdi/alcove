@@ -1955,7 +1955,7 @@ describe("transport chooser copy by deployment", () => {
     expect(copy.sftpDescription).toContain("Runs the exchange in this tab");
     expect(copy.sftpDescription).toContain("SFTP relay");
     expect(copy.sftpDescription).toContain(
-      "signing in with your account's password",
+      "signing in with your account's password or your private key file",
     );
     expect(copy.sftpDescription).toContain(
       "Your partner accepts in the Alcove web app, in the console, or on the command line.",

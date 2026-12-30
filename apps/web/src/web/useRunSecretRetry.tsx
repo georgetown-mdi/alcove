@@ -9,10 +9,14 @@ import {
 
 import { sftpSignInError } from "@exchange/sftpSignIn";
 
-import { RETRY_SECRET_DESCRIPTION, SftpSignInFields } from "./SftpSignInFields";
+import { SftpSignInFields } from "./SftpSignInFields";
 
 import type { ReactNode } from "react";
 import type { SftpSignIn } from "@exchange/sftpSignIn";
+
+/** Why a retry asks for the TURN key's API token again. */
+export const RETRY_TURN_TOKEN_DESCRIPTION =
+  "Alcove does not keep it after a run fails. Enter it again for the next run.";
 
 /** What a run in this browser signs in with, dropped when the run fails and
  * given again beside the alert's retry. */
@@ -63,7 +67,7 @@ export function useRunSecretRetry(
       ) : (
         <PasswordInput
           label={TURN_PROVIDER_TOKEN_LABEL}
-          description={RETRY_SECRET_DESCRIPTION}
+          description={RETRY_TURN_TOKEN_DESCRIPTION}
           value={secret.value}
           error={error}
           errorProps={{ role: "alert" }}

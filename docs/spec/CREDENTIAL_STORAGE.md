@@ -1228,7 +1228,9 @@ retry (`SftpSignInFields`, `apps/web/src/web/`).
   and both are dropped once the file is open. The opened key is held where a typed
   password is (`SftpSignIn`, `apps/web/src/exchange/sftpSignIn.ts`), and is
   dropped where a password is. Choosing another file, or the password, drops the
-  key at once and ends a read under way.
+  key at once and ends a read under way. The passphrase field is a password
+  input with `autocomplete="new-password"`, in a form that Enter submits;
+  whether a browser offers to save the passphrase is not measured.
 - **After a saved run.** An exchange saved from a run with a key file signs in
   with a key of its own ([Browser SFTP client key](#browser-sftp-client-key)),
   and the page that saves it says so.

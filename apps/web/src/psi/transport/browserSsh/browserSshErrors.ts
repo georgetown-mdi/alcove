@@ -132,9 +132,10 @@ export const SIGN_IN_KEY_STEP =
 /** The step after a sign-in with the person's own key file that did not
  * succeed. */
 const KEY_FILE_STEP =
-  "Before you run the exchange again, check the username, and that you chose " +
-  "the key file this account signs in with: repeated failed sign-ins can lock " +
-  "the account.";
+  "Before you run the exchange again, check the username and that you chose " +
+  "the right key file. If both are right, ask the server's administrator to " +
+  "check that the account accepts this key. Repeated failed sign-ins can " +
+  "lock the account.";
 
 const SIGN_IN_KEY_STEPS: Readonly<Record<BrowserSshSignInKey, string>> = {
   key: SIGN_IN_KEY_STEP,
@@ -237,7 +238,7 @@ export class BrowserSshPasswordNotOfferedError extends Error {
     super(
       `The SFTP server does not accept a password for user ${username}. ` +
         "Choose a private key file to sign in with instead, then run the " +
-        "exchange again.",
+        "exchange again. If you have none, ask the server's administrator.",
     );
     markUsername(this, username);
   }
@@ -357,8 +358,9 @@ const KEY_FILE_ALGORITHM_NAMES: Readonly<
 };
 
 const REWRITE_KEY_FILE_STEP =
-  "Run ssh-keygen -p -f with the file's name to write it again in a form this " +
-  "browser can read, then choose it again.";
+  "Ask whoever gave you the file for one this browser can read. Or run " +
+  "ssh-keygen -p -f with the file's name to write it again, then choose it " +
+  "again.";
 
 const KEY_FILE_REFUSAL_WORDS: Readonly<
   Record<BrowserSshKeyFileRefusal, (algorithm: string) => string>
@@ -378,7 +380,8 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
     "the file that saves.",
   "unsupported-kind": (algorithm) =>
     `This file's key is of ${algorithm === "" ? "a kind" : `the kind ${algorithm}, which`} ` +
-    "this browser cannot sign in with. Choose the file of a key of another kind, such as RSA.",
+    "this browser cannot sign in with. Ask whoever gave you the file for a " +
+    "key of another kind, such as RSA.",
   "unsupported-cipher": (algorithm) =>
     `This key file is protected with ${algorithm === "" ? "a cipher" : `${algorithm}, which`} ` +
     `this browser cannot use. ${REWRITE_KEY_FILE_STEP}`,
@@ -386,7 +389,7 @@ const KEY_FILE_REFUSAL_WORDS: Readonly<
     "Opening this key file with its passphrase would take this browser too " +
     `long. ${REWRITE_KEY_FILE_STEP}`,
   "passphrase-needed": () =>
-    "This key file needs its passphrase. Enter the passphrase and try again.",
+    "This key file needs its passphrase. Enter it, then choose Open key file.",
   "passphrase-wrong": () =>
     "The passphrase does not open this key file. Check it and enter it again.",
   damaged: () =>

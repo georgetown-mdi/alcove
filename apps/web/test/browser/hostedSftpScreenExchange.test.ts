@@ -1139,7 +1139,9 @@ describe("the hosted inviter screen with a private key file", () => {
         .toBeChecked();
       expect(page.getByText(/ is open\.$/).query()).toBeNull();
       await expect
-        .element(page.getByText(/ or choose your private key file again /))
+        .element(
+          page.getByText(/ or choose your private key file again, then /),
+        )
         .toBeInTheDocument();
       await expect
         .element(page.getByRole("button", { name: "Choose file again" }))

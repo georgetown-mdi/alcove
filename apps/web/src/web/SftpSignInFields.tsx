@@ -29,13 +29,17 @@ export const SFTP_PASSWORD_LABEL = "SFTP password";
 export const RUN_SIGN_IN_DESCRIPTION =
   "Used for this run only. Alcove does not save it.";
 
-/** Why a retry asks for a typed secret again. */
-export const RETRY_SECRET_DESCRIPTION =
-  "Alcove does not keep it after a run fails. Enter it again for the next run.";
+/** The password's description at a retry, true also where the failed run
+ * signed in with a key file. */
+export const RETRY_PASSWORD_DESCRIPTION =
+  "Alcove does not keep a password after a run fails. Enter it for the next " +
+  "run.";
 
-/** Why a retry asks for the key file again. */
+/** The key file's description at a retry, true also where the failed run
+ * signed in with a password. */
 export const RETRY_KEY_FILE_DESCRIPTION =
-  "Alcove does not keep it after a run fails. Choose it again for the next run.";
+  "Alcove does not keep a key file after a run fails. Choose it for the next " +
+  "run.";
 
 /** Shown where the code that reads a key file did not load. */
 export const KEY_FILE_READER_NOT_LOADED =
@@ -90,6 +94,7 @@ function KeyFileField({
   const resetChoice = useRef<() => void>(null);
   const chooseButton = useRef<HTMLButtonElement>(null);
   const passphraseField = useRef<HTMLInputElement>(null);
+  const passphraseForm = useRef<HTMLFormElement>(null);
 
   useEffect(() => () => reading.current?.abort(), []);
   useEffect(() => {
@@ -107,8 +112,14 @@ function KeyFileField({
     try {
       const key = await openKeyFile(file, typed, signal);
       if (signal.aborted) return;
-      // The passphrase controls leave the page with the focus on one of them.
-      if (typed !== undefined) chooseButton.current?.focus();
+      // The passphrase controls leave the page. The focus moves only from one
+      // of them or from nothing.
+      if (
+        typed !== undefined &&
+        (passphraseForm.current?.contains(document.activeElement) ||
+          focusNotMovedFrom(null))
+      )
+        chooseButton.current?.focus();
       setLocked(undefined);
       setPassphrase("");
       onChange({ method: "key-file", keyFile: { name: file.name, key } });
@@ -140,7 +151,6 @@ function KeyFileField({
   }
 
   const working = opening === "passphrase";
-  const shownError = refusal ?? error;
   const fileName = signIn.keyFile?.name ?? locked?.file.name;
   return (
     <Stack gap="xs">
@@ -190,7 +200,13 @@ function KeyFileField({
         </Text>
       </div>
       {locked !== undefined && (
-        <>
+        <form
+          ref={passphraseForm}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!working) void open(locked.file, passphrase);
+          }}
+        >
           <PasswordInput
             ref={passphraseField}
             label="Passphrase"
@@ -206,12 +222,8 @@ function KeyFileField({
               setRefusal(undefined);
             }}
           />
-          <Group>
-            <BusyButton
-              variant="default"
-              busy={working}
-              onClick={() => void open(locked.file, passphrase)}
-            >
+          <Group mt="xs">
+            <BusyButton type="submit" variant="default" busy={working}>
               Open key file
             </BusyButton>
             {working && (
@@ -220,12 +232,12 @@ function KeyFileField({
               </Button>
             )}
           </Group>
-        </>
+        </form>
       )}
-      {shownError !== undefined &&
-        (locked === undefined || refusal === undefined) && (
-          <Input.Error role="alert">{shownError}</Input.Error>
-        )}
+      {refusal !== undefined && locked === undefined && (
+        <Input.Error role="alert">{refusal}</Input.Error>
+      )}
+      {error !== undefined && <Input.Error role="alert">{error}</Input.Error>}
     </Stack>
   );
 }
@@ -302,7 +314,7 @@ export function SftpSignInFields({
           {...shared}
           signIn={signIn}
           description={
-            retry ? RETRY_SECRET_DESCRIPTION : RUN_SIGN_IN_DESCRIPTION
+            retry ? RETRY_PASSWORD_DESCRIPTION : RUN_SIGN_IN_DESCRIPTION
           }
         />
       ) : (

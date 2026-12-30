@@ -8,9 +8,10 @@ import { createElement, useState } from "react";
 
 import "@mantine/core/styles.css";
 
+import { NO_SFTP_SIGN_IN, emptySftpSignIn } from "@exchange/sftpSignIn";
 import { AppPage } from "@components/AppPage";
-import { NO_SFTP_SIGN_IN } from "@exchange/sftpSignIn";
 import { SftpSignInFields } from "@web/SftpSignInFields";
+import { useRunSecretRetry } from "@web/useRunSecretRetry";
 
 import { refusedKeyFiles, withBcryptRounds } from "../sshKeyFileCases";
 import { KEY_FILE_PASSPHRASE } from "../sshKeyFilePassphrase";
@@ -31,13 +32,19 @@ afterEach(async () => {
   app.unmount();
 });
 
-/** Show the control, and return a reader of what it last gave the page. */
+/** Show the control before another field, and return a reader of what it last
+ * gave the page. */
 function renderFields(): () => SftpSignIn {
   let held: SftpSignIn = NO_SFTP_SIGN_IN;
   function Fields() {
     const [signIn, setSignIn] = useState(NO_SFTP_SIGN_IN);
     held = signIn;
-    return createElement(SftpSignInFields, { signIn, onChange: setSignIn });
+    return createElement(
+      "div",
+      null,
+      createElement(SftpSignInFields, { signIn, onChange: setSignIn }),
+      createElement("input", { "aria-label": "Server fingerprint" }),
+    );
   }
   app.render(createElement(AppPage, null, createElement(Fields)));
   return () => held;
@@ -60,11 +67,11 @@ async function choose(text: string, name = "id_example"): Promise<void> {
   );
 }
 
-const encryptedFile = () =>
+const encryptedFile = (rounds = 1) =>
   commands.makeSshKeyFile({
     kind: "ed25519",
     encrypted: true,
-    keygen: ["-a", "1"],
+    keygen: ["-a", `${rounds}`],
   });
 
 describe("the choice between a password and a private key file", () => {
@@ -147,10 +154,11 @@ describe("a private key file with a passphrase", () => {
       expect(page.getByRole("alert").query()).toBeNull();
 
       await userEvent.fill(passphrase(), "another one");
-      await open().click();
+      await userEvent.keyboard("{Enter}");
       await expect
         .element(page.getByRole("alert"))
         .toMatchTextContent(/^The passphrase does not open this key file\./);
+      await expect.element(passphrase()).toHaveFocus();
       await expect
         .element(status())
         .toHaveTextContent("id_example is not open yet.");
@@ -158,10 +166,29 @@ describe("a private key file with a passphrase", () => {
 
       await userEvent.fill(passphrase(), KEY_FILE_PASSPHRASE);
       expect(page.getByRole("alert").query()).toBeNull();
-      await open().click();
+      await userEvent.keyboard("{Enter}");
       await expect.element(status()).toHaveTextContent("id_example is open.");
       expect(passphrase().query()).toBeNull();
       await expect.element(chooseButton()).toHaveFocus();
+      expect(held()).toMatchObject({ keyFile: { name: "id_example" } });
+    },
+  );
+
+  keyFileTest(
+    "opened while the person types in another field, leaves the focus there",
+    async () => {
+      const held = renderFields();
+      await radio("Private key file").click();
+      await choose((await encryptedFile(100)).text);
+      await userEvent.fill(passphrase(), KEY_FILE_PASSPHRASE);
+      await open().click();
+      const other = page.getByLabelText("Server fingerprint");
+      await other.click();
+      await expect.element(cancel()).toBeVisible();
+      await expect
+        .element(status(), { timeout: 20_000 })
+        .toHaveTextContent("id_example is open.");
+      await expect.element(other).toHaveFocus();
       expect(held()).toMatchObject({ keyFile: { name: "id_example" } });
     },
   );
@@ -210,4 +237,41 @@ describe("a private key file with a passphrase", () => {
       expect(passphrase().query()).toBeNull();
     },
   );
+});
+
+describe("a key file beside a retry", () => {
+  test("a retry pressed under a refusal says what is still to do", async () => {
+    let ran = 0;
+    function Retry() {
+      const [value, onChange] = useState(emptySftpSignIn("key-file"));
+      const { field, retry } = useRunSecretRetry(
+        { kind: "sftp-sign-in", value, onChange },
+        () => ran++,
+      );
+      return createElement(
+        "div",
+        null,
+        field,
+        createElement("button", { onClick: retry }, "Try again"),
+      );
+    }
+    app.render(createElement(AppPage, null, createElement(Retry)));
+    await choose("not a key", "clients.csv");
+    const alerts = page.getByRole("alert");
+    await expect
+      .element(alerts)
+      .toMatchTextContent(/^This is not an SSH private key file\./);
+
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.element(alerts.nth(1)).toBeVisible();
+    await expect
+      .element(alerts.first())
+      .toMatchTextContent(/^This is not an SSH private key file\./);
+    await expect
+      .element(alerts.nth(1))
+      .toHaveTextContent(
+        "Choose and open your private key file for the SFTP account.",
+      );
+    expect(ran).toBe(0);
+  });
 });

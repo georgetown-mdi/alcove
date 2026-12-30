@@ -485,9 +485,10 @@ A limit: a file name the server lists is used as the server gives it, joined to 
   Neither offers a fresh invitation without that change, since one alone would pin the same key.
 - **A refused sign-in.**
   Each refusal that stops a run before it signs in is marked as stating its own next step (`markStatesItsOwnNextStep`), as a mismatch is, and both seats' alerts show its message in place of the generic copy (`browserSftpSignInRecovery` in `apps/web/src/psi/transport/browserSsh/browserSftpSignInRefusal.ts`).
-  A password or private key file that is missing or refused, a server that takes no password, and a sign-in with either that ended before it succeeded, takes the title "Could not sign in to the SFTP server" and the mismatch's one action, since the fix is in the SFTP connection.
-  Each seat's alert takes the password or the key file again beside Try again, on the same invitation, since each is given at the run and dropped when it ends.
-  The message for a server that takes no password names the private key file choice, which that field offers.
+  A password or private key file that is missing or refused, a server that takes no password, and a sign-in with either that ended before it succeeded, takes the title "Could not sign in to the SFTP server".
+  The inviter's alert takes the password or the key file again beside Try again, on the same invitation, since each is given at the run and dropped when it ends, and also offers "Change SFTP connection", where the username is set.
+  The acceptor's alert offers "Change SFTP connection" alone, back to the columns step, and no Try again.
+  The message for a server that takes no password names the private key file choice, which the sign-in fields offer.
   A first-use question the operator declined or cancelled is not marked so: it is tagged with the catalog's `sftp-host-key-not-trusted` cause, and its alert states the catalog's sentence for it and the browser's remedy, under the title "The SFTP server's key was not trusted" and with Try again, which asks it again.
 - **A sign-in that ends before it succeeds.**
   `connectBrowserSsh` and the transport's connect deadline reject with `BrowserSshSignInUnfinishedError`, tagged `sftp-sign-in-unfinished`, whatever ended the connection after the host key was accepted, since the credential may have been offered.

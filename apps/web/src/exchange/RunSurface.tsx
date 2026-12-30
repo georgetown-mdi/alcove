@@ -84,9 +84,9 @@ export function browserListeningBody(
   const leave = resumable
     ? "Closing the tab cancels the invitation; if you reload, " +
       (asksSignIn
-        ? "enter your SFTP password or choose your private key file, and "
-        : "") +
-      "choose your file again to keep waiting."
+        ? "enter your SFTP password or choose your private key file, then " +
+          "choose your CSV file again to keep waiting."
+        : "choose your file again to keep waiting.")
     : "Closing the tab cancels the invitation; reloading starts over.";
   return `${wait} ${leave}`;
 }

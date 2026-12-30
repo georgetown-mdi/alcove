@@ -142,8 +142,9 @@ describe("a sign-in with the person's own key file", () => {
       new BrowserSshAuthenticationRefusedError("ana", "key-file").message,
     ).toBe(
       "The SFTP server refused the key for user ana. Before you run the " +
-        "exchange again, check the username, and that you chose the key file " +
-        "this account signs in with: repeated failed sign-ins can lock the " +
+        "exchange again, check the username and that you chose the right key " +
+        "file. If both are right, ask the server's administrator to check that " +
+        "the account accepts this key. Repeated failed sign-ins can lock the " +
         "account.",
     );
   });
@@ -151,6 +152,7 @@ describe("a sign-in with the person's own key file", () => {
   test("is what a server that takes no password is answered with", () => {
     const { message } = new BrowserSshPasswordNotOfferedError("ana");
     expect(message).toMatch(/Choose a private key file to sign in with/);
+    expect(message).toMatch(/If you have none, ask the server's administrator/);
     expect(message).not.toMatch(/command.line/);
   });
 });

@@ -35,7 +35,7 @@ import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
-import { RETRY_SECRET_DESCRIPTION } from "@web/SftpSignInFields";
+import { RETRY_TURN_TOKEN_DESCRIPTION } from "@web/useRunSecretRetry";
 import { decodeInvitation } from "@alcove/exchange-file/invitation";
 import { generateSharedSecret } from "@alcove/connection-settings/connection";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
@@ -478,7 +478,7 @@ describe("an inviter's Cloudflare TURN key", () => {
     await expect.element(retype).toHaveValue("");
     await expect
       .element(retype)
-      .toHaveAccessibleDescription(RETRY_SECRET_DESCRIPTION);
+      .toHaveAccessibleDescription(RETRY_TURN_TOKEN_DESCRIPTION);
 
     await button("Try again").click();
     await expect

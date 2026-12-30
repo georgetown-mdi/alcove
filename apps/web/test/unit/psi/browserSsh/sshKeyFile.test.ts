@@ -210,10 +210,11 @@ describe("refusals", () => {
         "not-a-key-file": "Choose the private key file",
         "public-key-file": "without .pub",
         "putty-file": "Export OpenSSH key",
-        "unsupported-kind": "of the kind DSA",
+        "unsupported-kind":
+          "Ask whoever gave you the file for a key of another",
         "unsupported-cipher": "protected with ChaCha20-Poly1305,",
-        "too-many-rounds": "ssh-keygen -p -f",
-        "passphrase-needed": "Enter the passphrase",
+        "too-many-rounds": "Ask whoever gave you the file for one",
+        "passphrase-needed": "choose Open key file",
         "passphrase-wrong": "enter it again",
         damaged: "another copy",
       };

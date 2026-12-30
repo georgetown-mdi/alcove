@@ -329,8 +329,8 @@ export function ResumeInvitationOffer({
             <span className={styles.mono}>
               {sanitizeForDisplay(sftpServer.username ?? "")}
             </span>
-            . Enter the password or choose your private key file again before
-            you choose the file you created it from.
+            . Enter the password or choose your private key file again, then
+            choose your CSV file.
           </p>
           <Box mb="sm">
             <SftpSignInFields
