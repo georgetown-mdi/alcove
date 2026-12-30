@@ -1172,8 +1172,8 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
         "password under SFTP sign-in, or ask the server's administrator",
       "this browser could not sign with the exchange's SFTP sign-in key; " +
         "replace it under SFTP sign-in",
-      "this browser had no key or password saved for the SFTP server; give " +
-        "one under SFTP sign-in",
+      "the run had no key or password for the SFTP server and user name; " +
+        "give one under SFTP sign-in",
     ]);
     for (const entry of entries)
       expect(entry.disclosure).toMatch(/^Nothing was disclosed/);

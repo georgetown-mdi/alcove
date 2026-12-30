@@ -1358,11 +1358,10 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
       kind: "sftp-sign-in-missing",
       title: "Could not sign in to the SFTP server",
       message:
-        "This browser had no private key or password saved for the SFTP " +
-        "server, so the run did not connect. Later runs stop the same way " +
-        "until this is fixed. Under SFTP sign-in on this page, give your " +
-        "private key file or password. A scheduled run needs it saved in " +
-        "this browser.",
+        "The run had no private key or password for the exchange's SFTP " +
+        "server and user name, so it did not connect. Under SFTP sign-in " +
+        "on this page, give your private key file or password. A " +
+        "scheduled run needs it saved in this browser.",
       recovery: "none",
     });
     expect(recordedRunFailure(after, undefined, NOW, false)).toEqual(failure);
@@ -1389,6 +1388,10 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
     });
     expect(recordedRunFailure(after, undefined, NOW, true)).toBeUndefined();
   });
+
+  const RUN_AGAIN_FIRST_STEP =
+    "Run the exchange again. If this keeps happening, check the key or " +
+    "password under SFTP sign-in (choose Replace if one is saved).";
 
   describe.each([
     ["transport", "whose outcome was not saved"],
@@ -1418,6 +1421,16 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
           cause: new BrowserSshRelayClosedError(1001, "", true),
         }),
         "The connection to the SFTP server ended during the sign-in for user ana.",
+        RUN_AGAIN_FIRST_STEP,
+      ],
+      [
+        "a sign-in that ran out of time",
+        new BrowserSshSignInUnfinishedError("ana", "password", {
+          timedOutMs: 30_000,
+        }),
+        "The connection to the SFTP server ended during the sign-in for user ana: " +
+          "the sign-in did not finish within 30 seconds.",
+        RUN_AGAIN_FIRST_STEP,
       ],
       [
         "a refused key file",

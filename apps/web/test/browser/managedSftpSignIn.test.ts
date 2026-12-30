@@ -270,6 +270,10 @@ async function openPage(id: string): Promise<void> {
     .toBeInTheDocument();
 }
 
+/** What is said before a key made in this browser is removed. */
+const BROWSER_KEY_REMOVED =
+  /^The key an earlier version of Alcove made .* cannot be recovered\./;
+
 const saveButton = () => page.getByRole("button", { name: "Save sign-in" });
 const replaceButton = () => page.getByRole("button", { name: "Replace" });
 const forgetButton = () => page.getByRole("button", { name: "Forget" });
@@ -735,7 +739,7 @@ describe("a saved exchange's SFTP sign-in", () => {
     const dialog = page.getByRole("dialog", { name: "Forget?" });
     await forgetButton().click();
     await expect
-      .element(dialog.getByText(/^Forget this key\? It cannot be recovered\./))
+      .element(dialog.getByText(BROWSER_KEY_REMOVED))
       .toBeInTheDocument();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect.element(dialog).not.toBeInTheDocument();
@@ -757,6 +761,54 @@ describe("a saved exchange's SFTP sign-in", () => {
     await expect
       .element(page.getByRole("heading", { name: SFTP_SIGN_IN_HEADING }))
       .toHaveFocus();
+  });
+
+  test("asks before a saved password takes the place of a key made here, and not before one takes its place in turn", async () => {
+    const record = await createManagedExchange(offlineExchange());
+    await storeBrowserMadeKey(record.id);
+    const madeHere = await storedSignIn(record.id);
+    await openPage(record.id);
+    await replaceButton().click();
+
+    const dialog = page.getByRole("dialog", { name: "Save sign-in?" });
+    await saveButton().click();
+    await expect
+      .element(page.getByText("Enter the password for the SFTP account."))
+      .toBeInTheDocument();
+    expect(dialog.query()).toBeNull();
+
+    await userEvent.fill(passwordField(), PASSWORD);
+    await saveButton().click();
+    await expect
+      .element(dialog.getByText(BROWSER_KEY_REMOVED))
+      .toBeInTheDocument();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toEqual(madeHere);
+    await expect.element(passwordField()).toHaveValue(PASSWORD);
+
+    await saveButton().click();
+    await dialog.getByRole("button", { name: "Save sign-in" }).click();
+    await expect
+      .element(page.getByText(SAVED_SIGN_IN_TEXT.password))
+      .toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toEqual({
+      method: "password",
+      password: PASSWORD,
+    });
+    await expect
+      .element(page.getByRole("heading", { name: SFTP_SIGN_IN_HEADING }))
+      .toHaveFocus();
+
+    const next = `${PASSWORD}-2`;
+    await replaceButton().click();
+    await userEvent.fill(passwordField(), next);
+    await saveButton().click();
+    await expect.element(replaceButton()).toBeInTheDocument();
+    expect(await storedSignIn(record.id)).toEqual({
+      method: "password",
+      password: next,
+    });
   });
 
   test("a database an earlier build created takes a sign-in and keeps its records", async () => {

@@ -915,8 +915,8 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
     describe: () => ({
       title: SFTP_SIGN_IN_REFUSED_TITLE,
       cause:
-        "This browser had no private key or password saved for the SFTP " +
-        "server, so the run did not connect.",
+        "The run had no private key or password for the exchange's SFTP " +
+        "server and user name, so it did not connect.",
       step:
         "Under SFTP sign-in on this page, give your private key file or " +
         "password. A scheduled run needs it saved in this browser.",
@@ -925,6 +925,8 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
           "Open this app and save your private key or password under SFTP " +
           "sign-in on the exchange's page.",
       },
+      // One may be saved for the server and user name another tab set.
+      recurs: false,
     }),
   },
   // What this tier's run sent is left out: the terms exchange that meets the

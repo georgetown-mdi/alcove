@@ -206,11 +206,13 @@ sign-in** on the exchange's page.
   browser for each SFTP exchange. An exchange that has one still signs in with
   it, on its schedule too, until you choose **Forget** or another sign-in takes
   its place. Either deletes that key for good, since nobody has a copy, so
-  **Forget** asks you first.
+  **Forget** and **Save sign-in** ask you first. A run does not ask: it saves
+  the new sign-in only once the server accepts it.
 - **A sign-in that fails.** The run stops, and nothing is sent to your partner.
   The exchange's page, the list, the run history and the notification say so.
   Replace the key or password under **SFTP sign-in**, or ask the server's
-  administrator whether the account still accepts it. Repeated
+  administrator whether the account still accepts it. Where the page says only
+  that the connection ended, run it again first. Repeated
   failed sign-ins can lock the account, so while the app stays open a schedule
   signs in once in its window where the server refused it or closed the
   connection, and at most twice in a row where the connection ended some other

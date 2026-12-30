@@ -36,6 +36,7 @@ import { sanitizeErrorForDisplay } from "@alcove/untrusted-text/sanitizeErrorFor
 import {
   BrowserSshPasswordNotOfferedError,
   BrowserSshSignInFailedError,
+  BrowserSshSignInUnfinishedError,
 } from "@psi/transport/browserSsh/browserSshErrors";
 import {
   CHANGE_SAVED_SERVER_REMEDY,
@@ -205,8 +206,29 @@ function wholeMessage(message: string): ManagedFailureText {
 
 const LOCKED_ACCOUNT_RISK = "Repeated failed sign-ins can lock the account.";
 
-/** The text of a sign-in the SFTP server did not accept: what happened, with
- * the step of this page, where a saved sign-in shows no field until Replace. */
+/** The step of this page, where a saved sign-in shows no field until Replace.
+ * Where nothing shows that the server refused the sign-in, the key or password
+ * may be right. */
+function signInFailedStep(failed: BrowserSshSignInFailedError): string {
+  if (failed instanceof BrowserSshPasswordNotOfferedError)
+    return (
+      "Before the next run, give a private key file under SFTP sign-in " +
+      "(choose Replace if a password is saved). If you have none, ask the " +
+      "server's administrator."
+    );
+  if (failed instanceof BrowserSshSignInUnfinishedError && !failed.serverEnded)
+    return (
+      "Run the exchange again. If this keeps happening, check the key or " +
+      "password under SFTP sign-in (choose Replace if one is saved)."
+    );
+  return (
+    "Before the next run, give the right key or password under SFTP " +
+    "sign-in (choose Replace if one is saved), or ask the server's " +
+    "administrator whether the account accepts it."
+  );
+}
+
+/** The text of a sign-in to the SFTP server that did not succeed. */
 function signInFailedText(error: unknown): ManagedFailureText {
   let failed: BrowserSshSignInFailedError | undefined;
   causeChainSome(error, (link) => {
@@ -215,16 +237,10 @@ function signInFailedText(error: unknown): ManagedFailureText {
     return true;
   });
   if (failed === undefined) return wholeMessage(webFailureMessage(error));
-  const step =
-    failed instanceof BrowserSshPasswordNotOfferedError
-      ? "Before the next run, give a private key file under SFTP sign-in " +
-        "(choose Replace if a password is saved). If you have none, ask the " +
-        "server's administrator."
-      : "Before the next run, give the right key or password under SFTP " +
-        "sign-in (choose Replace if one is saved), or ask the server's " +
-        "administrator whether the account accepts it.";
   return wholeMessage(
-    sanitizeErrorForDisplay(failed.withStep(`${step} ${LOCKED_ACCOUNT_RISK}`)),
+    sanitizeErrorForDisplay(
+      failed.withStep(`${signInFailedStep(failed)} ${LOCKED_ACCOUNT_RISK}`),
+    ),
   );
 }
 

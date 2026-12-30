@@ -89,16 +89,21 @@ const ACCOUNT_CHANGED_TEXT =
 /** The title over a change to what is remembered that did not take. */
 export const SIGN_IN_NOT_CHANGED_TITLE = "The saved sign-in did not change";
 
-/** What is asked before a key made in this browser is forgotten. The person
- * has no copy of it, as they do of their own key file or password. */
-const FORGET_BROWSER_KEY_TEXT =
-  "Forget this key? It cannot be recovered. Runs will need your own key file " +
-  "or password.";
+/** What Forget and Save sign-in say first where either removes a key made in
+ * this browser. The person has no copy of it, as they do of their own key file
+ * or password. */
+const BROWSER_KEY_REMOVED_TEXT =
+  "The key an earlier version of Alcove made in this browser will be removed, " +
+  "and it cannot be recovered. Runs will need your own key file or password.";
 
 /** What this browser remembers, as the section last read it. */
 type SavedSignIn =
   | { kind: "reading" | "none" | "unusable" | "read-failed" }
   | { kind: "held"; method: ManagedSftpCredential["method"] };
+
+function holdsBrowserKey(saved: SavedSignIn): boolean {
+  return saved.kind === "held" && saved.method === "browser-key";
+}
 
 /** What was typed or opened, and the record the page showed as it was begun:
  * the sign-in is for that record's server and user name alone. */
@@ -255,7 +260,9 @@ export function useManagedSftpSignIn(
         : signIn;
     },
     saved:
-      sftp === undefined || saved.kind === "reading"
+      sftp === undefined ||
+      saved.kind === "reading" ||
+      saved.kind === "read-failed"
         ? undefined
         : saved.kind === "held",
     writeFailure,
@@ -305,7 +312,11 @@ export function useManagedSftpSignIn(
                 { credential: sftpCredential(given), givenFor: shown },
                 SAVE_FAILED_TEXT,
               ).then((refusal) => {
-                if (refusal === SAVE_FAILED_TEXT) return;
+                if (refusal === SAVE_FAILED_TEXT) {
+                  // The question that was asked first left the focus nowhere.
+                  if (holdsBrowserKey(saved)) heading.current?.focus();
+                  return;
+                }
                 if (refusal !== undefined) rereadRecord();
                 dropGiven();
                 heading.current?.focus();
@@ -429,14 +440,25 @@ export function ManagedSftpSignIn({
           )}
           {(replacing || remember) && (
             <Group mt="sm">
-              <BusyButton
-                variant="default"
-                busy={writing}
-                disabled={running}
-                onClick={onSave}
-              >
-                Save sign-in
-              </BusyButton>
+              {holdsBrowserKey(saved) ? (
+                <ConfirmedActionButton
+                  label="Save sign-in"
+                  variant="default"
+                  disabled={held}
+                  asksFirst={sftpSignInStep(given) === undefined}
+                  statement={BROWSER_KEY_REMOVED_TEXT}
+                  onConfirm={onSave}
+                />
+              ) : (
+                <BusyButton
+                  variant="default"
+                  busy={writing}
+                  disabled={running}
+                  onClick={onSave}
+                >
+                  Save sign-in
+                </BusyButton>
+              )}
               {replacing && (
                 <Button variant="default" disabled={held} onClick={onKeep}>
                   Cancel
@@ -455,10 +477,8 @@ export function ManagedSftpSignIn({
               label="Forget"
               variant="default"
               disabled={held}
-              asksFirst={
-                saved.kind === "held" && saved.method === "browser-key"
-              }
-              statement={FORGET_BROWSER_KEY_TEXT}
+              asksFirst={holdsBrowserKey(saved)}
+              statement={BROWSER_KEY_REMOVED_TEXT}
               onConfirm={onForget}
             />
           </Group>

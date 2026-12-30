@@ -58,9 +58,10 @@ export class ManagedSftpSignInMissingError extends UsageError {
 }
 
 /** A run of a saved exchange was given a sign-in for another server or user
- * name than its stored record names, refused before the relay is dialed. The
- * change removed what was remembered, so the run has nothing to sign in with
- * and is recorded as one. */
+ * name than its stored record names, or the record a scheduled run started
+ * from names another, refused before the relay is dialed. Nothing the run has
+ * is for the server its record names, so it is recorded as a run with nothing
+ * to sign in with. What this browser remembers for the new one is not read. */
 export class ManagedSftpAccountChangedError extends UsageError {
   constructor() {
     super(

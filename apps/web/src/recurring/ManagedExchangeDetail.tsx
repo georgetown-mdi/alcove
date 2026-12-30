@@ -215,7 +215,7 @@ export function ManagedExchangeDetail({
     | "invitationTaken"
   >;
   /** Whether this browser holds what an SFTP exchange signs in with; absent
-   * while that is read and for any other exchange. */
+   * while that is not known and for any other exchange. */
   sftpSignInSaved?: boolean | undefined;
   /** How reading this exchange's accounting of disclosures turned out;
    * `undefined` while the read is in flight. One classified outcome rather than an
