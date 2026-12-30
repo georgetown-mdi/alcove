@@ -79,7 +79,7 @@ The figure covers seven whole runs of the built CLI, both parties on one host ov
 
 The round's need is 434,750,000 bytes over 250,000 elements, 665,000,000 over 1,000,000 and 972,000,000 over 2,000,000. The line through the starter's peaks at 250,000 and 2,000,000 records, less the round's need, is 73.3 MB and 225.2 bytes a record, and is over the starter's peak at 1,000,000. The figure is that line rounded up. A unit test holds the need at or above every peak in the table.
 
-**With the P-384 library itself, this build was not run at 1,000,000 records.** Three whole runs of the same input at that size, on the same day in the same container, at a low CPU priority, were of the build before it, which copied a round's values and sets to the PSI worker and took more memory. They completed with the known result in 28 to 31 minutes. The starter peaked at 958,672,896 bytes, in one run, and the joiner at 873,160,704 at most, in three; the need is 2.7% and 12.8% over them. In two of the runs the starter was a build that holds its input as strings on the heap, whose figures are not given here.
+**With the P-384 library itself the peaks were lower.** Two whole runs of the same input at 1,000,000 records a side, on the same day in the same container, at a low CPU priority, completed with the known result in 28 and 33 minutes. With this build on both sides the starter peaked at 737,730,560 bytes and the joiner at 836,710,400; the need is 34% and 18% over them. In the other run the joiner was this build and peaked at 785,707,008 bytes, and the starter was the build before it, which copied a round's values and sets to the PSI worker, and peaked at 904,654,848.
 
 - **The margin is small.** The need is 2% to 3% over the highest peak at each size, while the starter's three peaks at 1,000,000 records were up to 6% apart. Past 2,000,000 records it is the line extended.
 - **Between 20,000 and 250,000 records nothing was measured.** At 20,000, six whole runs with the P-384 library itself, set up the same way on the same day, five of them against the build before this one, peaked at 251,473,920 bytes at most, against a need of 375,340,000. They are not in the fit.
@@ -159,7 +159,7 @@ Every exchange-running command (`alcove exchange`, zero-setup, the online `invit
 - **An `accept` that would not have run.** Whether a requested column is missing from the input, which stops an `accept` before its exchange, is known only from the parsed file, so such an `accept` can be warned or stopped for memory first.
 - **A need over it is a warning**, and the run goes on. The check of the input's record count gives it on stderr, in one message with the main thread's need ([The main thread's heap](#the-main-threads-heap)), and the event stream takes the same text under `memoryShortfall` ([CLI_EVENTS.md](CLI_EVENTS.md#warning-sources)). It names the need, what the process has, and what to change: more memory, or the `NODE_OPTIONS=--max-old-space-size` line where a heap limit is what is short, or a smaller input (`memoryWarning`).
 
-The need for an input under 250,000 records is the round's 358 MB fixed part plus 1,097 bytes a record: a thousand records need 0.36 GB, which a unit test holds under a 512 MB container limit. A container memory limit below 358 MB therefore brings the warning on every run; the fixed part is not lowered for small inputs because it is the measured fit's intercept plus the process's baseline, not a margin.
+The need for an input under 250,000 records is the round's 358 MB fixed part plus 867 bytes a record: a thousand records need 0.36 GB, which a unit test holds under a 512 MB container limit. A container memory limit below 358 MB therefore brings the warning on every run; the fixed part is not lowered for small inputs because it is the measured fit's intercept plus the process's baseline, not a margin.
 
 ### The partner's round
 
@@ -206,7 +206,7 @@ What crosses between the main thread and the PSI worker is moved where nothing e
 
 **This party's own values and results always move**, on every channel and in every round:
 
-- **A round's values** are encoded into one buffer of UTF-8 bytes and one of the offset each value starts at (`packValues`, `packages/psi/src/internal/packedValues.ts`), and both move. The worker reads the values a chunk at a time and makes no strings from them. The caller's list is only read, so a round that fails leaves it as it was.
+- **A round's values** are encoded into one buffer of UTF-8 bytes and one of the offset each value starts at (`packValues`, `packages/psi/src/internal/packedValues.ts`), and both move. The worker reads the values a chunk at a time and makes no strings from them, except in a count-only round, where its check that no value repeats decodes every value and holds all the strings until the check ends. The caller's list is only read, so a round that fails leaves it as it was.
 - **A result** moves in each buffer it fills whole: a setup and its index table, a request, or a response. One that is a view of part of a buffer is copied (`resultBuffers`, `packages/psi/src/psiWorkerEngine.ts`). Pairings and permutations are plain arrays, and are copied.
 
 **The partner's messages** move or are copied by who else can read the buffer (`PsiFrameHandOff`, `packages/psi/src/psiEngine.ts`):
@@ -220,7 +220,8 @@ What crosses between the main thread and the PSI worker is moved where nothing e
 | A single-pass request or reply | moved | copied |
 
 - **Over file-sync**, a message is read into a buffer of its own, which the connection keeps no reference to once it delivers the message. It is handed over only once the connection has returned the frame: under envelope version 2 after every chunk's tag has verified, under version 1 after the frame's tag.
-- **A set of several parts** is joined in a buffer of its own, which the round alone holds, so it moves on any channel (`receivedSetHandOff`, `packages/psi/src/psiSetParts.ts`).
+- **A cascade set of several parts** is joined in a buffer of its own, which the round alone holds, so it moves on any channel (`receivedSetHandOff`, `packages/psi/src/psiSetParts.ts`).
+- **A single-pass set of several parts**, which no file-sync run receives, is joined in the same way but copied, since a single-pass round decides by the channel alone.
 - **A set of one part over WebRTC** is a view of its frame, whose buffer other messages may share.
 - **A cascade setup's part** is copied because no multiple was measured for a whole part moved: `streamedSetup` stands for the 16 MiB pieces of a single-pass reply.
 - **A count-only message** is copied because no multiple was measured for one moved.
