@@ -766,10 +766,11 @@ describe("failureFor", () => {
       ),
     ).toMatchObject({
       category: "config",
-      title: "The files in your working folder changed",
+      title: "The files in your working folder may have changed",
       message:
         "The console did not start this exchange. The alcove.yaml or " +
-        ".alcove.key in your working folder is not as this exchange left it. " +
+        ".alcove.key in your working folder is not as this exchange left it, " +
+        "or the console restarted. " +
         'To run what is there now, choose "Go back to editing".',
       retry: "withheld",
       opensFilesAgain: true,

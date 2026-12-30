@@ -2936,7 +2936,7 @@ describe("console inviter run teardown and abandonment", () => {
       .element(
         page.getByText(
           "The alcove.yaml or .alcove.key in your working folder is not as " +
-            "this exchange left it.",
+            "this exchange left it, or the console restarted.",
         ),
       )
       .toBeVisible();

@@ -7,17 +7,9 @@ import {
   saveOpenedConfiguration,
   saveOpenedConfigurationSettings,
 } from "@psi/jobClient/mountedConfigClient";
-import { CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE } from "@alcove/console-job-api/intentSchemas";
 
 import {
-  configurationHandBack,
-  handBackWithoutTerms,
-  ownChoiceFields,
-  ownSettings,
-  ownSettingsHeld,
-  ownSettingsSave,
-} from "./configurationHandBack";
-import {
+  SAVE_OVER_OTHER_FILE_MESSAGE,
   configurationRewritten,
   configurationSaveShown,
   configurationSaveState,
@@ -28,6 +20,14 @@ import {
   unsuppliedCredentialWithheldReason,
   withSavedConnection,
 } from "./mountedConfiguration";
+import {
+  configurationHandBack,
+  handBackWithoutTerms,
+  ownChoiceFields,
+  ownSettings,
+  ownSettingsHeld,
+  ownSettingsSave,
+} from "./configurationHandBack";
 import { openedStepsSettings, unsavedSteps } from "./unsavedSteps";
 import { openedServerChange } from "./sftpConnectionForm";
 import { openedTermsSaved } from "./consoleInviterScreenModel";
@@ -344,7 +344,7 @@ export function useConfigurationSave({
       return {
         save: {
           status: "failed",
-          message: CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
+          message: SAVE_OVER_OTHER_FILE_MESSAGE,
           reopens: true,
         },
         termsTaken: undefined,

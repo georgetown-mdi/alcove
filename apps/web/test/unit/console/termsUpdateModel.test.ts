@@ -185,6 +185,7 @@ describe("what each answer says", () => {
   test("each request that ran nothing says why", () => {
     for (const kind of [
       "configuration-changed",
+      "may-hold-another-file",
       "exchange-running",
       "busy",
       "error",
@@ -194,6 +195,10 @@ describe("what each answer says", () => {
       );
     expect(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]).toMatch(
       /Choose "Go back to editing"/,
+    );
+    expect(TERMS_UPDATE_NOT_MADE_TEXT["may-hold-another-file"]).toBe(
+      "These steps may not show what alcove.yaml holds, so no update was " +
+        'made. Choose "Go back to editing" to read it again.',
     );
   });
 });

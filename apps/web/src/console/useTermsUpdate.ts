@@ -157,7 +157,7 @@ export function useTermsUpdate({
   async function make(): Promise<void> {
     if (writes.unconfirmedNow()) return;
     if (writes.stepsBehindFile()) {
-      setMade({ status: "done", outcome: { kind: "configuration-changed" } });
+      setMade({ status: "done", outcome: { kind: "may-hold-another-file" } });
       return;
     }
     const generation = madeGeneration.current;

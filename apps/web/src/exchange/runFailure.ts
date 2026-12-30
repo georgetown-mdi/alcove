@@ -753,11 +753,12 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
       ? workingFolderHoldsExchangeFailure()
       : {
           category: "config",
-          title: "The files in your working folder changed",
+          title: "The files in your working folder may have changed",
           message:
             `The console did not start this exchange. The ${JOB_FILE_NAMES.config} ` +
             `or ${JOB_FILE_NAMES.key} in your working folder is not as this ` +
-            "exchange left it. To run what is there now, " +
+            "exchange left it, or the console restarted. To run what is there " +
+            "now, " +
             `${GO_BACK_TO_EDITING}.`,
           opensFilesAgain: true,
         },

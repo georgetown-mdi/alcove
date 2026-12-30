@@ -105,7 +105,6 @@ import {
   TRUST_PRESENTED_FINGERPRINT_LABEL,
 } from "@console/partnerCertificateRefusal";
 import { APPLY_TERMS_LABEL } from "@console/termsChangeRecoveryModel";
-import { CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE } from "@alcove/console-job-api/intentSchemas";
 import { CONSOLE_ALGORITHM_GUIDE_URL } from "@exchange/userGuide";
 import { ConsoleInviterScreen } from "@console/ConsoleInviterScreen";
 import { LEFT_OUT_BY_ALLOWED_RELAYS } from "@exchange/keptConfigurationReviewModel";
@@ -1783,6 +1782,8 @@ describe("the open configuration over the files it is derived across", () => {
       runConfiguration?: RunConfiguration;
       afterTrust?: unknown;
       afterApply?: unknown;
+      otherSettings?: Array<OtherSetting>;
+      configShow?: unknown;
     } = {},
     signing?: Parameters<typeof inPlaceBody>[0],
     afterSave?: Parameters<typeof inPlaceBody>[0],
@@ -2532,10 +2533,12 @@ describe("the open configuration over the files it is derived across", () => {
    * connection, then go Back to the review step and give a terms update. */
   async function updateTermsBehindStoppedRun(
     recordCreatedAt?: string,
+    file: { otherSettings?: Array<OtherSetting>; configShow?: unknown } = {},
   ): Promise<void> {
     expectConsole("error", "RelayedTerminalError: the connection dropped");
     await reviewInPlaceRun({
       ...DROPPED_RUN,
+      ...file,
       ...(recordCreatedAt !== undefined ? { recordCreatedAt } : {}),
     });
     await startOpened().click();
@@ -2743,6 +2746,85 @@ describe("the open configuration over the files it is derived across", () => {
     expect(configReads).toHaveLength(reads);
   });
 
+  const NOT_SAVED_OVER_UNCERTAIN_STEPS =
+    "These steps may not show what alcove.yaml holds, so nothing was saved. " +
+    'Choose "Go back to editing" to read it again.';
+  const NOT_MADE_OVER_UNCERTAIN_STEPS =
+    "These steps may not show what alcove.yaml holds, so no update was made. " +
+    'Choose "Go back to editing" to read it again.';
+
+  /** Enter a note in the webrtc configuration's other setting, which offers
+   * its save. */
+  async function enterNote(note: string): Promise<void> {
+    for (const name of [
+      /^Other settings in alcove\.yaml/,
+      /^Everything else/,
+    ]) {
+      const toggle = disclosureToggle(name);
+      await expect.element(toggle).toBeInTheDocument();
+      if (toggle.element().getAttribute("aria-expanded") !== "true")
+        await openDisclosure(name);
+    }
+    await page.getByLabelText("about", { exact: true }).fill(note);
+  }
+
+  test("while a stopped run's file is being read, neither a save nor a terms update is sent", async () => {
+    await updateTermsBehindStoppedRun(undefined, {
+      otherSettings: [
+        {
+          name: "about",
+          channels: ["webrtc"],
+          forms: [{ kind: "text" }],
+          help: "A note.",
+        },
+      ],
+      configShow: {
+        present: true,
+        settings: [
+          { key: "connection.channel", source: "file", value: "webrtc" },
+        ],
+      },
+    });
+    applyTermsRoute.answers.push({ status: "configuration-changed" });
+    await page
+      .getByRole("button", { name: APPLY_TERMS_LABEL, exact: true })
+      .click();
+    await enterNote("a note");
+    const reads = configReads.length;
+    const release = holdAnswers(readHold);
+    await reopenButton().click();
+    await vi.waitFor(() => expect(configReads).toHaveLength(reads + 1));
+    const saves = savedBodies.length;
+    const save = page.getByRole("button", { name: SAVE_CONFIGURATION_LABEL });
+
+    await save.click();
+    await flushPendingUpdates();
+    expect(savedBodies).toHaveLength(saves);
+    await expect
+      .element(page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS))
+      .toBeVisible();
+    await page
+      .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
+      .click();
+    await flushPendingUpdates();
+    expect(termsUpdateAnswer.requests).toBe(0);
+    await expect
+      .element(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS))
+      .toBeVisible();
+
+    release();
+    await expect
+      .element(page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS))
+      .not.toBeInTheDocument();
+    expect(discardedJobs).toEqual(["job-8"]);
+    await enterNote("another note");
+    await save.click();
+    await vi.waitFor(() => expect(savedBodies).toHaveLength(saves + 1));
+  });
+
   test("a read for a stopped run whose answer is lost holds a terms update and a save until the file is opened", async () => {
     await updateTermsBehindStoppedRun();
     applyTermsRoute.answers.push({ status: "configuration-changed" });
@@ -2760,14 +2842,12 @@ describe("the open configuration over the files it is derived across", () => {
       .getByRole("button", { name: MAKE_TERMS_UPDATE_LABEL, exact: true })
       .click();
     await expect
-      .element(
-        page.getByText(TERMS_UPDATE_NOT_MADE_TEXT["configuration-changed"]),
-      )
+      .element(page.getByText(NOT_MADE_OVER_UNCERTAIN_STEPS))
       .toBeInTheDocument();
     expect(termsUpdateAnswer.requests).toBe(0);
     const saves = savedBodies.length;
     await startOpened().click();
-    const notSaved = page.getByText(CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE);
+    const notSaved = page.getByText(NOT_SAVED_OVER_UNCERTAIN_STEPS);
     await expect.element(notSaved).toBeVisible();
     expect(savedBodies).toHaveLength(saves);
     expect(createdBodies).toHaveLength(1);

@@ -20,7 +20,6 @@ import { takeInjectedAuth } from "@alcove/party-files/configAsWritten";
 
 import {
   CONFIGURATION_CHANGED_SAVE_REFUSAL,
-  CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE,
   JOB_FILE_NAMES,
   isAcceptanceIntent,
   isJobChannel,
@@ -345,6 +344,16 @@ export type PastedTermsPreviewResult =
 export const EXCHANGE_RUNNING_SAVE_MESSAGE =
   "An exchange is running, so your changes were not saved to alcove.yaml. " +
   "Save again once it ends.";
+
+/** The message reaching the operator when the file changed since it was
+ * opened or last saved here, as a run that records a partner's fingerprint
+ * changes it, or the console restarted since: the steps may no longer hold
+ * what the file does. */
+export const CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE =
+  "The alcove.yaml in your working folder changed since you opened it, or " +
+  'the console restarted, so your changes were not saved. Choose "Go back to ' +
+  'editing": that replaces the settings on these steps with what the file ' +
+  "holds.";
 
 /** The message reaching the operator when the partner's terms are being
  * applied to the file. */

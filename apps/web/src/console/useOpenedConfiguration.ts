@@ -262,7 +262,7 @@ export function useOpenedConfiguration({
     },
     openingNow: () => opening.current,
     onRewrittenSinceOpened: readAfterRunWrite,
-    stepsBehindFile: () => readUnanswered.current,
+    stepsBehindFile: () => mayHoldOtherFile.current,
   };
 
   // Read the configuration again after the console wrote it, keeping any
@@ -274,7 +274,7 @@ export function useOpenedConfiguration({
   }
   function startOpening(): number {
     opening.current += 1;
-    readUnanswered.current = false;
+    mayHoldOtherFile.current = false;
     otherSettings.reset();
     openedRelay.reset();
     dispatch({ type: "mounted-configuration-reading" });
@@ -304,9 +304,10 @@ export function useOpenedConfiguration({
   function rereadConfiguration(): void {
     void changeConfiguration(reread);
   }
-  // A read for a stopped run that had no answer may still have reached the
-  // console, which then holds a file these steps do not show as the open one.
-  const readUnanswered = useRef(false);
+  // The console opens the file it answers a read with, so from the time a
+  // stopped run asks for it until the steps are filled, or the answer says no
+  // file was opened, the console may hold another file than they show.
+  const mayHoldOtherFile = useRef(false);
   // `leave` runs in the same step as the steps are filled, so neither a start
   // nor a write comes between. `dropsCredentials` as `openConfiguration` drops
   // them, once the file opened.
@@ -323,18 +324,23 @@ export function useOpenedConfiguration({
     await changeConfiguration(async () => {
       for (;;) {
         const asked = generation.current;
+        mayHoldOtherFile.current = true;
         const answer = await fetchMountedConfiguration();
         if (answer.kind === "opened" && dropsCredentials)
           await dropSuppliedCredentials();
         if (asked !== generation.current) continue;
         if (answer.kind !== "opened") {
-          readUnanswered.current = answer.kind === "unavailable";
+          mayHoldOtherFile.current = answer.kind === "unavailable";
           notOpened = fileNotOpenedLine(answer, label);
           return;
         }
         leave();
         nextGeneration();
         startOpening();
+        // The status reads as opened before and after this update, so the
+        // outcomes a change of it drops are dropped here.
+        save.clear();
+        termsUpdate.clearOutcomes();
         dispatch({
           type: "mounted-configuration-read",
           answer: dropsCredentials

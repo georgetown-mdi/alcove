@@ -1643,15 +1643,6 @@ export const PREVIOUS_CONFIGURATION_FILE_NAME = "alcove.yaml.previous";
  * /api/jobs/config`). */
 export const CONFIGURATION_CHANGED_SAVE_REFUSAL = "configuration-changed";
 
-/** What that refusal says: the file changed, as a run that records a partner's
- * fingerprint changes it, or the console restarted since, so the steps may no
- * longer hold what the file does. */
-export const CONFIGURATION_CHANGED_SINCE_OPENED_MESSAGE =
-  "The alcove.yaml in your working folder changed since you opened it, or " +
-  'the console restarted, so your changes were not saved. Choose "Go back to ' +
-  'editing": that replaces the settings on these steps with what the file ' +
-  "holds.";
-
 /**
  * The fixed, server-chosen file names of an exchange, so a client string never
  * becomes a file path: `config` and `key` in the data root, `input` and `log`

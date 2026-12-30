@@ -37,11 +37,11 @@ import type { WorkingFolderFileChooserText } from "./workingFolderFileChooserMod
 
 /** The outcomes the review step shows beside the action. One the console did
  * not confirm has its own alert (`UNCONFIRMED_WRITE_ALERTS`,
- * `mountedConfiguration.ts`). */
-export type ShownTermsUpdateOutcome = Exclude<
-  TermsUpdateOutcome,
-  { kind: "unconfirmed" }
->;
+ * `mountedConfiguration.ts`), and where nothing was asked for because the
+ * console may hold another file than the steps show. */
+export type ShownTermsUpdateOutcome =
+  | Exclude<TermsUpdateOutcome, { kind: "unconfirmed" }>
+  | { kind: "may-hold-another-file" };
 
 /** Where making a terms update from the opened configuration stands. */
 export type ConsoleTermsUpdateState =
@@ -169,6 +169,9 @@ export const TERMS_UPDATE_NOT_MADE_TEXT = {
     "alcove.yaml changed after you opened it, so no update was made. " +
     `Choose "${REOPEN_CONFIGURATION_LABEL}" to make the update from the file as it ` +
     "is now.",
+  "may-hold-another-file":
+    "These steps may not show what alcove.yaml holds, so no update was made. " +
+    `Choose "${REOPEN_CONFIGURATION_LABEL}" to read it again.`,
   "exchange-running":
     "An exchange is using this folder's files. Make the update after it ends.",
   busy: "The console is still changing alcove.yaml. Try again in a moment.",
