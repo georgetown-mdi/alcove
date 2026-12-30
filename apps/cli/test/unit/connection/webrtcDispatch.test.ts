@@ -179,6 +179,7 @@ vi.mock("@alcove/core/payloadExchange", async (importActual) => {
   return {
     ...actual,
     buildOutputTable: vi.fn().mockReturnValue({ headers: [], rows: [] }),
+    buildOutputTableRows: vi.fn(actual.buildOutputTableRows),
   };
 });
 
@@ -283,11 +284,19 @@ const {
 const { WEBRTC_BROKER_HOST_REFUSED, WEBRTC_BROKER_PATH_REFUSED } =
   await import("@alcove/connection-settings/signalingServerAddress");
 const { loadKeyFile, saveKeyFile } = await import("../../../src/keyFile");
-const { FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE, finalFrameUnconfirmed } =
-  await import("../../../src/connection/webrtc/webrtcMessageConnection");
+const {
+  FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
+  FinalFrameUnconfirmedError,
+  finalFrameUnconfirmed,
+} = await import("../../../src/connection/webrtc/webrtcMessageConnection");
 const { failureRemedy } = await import("../../../src/failureRemedy");
-const { ConnectionError, UsageError, RoundSetLimitError } =
-  await import("@alcove/errors/errors");
+const {
+  ConnectionError,
+  ProtocolRefusalError,
+  UsageError,
+  RoundSetLimitError,
+  causeChainSome,
+} = await import("@alcove/errors/errors");
 const { formatWaitDuration, markFailureCause, OLDER_KEY_FILE_NO_SHOW_REMEDY } =
   await import("@alcove/failure-causes/failureCause");
 const { NEW_INVITATION_REMEDY } = await import("@alcove/session/auth");
@@ -305,7 +314,9 @@ const { REMOVED_EXCHANGE_ID_TEXT, REMOVED_RELAY_KEY_TEXT } =
   await import("@alcove/relay/relayRegistrarClient");
 const { assertFirstRoundWithinSetMaximum } =
   await import("@alcove/core/exchange/firstRoundCapacity");
-const { prepareForExchange } = await import("@alcove/core/exchange");
+const { buildOutputTableRows } = await import("@alcove/core/payloadExchange");
+const { prepareForExchange, runExchange } =
+  await import("@alcove/core/exchange");
 const { generateSharedSecret } =
   await import("@alcove/connection-settings/connection");
 const { getDefaultLinkageTerms } =
@@ -918,6 +929,61 @@ test("a finished exchange whose last message the partner never confirmed warns t
   expect(mockState.warnLines.filter((line) => line === warning)).toHaveLength(
     1,
   );
+});
+
+describe("a failed run whose close then reports the last message unconfirmed", () => {
+  const deliveryWarnings = () =>
+    mockState.warnLines.filter((line) =>
+      line.includes(FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE),
+    );
+  const failure = async (run: Promise<unknown>): Promise<unknown> =>
+    run.then(
+      () => expect.unreachable("the run did not fail"),
+      (error: unknown) => error,
+    );
+
+  beforeEach(() => {
+    pair.inviter.close = async () => {
+      throw finalFrameUnconfirmed("link-lost");
+    };
+  });
+
+  test("keeps its own error and exit code, with no warning, where the exchange had not completed", async () => {
+    const lost = new ConnectionError("the partner was lost", "transport");
+    vi.mocked(runExchange).mockRejectedValue(lost);
+    try {
+      const [reason] = await Promise.all([
+        failure(runParty("inviter")),
+        failure(runParty("acceptor")),
+      ]);
+      expect(reason).toBe(lost);
+      expect(exitCodeForError(reason)).toBe(69);
+      expect(deliveryWarnings()).toEqual([]);
+    } finally {
+      vi.mocked(runExchange).mockReset();
+    }
+  });
+
+  test("keeps its own error and exit code beside the warning where the exchange had completed", async () => {
+    const notBuilt = new ProtocolRefusalError("duplicate row index");
+    for (let party = 0; party < 2; party += 1)
+      vi.mocked(buildOutputTableRows).mockImplementationOnce(() => {
+        throw notBuilt;
+      });
+    const [reason] = await Promise.all([
+      failure(runParty("inviter")),
+      failure(runParty("acceptor")),
+    ]);
+    expect(
+      causeChainSome(reason, (link) => link === notBuilt),
+      String(reason),
+    ).toBe(true);
+    expect(
+      causeChainSome(reason, (l) => l instanceof FinalFrameUnconfirmedError),
+    ).toBe(false);
+    expect(exitCodeForError(reason)).toBe(76);
+    expect(deliveryWarnings()).toHaveLength(1);
+  });
 });
 
 test("a handshake that completes without the encryption is refused and no exchange runs", async () => {

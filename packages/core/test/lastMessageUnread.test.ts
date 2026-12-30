@@ -49,13 +49,39 @@ const signing: Record<HandshakeRole, Partial<RunExchangeOptions>> = {
 const SCENARIOS: ReadonlyArray<{
   name: string;
   terms?: Partial<LinkageTerms>;
+  /** The party that takes no results. */
+  noResultsFor?: HandshakeRole;
   signed?: boolean;
 }> = [
   { name: "a cascade run" },
   { name: "a single-pass run", terms: { linkageStrategy: "single-pass" } },
   { name: "a count-only run", terms: { algorithm: "psi-c" } },
   { name: "a run with signed receipts", signed: true },
+  {
+    name: "a signed count-only run",
+    terms: { algorithm: "psi-c" },
+    signed: true,
+  },
+  ...(["initiator", "responder"] as const).flatMap((noResultsFor) => [
+    { name: `a run whose ${noResultsFor} takes no results`, noResultsFor },
+    {
+      name: `a count-only run whose ${noResultsFor} takes no results`,
+      terms: { algorithm: "psi-c" as const },
+      noResultsFor,
+    },
+    {
+      name: `a signed run whose ${noResultsFor} takes no results`,
+      noResultsFor,
+      signed: true,
+    },
+  ]),
 ];
+
+/** The terms' output for `role`, where `noResultsFor` takes no results. */
+const outputOf = (role: HandshakeRole, noResultsFor?: HandshakeRole) => ({
+  expectsOutput: role !== noResultsFor,
+  shareWithPartner: noResultsFor === undefined || role === noResultsFor,
+});
 
 /** A connected pair whose closes after the connection ended record, by role,
  * whether the last message may be unread. */
@@ -89,7 +115,7 @@ function recordingPair() {
 
 const rows = [{ first_name: "Alice" }, { first_name: "Carol" }];
 
-for (const { name, terms, signed } of SCENARIOS)
+for (const { name, terms, noResultsFor, signed } of SCENARIOS)
   test.each([
     { first: "initiator", second: "responder" },
     { first: "responder", second: "initiator" },
@@ -98,10 +124,14 @@ for (const { name, terms, signed } of SCENARIOS)
     async ({ first, second }) => {
       const pair = recordingPair();
       const run = (role: HandshakeRole, identity: string) =>
-        runExchange(pair[role], role, prepared(identity, rows, { terms }), {
-          psiLibrary,
-          ...(signed === true ? signing[role] : {}),
-        });
+        runExchange(
+          pair[role],
+          role,
+          prepared(identity, rows, {
+            terms: { output: outputOf(role, noResultsFor), ...terms },
+          }),
+          { psiLibrary, ...(signed === true ? signing[role] : {}) },
+        );
       const [initiator, responder] = await Promise.all([
         run("initiator", "Initiator Co"),
         run("responder", "Responder Co"),

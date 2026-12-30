@@ -94,7 +94,8 @@ interface Harness {
   closed: () => number;
   /** Fire the peer-connection-lost hook the session installed. */
   disconnect: () => void;
-  setAcknowledged: (value: boolean) => void;
+  /** `undefined` stands for queues that cannot be read. */
+  setAcknowledged: (value: boolean | undefined) => void;
   setTransmitted: (value: boolean) => void;
   setConnected: (value: boolean) => void;
 }
@@ -102,7 +103,7 @@ interface Harness {
 function harness(): Harness {
   const channel = new FakeChannel();
   let closeCount = 0;
-  let acknowledged = true;
+  let acknowledged: boolean | undefined = true;
   let transmitted = true;
   let connected = true;
   let onLost: (() => void) | undefined;
@@ -852,6 +853,26 @@ test.each<[string, (h: Harness) => void]>([
     await expect(connection.close()).resolves.toBeUndefined();
   },
 );
+
+test("an acknowledgement that cannot be read confirms nothing for a connection that ended before its close", async () => {
+  const h = harness();
+  const connection = webRtcMessageConnection(h.session);
+  await connection.send({ last: true });
+  h.setAcknowledged(undefined);
+  h.disconnect();
+  await expect(connection.close()).rejects.toThrow(
+    FINAL_FRAME_UNCONFIRMED_LINK_LOST_MESSAGE,
+  );
+});
+
+test("a flushing close ends its wait at once where the acknowledgement cannot be read", async () => {
+  const { channel, session, setAcknowledged } = harness();
+  const connection = webRtcMessageConnection(session);
+  await connection.send({ last: true });
+  setAcknowledged(undefined);
+  await expect(connection.close()).resolves.toBeUndefined();
+  expect(decodeSent(channel).at(-1)).toEqual({ __closeSentinel: true });
+});
 
 test.each<[string, (h: Harness, connection: MessageConnection) => void]>([
   [

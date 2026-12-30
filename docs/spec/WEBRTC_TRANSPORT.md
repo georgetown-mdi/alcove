@@ -1041,7 +1041,9 @@ reported, unless one of these holds:
   has nothing unconfirmed, however the connection ends. The responder sends the
   last message of every exchange and gets no answer to it.
 - **The CLI only: the partner had acknowledged every byte** when the connection
-  ended, the condition step 1 of its close waits for.
+  ended, the condition step 1 of its close waits for. Queues that cannot be
+  read at that point show no acknowledgement. This is the data channel's own
+  acknowledgement, which a WebSocket relay connection does not have.
 
 A channel that closes with no sentinel read confirms nothing here, although the
 web app's wait takes such a close as the receipt: ahead of this side's own
