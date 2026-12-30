@@ -73,29 +73,12 @@ export function termsFieldLabel(
   );
 }
 
-/** Under which layout a column's dates are read, and how certain it is. */
+/** Under which layout a column's dates are read. */
 function chosenDateFormatNote({
   column,
   format,
-  replaced,
-  fitting,
 }: ManagedChosenDateFormat): Displayable {
-  const shown = sanitizeForDisplay(format);
-  const instead =
-    replaced === undefined
-      ? displayText``
-      : displayText` and not as ${sanitizeForDisplay(replaced)}`;
-  const read = displayText`Dates in your column ${sanitizeForDisplay(column)} will be read as ${shown}`;
-  const others = fitting
-    .filter((other) => other !== format)
-    .map((other) => sanitizeForDisplay(other));
-  if (fitting.length === 1)
-    return displayText`${read}, the format they are written in,${instead}.`;
-  const doubt =
-    others.length === 0
-      ? displayText`they do not show which format they are in`
-      : displayText`they fit ${others.reduce((list, other) => displayText`${list} and ${other}`)} as well`;
-  return displayText`${read}${instead}, but ${doubt}. Check that they are ${shown}, and rewrite them that way in your file if not.`;
+  return displayText`Dates in your column ${sanitizeForDisplay(column)} will be read as ${sanitizeForDisplay(format)}. Check that your file writes them that way, and rewrite them if not.`;
 }
 
 /** What accepting does to this party's own side that neither the terms nor the

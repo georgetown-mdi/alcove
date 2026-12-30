@@ -424,7 +424,6 @@ describe("the cleaning a field had, once a column is chosen for it", () => {
 describe("the date layout of a kept entry, once a column is chosen for it", () => {
   /** Dates that fit MM/DD/YYYY and DD/MM/YYYY, and differ between them. */
   const BOTH = ["03/12/1965", "04/11/1970"];
-  const UNSHOWN = "they do not show which format they are in";
   const dob = fieldOfType("date_of_birth");
   const kept = (dateInputFormat: string) =>
     getDefaultStandardization(OWN_METADATA, ownTerms, { dateInputFormat });
@@ -473,7 +472,7 @@ describe("the date layout of a kept entry, once a column is chosen for it", () =
         input: "born",
       });
       expect(notes).toContain(
-        `Dates in your column born will be read as ${format}, the format they are written in, and not as MM/DD/YYYY.`,
+        `Dates in your column born will be read as ${format}. Check`,
       );
 
       const people = (dates: Array<string>, column: string) =>
@@ -518,92 +517,51 @@ describe("the date layout of a kept entry, once a column is chosen for it", () =
   );
 
   test.each([
-    ["fits another as well", "DD/MM/YYYY", BOTH, "they fit MM/DD/YYYY as well"],
-    ["fits another as well", "MM/DD/YYYY", BOTH, "they fit DD/MM/YYYY as well"],
-    ["fits none", "MM/DD/YYYY", ["3 Dec 1965", "4 Nov 1970"], UNSHOWN],
-    ["holds no value", "MM/DD/YYYY", [], UNSHOWN],
-  ])(
-    "stays where the chosen column %s (%s), and the review names it and asks for a check",
-    (_, format, born, doubt) => {
-      const { entry, notes } = choosing(kept(format), born);
-      expect(entry).toEqual({
-        ...kept(format).find(({ output }) => output === dob),
-        input: "born",
-      });
-      expect(notes).toContain(
-        `Dates in your column born will be read as ${format}, but ${doubt}. Check that they are ${format}, and`,
-      );
-    },
-  );
+    ["is the one it is written in", "MM/DD/YYYY", ["12/31/1965"]],
+    ["is no candidate", "DD/MM/YY", ["31/12/65", "05/12/65", "06/11/66"]],
+    ["fits as well as another", "DD/MM/YYYY", BOTH],
+    ["fits nothing better than another does", "MM/DD/YYYY", ["3 Dec 1965"]],
+    ["has no value to read", "MM/DD/YYYY", []],
+  ])("stays where it %s (%s), and the review names it", (_, format, born) => {
+    const { entry, notes } = choosing(kept(format), born);
+    expect(entry).toEqual({
+      ...kept(format).find(({ output }) => output === dob),
+      input: "born",
+    });
+    expect(notes).toBe(
+      `Dates in your column born will be read as ${format}. Check that your file writes them that way, and rewrite them if not.`,
+    );
+  });
 
-  test("is a guess where it does not fit and several others do, and the review names both and asks for a check", () => {
+  test("becomes the first that fits where several do and it does not", () => {
     const { entry, notes } = choosing(kept("YYYY-MM-DD"), BOTH);
     expect(entry?.steps).toEqual(
       kept("MM/DD/YYYY").find(({ output }) => output === dob)?.steps,
     );
-    expect(notes).toContain(
-      "Dates in your column born will be read as MM/DD/YYYY and not as YYYY-MM-DD, but they fit DD/MM/YYYY as well. Check that they are MM/DD/YYYY, and",
-    );
-    expect(notes).not.toMatch(/the format they are written in/);
+    expect(notes).toMatch(/born will be read as MM\/DD\/YYYY\. Check/);
   });
 
-  test("is certain where the layouts that fit read every value as the same date", () => {
-    expect(choosing(kept("DD/MM/YYYY"), ["05/05/1965"]).notes).toBe("");
-    expect(choosing(kept("YYYY-MM-DD"), ["05/05/1965"]).notes).toMatch(
-      /the format they are written in/,
+  test("of new fields is named once for a column, and not where the file lacks it", () => {
+    const fields = ["born on", "birthday"].map((name): LinkageField => ({
+      name,
+      type: "date_of_birth",
+    }));
+    const standardization = kept("MM/DD/YYYY").filter(
+      ({ output }) => output !== dob,
     );
-  });
-
-  test.each([
-    ["one format", ["31/12/1965"], undefined],
-    ["two formats", BOTH, "MM/DD/YYYY, but they fit DD/MM/YYYY as well. Check"],
-    ["no format", ["3 Dec 1965"], `MM/DD/YYYY, but ${UNSHOWN}. Check`],
-  ])(
-    "of a new field is said only where the values do not show one: %s",
-    (_, born, said) => {
-      const field: LinkageField = { name: "born on", type: "date_of_birth" };
-      const standardization = kept("MM/DD/YYYY").filter(
-        ({ output }) => output !== dob,
-      );
-      const kin = dropping(dob) as { partnerTerms: LinkageTerms };
-      const decision = decideManagedTermsChange(
-        recordHolding({ metadata: OWN_METADATA, standardization }),
-        {
-          scope: "apply",
-          partnerTerms: {
-            ...kin.partnerTerms,
-            linkageFields: [...kin.partnerTerms.linkageFields, field],
-            linkageKeys: [{ name: "birth", elements: [{ field: field.name }] }],
-          },
-        },
-        over(
-          columns,
-          [{ field: field.name, column: "born" }],
-          { born },
-          standardization,
-        ),
-      );
-      expect(decision.acceptable).toBe(true);
-      const notes = termsOwnSideNotes(decision.ownSideEffects!).join(" ");
-      if (said === undefined) expect(notes).toBe("");
-      else
-        expect(notes).toContain(
-          `Dates in your column born will be read as ${said}`,
-        );
-    },
-  );
-
-  test("stays unsaid where it is the one the column is written in, one Alcove does not infer included", () => {
-    for (const [format, born] of [
-      ["MM/DD/YYYY", ["12/31/1965"]],
-      ["DD/MM/YY", ["31/12/65", "05/12/65", "06/11/66"]],
-    ] as const) {
-      const { entry, notes } = choosing(kept(format), [...born]);
-      expect(entry?.steps).toEqual(
-        kept(format).find(({ output }) => output === dob)?.steps,
-      );
-      expect(notes).toBe("");
-    }
+    const notes = (file: Array<string>, picks: ManagedTermsColumns["picks"]) =>
+      termsOwnSideNotes(
+        decideManagedTermsChange(
+          recordHolding({ metadata: OWN_METADATA, standardization }),
+          adding(...fields),
+          over(file, picks, { born: ["31/12/1965"] }, standardization),
+        ).ownSideEffects!,
+      ).join(" ");
+    const picks = fields.map(({ name }) => ({ field: name, column: "born" }));
+    expect(notes(columns, picks)).toBe(
+      "Dates in your column born will be read as DD/MM/YYYY. Check that your file writes them that way, and rewrite them if not.",
+    );
+    expect(notes(columns, [])).toBe("");
   });
 
   test("is the one its own steps read, and they are kept", () => {
@@ -941,7 +899,7 @@ describe("the input file's header", () => {
       file("name,born\nAda,12/31/1965\nGrace,01/22/1970\n"),
     );
     expect(header.columns).toEqual(["name", "born"]);
-    expect([...header.dateInputFormats]).toEqual([["born", ["MM/DD/YYYY"]]]);
+    expect([...header.dateInputFormats]).toEqual([["born", "MM/DD/YYYY"]]);
     expect(
       JSON.stringify([header.columns, [...header.dateInputFormats]]),
     ).not.toMatch(/Ada|1965/);
