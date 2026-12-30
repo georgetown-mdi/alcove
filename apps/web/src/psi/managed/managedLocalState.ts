@@ -32,6 +32,7 @@
 import {
   MANAGED_EXCHANGE_LOCAL_STORE_NAME,
   runTransaction,
+  writeWhileStored,
 } from "./managedExchangeStore";
 import {
   ManagedTermsProposalNotStoredError,
@@ -127,25 +128,23 @@ export async function listReadableManagedLocalState(): Promise<ManagedReadableLo
  * exists), and write the result back inside ONE readwrite transaction, so no other
  * write lands between the read and the write-back. A `null` result deletes the
  * entry (a fully-cleared state leaves nothing behind). `transform` is synchronous
- * (Zod validation is), so the transaction does not auto-commit before the write. */
+ * (Zod validation is), so the transaction does not auto-commit before the write.
+ * Nothing is read or written for an exchange that is no longer stored. */
 async function readModifyWriteLocalState(
   id: string,
   transform: (
     current: ManagedLocalState | undefined,
   ) => ManagedLocalState | null,
 ): Promise<void> {
-  await runTransaction(
+  await writeWhileStored(
+    id,
     MANAGED_EXCHANGE_LOCAL_STORE_NAME,
-    "readwrite",
-    ({ store, readEach }) => {
-      const local = store(MANAGED_EXCHANGE_LOCAL_STORE_NAME);
-      readEach([local.get(id)], ([raw]) => {
+    ({ store, readEach }) =>
+      readEach([store.get(id)], ([raw]) => {
         const next = transform(parseManagedLocalStateOfKey(raw, id));
-        if (next === null) local.delete(id);
-        else local.put(storableManagedLocalState(next), id);
-      });
-      return () => undefined;
-    },
+        if (next === null) store.delete(id);
+        else store.put(storableManagedLocalState(next), id);
+      }),
   );
 }
 

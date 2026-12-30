@@ -17,12 +17,14 @@
  * Retention is applied inside every transaction here, the read included, so an
  * entry past it is neither offered to a caller nor left at rest waiting for a
  * timer. A deleted managed exchange takes its parked results with it, in the same
- * one-step delete transaction (see {@link ./managed/managedExchangeStore.ts}).
+ * one-step delete transaction (see {@link ./managed/managedExchangeStore.ts}), and
+ * a run's write that finds the exchange deleted stores nothing and resolves.
  */
 
 import {
   MANAGED_EXCHANGE_RESULTS_STORE_NAME,
   runTransaction,
+  writeWhileStored,
 } from "./managed/managedExchangeStore";
 import {
   appendParkedResults,
@@ -169,6 +171,7 @@ export async function readParkedResults(
 
 /** Add one entry for this run, replacing anything already stored for the same run
  * instant and dropping everything past the retention, inside one transaction.
+ * Nothing is stored for an exchange that is no longer stored itself.
  *
  * @throws if the store does not take the write -- which is what the caller
  *   records as the refused state ({@link recordParkedResultsRefusal}) -- or if
@@ -179,10 +182,15 @@ async function appendEntry(
   entry: ParkedResultsEntry,
   now: number,
 ): Promise<void> {
-  await withStoredResults(id, (raw, store) => {
-    const { retained } = retainedInStore(raw, now);
-    writeStoredValue(store, id, appendParkedResults(retained, entry));
-  });
+  await writeWhileStored(
+    id,
+    MANAGED_EXCHANGE_RESULTS_STORE_NAME,
+    ({ store, readEach }) =>
+      readEach([store.get(id)], ([raw]) => {
+        const { retained } = retainedInStore(raw, now);
+        writeStoredValue(store, id, appendParkedResults(retained, entry));
+      }),
+  );
 }
 
 /**

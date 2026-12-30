@@ -64,6 +64,7 @@ import { getLogger } from "@alcove/untrusted-text/logger";
 import { handshakeRoleForRendezvousRole } from "@alcove/webrtc/rendezvous";
 
 import {
+  ManagedExchangeNotStoredError,
   ManagedExchangeSecretChangedError,
   clearManagedExchangeRotationInFlight,
   dropManagedExchangePreviousSecret,
@@ -241,9 +242,10 @@ export interface ManagedExchangeRunResult<TExchange> {
   /** The `succeeded` `lastRun` this run stamped. */
   lastRun: ManagedExchangeLastRun;
   /** Whether the store took the success stamp. `false` only when the stamp
-   * write threw: the exchange completed and its results stand, but the stored
+   * write failed: the exchange completed and its results stand, but the stored
    * record still holds whatever run it held before this one. A stamp the store
-   * skipped as stale counts as taken. */
+   * skipped as stale counts as taken, and so does one for an exchange removed
+   * during the run, which leaves no record to hold it. */
   lastRunSaved: boolean;
   /** A short plain-words reason the stamp write threw (full storage, aborted
    * write, or an unknown cause); set exactly when `lastRunSaved` is `false`. */
@@ -460,6 +462,9 @@ export async function runManagedExchange<TInput, THandshake, TExchange>(
     try {
       await recordLastRun(record.id, lastRun, runStartedAtMs);
     } catch (error) {
+      // Removed during the run: no record is left to hold a stamp.
+      if (error instanceof ManagedExchangeNotStoredError)
+        return { exchange, lastRun, lastRunSaved: true, rotatedSecret };
       log.warn(
         `managed exchange ${record.id}: the success stamp was not saved (${describeStoreError(error)})`,
       );

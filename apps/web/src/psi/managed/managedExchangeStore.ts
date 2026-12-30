@@ -772,6 +772,74 @@ function siblingCustodyByKey(
   return custodyByKey;
 }
 
+/** Raised when a write to a stored record finds none under the id: the exchange
+ * was removed. Nothing is stored. */
+export class ManagedExchangeNotStoredError extends Error {
+  constructor(id: string) {
+    super(`no managed exchange with id ${id}`);
+    this.name = "ManagedExchangeNotStoredError";
+  }
+}
+
+/** What became of a write made beside an exchange's record: `"written"`, or
+ * `"removed"` where no record is stored under the id and so nothing was. */
+export type StoredExchangeWrite = "written" | "removed";
+
+/** What {@link writeWhileStored} hands its body: the sibling store, and the
+ * transaction's `readEach`. */
+export interface SiblingStoreTransaction {
+  store: IDBObjectStore;
+  readEach: ManagedStoreTransaction["readEach"];
+}
+
+/**
+ * Run `write` over the sibling store `storeName` where a record is stored under
+ * `id`, in the one readwrite transaction that looks for it. A removal deletes
+ * the record and its sibling entries in one transaction too, so whichever of
+ * the two commits first, nothing stays under a removed exchange's id.
+ *
+ * The record's key is looked for and its value is not parsed: an exchange this
+ * build cannot read is still one it holds.
+ *
+ * @throws if the database does not open, if `write` throws -- the transaction
+ *   aborts and nothing is written -- or if the transaction does not complete.
+ */
+export function writeWhileStored(
+  id: string,
+  storeName: string,
+  write: (sibling: SiblingStoreTransaction) => void,
+): Promise<StoredExchangeWrite> {
+  return runTransaction(
+    [MANAGED_EXCHANGE_STORE_NAME, storeName],
+    "readwrite",
+    ({ store, readEach }) => {
+      let outcome: StoredExchangeWrite = "removed";
+      readEach([store(MANAGED_EXCHANGE_STORE_NAME).getKey(id)], ([key]) => {
+        if (key === undefined) return;
+        outcome = "written";
+        write({ store: store(storeName), readEach });
+      });
+      return () => outcome;
+    },
+  );
+}
+
+/**
+ * Whether a record is stored under `id`, readable by this build or not.
+ *
+ * @throws if the database does not open, or the transaction does not complete.
+ */
+export function isManagedExchangeStored(id: string): Promise<boolean> {
+  return runTransaction(
+    MANAGED_EXCHANGE_STORE_NAME,
+    "readonly",
+    ({ store }) => {
+      const read = store(MANAGED_EXCHANGE_STORE_NAME).getKey(id);
+      return () => read.result !== undefined;
+    },
+  );
+}
+
 /** How {@link modifyStoredRecord} reads and writes. */
 interface StoredRecordModification {
   /** Narrow the record read before `apply` sees it, refusing a
@@ -900,8 +968,7 @@ function modifyStoredRecord<TRecord extends ManagedExchangeRecord>(
     const records = store(MANAGED_EXCHANGE_STORE_NAME);
     let written: TRecord;
     readEach([records.get(id)], ([stored]) => {
-      if (stored === undefined)
-        throw new Error(`no managed exchange with id ${id}`);
+      if (stored === undefined) throw new ManagedExchangeNotStoredError(id);
       const existing = parseManagedExchangeRecord(stored);
       // The overloads hand an `apply` taking any record only without `runnable`.
       const next =

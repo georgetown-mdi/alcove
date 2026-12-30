@@ -303,7 +303,7 @@ vi.mock(
   }),
 );
 vi.mock("../../../src/psi/disclosureAccountingStore.js", () => ({
-  appendDisclosureRecordToStore: vi.fn(() => Promise.resolve()),
+  appendDisclosureRecordToStore: vi.fn(() => Promise.resolve("written")),
 }));
 vi.mock("../../../src/psi/unfiledDisclosureStore.js", () => ({
   dropMayHaveSentRun: vi.fn(() => Promise.resolve()),
@@ -2638,8 +2638,8 @@ describe("filing the run's disclosure", () => {
     await exchangeYieldsRecord();
     let fileEntry: (() => void) | undefined;
     mockedAppendDisclosure.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        fileEntry = resolve;
+      new Promise((resolve) => {
+        fileEntry = () => resolve("written");
       }),
     );
     let settled = false;
@@ -2811,6 +2811,36 @@ describe("filing the run's disclosure", () => {
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
   });
+
+  test("a run whose exchange was removed files nothing, and says nothing of a failed store", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    await exchangeYieldsRecord();
+    mockedAppendDisclosure.mockResolvedValueOnce("removed");
+    const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+    const onWarning = vi.fn();
+    const onDisclosureRecord = vi.fn();
+
+    const result = await runManagedExchangeInBrowser({
+      record: RECORD,
+      source: SOURCE,
+      signal: new AbortController().signal,
+      urls: URLS,
+      onWarning,
+      onDisclosureRecord,
+    });
+
+    expect(result.exchange).toEqual({ ...OUTPUTS, keyExchangeSuite: 3 });
+    expect(onDisclosureRecord).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      false,
+    );
+    expect(onWarning).not.toHaveBeenCalled();
+    expect(mockedNoteUnfiled).not.toHaveBeenCalled();
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
 });
 
 describe("filing a stopped run's disclosure", () => {
@@ -2936,8 +2966,8 @@ describe("filing a stopped run's disclosure", () => {
     mockedRecordFromFailure.mockReturnValueOnce(audit);
     let fileEntry: (() => void) | undefined;
     mockedAppendDisclosure.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        fileEntry = resolve;
+      new Promise((resolve) => {
+        fileEntry = () => resolve("written");
       }),
     );
     let settled = false;
@@ -3028,8 +3058,8 @@ describe("filing a stopped run's disclosure", () => {
     mockedRecordFromFailure.mockReturnValueOnce(await terminatedAudit());
     let fileEntry: (() => void) | undefined;
     mockedAppendDisclosure.mockReturnValueOnce(
-      new Promise<void>((resolve) => {
-        fileEntry = resolve;
+      new Promise((resolve) => {
+        fileEntry = () => resolve("written");
       }),
     );
     let settled = false;
@@ -3098,6 +3128,26 @@ describe("filing a stopped run's disclosure", () => {
     expect(mockedNoteUnfiled.mock.calls).toEqual([
       [RECORD.id, audit.record, expect.any(String), undefined],
     ]);
+    logged.mockRestore();
+  });
+
+  test("a stopped run whose exchange was removed files nothing, and says nothing of a failed store", async () => {
+    const { mc } = makeParkedCloseMc();
+    mockedOpen.mockResolvedValue(mc);
+    acquireResources();
+    mockedRunExchange.mockRejectedValueOnce(new Error("data channel closed"));
+    mockedRecordFromFailure.mockReturnValueOnce(await terminatedAudit());
+    mockedAppendDisclosure.mockResolvedValueOnce("removed");
+    const logged = vi.spyOn(log, "error").mockImplementation(() => {});
+    const onWarning = vi.fn();
+
+    await expect(
+      runDriver(new AbortController().signal, onWarning),
+    ).rejects.toThrow("data channel closed");
+
+    expect(onWarning).not.toHaveBeenCalled();
+    expect(mockedNoteUnfiled).not.toHaveBeenCalled();
+    expect(logged).not.toHaveBeenCalled();
     logged.mockRestore();
   });
 

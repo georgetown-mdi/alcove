@@ -36,6 +36,7 @@ import {
   ManagedExchangeNotRunnableError,
 } from "@psi/managed/managedExchangeRun";
 import {
+  ManagedExchangeNotStoredError,
   ManagedExchangeSecretChangedError,
   markManagedExchangeRotationInFlight,
   persistManagedExchangeRotation,
@@ -1424,6 +1425,24 @@ describe("runManagedRerun: a store write that fails", () => {
     // Only the success stamp was attempted: the run is not restated as failed.
     expect(recordManagedExchangeLastRun).toHaveBeenCalledTimes(1);
     expect(persistManagedExchangeRotation).toHaveBeenCalledTimes(1);
+  });
+
+  test("the success stamp of an exchange removed during the run is no failed save", async () => {
+    stubGrantingWebLocks();
+    vi.mocked(recordManagedExchangeLastRun).mockRejectedValueOnce(
+      new ManagedExchangeNotStoredError(record().id),
+    );
+    const warn = vi
+      .spyOn(getLogger("managedExchangeRun"), "warn")
+      .mockImplementation(() => undefined);
+
+    const result = await runManagedRerun(record(), completingSeams());
+
+    expect(result.exchange).toBe("exchanged");
+    expect(result.lastRunSaved).toBe(true);
+    expect(result.lastRunNotSavedReason).toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   test("a success stamp the store takes says so", async () => {
