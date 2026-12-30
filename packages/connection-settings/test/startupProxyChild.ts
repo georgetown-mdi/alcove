@@ -8,7 +8,9 @@ import http from "node:http";
 import https from "node:https";
 
 import { useEnvironmentProxy } from "../src/environmentProxy.ts";
+import { stubNameLookup } from "./stubNameLookup.ts";
 
+stubNameLookup();
 useEnvironmentProxy();
 
 const fetched = (url: string): Promise<unknown> =>
