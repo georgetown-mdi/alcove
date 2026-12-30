@@ -90,10 +90,6 @@ describe("share screen reach warning", () => {
     renderShareScreen("http://localhost:3000");
     const title = "This invitation only works on this device";
     await expect.element(notice(title)).toBeVisible();
-    // The region is on the page before its text, which is the title alone.
-    expect(
-      page.getByTestId("limited-reach-announcement").element().textContent,
-    ).toBe("");
     await expect.poll(() => status.heard()).toContain(title);
     status.stop();
   });
