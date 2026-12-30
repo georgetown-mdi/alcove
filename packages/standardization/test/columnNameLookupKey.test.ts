@@ -159,7 +159,7 @@ describe("columnNameLookupKey", () => {
   });
 });
 
-test("a column named for an identifier behind a # adds nothing to the linkage terms", () => {
+describe("a column named for an identifier behind a #", () => {
   const termsOf = (columns: string[]) => {
     const { linkageFields, linkageKeys } = getDefaultLinkageTerms(
       "",
@@ -168,9 +168,25 @@ test("a column named for an identifier behind a # adds nothing to the linkage te
     return { linkageFields, linkageKeys };
   };
   const header = ["first_name", "last_name", "dob", "notes"];
-  expect(termsOf(["#ssn", "#phone", "#email", "#RECORDNO", ...header])).toEqual(
-    termsOf(header),
-  );
+
+  test("adds what the ssn column adds to the linkage terms where it is an ssn", () => {
+    expect(termsOf(["#ssn", ...header])).toEqual(termsOf(["ssn", ...header]));
+    expect(termsOf(["#ssn", ...header])).not.toEqual(termsOf(header));
+  });
+
+  test("adds nothing to the linkage terms where it is any other", () => {
+    expect(
+      termsOf([
+        "#phone",
+        "#email",
+        "#RECORDNO",
+        "#address",
+        "#street_address",
+        "#zip",
+        ...header,
+      ]),
+    ).toEqual(termsOf(header));
+  });
 });
 
 describe("the recognized names", () => {

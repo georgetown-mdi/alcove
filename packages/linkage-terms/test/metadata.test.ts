@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN,
   identifierTypedColumnNames,
   inferredRecordIdentifierStatement,
   inferMetadata,
@@ -530,20 +531,84 @@ describe("an identifier's name behind a #", () => {
   );
   const directEntry = (name: string) =>
     inferMetadataForEveryColumn([name], [], { mode: "direct" })[0];
+  const behindNumberSign = (name: string) => [
+    `#${name}`,
+    `# ${name}`,
+    ` ##${name.toUpperCase()}`,
+    `(#${name})`,
+  ];
 
   test("is sent for no spelling of a person-identifying type", () => {
     const sent = personNames
-      .flatMap((name) => [`#${name}`, `# ${name}`, `(#${name})`])
+      .flatMap(behindNumberSign)
       .filter((name) => directEntry(name).isPayload);
     expect(sent).toEqual([]);
   });
 
+  describe.each(["declaredOnly", "direct"] as const)("%s mode", (mode) => {
+    test("reads every ssn name as it reads that name without the #", () => {
+      const ssnNames = tableNames.filter(
+        (name) => ALIAS_TYPE_META_MAP[name].type === "ssn",
+      );
+      for (const name of ssnNames.flatMap(behindNumberSign))
+        expect(inferMetadata([name], [], { mode }), name).toEqual([
+          { name, type: "ssn", role: "linkage", isPayload: false },
+        ]);
+    });
+
+    test("does not read #ssn_status or #ssn4 as an ssn", () => {
+      expect(
+        inferMetadataForEveryColumn(["#ssn_status", "#ssn4"], [], {
+          mode,
+        }).map(({ type }) => type),
+      ).toEqual(["other", "other"]);
+    });
+  });
+
+  test("holds back an address, street address, or ZIP code name, and matches on none", () => {
+    const names = [...ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN].flatMap(
+      behindNumberSign,
+    );
+    for (const name of names)
+      expect(directEntry(name), name).toEqual({
+        name,
+        type: "other",
+        role: "ignored",
+        isPayload: false,
+      });
+  });
+
+  test("sends a table name behind a # only where it is an address name not held back", () => {
+    const sentTypes = tableNames
+      .filter((name) => !ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN.has(name))
+      .filter((name) => directEntry(`#${name}`).isPayload)
+      .map((name) => ALIAS_TYPE_META_MAP[name].type);
+    expect([...new Set(sentTypes)].sort()).toEqual([
+      "city",
+      "county",
+      "state",
+      "street_name",
+      "street_number",
+      "unit",
+      "zip_code",
+    ]);
+  });
+
   test.each([
-    "#ssn",
-    "# ssn",
-    " #SSN",
-    "##ssn",
-    "(#ssn)",
+    "#address",
+    "# Address",
+    "#addr",
+    "#street_address",
+    "#Street Address",
+    "#StreetAddress",
+    "#zip",
+    "#ZIP",
+    "#Zip Code",
+    "#zipcode",
+    "#zip5",
+    "#Postal Code",
+    "#Zip/Postal Code",
+    "#ssn4",
     "#First Name",
     "#dob",
     "#phone",
@@ -592,8 +657,15 @@ describe("an identifier's name behind a #", () => {
     "#visits",
     "#yes_no",
     "#unit",
+    "# Unit",
     "#City",
-    "#zip",
+    "#state",
+    "#county",
+    "#street_name",
+    "#addresses",
+    "#zips",
+    "#zip_area",
+    "#address_changes",
     "#ssn_status",
     "visits #ssn",
   ])("%j, which names no identifier, is still sent", (name) => {
@@ -605,9 +677,12 @@ describe("an identifier's name behind a #", () => {
     });
   });
 
-  test("leaves declared-only inference as it is", () => {
+  test("other than an ssn's infers nothing when declared-only", () => {
     expect(
-      inferMetadata(["#ssn", "#RECORDNO", "#identifier", "#phone"], []),
+      inferMetadata(
+        ["#RECORDNO", "#identifier", "#phone", "#address", "#zip"],
+        [],
+      ),
     ).toEqual([]);
   });
 });

@@ -2286,7 +2286,8 @@ sent:
   `former_last_name`, `birth_last_name`, `alias`, `preferred_name`,
   `nickname`, `parent_last_name`, `mother_first_name`, `guardian_phone`,
   `provider_last_name`, `subscriber_dob`.
-- A whole name or address: `name`, `full_name`, `address`, `street`.
+- A whole name or address: `name`, `full_name`, `address`, `street_address`,
+  `street`.
 - Part of a value: `birth_day`, `birth_month`, `birth_year`, `last4`, `zip4`.
 - A word or abbreviation with other common meanings: `number`, `date`,
   `given`, `family`, `fn`, `ln`, `soc`, `ss`, `st`, `ph`, `mail`,
@@ -2296,12 +2297,18 @@ sent:
 
 ### Names outside the tables
 
-Three rules sit outside the tables, and the last two depend on the inference mode.
+Four rules sit outside the tables, and the last two depend on the inference mode.
 Direct mode is a run on an input file with no invitation and no
 configuration: the CLI's zero-setup run and the console's quick exchange.
 Every other inference is declared-only: a configuration with no `metadata`
 block, and an invitation composed from an input file.
 
+- A name whose lookup key is absent from the tables is read again with a `#`
+  before its first letter or digit left out, and with it anything else before
+  that letter or digit.
+  Where the rest is a table name of type `ssn`, such as `#ssn` or `# SSN No`,
+  the column infers what the table's `ssn` row infers, in both modes: it is
+  matched on as `ssn` is, and not sent.
 - A name whose lookup key is absent from the tables but ends in `_id`, such as
   `case_id` or `Member ID`, infers `type: identifier`.
   So does a name whose lookup key is on the id-name list below, such as
@@ -2321,18 +2328,19 @@ block, and an invitation composed from an input file.
   `Consent Yes No`.
   The tables are looked up first, so a name they list, such as `Medicaid ID` or
   `StreetNo`, keeps its table type and is neither an `_id` name nor a record number.
-- In direct mode, a name that neither the tables nor the rule above recognizes is
-  read again with a `#` before its first letter or digit left out, and with it
-  anything else before that letter or digit.
+- In direct mode, a name that neither the tables nor the rules above recognize is
+  read again with the `#` left out in the same way.
   - Where the rest is an `identifier` name, such as `#RECORDNO` or
     `#identifier`, the column infers what `RECORDNO` or `identifier` does.
-  - Where the rest is a table name of type `ssn`, `ssn4`, `common_id`,
+  - Where the rest is a table name of type `ssn4`, `common_id`,
     `first_name`, `last_name`, `date_of_birth`, `phone_number`, or
-    `email_address`, such as `#ssn`, the column infers `type: other`,
+    `email_address`, such as `#phone`, the column infers `type: other`,
     `role: ignored`, `is_payload: false`: it is neither sent nor matched on, so
     it adds nothing to the linkage terms.
-  - An address type is not read this way, since `# Unit` or `#City` is as often
-    a count.
+  - Where the rest is a name on the held-back address list below, such as
+    `#address`, `#street_address`, or `#zip`, the column infers the same.
+  - Any other address name is not read this way, since `# Unit` or
+    `#City` is as often a count.
 
   Declared-only inference infers nothing from these names, and sends none of
   them.
@@ -2360,6 +2368,18 @@ The run-together record-number list holds the lookup keys `recordno`,
 `refno`, `referenceno`, `chartno`, `mrno`, `idno`, `encounterno`,
 `admissionno`, `enrollmentno`, `registrationno`, `orderno`, `invoiceno`,
 `ticketno`, and `serialno`.
+
+The held-back address list holds the lookup keys `address`, `addr`,
+`street_address`, `streetaddress`, `zip`, `zip/postal_code`, `zip_code`,
+`zipcode`, `zip_cd`, `zipcd`, `zip_5`, `zip5`, `zip_9`, `zip9`,
+`zip_code_5`, `zip_code5`, `zipcode_5`, `zipcode5`, `zip_code_9`,
+`zip_code9`, `zipcode_9`, `zipcode9`, `postal_code`, `postalcode`,
+`postal_cd`, `postalcd`, `post_code`, `postcode`, `zip_postal_code`,
+`zip_postalcode`, `zippostal_code`, and `zippostalcode`.
+
+It applies only behind a `#`: without one, a ZIP code name is in the tables,
+and `address` and `street_address` are among the [names left out](#names-left-out)
+of them and are sent in direct mode.
 
 The record-number rule has two limits:
 
@@ -2400,9 +2420,10 @@ declared-only inference leaves: the inferred
 metadata has no entry for it, so the run does not index by it or send it, and
 matches on it only when a standardization transform names it as its `input`. What a party sends is exactly what its metadata declares.
 Declared-only, every inferred entry has `is_payload: false`, so the run sends no column until a `metadata` block declares one sent.
-In direct mode a column is sent when neither the tables, the `identifier` rule, nor the `#` rule above types it, and every other column infers `is_payload: false`.
-A column is a linkage key only when its lookup key is a name in the tables,
-so in direct mode a linkage column under any other name the `#` rule does not
+In direct mode a column is sent when neither the tables, the `identifier` rule, nor either `#` rule above types it, and every other column infers `is_payload: false`.
+A column is a linkage key only when its lookup key is a name in the tables or
+it is an `ssn` name behind a `#`,
+so in direct mode a linkage column under any other name the `#` rules do not
 hold back, such as `Given` or `Mailing Zip`, infers `role: payload` and is sent. The
 run names its undeclared columns before it connects; the operator-facing
 detail is in [Input metadata](../EXCHANGE_REFERENCE.md#input-metadata).
