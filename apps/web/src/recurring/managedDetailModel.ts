@@ -659,7 +659,7 @@ const FAILURE_KIND_LABELS: Record<
     "this browser could not sign with the exchange's SFTP sign-in key; " +
     "replace it under SFTP sign-in",
   "sftp-sign-in-missing":
-    "the run had no key or password for the SFTP server and user name; give " +
+    "the run had no key or password it could use for the SFTP server; give " +
     "one under SFTP sign-in",
   "other-run-files": "files from another run were in the exchange folder",
   "no-direct-connection": "your networks did not allow a direct connection",

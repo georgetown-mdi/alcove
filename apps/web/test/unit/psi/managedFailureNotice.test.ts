@@ -217,8 +217,8 @@ const TIERS: Record<
   "sftp-sign-in-missing": [
     ["Could not sign in to the SFTP server", "none"],
     ["failed", "missed"],
-    "The run had no private key or password for the exchange's SFTP server " +
-      "and user name, so it did not connect. Open this app and save your " +
+    "The run had no private key or password it could use for the exchange's " +
+      "SFTP server, so it did not connect. Open this app and save your " +
       "private key or password under SFTP sign-in on the exchange's page.",
   ],
   "other-run-files": [

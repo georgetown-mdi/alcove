@@ -265,54 +265,25 @@ export function managedSftpRunTarget(
 
 const DEFAULT_SFTP_PORT = 22;
 
-/** Whether both records run over SFTP here and sign in to the same server under
- * the same user name. */
-export function sameSftpAccount(
+/** Whether both records run over SFTP here and sign in to the same host and port
+ * under the same user name through the same relay, which decides the server a
+ * run reaches. */
+export function sameSftpAccountAndRelay(
   one: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
   other: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
 ): boolean {
-  const server = managedSftpRunTarget(one)?.connection.server;
-  const otherServer = managedSftpRunTarget(other)?.connection.server;
+  const target = managedSftpRunTarget(one);
+  const otherTarget = managedSftpRunTarget(other);
+  if (target === undefined || otherTarget === undefined) return false;
+  const { server } = target.connection;
+  const { server: otherServer } = otherTarget.connection;
   return (
-    server !== undefined &&
-    otherServer !== undefined &&
     server.host === otherServer.host &&
     (server.port ?? DEFAULT_SFTP_PORT) ===
       (otherServer.port ?? DEFAULT_SFTP_PORT) &&
-    server.username === otherServer.username
+    server.username === otherServer.username &&
+    new URL(target.relayUrl).href === new URL(otherTarget.relayUrl).href
   );
-}
-
-/** Whether a sign-in given for `before` may go where `after`'s runs go: the same
- * account ({@link sameSftpAccount}), and not both another relay and another
- * pinned host key. The relay decides which server a run reaches and the pin
- * whether it is accepted, so the two together can name another server under the
- * same host. A pin added where `before` held none is another one. With none in
- * `after`, a run asks the person about the server's key, or does not dial. */
-export function sameSftpServer(
-  before: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
-  after: Pick<ManagedExchangeRecord, "exchangeFile" | "sftpRelayUrl">,
-): boolean {
-  const target = managedSftpRunTarget(before);
-  const nextTarget = managedSftpRunTarget(after);
-  if (
-    target === undefined ||
-    nextTarget === undefined ||
-    !sameSftpAccount(before, after)
-  )
-    return false;
-  if (new URL(target.relayUrl).href === new URL(nextTarget.relayUrl).href)
-    return true;
-  const pins = pinnedHostKeys(target);
-  const nextPins = pinnedHostKeys(nextTarget);
-  return (
-    nextPins.size === 0 ||
-    (pins.size === nextPins.size && [...pins].every((pin) => nextPins.has(pin)))
-  );
-}
-
-function pinnedHostKeys({ connection }: ManagedSftpRunTarget): Set<string> {
-  return new Set([connection.server.hostKeyFingerprint ?? []].flat());
 }
 
 /** Whether `exchangeFile` runs over SFTP and names a credential, a reference

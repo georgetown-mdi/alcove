@@ -77,7 +77,7 @@ import {
   partitionReadableManagedExchanges,
   runnableManagedExchangeOrRefuse,
   safeParseManagedExchangeRecord,
-  sameSftpServer,
+  sameSftpAccountAndRelay,
   storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
 import {
@@ -2164,8 +2164,8 @@ export type ManagedReplaceOutcome =
  * imported is a backup of the secret it installs. A pending terms proposal is
  * kept; every other marker is dropped with the replaced secret, and an entry
  * this build cannot parse is dropped whole. What an SFTP exchange signs in with
- * is deleted in the same transaction, unless the imported record signs in to
- * the same server under the same user name ({@link sameSftpServer}).
+ * is deleted in the same transaction, unless the imported record names the same
+ * host, port, user name and relay ({@link sameSftpAccountAndRelay}).
  *
  * The step takes the record's run+rotate lock ({@link ./managedExchangeLock.ts})
  * with `ifAvailable` before its transaction opens, as the re-invite does, so a
@@ -2260,7 +2260,7 @@ async function replaceStoredCopy(
           }),
           id,
         );
-        if (!sameSftpServer(stored, replaced))
+        if (!sameSftpAccountAndRelay(stored, replaced))
           store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).delete(id);
         keepTurnProviderTokenBeside(
           store(MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME),

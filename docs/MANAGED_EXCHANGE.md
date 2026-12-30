@@ -195,10 +195,10 @@ sign-in** on the exchange's page.
   read it, so a private key file is safer.
 - **Changing it.** **Replace** takes another key file or password, and
   **Forget** removes the one saved. Removing the exchange removes it too, and so
-  does an import that changes the server, its port or the username, or both the
-  SFTP relay and the server's key. If another tab makes such a change after you
-  type a password or open a key file, the run stops before it signs in and asks
-  you to check them and give it again.
+  does an import that changes the server, its port, the username or the SFTP
+  relay. If you import one in another tab after you type a password or open a
+  key file, the run stops before it signs in and says that an import replaced
+  the exchange. Give the sign-in again if the import was yours.
 - **It stays in this browser.** Saving an exchange after a run does not save
   what that run signed in with, and a backup and an export never hold it. An
   imported exchange asks for it. An imported `alcove.yaml` that names its own
@@ -718,8 +718,8 @@ A failed run's title is one of these:
   under **SFTP sign-in**.
 - **Could not sign in to the SFTP server.** The server refused the sign-in, the
   connection ended before the sign-in finished, a scheduled run found no key
-  or password saved, or the server or username was changed in another tab after
-  you gave one. Give or replace it under **SFTP sign-in** on the exchange's
+  or password saved, or an import in another tab changed where the exchange
+  signs in. Give or replace it under **SFTP sign-in** on the exchange's
   page, or ask the server's administrator.
 - **You need to settle something with your partner.** Their run refused your
   linkage terms (see [What the setup consent covers across

@@ -4,7 +4,7 @@
  * earlier build made in this browser. It is kept beside the record in
  * {@link MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME} under the record's `id`, never
  * in the record, so no backup or export holds it. It is removed with the
- * exchange, and by an import that changes the account the exchange signs in to
+ * exchange, and by an import that changes the host, port, user name or relay
  * (`replaceManagedExchangeFromImport`). A private key is a `CryptoKey` that is
  * not extractable; a password is plain text. Spec:
  * docs/spec/CREDENTIAL_STORAGE.md, A saved exchange's SFTP sign-in.
@@ -21,8 +21,7 @@ import {
 import {
   managedSftpRunTarget,
   safeParseManagedExchangeRecord,
-  sameSftpAccount,
-  sameSftpServer,
+  sameSftpAccountAndRelay,
   storedRecordAheadOfThisBuild,
 } from "./managedExchangeRecord";
 
@@ -79,7 +78,7 @@ function recordRefusal(
     };
   if (managedSftpRunTarget(parsed.data) === undefined)
     return { kind: "not-sftp" };
-  return sameSftpAccount(parsed.data, record)
+  return sameSftpAccountAndRelay(parsed.data, record)
     ? undefined
     : { kind: "account-changed" };
 }
@@ -144,8 +143,8 @@ export async function readManagedSftpCredential(
 /**
  * Remember `given` for `record`'s exchange, in place of what was remembered
  * before. Only the key's parts are stored, never its file or passphrase.
- * Returns false, storing nothing, where the stored record is gone or its runs
- * go elsewhere than `record`'s ({@link sameSftpServer}).
+ * Returns false, storing nothing, where the stored record is gone or names
+ * another host, port, user name or relay than `record`.
  */
 export async function rememberManagedSftpCredential(
   record: ManagedExchangeRecord,
@@ -171,7 +170,8 @@ export async function rememberManagedSftpCredential(
         [store(MANAGED_EXCHANGE_STORE_NAME).get(record.id)] as const,
         ([raw]) => {
           const stored = safeParseManagedExchangeRecord(raw);
-          if (!stored.success || !sameSftpServer(record, stored.data)) return;
+          if (!stored.success || !sameSftpAccountAndRelay(stored.data, record))
+            return;
           store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).put(value, record.id);
           remembered = true;
         },

@@ -57,15 +57,15 @@ export class ManagedSftpSignInMissingError extends UsageError {
   }
 }
 
-/** A run of a saved exchange was given a sign-in for another server or user
- * name than its stored record names, or the record a scheduled run started
- * from names another, refused before the relay is dialed. Nothing the run has
- * is for the server its record names, so it is recorded as a run with nothing
- * to sign in with. What this browser remembers for the new one is not read. */
+/** A run of a saved exchange was given a sign-in for another host, port, user
+ * name or relay than its stored record names, or started from a record that
+ * names another, refused before the relay is dialed. Only an import changes
+ * these on a stored record. It is recorded as a run with nothing to sign in
+ * with; what this browser remembers since the import is not used. */
 export class ManagedSftpAccountChangedError extends UsageError {
   constructor() {
     super(
-      "This exchange's SFTP server or user name was changed in another tab, so the run did not sign in. Check them on the exchange's page, then give the sign-in again.",
+      "This exchange was replaced by an import, so the run did not sign in. If the import was yours, give the sign-in again.",
     );
     markStatesItsOwnNextStep(this);
   }

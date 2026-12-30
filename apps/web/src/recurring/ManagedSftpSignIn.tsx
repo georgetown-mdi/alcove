@@ -82,9 +82,8 @@ const FORGOTTEN_TEXT = "The saved sign-in is removed from this browser.";
 const FORGET_FAILED_TEXT =
   "This browser could not remove the saved sign-in. Try again.";
 const ACCOUNT_CHANGED_TEXT =
-  "This exchange's SFTP server or user name was changed in another tab, so the " +
-  "sign-in was not saved. Check them on the exchange's page, then give the " +
-  "sign-in again.";
+  "This exchange was replaced by an import, so the sign-in was not saved. If " +
+  "the import was yours, give the sign-in again.";
 
 /** The title over a change to what is remembered that did not take. */
 export const SIGN_IN_NOT_CHANGED_TITLE = "The saved sign-in did not change";
@@ -106,7 +105,7 @@ function holdsBrowserKey(saved: SavedSignIn): boolean {
 }
 
 /** What was typed or opened, and the record the page showed as it was begun:
- * the sign-in is for that record's server and user name alone. */
+ * the sign-in is for that record's host, port, user name and relay alone. */
 interface GivenAtPage {
   signIn: SftpSignIn;
   shown?: ManagedExchangeRecord | undefined;

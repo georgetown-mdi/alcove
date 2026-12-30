@@ -70,14 +70,11 @@ const SERVER: SFTPConnectionConfig["server"] = {
   username: "riverbend",
 };
 
-const RELAY = "wss://relay.example.org/sftp";
 const OTHER_RELAY = "wss://relay.example.net/sftp";
-const PIN = `SHA256:${"k".repeat(43)}`;
-const OTHER_PIN = `SHA256:${"w".repeat(43)}`;
 
 function sftpExchange(
   server: Partial<SFTPConnectionConfig["server"]> = {},
-  sftpRelayUrl = RELAY,
+  sftpRelayUrl = "wss://relay.example.org/sftp",
 ): NewManagedExchange {
   return {
     label: "",
@@ -282,17 +279,6 @@ describe("what this browser remembers for an exchange", () => {
     storedRecord(shown.id).exchangeFile = elsewhere.exchangeFile;
     expect(await rememberManagedSftpCredential(shown, given)).toBe(false);
     expect(await storedSignIn(shown.id)).toBeUndefined();
-
-    const pinned = await createManagedExchange(
-      sftpExchange({ hostKeyFingerprint: PIN }),
-    );
-    Object.assign(storedRecord(pinned.id), {
-      exchangeFile: sftpExchange({ hostKeyFingerprint: OTHER_PIN })
-        .exchangeFile,
-      sftpRelayUrl: OTHER_RELAY,
-    });
-    expect(await rememberManagedSftpCredential(pinned, given)).toBe(false);
-    expect(await storedSignIn(pinned.id)).toBeUndefined();
   });
 });
 
@@ -425,23 +411,19 @@ describe("a run whose stored record has no SFTP run", () => {
   );
 
   test.each([
-    ["another server", sftpExchange({ host: "other.example.org" })],
-    ["another port", sftpExchange({ port: 2222 })],
-    ["another user name", sftpExchange({ username: "lakeside" })],
-    [
-      "another relay and server key",
-      sftpExchange({ hostKeyFingerprint: OTHER_PIN }, OTHER_RELAY),
-    ],
-    ["another relay and no server key", sftpExchange({}, OTHER_RELAY)],
+    ["server", { host: "other.example.org" }],
+    ["port", { port: 2222 }],
+    ["user name", { username: "lakeside" }],
+    ["relay", {}, OTHER_RELAY],
   ])(
-    "does not sign in with what was given for %s, and records that nothing was given for this one",
-    async (_name, shown) => {
-      const stored = await savedAs(sftpExchange({ hostKeyFingerprint: PIN }));
+    "does not sign in with what was given for another %s, and records that nothing was given for this one",
+    async (_name, server, relay?: string) => {
+      const stored = await savedAs(sftpExchange());
       const error = await openManagedSftpRunConnection(stored, {
         signal: new AbortController().signal,
         given: {
           credential: { password: PASSWORD },
-          givenFor: buildManagedExchangeRecord(shown),
+          givenFor: buildManagedExchangeRecord(sftpExchange(server, relay)),
         },
         onRunNotice: () => {},
       }).then(
@@ -455,42 +437,9 @@ describe("a run whose stored record has no SFTP run", () => {
 });
 
 describe("removing what is remembered", () => {
-  test.each([
-    ["another relay and adds a server key", PIN, OTHER_RELAY, false],
-    [
-      "another relay, with no server key before or after",
-      undefined,
-      OTHER_RELAY,
-      true,
-    ],
-    ["no other relay and adds a server key", PIN, RELAY, true],
-  ])(
-    "an import over an exchange with no server key that names %s keeps it: %#",
-    async (_name, hostKeyFingerprint, relay, kept) => {
-      const record = await remembered();
-      const imported = runnableManagedExchangeOrRefuse(
-        buildManagedExchangeRecord(
-          sftpExchange(
-            hostKeyFingerprint === undefined ? {} : { hostKeyFingerprint },
-            relay,
-          ),
-        ),
-      );
-      const outcome = await replaceManagedExchangeFromImport(
-        record.id,
-        record.sharedSecret,
-        new Date().toISOString(),
-        imported,
-        "command-line",
-      );
-      expect(outcome.kind).toBe("replaced");
-      expect((await storedSignIn(record.id)) !== undefined).toBe(kept);
-      // What was typed for the earlier record is held to the same rule.
-      expect(
-        await rememberManagedSftpCredential(record, { password: PASSWORD }),
-      ).toBe(kept);
-    },
-  );
+  const OTHER_KEY = sftpExchange({
+    hostKeyFingerprint: `SHA256:${"w".repeat(43)}`,
+  });
 
   async function remembered(): Promise<ManagedExchangeRecord> {
     const record = await createManagedExchange(sftpExchange());
@@ -526,34 +475,39 @@ describe("removing what is remembered", () => {
     expect(await storedSignIn(record.id)).toBeUndefined();
   });
 
+  test("an import that changes the relay removes it before the next changes the server key", async () => {
+    const record = await remembered();
+    let { sharedSecret } = record;
+    for (const imported of [
+      sftpExchange({}, OTHER_RELAY),
+      { ...OTHER_KEY, sftpRelayUrl: OTHER_RELAY },
+    ]) {
+      const { kind } = await replaceManagedExchangeFromImport(
+        record.id,
+        sharedSecret,
+        new Date().toISOString(),
+        runnableManagedExchangeOrRefuse(buildManagedExchangeRecord(imported)),
+        "command-line",
+      );
+      expect(kind).toBe("replaced");
+      expect(await storedSignIn(record.id)).toBeUndefined();
+      sharedSecret = imported.sharedSecret;
+    }
+  });
+
   test.each([
     ["another server", sftpExchange({ host: "other.example.org" }), false],
     ["another port", sftpExchange({ port: 2222 }), false],
     ["another user name", sftpExchange({ username: "lakeside" }), false],
+    [
+      "the same server through another relay",
+      sftpExchange({}, OTHER_RELAY),
+      false,
+    ],
     ["WebRTC", webrtcExchange(), false],
     ["the same account, its port named", sftpExchange({ port: 22 }), true],
     ["another folder of the account", sftpExchange({ path: "/other" }), true],
-    [
-      "another relay and server key",
-      sftpExchange({ hostKeyFingerprint: OTHER_PIN }, OTHER_RELAY),
-      false,
-    ],
-    [
-      "another relay, and one more server key",
-      sftpExchange({ hostKeyFingerprint: [PIN, OTHER_PIN] }, OTHER_RELAY),
-      false,
-    ],
-    [
-      "another relay alone",
-      sftpExchange({ hostKeyFingerprint: [PIN] }, OTHER_RELAY),
-      true,
-    ],
-    [
-      "another server key alone",
-      sftpExchange({ hostKeyFingerprint: OTHER_PIN }),
-      true,
-    ],
-    ["another relay and no server key", sftpExchange({}, OTHER_RELAY), true],
+    ["the same account, its server key alone changed", OTHER_KEY, true],
   ])(
     "an import that signs in to %s keeps it: %#",
     async (_name, imported, kept) => {
@@ -563,7 +517,7 @@ describe("removing what is remembered", () => {
         (record: ManagedExchangeRecord) => storeBrowserMadeKey(record.id),
       ]) {
         const record = await createManagedExchange(
-          sftpExchange({ hostKeyFingerprint: PIN }),
+          sftpExchange({ hostKeyFingerprint: `SHA256:${"k".repeat(43)}` }),
         );
         await store(record);
         const outcome = await replaceManagedExchangeFromImport(

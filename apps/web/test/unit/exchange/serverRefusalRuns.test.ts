@@ -527,8 +527,8 @@ describe("a saved exchange's run the server refuses", () => {
 
       refusals = attended ? [stated()] : [];
       dials = [];
-      const { opened } = await openSaved(attended);
-      expect(await endOf(opened)).toBeInstanceOf(Error);
+      await openSaved(attended);
+      await untilSignedIn();
       expect(outcomes().at(-1)).toBe("signed in");
       expect(acceptedAfter).toEqual([dials.length]);
     },

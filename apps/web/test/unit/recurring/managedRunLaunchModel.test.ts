@@ -1358,8 +1358,8 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
       kind: "sftp-sign-in-missing",
       title: "Could not sign in to the SFTP server",
       message:
-        "The run had no private key or password for the exchange's SFTP " +
-        "server and user name, so it did not connect. Under SFTP sign-in " +
+        "The run had no private key or password it could use for the " +
+        "exchange's SFTP server, so it did not connect. Under SFTP sign-in " +
         "on this page, give your private key file or password. A " +
         "scheduled run needs it saved in this browser.",
       recovery: "none",

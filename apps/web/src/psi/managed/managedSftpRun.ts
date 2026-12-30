@@ -21,7 +21,10 @@ import { establishBrowserHostKeyTrust } from "../transport/browserSsh/browserHos
 import { serverRefusalRetry } from "../transport/serverRefusalRetry";
 import { withRunPeerWait } from "../transport/sftpRunPeerWait";
 
-import { managedSftpRunTarget, sameSftpServer } from "./managedExchangeRecord";
+import {
+  managedSftpRunTarget,
+  sameSftpAccountAndRelay,
+} from "./managedExchangeRecord";
 import {
   managedSshCredential,
   readManagedSftpCredential,
@@ -66,8 +69,8 @@ export const MANAGED_SFTP_RECORD_REFUSALS: Record<
 /** What the person at the page gave a run to sign in with. */
 export interface GivenSftpSignIn {
   credential: PersonSshCredential;
-  /** The record the page showed as they gave it, whose server and user name
-   * it is for. */
+  /** The record the page showed as they gave it, whose host, port, user name
+   * and relay it is for. */
   givenFor: ManagedExchangeRecord;
   /** Called once the server has accepted it. */
   onAccepted?: () => void;
@@ -100,7 +103,7 @@ async function runCredential(
   record: RunnableManagedExchangeRecord,
   given: GivenSftpSignIn | undefined,
 ): Promise<BrowserSshCredential> {
-  if (given !== undefined && !sameSftpServer(given.givenFor, record))
+  if (given !== undefined && !sameSftpAccountAndRelay(given.givenFor, record))
     throw new ManagedSftpAccountChangedError();
   const read = await readManagedSftpCredential(record);
   switch (read.kind) {
@@ -133,7 +136,7 @@ async function runCredential(
  * @throws {UsageError} where the record holds no SFTP run, or the stored
  *   record has none ({@link MANAGED_SFTP_RECORD_REFUSALS}).
  * @throws {ManagedSftpAccountChangedError} where what was given, or `record`,
- *   names another server or user name than the stored record does.
+ *   names another host, port, user name or relay than the stored record does.
  * @throws {ManagedSftpSignInMissingError} where nothing was given and nothing
  *   is remembered.
  * @throws {BrowserSshSignInKeyUnusableError} where nothing was given and what

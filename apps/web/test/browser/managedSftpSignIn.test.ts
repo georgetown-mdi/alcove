@@ -610,7 +610,7 @@ describe("a saved exchange's SFTP sign-in", () => {
           page
             .getByLabelText(SFTP_SIGN_IN_REFUSED_TITLE)
             .getByText(
-              /was changed in another tab, so the run did not sign in\. Check them on the exchange's page, then give the sign-in again\./,
+              /was replaced by an import, so the run did not sign in\. If the import was yours, give the sign-in again\./,
             ),
           { timeout: 30_000 },
         )
@@ -636,7 +636,7 @@ describe("a saved exchange's SFTP sign-in", () => {
     );
     await saveButton().click();
     await expect
-      .element(page.getByText(/so the sign-in was not saved\. Check them/))
+      .element(page.getByText(/by an import, so the sign-in was not saved\./))
       .toBeInTheDocument();
     expect(await storedSignIn(record.id)).toBeUndefined();
     await expect.element(passwordField()).toHaveValue("");
@@ -706,15 +706,13 @@ describe("a saved exchange's SFTP sign-in", () => {
     2 * RUN_TEST_TIMEOUT_MS,
   );
 
-  test("asks again once an import changes both the relay and the server's key", async () => {
-    const record = await createManagedExchange(
-      offlineExchange(undefined, { hostKeyFingerprint: PINS[0] }),
-    );
+  test("asks again once an import changes the relay", async () => {
+    const record = await createManagedExchange(offlineExchange());
     await rememberManagedSftpCredential(record, { password: PASSWORD });
     await replaceFromImport(
       record,
       buildManagedExchangeRecord({
-        ...offlineExchange(undefined, { hostKeyFingerprint: PINS[1] }),
+        ...offlineExchange(),
         sftpRelayUrl: "wss://other-relay.invalid/sftp",
       }),
     );
@@ -864,13 +862,9 @@ describe("a saved exchange's SFTP sign-in", () => {
   });
 });
 
-/** Two server keys, by fingerprint. */
-const PINS = [`SHA256:${"k".repeat(43)}`, `SHA256:${"w".repeat(43)}`];
-
 /** A saved SFTP exchange whose relay no test reaches. */
 function offlineExchange(
   host = "sftp.example.org",
-  pinned: { hostKeyFingerprint?: string } = {},
 ): Parameters<typeof createManagedExchange>[0] {
   return {
     label: "",
@@ -881,7 +875,6 @@ function offlineExchange(
           host,
           path: "/exchange",
           username: "riverbend",
-          ...pinned,
         },
       },
       linkageTerms: getDefaultLinkageTerms(
