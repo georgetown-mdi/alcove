@@ -692,6 +692,24 @@ describe("the console's own rendezvous", () => {
 });
 
 describe("the managed-exchange offer", () => {
+  test("a deposit says from its start to its end what it saves, and a failed one no longer", () => {
+    const saves = { turnToken: "stored", signInSaved: true } as const;
+    const depositing = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
+      type: "manage-offer-started",
+      ...saves,
+    });
+    expect(depositing.manageOffer).toEqual({ status: "depositing", ...saves });
+    const deposited = webInviterScreenReducer(depositing, {
+      type: "manage-offer-deposited",
+      ...saves,
+    });
+    expect(deposited.manageOffer).toEqual({ status: "deposited", ...saves });
+    const failed = webInviterScreenReducer(depositing, {
+      type: "manage-offer-failed",
+    });
+    expect(failed.manageOffer).toEqual({ status: "error" });
+  });
+
   test("a failed deposit holds the refusal beside the error", () => {
     const depositing = webInviterScreenReducer(WEB_INVITER_SCREEN_INITIAL, {
       type: "manage-offer-started",

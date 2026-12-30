@@ -126,6 +126,8 @@ function openHosted(
       relayUrl: RELAY,
       signIn: { method: "password", password: "typed at the run" },
       dropSignIn: () => {},
+      dropTypedSignIn: () => {},
+      dropSignedInWith: () => {},
       confirmPresentedKey: () => Promise.resolve(false),
       onServerRefusalWait: () => {},
       confirmedKeys: new ConfirmedHostKeyMemory(),

@@ -26,9 +26,15 @@ import type { SftpSignIn } from "@exchange/sftpSignIn";
 /** The password field's label. */
 export const SFTP_PASSWORD_LABEL = "SFTP password";
 
-/** The description of a password or key file given for the first run. */
+/** The description of a password or key file given for one run alone. */
 export const RUN_SIGN_IN_DESCRIPTION =
   "Used for this run only. Alcove does not save it.";
+
+/** The description of a password or key file given for a run whose page offers
+ * to save the exchange, and the sign-in with it. */
+export const ONE_OFF_SIGN_IN_DESCRIPTION =
+  "Alcove saves it only if you save this exchange as a recurring one after " +
+  "it runs. You can choose then not to keep it.";
 
 /** The description of a password or key file given for an exchange to keep. */
 export const SAVED_SIGN_IN_DESCRIPTION =
@@ -289,8 +295,8 @@ function PasswordField({
 
 /**
  * How a browser SFTP run signs in: with a password, or with the person's own
- * private key file. The caller holds `signIn` in memory until a run takes it or,
- * where `saved`, it is stored for a saved exchange.
+ * private key file. The caller holds `signIn` in memory until a run takes it or
+ * it is stored for a saved exchange.
  */
 export function SftpSignInFields({
   signIn,
@@ -298,6 +304,7 @@ export function SftpSignInFields({
   error,
   retry = false,
   saved = false,
+  savedWithExchange = false,
   fixed = false,
   firstRef,
 }: {
@@ -308,6 +315,9 @@ export function SftpSignInFields({
   retry?: boolean;
   /** Whether what is given is to be stored for later runs too. */
   saved?: boolean;
+  /** Whether the page offers, after the run, to save the exchange and what it
+   * signed in with. */
+  savedWithExchange?: boolean;
   /** Whether a started exchange took the choice, so nothing changes. */
   fixed?: boolean;
   firstRef?: (node: HTMLElement | null) => void;
@@ -318,7 +328,9 @@ export function SftpSignInFields({
       ? SAVED_SIGN_IN_DESCRIPTION
       : retry
         ? retryDescription
-        : RUN_SIGN_IN_DESCRIPTION;
+        : savedWithExchange
+          ? ONE_OFF_SIGN_IN_DESCRIPTION
+          : RUN_SIGN_IN_DESCRIPTION;
   return (
     <Stack gap="xs">
       <Radio.Group

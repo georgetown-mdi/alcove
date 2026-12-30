@@ -93,7 +93,7 @@ import { MAX_CONFIGURATION_IMPORT_BYTES } from "./managedCommandLineDocument";
 import { managedKeptFromStored } from "./managedRecordImport";
 import { orderManagedStoredCopies } from "./managedCopyOrder";
 import { raisedStandingCondition } from "./managedRecordLastRun";
-import { withSignInsRemoved } from "./managedSftpCredential";
+import { withSignInChanges } from "./managedSftpCredential";
 
 import type {
   ImportedDisclosureAccounting,
@@ -265,12 +265,13 @@ type ManagedDescribeCopies = (
   imported: ManagedExchangeRecord,
 ) => Promise<ReadonlyArray<ManagedStoredCopy>>;
 
-/** `copies` with which copy is newer, and the SFTP sign-in a replace removes. */
+/** `copies` with which copy is newer, and what a replace does to the SFTP
+ * sign-in saved for each. */
 async function describeStoredCopies(
   copies: ReadonlyArray<ManagedStoredCopy>,
   imported: ManagedExchangeRecord,
 ): Promise<ReadonlyArray<ManagedStoredCopy>> {
-  return withSignInsRemoved(
+  return withSignInChanges(
     await orderManagedStoredCopies(copies, imported),
     imported,
   );

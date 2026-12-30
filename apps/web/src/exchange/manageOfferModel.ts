@@ -36,6 +36,7 @@ import {
 } from "@psi/managed/managedExchangeRecord";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
 import { rotationWriteBack } from "@psi/managed/managedRunRotate";
+import { storableSftpCredential } from "@psi/managed/managedSftpCredential";
 
 import { turnTokenSave, turnTokenToSave } from "./oneOffTurnKey";
 
@@ -49,6 +50,7 @@ import type { ManagedExchangeSide } from "@psi/managed/managedExchangeRecord";
 import type { Metadata } from "@alcove/linkage-terms/metadata";
 import type { NewManagedExchange } from "@psi/managed/managedRecordBuild";
 import type { OwnRelay } from "@psi/transport/ownRelaySetting";
+import type { PersonSshCredential } from "@psi/transport/browserSsh/browserSshClient";
 import type { RotationHistoryEntry } from "@alcove/session/rotationHistory";
 import type { SFTPConnectionConfig } from "@alcove/connection-settings/connection";
 import type { Standardization } from "@alcove/linkage-terms/standardizationSchema";
@@ -66,18 +68,28 @@ export type TurnTokenSave = "stored" | "not-held";
  * The offer's whole host-held state. A refusal is representable only beside
  * `error`, so a reset cannot clear the progress and leave a refusal disabling
  * the deposit with nothing on screen to explain it. `turnToken` is what the
- * save under way or landed does with the token, which the page may drop after
- * the save took it.
+ * save under way or landed does with the token, and `signInSaved` whether it
+ * stores the SFTP sign-in, which the page drops after the save took it.
  */
 export type ManageOfferState =
-  | { status: "idle"; refusal?: undefined; turnToken?: undefined }
-  | { status: "depositing"; refusal?: undefined; turnToken?: TurnTokenSave }
   | {
-      status: "deposited";
+      status: "idle";
+      refusal?: undefined;
+      turnToken?: undefined;
+      signInSaved?: undefined;
+    }
+  | {
+      status: "depositing" | "deposited";
       refusal?: undefined;
       turnToken?: TurnTokenSave;
+      signInSaved?: boolean;
     }
-  | { status: "error"; refusal?: AlertContent; turnToken?: undefined };
+  | {
+      status: "error";
+      refusal?: AlertContent;
+      turnToken?: undefined;
+      signInSaved?: undefined;
+    };
 
 /** The offer's state before any deposit, and the value every path that abandons
  * or restarts an exchange resets to. */
@@ -209,6 +221,9 @@ export interface ManageOfferChoices {
   tokenMaxAgeDays?: number;
   /** The retention note as {@link retentionNoteValue} resolves it. */
   retentionDisposition?: string;
+  /** Whether to store what the SFTP run signed in with for later runs. Absent
+   * where the offer did not ask. */
+  keepSftpSignIn?: boolean;
 }
 
 /** Everything a completion screen supplies to turn the offer into a deposit. */
@@ -342,10 +357,10 @@ export type DepositedConnection = Pick<
 
 /** What a deposit reports to the screen that offers it. */
 export type ManageOfferAction =
-  | { type: "manage-offer-started"; turnToken?: TurnTokenSave }
   | {
-      type: "manage-offer-deposited";
+      type: "manage-offer-started" | "manage-offer-deposited";
       turnToken?: TurnTokenSave;
+      signInSaved?: boolean;
     }
   | { type: "manage-offer-failed"; refusal?: AlertContent };
 
@@ -355,6 +370,8 @@ export interface OfferedDeposit {
   runSettings: Parameters<typeof turnTokenSave>[0];
   /** The API token as typed for the run's TURN key. */
   typedToken: string;
+  /** What the SFTP run signed in with, where the page still holds it. */
+  signedInWith?: PersonSshCredential | undefined;
   /** The invitation whose secret the run retired. */
   invitation: Parameters<typeof invitationHistoryEntry>[0];
   /** The document's column metadata, which names the column a refused document
@@ -382,10 +399,13 @@ export async function depositOffer(
 ): Promise<void> {
   const { typedToken, choices, rotatedSecret, receipt } = offered;
   const turnToken = turnTokenSave(offered.runSettings, typedToken);
-  report({
-    type: "manage-offer-started",
+  const keptSignIn =
+    choices.keepSftpSignIn === true ? offered.signedInWith : undefined;
+  const saves = {
     ...(turnToken !== undefined && { turnToken }),
-  });
+    ...(keptSignIn !== undefined && { signInSaved: true }),
+  };
+  report({ type: "manage-offer-started", ...saves });
   try {
     const composed = offered.compose();
     const retiredInvitationSecret = await invitationHistoryEntry(
@@ -410,11 +430,9 @@ export async function depositOffer(
         Date.now(),
       ),
       turnTokenToSave(composed, typedToken),
+      keptSignIn && storableSftpCredential(keptSignIn),
     );
-    report({
-      type: "manage-offer-deposited",
-      ...(turnToken !== undefined && { turnToken }),
-    });
+    report({ type: "manage-offer-deposited", ...saves });
   } catch (error) {
     console.error(
       "managed exchange deposit failed:",

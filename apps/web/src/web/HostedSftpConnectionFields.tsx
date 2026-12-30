@@ -133,6 +133,7 @@ export function HostedSftpConnectionFields({
       <SftpSignInFields
         signIn={signIn}
         onChange={onSignInChange}
+        savedWithExchange
         fixed={fixed}
       />
       <SftpServerFingerprintField

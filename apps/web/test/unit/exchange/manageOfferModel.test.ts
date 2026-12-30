@@ -29,9 +29,12 @@ import {
 } from "@psi/managed/managedExchangeRecord";
 import { RETENTION_NOTE_PROBLEM } from "@psi/receiptsModel";
 import { buildManagedExchangeRecord } from "@psi/managed/managedRecordBuild";
+import { listManagedExchanges } from "@psi/managed/managedExchangeStore";
 import { rotationHistoryAfterRetiring } from "@psi/managed/managedRecordRotation";
 
+import { createFakeIndexedDb } from "../../utils/fakeIndexedDb";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
+import { storedSignIn } from "../../utils/sftpSignInFixtures";
 
 import type { ColumnMetadata } from "@alcove/linkage-terms/metadata";
 import type { WebRTCEndpoint } from "@alcove/exchange-file/invitation";
@@ -99,6 +102,7 @@ function depositInputs(
 describe("depositOffer", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -128,6 +132,51 @@ describe("depositOffer", () => {
     expect(logged.mock.calls).toEqual([
       ["managed exchange deposit failed:", "RangeError"],
     ]);
+  });
+
+  test.each([
+    { outcome: "kept where the person chose it", keep: true, held: true },
+    { outcome: "left out where they did not", keep: false, held: true },
+    { outcome: "left out where nothing asked", keep: undefined, held: true },
+    { outcome: "said not kept once dropped", keep: true, held: false },
+  ])("an SFTP run's sign-in is $outcome", async ({ keep, held }) => {
+    vi.stubGlobal("indexedDB", createFakeIndexedDb().factory);
+    const reported: Array<ManageOfferAction> = [];
+    await depositOffer(
+      {
+        runSettings: undefined,
+        typedToken: "",
+        signedInWith: held ? { password: "correct horse" } : undefined,
+        invitation: { sharedSecret: generateSharedSecret() },
+        metadata: inviterMetadata,
+        compose: () => ({
+          documentParts: depositInputs().documentParts,
+          connection: {
+            channel: "sftp",
+            server: { host: "sftp.example.org", username: "riverbend" },
+          },
+          sftpRelayUrl: "wss://relay.example.org/sftp",
+          allowedRelays: undefined,
+        }),
+        rotatedSecret: generateSharedSecret(),
+        choices: {
+          label: "",
+          ...(keep !== undefined && { keepSftpSignIn: keep }),
+        },
+        receipt: undefined,
+      },
+      (action) => reported.push(action),
+    );
+    const saved = keep === true && held;
+    const saves = saved ? { signInSaved: true } : {};
+    expect(reported).toEqual([
+      { type: "manage-offer-started", ...saves },
+      { type: "manage-offer-deposited", ...saves },
+    ]);
+    const [record] = await listManagedExchanges();
+    expect(await storedSignIn(record.id)).toEqual(
+      saved ? { method: "password", password: "correct horse" } : undefined,
+    );
   });
 });
 

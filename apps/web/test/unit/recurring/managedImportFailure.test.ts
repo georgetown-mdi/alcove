@@ -677,6 +677,23 @@ describe("an import question where replacing removes a saved SFTP sign-in", () =
       expect(text).not.toContain("Replacing listed exchange 1 changes");
     }
   });
+
+  test("says that a sign-in is kept for a server key the import changes", () => {
+    const signInKeptForNewServerKey = true;
+    for (const reason of [liveCopyImportReason, storedCopyImportReason]) {
+      expect(reason([{ ...copy, signInKeptForNewServerKey }])).toContain(
+        " Replacing it changes the server key its runs accept and keeps the SFTP sign-in saved for it, so its runs will sign in to a server with the new key. Check the new key with the SFTP server's administrator first. ",
+      );
+      const several = reason([
+        copy,
+        { ...copy, id: "b", label: "Riverbend", signInKeptForNewServerKey },
+      ]);
+      expect(several).toContain(
+        'Replacing "Riverbend" changes the server key its runs accept',
+      );
+      expect(several).not.toContain("Replacing listed exchange 1 changes");
+    }
+  });
 });
 
 describe("what a pair import says about a stored exchange it may belong to", () => {

@@ -1380,10 +1380,11 @@ describe("classifyManagedRunFailure: an SFTP sign-in that did not succeed", () =
       title: "Could not sign in to the SFTP server",
       message:
         "The SFTP server refused the sign-in, or the connection ended before " +
-        "the sign-in finished. Before the next run, replace the key or " +
-        "password under SFTP sign-in on this page, or ask the SFTP server's " +
-        "administrator whether the account still accepts it: repeated failed " +
-        "sign-ins can lock the account.",
+        "the sign-in finished. Before the next run, check the key or " +
+        "password. If it is wrong or this keeps happening, replace it under " +
+        "SFTP sign-in on this page, or ask the SFTP server's administrator " +
+        "whether the account still accepts it: repeated failed sign-ins can " +
+        "lock the account.",
       recovery: "none",
     });
     expect(recordedRunFailure(after, undefined, NOW, true)).toBeUndefined();

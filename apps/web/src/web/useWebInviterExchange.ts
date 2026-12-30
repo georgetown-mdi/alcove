@@ -4,7 +4,7 @@ import { useInviterExchange } from "@exchange/useInviterExchange";
 
 import { browserInviterDriver } from "./browserInviterRun";
 import { useBrowserRun } from "./useBrowserRun";
-import { useFinishedRunTurnToken } from "./useFinishedRunTurnToken";
+import { useFinishedRunSecrets } from "./useFinishedRunSecrets";
 
 import type { BrowserInviterRunSettings } from "./browserInviterRun";
 import type { BrowserRunExtras } from "./useBrowserRun";
@@ -55,10 +55,10 @@ export function useWebInviterExchange({
       setRelayWatch(undefined);
     },
   });
-  useFinishedRunTurnToken(
+  useFinishedRunSecrets(
     exchange.outputs !== undefined,
     extras.rotatedSecret,
-    settings.turnToken,
+    settings,
   );
 
   return { ...exchange, ...extras, listeningUntil, relayWatch };

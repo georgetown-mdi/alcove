@@ -11,7 +11,7 @@ This changelog is a reader's summary of what Alcove does and how that changes pe
 ### Added
 
 - A one-off SFTP exchange in the web app can sign in with your own SSH private key file, with or without a passphrase, in place of a password. See `docs/WEB_APP.md`.
-- A saved SFTP exchange in the web app signs in with your own SSH private key file or password, in place of a key Alcove makes. Saving it in the browser is your choice, and scheduled runs need it. An exchange that has a key Alcove made keeps running with it until you replace it. See `docs/MANAGED_EXCHANGE.md`.
+- A saved SFTP exchange in the web app signs in with your own SSH private key file or password, in place of a key Alcove makes. Saving it in the browser is your choice, and scheduled runs need it: when you save an exchange after an SFTP run, a box that starts ticked keeps what the run signed in with. An exchange that has a key Alcove made keeps running with it until you replace it. See `docs/MANAGED_EXCHANGE.md`.
 
 ### Changed
 

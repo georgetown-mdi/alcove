@@ -73,6 +73,7 @@ import {
 } from "./managedPairRecognition";
 import {
   diagnoseManagedExchangeRecord,
+  managedSftpRunTarget,
   parseManagedExchangeRecord,
   partitionReadableManagedExchanges,
   runnableManagedExchangeOrRefuse,
@@ -123,6 +124,7 @@ import type { ManagedExchangeLocalEditsSource } from "./managedRecordLocalEdits"
 import type { ManagedExchangeScheduleAdvance } from "./managedRecordSchedule";
 import type { ManagedImportSource } from "./managedRecordImport";
 import type { ManagedLocalState } from "./managedLocalStateShape";
+import type { ManagedSftpCredential } from "./managedSftpCredential";
 import type { ManagedTermsChangeWrite } from "./managedRecordTerms";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { StoredDisclosureAccounting } from "../disclosureAccounting";
@@ -417,19 +419,29 @@ function transactionFailure(error: DOMException | null | undefined): Error {
  * `turnProviderToken`, the API token of the TURN key the record's own relay
  * names, is stored beside the record in the same transaction
  * ({@link keepTurnProviderTokenBeside}), so neither is stored where either
- * write fails.
+ * write fails. `sftpCredential`, what the record's runs sign in to its SFTP
+ * server with, is stored in that transaction too.
  *
  * @throws {ZodError} if the fields do not form a valid record, or name a relay
  *   url that is not valid.
+ * @throws {Error} if `sftpCredential` is given and the record does not run over
+ *   SFTP here.
  */
 export async function createManagedExchange(
   fields: NewManagedExchange,
   turnProviderToken?: string,
+  sftpCredential?: ManagedSftpCredential,
 ): Promise<ManagedExchangeRecord> {
-  return await addManagedExchange(
-    buildManagedExchangeRecord(fields),
+  const record = buildManagedExchangeRecord(fields);
+  if (
+    sftpCredential !== undefined &&
+    managedSftpRunTarget(record) === undefined
+  )
+    throw new Error("the exchange has no SFTP run to keep a sign-in for");
+  return await addManagedExchange(record, {
     turnProviderToken,
-  );
+    sftpCredential,
+  });
 }
 
 /**
@@ -445,26 +457,34 @@ export async function createManagedExchangeFromBackup(
   fields: NewManagedExchange,
   accounting?: StoredDisclosureAccounting,
 ): Promise<ManagedExchangeRecord> {
-  return await addManagedExchange(
-    buildManagedExchangeRecord(fields, "keep"),
-    undefined,
+  return await addManagedExchange(buildManagedExchangeRecord(fields, "keep"), {
     accounting,
-  );
+  });
 }
 
-/** Persist `record` as a new entry, with `turnProviderToken` and `accounting`
- * beside it. */
+/** Persist `record` as a new entry, with what is given to store beside it. */
 async function addManagedExchange(
   record: ManagedExchangeRecord,
-  turnProviderToken?: string,
-  accounting?: StoredDisclosureAccounting,
+  {
+    turnProviderToken,
+    sftpCredential,
+    accounting,
+  }: {
+    turnProviderToken?: string | undefined;
+    sftpCredential?: ManagedSftpCredential | undefined;
+    accounting?: StoredDisclosureAccounting | undefined;
+  },
 ): Promise<ManagedExchangeRecord> {
   // Fired, not awaited: the request must be made before the record lands, but a
   // browser may gate the grant behind a user prompt, and a denied, absent, or
   // pending grant must neither delay nor fail the create (the helper never
   // rejects; the grant is never assumed).
   void requestPersistentStorage();
-  if (turnProviderToken === undefined && accounting === undefined) {
+  if (
+    turnProviderToken === undefined &&
+    sftpCredential === undefined &&
+    accounting === undefined
+  ) {
     await writeRecord((records) => records.add(record));
     return record;
   }
@@ -473,6 +493,9 @@ async function addManagedExchange(
       MANAGED_EXCHANGE_STORE_NAME,
       ...(turnProviderToken !== undefined
         ? [MANAGED_EXCHANGE_TURN_TOKEN_STORE_NAME]
+        : []),
+      ...(sftpCredential !== undefined
+        ? [MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME]
         : []),
       ...(accounting !== undefined
         ? [MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME]
@@ -488,6 +511,11 @@ async function addManagedExchange(
           {},
           record,
           turnProviderToken,
+        );
+      if (sftpCredential !== undefined)
+        store(MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME).put(
+          sftpCredential,
+          record.id,
         );
       if (accounting !== undefined)
         store(MANAGED_EXCHANGE_DISCLOSURE_STORE_NAME).put(

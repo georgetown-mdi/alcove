@@ -42,8 +42,8 @@ export function useResumableInvitation({
   /** What the page's run is on; from then on nothing kept earlier is
    * offered. */
   invitation: InviterRunBasis | undefined;
-  /** Drop what the page itself holds to sign in to an SFTP server with, since
-   * the kept invitation's run takes the page's place. */
+  /** Drop the SFTP sign-in and the TURN key's API token the page itself holds,
+   * since the kept invitation's run takes the page's place. */
   onResumed: () => void;
   /** The page's own invitation to keep, and its run's outcome. */
   record: Parameters<typeof usePendingInvitationRecord>[0];

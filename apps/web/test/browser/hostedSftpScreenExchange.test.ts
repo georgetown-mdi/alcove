@@ -11,11 +11,15 @@ import "@mantine/core/styles.css";
 
 import { decodeInvitation } from "@alcove/exchange-file/invitation";
 
+import {
+  KEEP_SFTP_SIGN_IN_LABEL,
+  SAVED_WITHOUT_SFTP_SIGN_IN,
+  SAVED_WITH_SFTP_SIGN_IN,
+} from "@web/ManageExchangeOffer";
 import { ACCEPTED_INVITATION_STORAGE_KEY } from "@exchange/acceptedInvitation";
 import { HOST_KEY_CONFIRM_TITLE } from "@exchange/HostKeyConfirmDialog";
 import { WebInviterScreen as InviterScreen } from "@web/WebInviterScreen";
 import { LOCKLESS_RENDEZVOUS_LABEL } from "@exchange/exchangeFilesModel";
-import { SAVED_WITHOUT_SFTP_SIGN_IN } from "@web/ManageExchangeOffer";
 import { SFTP_PASSWORD_LABEL } from "@web/SftpSignInFields";
 import { WebAcceptorScreen } from "@web/WebAcceptorScreen";
 import styles from "@styles/app.module.css";
@@ -32,7 +36,6 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { PENDING_INVITATION_STORAGE_KEY } from "@exchange/pendingInvitationKey";
 import { connectionRows } from "@recurring/managedDetailModel";
-import { rememberManagedSftpCredential } from "@psi/managed/managedSftpCredential";
 import { runManagedExchangeInBrowser } from "@psi/managed/managedRunDriver";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
@@ -255,8 +258,12 @@ async function expectCompletedWith(cliId: number): Promise<void> {
   });
 }
 
-/** Save the exchange the screen completed. */
-async function saveInScreen(): Promise<ManagedExchangeRecord> {
+/** Save the exchange the screen completed, with what it signed in with, as the
+ * box is at first, or without. */
+async function saveInScreen(keepSignIn = true): Promise<ManagedExchangeRecord> {
+  const keep = page.getByRole("checkbox", { name: KEEP_SFTP_SIGN_IN_LABEL });
+  await expect.element(keep).toBeChecked();
+  if (!keepSignIn) await keep.click();
   await page
     .getByRole("button", { name: "Save as a recurring exchange" })
     .click();
@@ -264,17 +271,14 @@ async function saveInScreen(): Promise<ManagedExchangeRecord> {
     .element(page.getByText("Saved as a recurring exchange."))
     .toBeInTheDocument();
   await expect
-    .element(page.getByText(SAVED_WITHOUT_SFTP_SIGN_IN))
+    .element(
+      page.getByText(
+        keepSignIn ? SAVED_WITH_SFTP_SIGN_IN : SAVED_WITHOUT_SFTP_SIGN_IN,
+      ),
+    )
     .toBeInTheDocument();
   const [saved] = await listManagedExchanges();
   app.unmount();
-  return saved;
-}
-
-/** {@link saveInScreen}, with the password remembered for later runs. */
-async function saveWithPassword(): Promise<ManagedExchangeRecord> {
-  const saved = await saveInScreen();
-  await rememberManagedSftpCredential(saved, { password: TEST_PASSWORD });
   return saved;
 }
 
@@ -589,7 +593,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
 
       await expectCompletedWith(cli.id);
 
-      const saved = await saveWithPassword();
+      const saved = await saveInScreen();
       expect(saved.side).toBe("inviter");
       expect(saved.sftpRelayUrl).toBe(target.relayUrl);
       await expectRerunCompletes(saved.id, cli.id);
@@ -656,7 +660,7 @@ describe("the hosted inviter screen against a real SFTP server", () => {
           expect(cli.acceptedConnection).toContain(line);
 
         await expectCompletedWith(cli.id);
-        const saved = await saveWithPassword();
+        const saved = await saveInScreen();
         expect(saved.exchangeFile.connection).toMatchObject({
           channel: "sftp",
           server: ownFolders(target.remoteRoot),
@@ -1085,14 +1089,33 @@ describe("the hosted inviter screen with a private key file", () => {
   }
 
   keyFileTest(
-    "signs in with an encrypted file, completes the exchange, and keeps nothing of it, saved or not",
+    "signs in with an encrypted file, completes the exchange, and saved, keeps its key alone and runs again unattended",
+    async () => {
+      const { target, signIn, expectNothingKept } = await encryptedKeySignIn();
+      const encoded = await createInScreen(target, undefined, signIn);
+      const cliId = await completeWithCli(target, encoded);
+      await expectNothingKept();
+
+      const saved = await saveInScreen();
+      expect(await keptInBrowser()).toContain(saved.id);
+      await expectNothingKept();
+      expect(await storedSignIn(saved.id)).toMatchObject({
+        method: "key-file",
+        kind: "ed25519",
+      });
+      await expectRerunCompletes(saved.id, cliId);
+    },
+    3 * EXCHANGE_TEST_TIMEOUT_MS,
+  );
+
+  keyFileTest(
+    "keeps nothing of the file where its exchange is saved without it",
     async () => {
       const { target, signIn, expectNothingKept } = await encryptedKeySignIn();
       const encoded = await createInScreen(target, undefined, signIn);
       await completeWithCli(target, encoded);
-      await expectNothingKept();
 
-      const saved = await saveInScreen();
+      const saved = await saveInScreen(false);
       expect(await keptInBrowser()).toContain(saved.id);
       await expectNothingKept();
       expect(await storedSignIn(saved.id)).toBeUndefined();
@@ -1271,8 +1294,9 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
       await expectCompletedWith(cli.id);
 
       // Saved, the exchange keeps the connection the run signed in over, the
-      // key it checked, and the relay it dialed, and no password.
-      const saved = await saveWithPassword();
+      // key it checked, and the relay it dialed; the password is stored beside
+      // it, never in it.
+      const saved = await saveInScreen();
       expect(saved.side).toBe("acceptor");
       expect(saved.sftpRelayUrl).toBe(target.relayUrl);
       expect(saved.exchangeFile.connection).toMatchObject({
@@ -1341,7 +1365,7 @@ describe("the hosted acceptor screen against a real SFTP server", () => {
           target.hostKeyFingerprints.ed25519 ?? "",
         );
         await expectCompletedWith(cli.id);
-        const saved = await saveWithPassword();
+        const saved = await saveInScreen();
         expect(saved.exchangeFile.connection).toMatchObject({
           channel: "sftp",
           server: ownFolders(target.remoteRoot),

@@ -614,8 +614,10 @@ holds `ownRelay`, `defaultRelayOn` or `relayRegistrar`.
 gives on the exchange's page, or with the one this browser holds for the
 exchange, stored beside the record and never in it
 ([CREDENTIAL_STORAGE.md](CREDENTIAL_STORAGE.md#a-saved-exchanges-sftp-sign-in)).
-Holding one is the operator's choice, off at first, so none of the three routes
-stores one, and a restored or imported exchange asks for it. A replace onto a
+Holding one is the operator's choice, on at first. Saving an exchange after a
+one-off run stores what that run signed in with where the operator keeps it, and
+the other two routes store none, so a restored or imported exchange asks for
+it. A replace onto a
 stored copy keeps the copy's sign-in only where the server's host, port and
 username and the SFTP relay stay the same. An exchange an earlier build saved
 may hold a key that build made for it, which its runs sign in with until the

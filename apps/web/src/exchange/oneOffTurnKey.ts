@@ -43,7 +43,7 @@ export interface OneOffTurnToken {
   /** Drops the typed token. Called beside the update that records the run's
    * failure, so the render that first shows it has no token left to retry
    * with, and once the run has finished with no save offered
-   * (`useFinishedRunTurnToken`). */
+   * (`useFinishedRunSecrets`). */
   dropToken: () => void;
   /** Whether the page shows the run's own screen, which offers to save the
    * exchange with this token once the run finishes. Absent where it offers no

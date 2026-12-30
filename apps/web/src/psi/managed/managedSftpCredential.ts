@@ -143,26 +143,32 @@ export async function readManagedSftpCredential(
   );
 }
 
+/** What is stored to remember `given`: the password, or the key's parts alone,
+ * never its file or passphrase. */
+export function storableSftpCredential(
+  given: PersonSshCredential,
+): ManagedSftpCredential {
+  return given.key === undefined
+    ? { method: "password", password: given.password }
+    : {
+        method: "key-file",
+        kind: given.key.kind,
+        privateKey: given.key.privateKey,
+        // A copy: storing a view would store the whole buffer behind it.
+        publicKeyBlob: new Uint8Array(given.key.publicKeyBlob),
+      };
+}
+
 /**
  * Remember `given` for `record`'s exchange, in place of what was remembered
- * before. Only the key's parts are stored, never its file or passphrase.
- * Returns why nothing was stored where the stored record has no SFTP run or
- * names another host, port, user name or relay than `record`.
+ * before. Returns why nothing was stored where the stored record has no SFTP
+ * run or names another host, port, user name or relay than `record`.
  */
 export async function rememberManagedSftpCredential(
   record: ManagedExchangeRecord,
   given: PersonSshCredential,
 ): Promise<ManagedSftpRecordRefusal | undefined> {
-  const value: ManagedSftpCredential =
-    given.key === undefined
-      ? { method: "password", password: given.password }
-      : {
-          method: "key-file",
-          kind: given.key.kind,
-          privateKey: given.key.privateKey,
-          // A copy: storing a view would store the whole buffer behind it.
-          publicKeyBlob: new Uint8Array(given.key.publicKeyBlob),
-        };
+  const value = storableSftpCredential(given);
   void requestPersistentStorage();
   return await runTransaction(
     [MANAGED_EXCHANGE_STORE_NAME, MANAGED_EXCHANGE_SFTP_KEY_STORE_NAME],
@@ -194,12 +200,27 @@ export async function forgetManagedSftpCredential(id: string): Promise<void> {
   );
 }
 
+/** Whether `imported` pins a server key that `stored` does not. */
+function pinsNewServerKey(
+  stored: ManagedExchangeRecord,
+  imported: ManagedExchangeRecord,
+): boolean {
+  const pins = (record: ManagedExchangeRecord) =>
+    [
+      managedSftpRunTarget(record)?.connection.server.hostKeyFingerprint ?? [],
+    ].flat();
+  const held = new Set(pins(stored));
+  return pins(imported).some((pin) => !held.has(pin));
+}
+
 /**
- * `copies` with the sign-in that replacing each one with `imported` removes
- * ({@link ManagedStoredCopy.signInRemoved}). A copy that cannot be read is
- * returned as it was: this only adds to the import's question.
+ * `copies` with what replacing each one with `imported` does to the sign-in
+ * saved for it: removes it ({@link ManagedStoredCopy.signInRemoved}), or keeps
+ * it for a server key the copy does not pin
+ * ({@link ManagedStoredCopy.signInKeptForNewServerKey}). A copy that cannot be
+ * read is returned as it was: this only adds to the import's question.
  */
-export async function withSignInsRemoved(
+export async function withSignInChanges(
   copies: ReadonlyArray<ManagedStoredCopy>,
   imported: ManagedExchangeRecord,
 ): Promise<Array<ManagedStoredCopy>> {
@@ -207,12 +228,14 @@ export async function withSignInsRemoved(
     copies.map(async (copy) => {
       try {
         const stored = await getManagedExchange(copy.id);
-        if (stored === undefined || sameSftpAccountAndRelay(stored, imported))
-          return copy;
+        if (stored === undefined) return copy;
+        const kept = sameSftpAccountAndRelay(stored, imported);
+        if (kept && !pinsNewServerKey(stored, imported)) return copy;
         const read = await readManagedSftpCredential(stored);
-        return read.kind === "held"
-          ? { ...copy, signInRemoved: read.credential.method }
-          : copy;
+        if (read.kind !== "held") return copy;
+        return kept
+          ? { ...copy, signInKeptForNewServerKey: true }
+          : { ...copy, signInRemoved: read.credential.method };
       } catch {
         return copy;
       }
