@@ -354,6 +354,13 @@ Fixed words of this side stand in its place on the `caused by:` line, in the `er
 - **The SSH trace** shows the stack's own lines whole, each packet by its message's name, the sign-in methods the server names that this side knows, in a fixed order, and a fixed line for anything else. A server's debug message, service name, request name, channel type and algorithm lists are therefore not shown.
 - **A banner, a password-change request, and a keyboard-interactive prompt** are read by nothing that shows them; the trace names the message.
 
+A failed sign-in on which text was held back says so after its reason, on the `caused by:` line and in the `error` event: `The server also sent a message. It is not shown because it could contain a password. The server's administrator can look it up.`
+The words are the same whatever the text is, and for a sign-in with a key.
+
+- **What counts** is a disconnect's description, under any reason number, and a request to change the password, wherever either comes between the key exchange's completion and the connection's close, after a refusal included; and an error ssh2 words over the server's bytes, where it ends the dial.
+- **Nothing is said** where the server sent no such text: an empty description or request, a close, a reset, or a timeout. Nor is it said for a description equal to `Too many authentication failures`, which is shown.
+- **A banner, a debug message, a keyboard-interactive prompt, and a name in the protocol** do not count, since servers send them at sign-ins that succeed too; many send a legal notice as a banner at each one.
+
 Before the key exchange completes and after the sign-in has succeeded, the server's text is shown, escaped.
 Held by `apps/cli/test/integration/signInServerText.test.ts`, against a server that puts its text in each of these places, and by `apps/cli/test/integration/droppedSignIn.test.ts` for what a real `sshd` sends at `MaxAuthTries`.
 

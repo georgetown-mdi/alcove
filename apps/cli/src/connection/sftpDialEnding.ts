@@ -6,7 +6,11 @@
 
 import type { ConnectConfig } from "ssh2";
 
-import { signInErrorWithoutServerText } from "./sftpSignInText";
+import {
+  disconnectHidesText,
+  signInErrorWithoutServerText,
+  withTextNotShownNotice,
+} from "./sftpSignInText";
 
 /**
  * Why a dial ended, by this side's own evidence:
@@ -89,6 +93,12 @@ function recordingAnswers(verifier: HostVerifier): {
   };
 }
 
+/** ssh2's handlers of the messages whose text says why a sign-in failed. */
+interface MessageHandlers {
+  DISCONNECT?(protocol: unknown, reason: number, description: string): void;
+  USERAUTH_PASSWD_CHANGEREQ?(protocol: unknown, prompt: string): void;
+}
+
 /** The ssh2 `Client` members a dial is watched through. */
 interface DialEndingTarget {
   once?(
@@ -99,6 +109,8 @@ interface DialEndingTarget {
     event: "error" | "handshake" | "ready",
     listener: (detail?: unknown) => void,
   ): void;
+  /** ssh2's own, made anew for each dial. */
+  _protocol?: { _handlers?: MessageHandlers };
 }
 
 /** One watched dial, and the connection it opened. */
@@ -120,7 +132,9 @@ export interface DialEndingWatch {
   signInUnfinished(): boolean;
   /** The dial's `rejection` as it may be reported: an error without the
    * server's own text in its place, where ssh2 ended the dial during the sign-in
-   * on one that can hold some. */
+   * on one that can hold some, and with a notice where the server sent text that
+   * is not shown. Ask once {@link ending} has settled: the server can send some
+   * until its connection is closed. */
   reportable(rejection: unknown): unknown;
   /** Required on every path: the `Client` outlives the dial. */
   cancel(): void;
@@ -145,23 +159,45 @@ export function watchDialEnding(
   // stay open after that, and a sign-in that succeeds on it is not the dial's.
   let failed = false;
   let withoutServerText: Error | undefined;
+  let textNotShown = false;
   const signInUnfinished = (): boolean => keyExchanged && !signedIn;
   const hostKeyRefused = async (): Promise<boolean> =>
     (await checks?.refused()) ?? false;
+  // Read from ssh2's handlers: it raises no event for a disconnect with reason
+  // 11, words an `error` itself for one without a description, and this side
+  // leaves a request to change the password unanswered.
+  const watchServerText = (handlers: MessageHandlers): void => {
+    const { DISCONNECT, USERAUTH_PASSWD_CHANGEREQ } = handlers;
+    if (DISCONNECT !== undefined)
+      handlers.DISCONNECT = (protocol, reason, description) => {
+        textNotShown ||= signInUnfinished() && disconnectHidesText(description);
+        DISCONNECT(protocol, reason, description);
+      };
+    if (USERAUTH_PASSWD_CHANGEREQ !== undefined)
+      handlers.USERAUTH_PASSWD_CHANGEREQ = (protocol, prompt) => {
+        textNotShown ||= signInUnfinished() && prompt !== "";
+        USERAUTH_PASSWD_CHANGEREQ(protocol, prompt);
+      };
+  };
   const onHandshake = (): void => {
     keyExchanged = true;
+    watchServerText(client?._protocol?._handlers ?? {});
   };
   const onReady = (): void => {
     signedIn = !failed;
   };
   const onError = (detail: unknown): void => {
     failed = true;
-    if (signInUnfinished())
-      withoutServerText = signInErrorWithoutServerText(detail);
     const { level, code } = (detail ?? {}) as {
       level?: unknown;
       code?: unknown;
     };
+    if (signInUnfinished()) {
+      withoutServerText = signInErrorWithoutServerText(detail);
+      // A disconnect, whose `code` is a number, is read from its handler.
+      textNotShown ||=
+        withoutServerText !== undefined && typeof code !== "number";
+    }
     // A keepalive timeout has the same level, but only after 'ready'.
     if (level === "client-timeout" && !signedIn)
       ending = keyExchanged ? "sign-in-timed-out" : "connect-timed-out";
@@ -185,7 +221,10 @@ export function watchDialEnding(
     },
     hostKeyRefused,
     signInUnfinished,
-    reportable: (rejection) => withoutServerText ?? rejection,
+    reportable(rejection) {
+      const failure = withoutServerText ?? rejection;
+      return textNotShown ? withTextNotShownNotice(failure) : failure;
+    },
     cancel(): void {
       client?.removeListener?.("handshake", onHandshake);
       client?.removeListener?.("ready", onReady);
