@@ -692,20 +692,6 @@ const PHONE_WORDS: ReadonlyArray<string> = [
   "preferred_phone",
 ];
 
-/** Names of a ZIP code column that say nothing of whose or which place's. */
-const ZIP_CODE_WORDS: ReadonlyArray<string> = [
-  "zip_code",
-  "zip_cd",
-  "zip_5",
-  "zip_9",
-  "zip_code_5",
-  "zip_code_9",
-  "postal_code",
-  "postal_cd",
-  "post_code",
-  "zip_postal_code",
-];
-
 // The lookup key joins words with `_`, so a no-separator spelling such as
 // `firstname` is a key of its own and is listed as an alias.
 const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
@@ -1000,7 +986,16 @@ const DEFAULT_COLUMN_TYPES_AND_ALIASES: Array<TypeMeta> = [
       "zip",
       "zip/postal_code",
       ...wordSpellings([
-        ...ZIP_CODE_WORDS,
+        "zip_code",
+        "zip_cd",
+        "zip_5",
+        "zip_9",
+        "zip_code_5",
+        "zip_code_9",
+        "postal_code",
+        "postal_cd",
+        "post_code",
+        "zip_postal_code",
         "home_zip",
         "home_zip_code",
         "residence_zip",
@@ -1362,10 +1357,8 @@ function ssnTypeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
 
 /**
  * The semantic types other than `ssn` whose value identifies a person, so a
- * column named for one behind a `#` is not sent. The address types are left
- * out, since `# Unit` and `#City` are as often counts:
- * {@link ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN} lists the address names
- * held back.
+ * column named for one behind a `#` is not sent. The address types other than
+ * `zip_code` are left out: `# Unit` and `#City` are as often counts.
  */
 const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
   new Set<SemanticType>([
@@ -1376,30 +1369,23 @@ const PERSON_IDENTIFYING_TYPES: ReadonlySet<SemanticType> =
     "date_of_birth",
     "phone_number",
     "email_address",
+    "zip_code",
   ]);
 
 /**
- * Lookup keys of the address, street address and ZIP code names that `direct`
- * inference holds back behind a `#` (`#address`, `#Zip Code`). A name that is
- * as often a count there, such as `# Unit`, is not one of them.
- *
- * @internal
+ * Lookup keys of the whole-address names, which have no semantic type, that
+ * `direct` inference holds back behind a `#` (`#address`).
  */
-export const ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN: ReadonlySet<string> =
-  new Set([
-    ...wordSpellings(["address", "addr", "street_address"]),
-    "zip",
-    "zip/postal_code",
-    ...wordSpellings(ZIP_CODE_WORDS),
-  ]);
+const ADDRESS_LINE_LOOKUP_KEYS: ReadonlySet<string> = new Set(
+  wordSpellings(["address", "addr", "street_address"]),
+);
 
 /**
  * What `direct` inference gives a name it recognizes only once a `#` before it
  * is left out (`#phone`, `#RECORDNO`), or `undefined` where that name is sent.
  * An identifier-typed name takes its own type, so it can label the rows. One
- * of {@link PERSON_IDENTIFYING_TYPES} or
- * {@link ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN} is held back and not
- * matched on, so the linkage terms do not depend on the `#`.
+ * of {@link PERSON_IDENTIFYING_TYPES} or {@link ADDRESS_LINE_LOOKUP_KEYS} is
+ * held back and not matched on, so the linkage terms do not depend on the `#`.
  */
 function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
   const bareName = nameAfterNumberSign(name);
@@ -1407,9 +1393,7 @@ function typeMetaBehindNumberSign(name: string): TypeMetaMapped | undefined {
   const typeMeta = recognizedTypeMeta(bareName);
   if (typeMeta?.type === "identifier") return typeMeta;
   const heldBack =
-    ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN.has(
-      columnNameLookupKey(bareName),
-    ) ||
+    ADDRESS_LINE_LOOKUP_KEYS.has(columnNameLookupKey(bareName)) ||
     (typeMeta !== undefined && PERSON_IDENTIFYING_TYPES.has(typeMeta.type));
   return heldBack
     ? { type: "other", role: "ignored", isPayload: false }

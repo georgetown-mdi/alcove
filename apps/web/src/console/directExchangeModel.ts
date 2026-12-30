@@ -136,12 +136,12 @@ export const DIRECT_DEDUPLICATE_SIDE_NOTICE =
 
 /**
  * What the confirm screen states of which columns a direct exchange sends:
- * none that the library's inference recognizes as a linkage key or an id, and
- * every other one. The full rule is in the spec, not here.
+ * none whose name the library's inference recognizes, and every other one. The
+ * full rule is in the spec, not here.
  */
 export const DIRECT_RECOGNIZED_COLUMNS_NOTICE =
-  "Alcove never sends a column it recognizes as a linkage key or an id, " +
-  "such as ssn, #ssn, phone, id, or case_number. Every other column is " +
+  "This run never sends a column whose name Alcove recognizes, " +
+  "such as ssn, #ssn, #zip, phone, id, or case_number. Every other column is " +
   "sent for each matched record.";
 
 /** The rules a quick exchange runs, worded as the CLI's display before the run

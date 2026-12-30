@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN,
   identifierTypedColumnNames,
   inferredRecordIdentifierStatement,
   inferMetadata,
@@ -524,6 +523,7 @@ describe("an identifier's name behind a #", () => {
     "date_of_birth",
     "phone_number",
     "email_address",
+    "zip_code",
   ];
   const tableNames = Object.keys(ALIAS_TYPE_META_MAP);
   const personNames = tableNames.filter((name) =>
@@ -543,6 +543,19 @@ describe("an identifier's name behind a #", () => {
       .flatMap(behindNumberSign)
       .filter((name) => directEntry(name).isPayload);
     expect(sent).toEqual([]);
+  });
+
+  test("holds back every ZIP code name in the table, and matches on none", () => {
+    const zipNames = tableNames.filter(
+      (name) => ALIAS_TYPE_META_MAP[name].type === "zip_code",
+    );
+    for (const name of zipNames.flatMap(behindNumberSign))
+      expect(directEntry(name), name).toEqual({
+        name,
+        type: "other",
+        role: "ignored",
+        isPayload: false,
+      });
   });
 
   describe.each(["declaredOnly", "direct"] as const)("%s mode", (mode) => {
@@ -565,22 +578,8 @@ describe("an identifier's name behind a #", () => {
     });
   });
 
-  test("holds back an address, street address, or ZIP code name, and matches on none", () => {
-    const names = [...ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN].flatMap(
-      behindNumberSign,
-    );
-    for (const name of names)
-      expect(directEntry(name), name).toEqual({
-        name,
-        type: "other",
-        role: "ignored",
-        isPayload: false,
-      });
-  });
-
-  test("sends a table name behind a # only where it is an address name not held back", () => {
+  test("sends a table name behind a # only where it is of another address type", () => {
     const sentTypes = tableNames
-      .filter((name) => !ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN.has(name))
       .filter((name) => directEntry(`#${name}`).isPayload)
       .map((name) => ALIAS_TYPE_META_MAP[name].type);
     expect([...new Set(sentTypes)].sort()).toEqual([
@@ -590,7 +589,6 @@ describe("an identifier's name behind a #", () => {
       "street_name",
       "street_number",
       "unit",
-      "zip_code",
     ]);
   });
 
@@ -608,6 +606,8 @@ describe("an identifier's name behind a #", () => {
     "#zip5",
     "#Postal Code",
     "#Zip/Postal Code",
+    "#home_zip",
+    "#Patient Zip",
     "#ssn4",
     "#First Name",
     "#dob",

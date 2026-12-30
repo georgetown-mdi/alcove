@@ -2333,12 +2333,14 @@ block, and an invitation composed from an input file.
   - Where the rest is an `identifier` name, such as `#RECORDNO` or
     `#identifier`, the column infers what `RECORDNO` or `identifier` does.
   - Where the rest is a table name of type `ssn4`, `common_id`,
-    `first_name`, `last_name`, `date_of_birth`, `phone_number`, or
-    `email_address`, such as `#phone`, the column infers `type: other`,
+    `first_name`, `last_name`, `date_of_birth`, `phone_number`,
+    `email_address`, or `zip_code`, such as `#phone` or `#zip`, the column infers `type: other`,
     `role: ignored`, `is_payload: false`: it is neither sent nor matched on, so
     it adds nothing to the linkage terms.
-  - Where the rest is a name on the held-back address list below, such as
-    `#address`, `#street_address`, or `#zip`, the column infers the same.
+  - Where the rest has the lookup key `address`, `addr`, `street_address`, or
+    `streetaddress`, the column infers the same.
+    Without the `#`, none of the four is in the tables, so each is sent in
+    direct mode.
   - Any other address name is not read this way, since `# Unit` or
     `#City` is as often a count.
 
@@ -2368,18 +2370,6 @@ The run-together record-number list holds the lookup keys `recordno`,
 `refno`, `referenceno`, `chartno`, `mrno`, `idno`, `encounterno`,
 `admissionno`, `enrollmentno`, `registrationno`, `orderno`, `invoiceno`,
 `ticketno`, and `serialno`.
-
-The held-back address list holds the lookup keys `address`, `addr`,
-`street_address`, `streetaddress`, `zip`, `zip/postal_code`, `zip_code`,
-`zipcode`, `zip_cd`, `zipcd`, `zip_5`, `zip5`, `zip_9`, `zip9`,
-`zip_code_5`, `zip_code5`, `zipcode_5`, `zipcode5`, `zip_code_9`,
-`zip_code9`, `zipcode_9`, `zipcode9`, `postal_code`, `postalcode`,
-`postal_cd`, `postalcd`, `post_code`, `postcode`, `zip_postal_code`,
-`zip_postalcode`, `zippostal_code`, and `zippostalcode`.
-
-It applies only behind a `#`: without one, a ZIP code name is in the tables,
-and `address` and `street_address` are among the [names left out](#names-left-out)
-of them and are sent in direct mode.
 
 The record-number rule has two limits:
 

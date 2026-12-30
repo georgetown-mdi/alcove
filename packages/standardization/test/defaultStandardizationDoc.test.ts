@@ -5,7 +5,6 @@ import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 import {
-  ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN,
   ALIAS_TYPE_META_MAP,
   NAMED_IDENTIFIER_LOOKUP_KEYS,
   RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
@@ -486,10 +485,6 @@ describe("DEFAULT_STANDARDIZATION.md inference tables", () => {
     [
       "The run-together record-number list holds",
       RUN_TOGETHER_RECORD_NUMBER_LOOKUP_KEYS,
-    ],
-    [
-      "The held-back address list holds",
-      ADDRESS_LOOKUP_KEYS_HELD_BEHIND_NUMBER_SIGN,
     ],
   ])("%s the lookup keys the code holds", (opening, keys) => {
     const start = docLines.findIndex((line) => line.startsWith(opening));

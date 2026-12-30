@@ -395,8 +395,8 @@ test("a word naming an existing file is not taken for a mistyped command", () =>
 test("a quick exchange beside saved files names what it uses and the command that reads them", () => {
   expect(existingFilesIgnoredWarning(["alcove.yaml"])).toBe(
     "Not using the existing file alcove.yaml: this quick exchange takes its " +
-      "terms from the input file and sends every column it does not " +
-      "recognize as a key or id. To run with your saved configuration, use " +
+      "terms from the input file and sends every column whose name " +
+      "Alcove does not recognize. To run with your saved configuration, use " +
       "'alcove exchange'.",
   );
   expect(existingFilesIgnoredWarning(["alcove.yaml", "alcove.key"])).toMatch(
