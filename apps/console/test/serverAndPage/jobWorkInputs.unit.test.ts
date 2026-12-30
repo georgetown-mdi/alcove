@@ -373,6 +373,32 @@ describe("profileJobInput", () => {
     });
   });
 
+  test.each([
+    ["a zip under a .csv name", "cohort.csv", "PK\u0003\u0004\n"],
+    ["a zip under a .xls name", "cohort.xls", "PK\u0003\u0004\n"],
+    [
+      "an OLE file",
+      "cohort.csv",
+      Buffer.from("d0cf11e0a1b11ae1", "hex").toString("latin1"),
+    ],
+  ])("refuses %s by its first bytes", async (_, name, content) => {
+    const dir = tempDir("input");
+    fs.writeFileSync(path.join(dir, name), content, "latin1");
+    for (const read of [profileJobInput, firstRowsOfJobInput])
+      await expect(read(dir, name, new Set())).rejects.toMatchObject({
+        code: "spreadsheet",
+      });
+  });
+
+  test("reads a text export named .xls", async () => {
+    const dir = tempDir("input");
+    fs.writeFileSync(path.join(dir, "cohort.xls"), "ssn\n111223334\n");
+    for (const read of [profileJobInput, firstRowsOfJobInput])
+      await expect(read(dir, "cohort.xls", new Set())).resolves.toMatchObject({
+        columns: ["ssn"],
+      });
+  });
+
   test("classifies a single-line ceiling trip as too_large", async () => {
     // A header line with no terminator past the CSV single-line byte ceiling trips
     // the core guard, which the profile pass maps to the too_large code.

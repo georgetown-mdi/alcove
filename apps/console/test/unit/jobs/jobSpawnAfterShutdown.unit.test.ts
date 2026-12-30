@@ -325,10 +325,13 @@ describe("a manager that has begun its shutdown", () => {
         `${JSON.stringify({ version: 1, otherTerms: [], stated: ["linkage terms: no change"] })}\n`,
       ),
     });
-    await waitFor(() => fs.existsSync(log), {
-      timeoutMs: 5000,
-      message: "the apply's preview did not start",
-    });
+    await waitFor(
+      () => fs.existsSync(log) && fs.readFileSync(log, "utf8").endsWith("\n"),
+      {
+        timeoutMs: 5000,
+        message: "the apply's preview did not start",
+      },
+    );
     const stopped = jobs.shutdown();
 
     await expect(answer).rejects.toBeInstanceOf(ConsoleShuttingDownError);

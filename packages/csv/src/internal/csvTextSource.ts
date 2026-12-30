@@ -1,5 +1,11 @@
 import type { LocalFile } from "papaparse";
 
+import {
+  SPREADSHEET_SIGNATURE_BYTES,
+  SpreadsheetFileError,
+  hasSpreadsheetSignature,
+} from "../spreadsheetFile.ts";
+
 /**
  * The Node `Readable` members a CSV source is read through, duck-typed so
  * `@alcove/csv` needs no `node:stream` import (which would pull it into the
@@ -44,6 +50,9 @@ interface TextSourceDriver {
  * read chunk would otherwise be read as LF-terminated, leaving a CR on every
  * last-column value of a CRLF file. The held text is bounded by the caller's
  * single-line byte ceiling.
+ *
+ * A source whose first bytes are a spreadsheet's or a zip file's fails with
+ * {@link SpreadsheetFileError} before any text of it is delivered.
  */
 export class DecodedCSVTextSource {
   private readonly driver: TextSourceDriver;
@@ -53,6 +62,8 @@ export class DecodedCSVTextSource {
   private readonly listeners = new Map<string, Set<Listener>>();
   private readonly decoder = new TextDecoder("utf-8");
   private leading: string | undefined = "";
+  /** The first bytes, until there are enough to tell a spreadsheet by. */
+  private head: Array<number> | undefined = [];
   private started = false;
   private released = false;
 
@@ -106,6 +117,18 @@ export class DecodedCSVTextSource {
   /** Driver callback: one chunk of the source. */
   pushChunk(chunk: Uint8Array | string): void {
     if (this.released) return;
+    if (this.head !== undefined && typeof chunk !== "string") {
+      this.head.push(
+        ...chunk.subarray(0, SPREADSHEET_SIGNATURE_BYTES - this.head.length),
+      );
+      if (hasSpreadsheetSignature(this.head)) {
+        this.fail(new SpreadsheetFileError());
+        this.release();
+        return;
+      }
+      if (this.head.length >= SPREADSHEET_SIGNATURE_BYTES)
+        this.head = undefined;
+    }
     const text =
       typeof chunk === "string"
         ? chunk

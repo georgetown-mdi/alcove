@@ -56,7 +56,14 @@ export function DroppedFileIntake({
   const [refusal, setRefusal] = useState<string>();
   const maxMb = MAX_CSV_FILE_BYTES / 1024 ** 2;
   function handleReject(rejections: Array<FileRejection>) {
-    setRefusal(fileRejectionMessage(rejections, { maxMb, noun: "csv", log }));
+    setRefusal(
+      fileRejectionMessage(rejections, {
+        maxMb,
+        noun: "csv",
+        dataFile: true,
+        log,
+      }),
+    );
   }
   const delimiterUsable = resolveCsvDelimiter(delimiter).ok;
   return (

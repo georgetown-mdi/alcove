@@ -14,6 +14,7 @@ import { StandardizationSchema } from "@alcove/linkage-terms/standardizationSche
 import { createDateFormatInferrer } from "@alcove/standardization/date";
 import { createFieldCoverageAccumulator } from "@alcove/standardization/fieldCoverage";
 import { isProtocolGrammarName } from "@alcove/file-sync/fileSyncNames";
+import { isSpreadsheetFileError } from "@alcove/csv/spreadsheetFile";
 import { maxCodeUnits } from "@alcove/document-schema/maxCodeUnits";
 
 import {
@@ -274,8 +275,10 @@ export function isSeparateInputDir(
 
 /** Classify a CSV read's fault into a closed code; the underlying error (a read
  * fault embedding the mounted path, or a parser error holding cell bytes) is
- * never exposed. A ceiling trip is the one distinguishable non-generic case. */
+ * never exposed. */
 function csvReadFault(error: unknown): JobInputProfileError {
+  if (isSpreadsheetFileError(error))
+    return new JobInputProfileError("spreadsheet");
   return new JobInputProfileError(
     error instanceof CsvLineByteCeilingError ? "too_large" : "parse_failed",
   );

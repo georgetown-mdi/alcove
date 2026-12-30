@@ -259,13 +259,14 @@ function SentColumnsEditor({
         <NewColumnsFile
           choose={inputFile.choose}
           status={
-            inputFile.chosenUnreadable
+            inputFile.chosenRefusal ??
+            (inputFile.chosenUnreadable
               ? NEW_COLUMNS_FILE_UNREADABLE_TEXT
               : noneDeclared
                 ? NO_DECLARED_COLUMNS_TEXT
                 : inputFile.chosenHadNoNewColumns
                   ? NO_NEW_COLUMNS_TEXT
-                  : undefined
+                  : undefined)
           }
         />
       ) : (

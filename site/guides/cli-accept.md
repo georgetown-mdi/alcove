@@ -26,7 +26,7 @@ Have ready:
 
 ### 1. Make a folder for this partner
 
-Make one folder for this exchange, and put your input file (`input.csv`) and `invitation.txt` in it. Run every command below from that folder.
+Make one folder for this exchange, and put your input file (`input.csv`) and `invitation.txt` in it. Run every command below from that folder. If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 
 > [!WARNING]
 > Keep this folder between runs, and run the exchange from one machine only. The key file `.alcove.key` changes after every run; if it is lost or a stale copy runs, both of you must start over with a new invitation.

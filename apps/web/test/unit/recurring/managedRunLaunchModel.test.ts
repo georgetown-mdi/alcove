@@ -11,6 +11,10 @@ import {
   failureCauseSentence,
   markFailureCause,
 } from "@alcove/failure-causes/failureCause";
+import {
+  SPREADSHEET_OR_ZIP_FILE_STEP,
+  SpreadsheetFileError,
+} from "@alcove/csv/spreadsheetFile";
 import { describe, expect, test, vi } from "vitest";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { z } from "zod";
@@ -408,6 +412,43 @@ describe("classifyManagedRunFailure: pre-connection benign states from the error
       throw new Error("expected the input alert state");
     expect(recorded.message).toContain(said);
     expect(recorded.message).not.toContain("maximum");
+  });
+
+  test("a spreadsheet as the input file says where to put the CSV", () => {
+    const cause = "Your input file is a spreadsheet or a zip file, not a CSV.";
+    const step = SPREADSHEET_OR_ZIP_FILE_STEP;
+    const launched = (saved: ManagedExchangeRecord) =>
+      classifyAgainstOneRecord(
+        new ManagedInputError({
+          reason: "acquire",
+          cause: new SpreadsheetFileError(),
+        }),
+        saved,
+        undefined,
+        NOW,
+        false,
+      );
+    const chosen = launched(record());
+    expect(chosen.kind).toBe("input");
+    expect(chosen.message).toContain(cause);
+    expect(chosen.message).toContain(`${step} Choose the CSV file again.`);
+
+    vi.stubGlobal("FileSystemDirectoryHandle", class {});
+    try {
+      const inFolder = launched(
+        record({
+          workingDirectoryHandle: {
+            name: "Riverbend",
+          } as FileSystemDirectoryHandle,
+        }),
+      );
+      expect(inFolder.message).toContain(
+        `${step} Put the CSV in this exchange's folder as input.csv.`,
+      );
+      expect(inFolder.message).not.toContain("Choose the CSV file again.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test("a refused folder permission says the site was not allowed to edit the folder, and a parse failure keeps the fixed copy", () => {

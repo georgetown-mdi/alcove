@@ -16,6 +16,7 @@ Set up and run one exchange from a screen on your own machine, first with test d
 Make a new folder for this one exchange, such as `C:\Users\you\Documents\alcove-state` or `~/alcove-state`, and put your CSV file in it.
 This is your working folder: the console reads your file there and writes each run's results there.
 It sees nothing outside this folder.
+If your data is in a spreadsheet, save it as CSV first (in Excel: File, Save As, CSV), then open the saved file in a text editor and check that ID numbers and ZIP codes still have their leading zeros.
 
 ### 2. Run the start command in that folder
 

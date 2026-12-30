@@ -4,7 +4,7 @@ title: "Parsed-Input Bounds"
 
 # Parsed-input bounds
 
-This document specifies the application-layer bounds on the input Alcove parses, with their constant values and enforcement points: the count, length, width and depth bounds on partner-parsed collections and the JSON-decode chokepoint beneath them, the operator-local CSV-read single-line byte ceiling, the CSV header sanitation at ingestion, the linkage-terms name-class character rule, and the web linkage-terms import bounds.
+This document specifies the application-layer bounds on the input Alcove parses, with their constant values and enforcement points: the count, length, width and depth bounds on partner-parsed collections and the JSON-decode chokepoint beneath them, the operator-local CSV-read single-line byte ceiling, the CSV-read spreadsheet refusal, the CSV header sanitation at ingestion, the linkage-terms name-class character rule, and the web linkage-terms import bounds.
 It is the implementation-level complement to the **Channel security** overview in [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#channel-security), which covers what each control protects against and why the design is sufficient.
 It does not cover the memory bounds on what a transport reads (see [TRANSPORT_BOUNDS.md](TRANSPORT_BOUNDS.md)), the regular-expression dialect a transform pattern runs under (see [TRANSFORM_REGEX_DIALECT.md](TRANSFORM_REGEX_DIALECT.md)), the bounds on transform-parameter values (see [TRANSFORM_PARAMETER_BOUNDS.md](TRANSFORM_PARAMETER_BOUNDS.md)), or the display sanitization escape format (see [DISPLAY_ESCAPE.md](DISPLAY_ESCAPE.md#display-sanitization-escape-format)).
 Intended readers are security auditors and implementors.
@@ -196,6 +196,20 @@ Being operator-local and non-gating rather than a partner- or transport-reachabl
 The caveat also lives in the code (the `guardStreamLineByteCeiling` JSDoc and an inline comment in `assertLeadingLineWithinByteCeiling`); this note exists so spec and code agree on what the bound does not cover.
 A second limit is not about this ceiling: the date-format sample `alcove init --input` reads (`loadCSVColumnSample`) does not refuse a row-level parse fault, so it can infer a format from shifted cells or infer none; the exchange's own read refuses that file ([What the CSV read refuses](../CLI.md#what-the-csv-read-refuses)).
 Unlike the partner-parsed bounds in this family, the ceiling is not gated on the explicit security review -- it is operator-local robustness.
+
+## CSV-read spreadsheet refusal
+
+Every streamed CSV read refuses a source whose first bytes are a spreadsheet's, before any of its text reaches the parser (`packages/csv/src/spreadsheetFile.ts`):
+
+- `50 4B 03 04`, a zip: `.xlsx`, `.xlsm`, `.xlsb`, `.ods`, and `.numbers` files, and any other zip.
+- `D0 CF 11 E0 A1 B1 1A E1`, an OLE compound file: `.xls`, and a password-protected `.xlsx`.
+
+The bytes alone decide, whatever the file's name, for a browser `File` as for a Node stream: a delimited text file named `.xls` is read.
+The refusal says "a spreadsheet or a zip file" (`SpreadsheetFileError`).
+
+A web app data-file dropzone that refuses a drop as an unsupported type says "a spreadsheet" where every refused name ends `.xlsx`, `.xls`, `.xlsm`, `.xlsb`, `.ods`, or `.numbers`, in any case of letters (`fileRejectionMessage`, `apps/web/src/components/csvIntake.ts`).
+
+This is a message for the operator about their own file, not a control against an adversary.
 
 ## CSV header sanitation at ingestion
 

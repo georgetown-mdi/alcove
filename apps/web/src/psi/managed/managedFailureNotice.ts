@@ -22,6 +22,7 @@ import {
 } from "@alcove/failure-causes/termsDifference";
 import { MAX_CSV_FILE_BYTES } from "@alcove/csv/file";
 import { PARTNER_SILENCE_BOUND_MS } from "@alcove/connection-settings/waitDefaults";
+import { SPREADSHEET_OR_ZIP_FILE_STEP } from "@alcove/csv/spreadsheetFile";
 import { TURN_PROVIDER_NAMES } from "@alcove/connection-settings/turnProviders";
 import { WHERE_A_PARTNER_FINDS_ITS_FINGERPRINT } from "@alcove/core/exchange/signingChecks";
 
@@ -338,6 +339,21 @@ export function oversizedInputText(): ManagedFailureText {
       "takes larger files.",
     sent: "nothing-left",
     tag: "oversized",
+  };
+}
+
+/** The input file's first bytes are a spreadsheet's or a zip file's.
+ * `inFolder` says the run read it from the exchange's folder, not from a file
+ * chosen for the run. */
+export function spreadsheetInputText(inFolder: boolean): ManagedFailureText {
+  const put = inFolder
+    ? `Put the CSV in this exchange's folder as ${MANAGED_INPUT_FILE_NAME}.`
+    : "Choose the CSV file again.";
+  return {
+    cause: "Your input file is a spreadsheet or a zip file, not a CSV.",
+    step: `${SPREADSHEET_OR_ZIP_FILE_STEP} ${put}`,
+    sent: "nothing-left",
+    tag: "spreadsheet",
   };
 }
 
@@ -776,7 +792,7 @@ const KINDS: Readonly<Record<ManagedFailedTier, FailureKind>> = {
       return {
         cause: "The input file could not be read.",
         step:
-          "Check that a CSV file is in place " +
+          "Check that a CSV file, not a spreadsheet, is in place " +
           `(${MANAGED_INPUT_FILE_NAME} in this exchange's folder, where it ` +
           "has one) and that this app can still open the folder.",
       };

@@ -213,10 +213,11 @@ An `INPUT_FILE` is checked as it is read, before any credential, terms, or data 
 
 - **A row that cannot be parsed** -- an unterminated quote, or a row whose field count differs from the header -- stops the command with a usage error (exit 64) naming the data row and the reason. Such a file would otherwise reach your partner as a smaller dataset than you meant to send.
 - **A CSV with no data rows** -- an empty file, or a header with nothing under it -- stops the same way. Otherwise an unattended run would exchange nothing, rotate the shared secret, and exit 0.
+- **A spreadsheet file** -- one that starts as an Excel, OpenDocument, or Numbers file does, whatever its name -- stops the same way. A zip file starts as some of these do, so the message says "a spreadsheet or a zip file" and what to do with each.
 
 Nothing is disclosed, no configuration or key file is written, and the shared secret does not rotate. Correct the file and run the command again.
 
-The row check applies to `alcove exchange`, the quick exchange form, `alcove invite`, `alcove accept`, and the files `alcove record verify` reads. The empty-dataset check applies to the exchange commands only, since a result CSV with no rows is what a zero-match exchange writes. `alcove init` applies neither: it reads only the header and a sample of one column.
+The row check applies to `alcove exchange`, the quick exchange form, `alcove invite`, `alcove accept`, and the files `alcove record verify` reads. The empty-dataset check applies to the exchange commands only, since a result CSV with no rows is what a zero-match exchange writes. `alcove init` applies neither of the first two: it reads only the header and a sample of one column. The spreadsheet check applies to every command that reads a CSV.
 
 ### The field delimiter
 

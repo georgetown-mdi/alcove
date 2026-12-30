@@ -190,7 +190,7 @@ describe("savedExchangeRow", () => {
       name: "with neither marker",
       marker: {},
       lead: "Last run could not use your input file",
-      step: "",
+      step: "; check that it is a CSV file and, if this exchange has a folder, that this app can open it",
     },
   ])("an input failure $name", ({ marker, lead, step }) => {
     const at = "2026-07-10T09:00:00.000Z";

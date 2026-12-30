@@ -1081,7 +1081,7 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     ]);
     expect(entries.map((entry) => entry.failure)).toEqual([
       undefined,
-      "your input file could not be used",
+      "your input file could not be used; check that it is a CSV file and, if this exchange has a folder, that this app can open it",
       undefined,
     ]);
   });
@@ -1138,7 +1138,7 @@ describe("runHistoryEntries lists the runs the record keeps", () => {
     expect(entries.map((entry) => entry.failure)).toEqual([
       "your input file is larger than the 200 MB maximum",
       "there was no input.csv in this exchange's folder",
-      "your input file could not be used",
+      "your input file could not be used; check that it is a CSV file and, if this exchange has a folder, that this app can open it",
     ]);
   });
 
