@@ -135,15 +135,21 @@ export type ResultsDelivery =
 
 /** Whether the folder already holds an entry under this name, so a failed write
  * removes only an entry that write created itself. A directory under the name
- * refuses the file lookup with `TypeMismatchError`, and counts as held. */
+ * refuses the file lookup with `TypeMismatchError`, and counts as held. Rejects
+ * where the lookup fails any other way but `NotFoundError`: the name may be held,
+ * so the caller writes and removes nothing. */
 async function entryHeldAlready(
   directory: FileSystemDirectoryHandle,
   fileName: string,
 ): Promise<boolean> {
   return directory.getFileHandle(fileName).then(
     () => true,
-    (error: unknown) =>
-      error instanceof Error && error.name === "TypeMismatchError",
+    (error: unknown) => {
+      const name = error instanceof Error ? error.name : undefined;
+      if (name === "NotFoundError") return false;
+      if (name === "TypeMismatchError") return true;
+      throw error;
+    },
   );
 }
 

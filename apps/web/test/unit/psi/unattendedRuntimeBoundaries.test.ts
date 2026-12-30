@@ -48,6 +48,7 @@ import {
   removeBackupFromWorkingFolder,
   writeBackupToWorkingFolder,
   writeResultsToWorkingDirectory,
+  writeRunRecordToWorkingFolder,
 } from "@psi/managed/managedWorkingDirectory";
 import { NO_HELD_APP_UPDATE } from "@psi/managed/managedExchangeRecord";
 import { managedBackupFileName } from "@psi/managed/managedExchangeExport";
@@ -63,6 +64,7 @@ import {
   createServiceWorkerHarness,
   serviceWorkerSourceModel,
 } from "../../utils/serviceWorkerHarness";
+import { builtDisclosure } from "../../utils/disclosureFixtures";
 
 import type { ShellContainer, ShellWorker } from "@utils/appShellUpdate";
 
@@ -821,7 +823,7 @@ describe("writing a run's results into the granted folder", () => {
   test("is reached from the scheduled run and the attended run of a recurring exchange, and from nowhere else", () => {
     expect(appSymbolSites(RUN_RESULTS_WRITER)).toEqual([
       "psi/managed/managedScheduleRuntime.ts: writeUnattendedResultsToFolder",
-      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run",
+      "recurring/useManagedRunSurface.ts: useManagedRunSurface.run.writeFiles",
     ]);
   });
 
@@ -1039,6 +1041,36 @@ describe("the working folder", () => {
     );
     expect(failed.removed).toEqual([fileName]);
     expect(disallowedAccesses(failed.accessed)).toEqual([]);
+  });
+
+  test("gives the record write its three names, and stops at a name already held", async () => {
+    vi.stubGlobal("FileSystemDirectoryHandle", class {});
+    const audit = await builtDisclosure();
+    const stem = "alcove-record-2026-07-01T09-00-00-000Z";
+    const names = [`${stem}.keys.json`, `${stem}.json`, `${stem}.terms.json`];
+    const lookedUp = (name: string) => ({ name, create: false });
+    const folder = recordingFolder();
+    await writeRunRecordToWorkingFolder(
+      { workingDirectoryHandle: folder.handle },
+      audit,
+      grantedPermission,
+    );
+    expect(folder.lookups).toEqual([
+      ...names.map(lookedUp),
+      ...names.flatMap((name) => [lookedUp(name), { name, create: true }]),
+    ]);
+    expect(folder.removed).toEqual([]);
+    expect(disallowedAccesses(folder.accessed)).toEqual([]);
+
+    const again = await writeRunRecordToWorkingFolder(
+      { workingDirectoryHandle: folder.handle },
+      audit,
+      grantedPermission,
+    );
+    expect(again.kind).toBe("write-failed");
+    expect(folder.lookups.slice(9)).toEqual([lookedUp(names[0])]);
+    expect(folder.removed).toEqual([]);
+    expect(disallowedAccesses(folder.accessed)).toEqual([]);
   });
 
   test("gives the backup write the one name it writes, and stops at a name already held", async () => {

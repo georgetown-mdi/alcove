@@ -625,7 +625,9 @@ writer, under the same name, with the same queried-never-requested permission:
 the write follows the run, past the gesture a prompt would need. It still offers
 the download, and its completion surface states where the files went or why one
 did not land. It leaves no entry here, neither the results nor a written note:
-the operator is present, holds the download, and has read the outcome. An
+the operator is present, holds the download, and has read the outcome. A run
+that completes after its page is gone still writes its results to the folder. Where
+that write does not land, the results are kept nowhere, and no entry says so. An
 attended run of an exchange holding no grant writes nothing and offers the
 download alone.
 
@@ -658,9 +660,10 @@ without, and one that stopped after it sent, whose record states that in its
 - **Stated limits.** Another browser, or a command-line run, writing to the same
   folder takes no part in the lock. A context closed between two of the three
   writes leaves what had landed, with no entry to say so.
-- **The keys sit beside the results on purpose.** The keys and the record together
-  open the commitments to the matched data, which a holder of the folder already
-  has in the results and the input. They are never parked here, so a run whose
+- **The keys are written beside the record**, as the command line writes them. With
+  the record and the input they can show which rows matched, whether or not the
+  folder holds the results, so they are to be protected like results. They are
+  never parked here, so a run whose
   folder refused them has lost them, unless it is an attended run that completed
   and whose page still offers them to download.
 
@@ -694,7 +697,9 @@ is kept whatever the results weighed. Where this browser would not store the
 results, the storage-refused entry holds the `receipt` field, and where it
 would not store that entry either, the run records the storage-refused entry
 with `receiptNotKept` in place of a kept receipt, or with no receipt field in
-place of a written one, whose file stays in the folder.
+place of a written one, whose file stays in the folder. Where this browser would
+not store a receipt entry that has `recordNotWritten`, the run records a
+record-not-written entry in its place, which says nothing of the receipt.
 
 A written entry is the one results shape that leaves no row value at rest in the
 browser: the rows are in the operator's own folder, under whatever protection

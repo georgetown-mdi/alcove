@@ -784,7 +784,7 @@ async function recordUnattendedRefusal(
     log.error(
       `scheduled managed exchange ${id}: this browser would not store the ` +
         `run's results, and would not record that either; the run itself ` +
-        `completed and its disclosure is filed:`,
+        `completed:`,
       error,
     );
   }
@@ -954,8 +954,10 @@ async function deliverUnattendedReceipt(
 }
 
 /**
- * Record the signed receipt of a run that produced no results file. Never
- * rejects: a receipt the store will not take leaves only the diagnostic log.
+ * Record the signed receipt of a run that produced no results file. Where the
+ * store will not take it and the folder did not take the run's record, the
+ * smaller note of that is tried, so the next visit still says so. Never rejects:
+ * a state the store will not take leaves only the diagnostic log.
  */
 async function recordUnattendedReceipt(
   id: string,
@@ -967,9 +969,17 @@ async function recordUnattendedReceipt(
     log.error(
       `scheduled managed exchange ${id}: this browser would not store the ` +
         `run's signed receipt or the note of where it was written; the run ` +
-        `itself stands and its disclosure is filed:`,
+        `itself completed:`,
       error,
     );
+    const { runAt, recordNotWritten, disclosureNotFiled } = receipt;
+    if (recordNotWritten === undefined) return;
+    await noteRecordNotWritten(id, {
+      kind: "record-not-written",
+      runAt,
+      recordNotWritten,
+      ...(disclosureNotFiled === true ? { disclosureNotFiled } : {}),
+    });
   }
 }
 

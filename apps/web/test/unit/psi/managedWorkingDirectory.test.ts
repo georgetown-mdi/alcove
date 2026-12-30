@@ -12,6 +12,7 @@ import {
   runFilesStamp,
   storedWorkingDirectoryUsable,
   workingDirectoryGrantSupported,
+  writeBackupToWorkingFolder,
   writeResultsToWorkingDirectory,
   writeRunRecordToWorkingFolder,
   writeRunResultsToWorkingFolder,
@@ -69,7 +70,9 @@ function fakeFolder(failWrite?: Error, holding: Array<string> = []) {
       const create = options?.create === true;
       opened.push({ fileName, create });
       if (!create && !names.has(fileName))
-        return Promise.reject(new Error("this folder holds no such entry"));
+        return Promise.reject(
+          new DOMException("no such entry", "NotFoundError"),
+        );
       names.add(fileName);
       return Promise.resolve({
         createWritable: () =>
@@ -89,7 +92,7 @@ function fakeFolder(failWrite?: Error, holding: Array<string> = []) {
     removeEntry: (fileName: string) =>
       names.delete(fileName)
         ? Promise.resolve()
-        : Promise.reject(new Error("this folder holds no such entry")),
+        : Promise.reject(new DOMException("no such entry", "NotFoundError")),
   };
   return {
     written,
@@ -464,6 +467,78 @@ describe("removing the previous automatic backup from the folder", () => {
     expect(ungranted.names.has(PREVIOUS)).toBe(true);
     expect(permission.requested).toBe(false);
   });
+});
+
+describe("a folder that cannot say whether it holds a name", () => {
+  /** A folder refusing every lookup made without `create`, and taking every
+   * write, over the file of that name it holds. */
+  function undecidedFolder() {
+    const created: Array<string> = [];
+    const removed: Array<string> = [];
+    const handle = {
+      name: "Riverbend results",
+      getFileHandle: (fileName: string, options?: { create?: boolean }) => {
+        if (options?.create !== true)
+          return Promise.reject(
+            new DOMException("the disk did not answer", "NotReadableError"),
+          );
+        created.push(fileName);
+        return Promise.resolve({
+          createWritable: () => Promise.reject(new Error("the disk is full")),
+        });
+      },
+      removeEntry: (fileName: string) => {
+        removed.push(fileName);
+        return Promise.resolve();
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    return { handle, created, removed };
+  }
+
+  test.each([
+    [
+      "results",
+      (handle: FileSystemDirectoryHandle) =>
+        writeResultsToWorkingDirectory(
+          handle,
+          "alcove-results-2026-03-01.csv",
+          new Blob([RESULTS_CSV]),
+          fakePermission("granted"),
+        ),
+    ],
+    [
+      "record",
+      async (handle: FileSystemDirectoryHandle) =>
+        writeRunRecordToWorkingFolder(
+          { workingDirectoryHandle: handle },
+          await builtDisclosure(),
+          fakePermission("granted"),
+        ),
+    ],
+    [
+      "backup",
+      (handle: FileSystemDirectoryHandle) =>
+        writeBackupToWorkingFolder(
+          { workingDirectoryHandle: handle },
+          "alcove-backup-Riverbend.json",
+          new Blob(["{}\n"]),
+          fakePermission("granted"),
+        ),
+    ],
+  ])(
+    "takes no %s: nothing is overwritten or removed, and the write is reported as not made",
+    async (_kind, write) => {
+      vi.stubGlobal("FileSystemDirectoryHandle", class {});
+      const folder = undecidedFolder();
+
+      await expect(write(folder.handle)).resolves.toMatchObject({
+        kind: "write-failed",
+        error: { name: "NotReadableError" },
+      });
+      expect(folder.created).toEqual([]);
+      expect(folder.removed).toEqual([]);
+    },
+  );
 });
 
 describe("a run's record in its working folder", () => {

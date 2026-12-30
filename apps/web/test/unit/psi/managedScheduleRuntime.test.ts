@@ -167,7 +167,7 @@ function grantedFolder({
     getFileHandle: (fileName: string, options?: { create?: boolean }) =>
       options?.create !== true &&
       !written.some((file) => file.fileName === fileName)
-        ? Promise.reject(new Error("this folder holds no such entry"))
+        ? Promise.reject(new DOMException("no such entry", "NotFoundError"))
         : Promise.resolve({
             createWritable: () =>
               Promise.resolve({
@@ -781,6 +781,51 @@ describe("the exchange record of a scheduled run", () => {
       stopped: true,
     });
     warn.mockRestore();
+  });
+
+  test("is still stated where this browser would not store the run's receipt entry", async () => {
+    const quiet = (["warn", "error"] as const).map((level) =>
+      vi.spyOn(log, level).mockImplementation(() => undefined),
+    );
+    mockedReceipt.mockRejectedValue(new Error("quota exceeded"));
+    const receiptOnly = (config: ManagedRunDriverConfig) => {
+      const run = completedRun();
+      return Promise.resolve({
+        ...run,
+        exchange: {
+          ...run.exchange,
+          receipt: {
+            receiptUrl: config.urls.create(new Blob(["{}\n"])),
+          },
+        } as RunOutputs,
+      });
+    };
+
+    disclosing(receiptOnly);
+    await runAttempt(grantedFolder({ write: recordFilesRefused }).record);
+    expect(mockedReceipt).toHaveBeenCalledTimes(1);
+    expect(mockedRecordNote.mock.calls).toEqual([
+      [
+        RECORD.id,
+        {
+          kind: "record-not-written",
+          runAt: RUN_AT,
+          recordNotWritten: "write-failed",
+        },
+      ],
+    ]);
+
+    filed = false;
+    await runAttempt(grantedFolder({ write: recordFilesRefused }).record);
+    expect(mockedRecordNote.mock.calls[1][1]).toMatchObject({
+      disclosureNotFiled: true,
+    });
+
+    // Nothing to say of a record the folder took.
+    await runAttempt(grantedFolder().record);
+    expect(mockedReceipt).toHaveBeenCalledTimes(3);
+    expect(mockedRecordNote).toHaveBeenCalledTimes(2);
+    for (const spy of quiet) spy.mockRestore();
   });
 
   test("says on every entry that the accounting refused the record", async () => {

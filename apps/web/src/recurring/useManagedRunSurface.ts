@@ -541,12 +541,41 @@ export function useManagedRunSurface(
               });
             }),
         });
+        const directory = launched.workingDirectoryHandle;
+        const folderHeld =
+          directory !== undefined && storedWorkingDirectoryUsable(directory);
+        const csv =
+          folderHeld && result.exchange.kind === "matched"
+            ? created.get(result.exchange.resultsUrl)
+            : undefined;
+        if (
+          folderHeld &&
+          result.exchange.kind === "matched" &&
+          csv === undefined
+        )
+          log.error(
+            unallocatedResultsMessage(
+              `managed exchange ${launched.id}`,
+              "no results were written to the working folder",
+            ),
+          );
+        const writeFiles = async () => ({
+          record: await writeRecord(),
+          results:
+            csv === undefined
+              ? undefined
+              : await writeRunResultsToWorkingFolder(
+                  launched,
+                  runFilesStamp(disclosed.audit, result.lastRun.at),
+                  csv,
+                ),
+        });
         // The run can resolve after the surface unmounts; the getter can flip true
         // across the await even though the launch check above narrowed it (ESLint
         // models the getter as a literal, hence the disable).
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (controller.signal.aborted) {
-          await noteRecordAfterTeardown(await writeRecord());
+          await noteRecordAfterTeardown((await writeFiles()).record);
           return;
         }
         dispatchSurface({
@@ -557,20 +586,7 @@ export function useManagedRunSurface(
             ? undefined
             : result.lastRunNotSavedReason,
         });
-        const directory = launched.workingDirectoryHandle;
-        if (directory === undefined || !storedWorkingDirectoryUsable(directory))
-          return;
-        const csv =
-          result.exchange.kind === "matched"
-            ? created.get(result.exchange.resultsUrl)
-            : undefined;
-        if (result.exchange.kind === "matched" && csv === undefined)
-          log.error(
-            unallocatedResultsMessage(
-              `managed exchange ${launched.id}`,
-              "no results were written to the working folder",
-            ),
-          );
+        if (!folderHeld) return;
         if (csv === undefined && disclosed.audit === undefined) return;
         dispatchSurface({
           type: "folder-write-started",
@@ -578,15 +594,8 @@ export function useManagedRunSurface(
         });
         // Once started, the writes complete even if the surface is torn down:
         // every run's files reach the folder. Only what follows them is gated.
-        const recordWrite = await writeRecord();
-        const resultsWrite =
-          csv === undefined
-            ? undefined
-            : await writeRunResultsToWorkingFolder(
-                launched,
-                runFilesStamp(disclosed.audit, result.lastRun.at),
-                csv,
-              );
+        const { record: recordWrite, results: resultsWrite } =
+          await writeFiles();
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (controller.signal.aborted) {
           await noteRecordAfterTeardown(recordWrite);

@@ -585,9 +585,10 @@ input and results, the [Verify page](WEB_APP.md#checking-a-record-later) or
 
 - **A run that stopped after sending** leaves its record there as well. The
   record says the run did not finish.
-- **The keys are beside the results on purpose.** The keys open the record's
-  fingerprints of the matched data, and whoever holds the folder already holds
-  that data. Send an auditor the record without the keys.
+- **Protect the keys like results.** They are written beside the record, as the
+  command line app writes them. With the record and your input, they can show
+  which rows matched, even where the folder holds no results. Send an auditor
+  the record without the keys.
 - **Alcove never removes or replaces a record in the folder**, and `input.csv`
   is yours to replace: keep each run's input if you want to check its record
   later.
@@ -618,10 +619,12 @@ download, and the clear control removes it with the results. A kept receipt
 holds no row of your data.
 
 An attended re-run also writes its results and its record into the working
-folder, beside the downloads its completion screen offers. Where the browser asks again for folder
+folder, beside the downloads its completion screen offers. A run that finishes
+after you leave its page writes them too. Where the browser asks again for folder
 access, the re-run asks for edit access before it reads its input, and declining
 stops the run before it connects. Where the folder does not take a file, the
-completion screen says so, and nothing is kept in the browser.
+completion screen says so, and nothing is kept in the browser: if you had left
+the page, results the folder did not take are lost.
 
 ### The between-visit notification
 
