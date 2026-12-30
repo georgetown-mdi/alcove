@@ -883,10 +883,9 @@ deletes the record and everything beside it in one transaction, so whichever of
 the two commits first, nothing stays under the removed id. The record is looked
 for by its key and is not parsed, so an exchange this build cannot read still
 takes a run's writes. A run whose exchange is removed before it stores its next
-secret fails at that write, or at the earlier one of changed terms it takes on,
-and so does a first run at the store of the partner's certificate or of the
-filled list of columns to receive. A run past those writes ends as it would
-have, and raises no notice that a write failed.
+secret fails, at that write at the latest. A first run also fails at the store of
+the partner's certificate or of the filled list of columns to receive. A run past
+those writes ends as it would have, and raises no notice that a write failed.
 
 ## See also
 
