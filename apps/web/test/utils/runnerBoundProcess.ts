@@ -7,8 +7,8 @@ import type { Socket } from "node:net";
 
 const wrapper = fileURLToPath(new URL("./endWithRunner.ts", import.meta.url));
 
-// After SIGTERM, how long to wait for the process group to exit before
-// escalating to SIGKILL, so teardown cannot hang on a stuck server.
+// After SIGTERM, how long the command's process group has to exit before it is
+// sent SIGKILL, so teardown cannot hang on a stuck server.
 const STOP_TIMEOUT_MS = 5_000;
 
 /** A process that does not outlive the one that started it. */
@@ -16,8 +16,8 @@ export interface RunnerBoundProcess {
   /** The wrapper running the command: it has the command's output, and exits
    * with its exit code, or 128 plus the number of the signal that ended it. */
   child: ChildProcessByStdio<Writable, Readable, Readable>;
-  /** Stops the command and everything it started, and resolves once the
-   * wrapper has exited. Idempotent. */
+  /** Stops the command's process group, and resolves once it is gone.
+   * Idempotent. */
   stop: () => Promise<void>;
 }
 
@@ -31,13 +31,17 @@ export interface RunnerBoundProcess {
 export function spawnRunnerBound(
   command: string,
   args: ReadonlyArray<string>,
-  options: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+  {
+    stopTimeoutMs = STOP_TIMEOUT_MS,
+    ...options
+  }: { cwd?: string; env?: NodeJS.ProcessEnv; stopTimeoutMs?: number } = {},
 ): RunnerBoundProcess {
-  const child = spawn(process.execPath, [wrapper, command, ...args], {
-    ...options,
-    detached: true,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  // detached, so a signal to the runner's process group misses the wrapper.
+  const child = spawn(
+    process.execPath,
+    [wrapper, String(stopTimeoutMs), command, ...args],
+    { ...options, detached: true, stdio: ["pipe", "pipe", "pipe"] },
+  );
   child.unref();
   for (const stream of [child.stdin, child.stdout, child.stderr])
     (stream as unknown as Socket).unref();
@@ -49,30 +53,12 @@ export function spawnRunnerBound(
       child.signalCode !== null
     )
       return Promise.resolve();
-    const pid = child.pid;
     // Without the ref, the event loop could drain and this process exit 0
     // before the child has ended and a setup error is rethrown.
     child.ref();
     return new Promise<void>((resolveStop) => {
-      const timer = setTimeout(() => {
-        try {
-          process.kill(-pid, "SIGKILL");
-        } catch {
-          // already gone
-        }
-      }, STOP_TIMEOUT_MS);
-      timer.unref();
-      child.once("exit", () => {
-        clearTimeout(timer);
-        resolveStop();
-      });
-      try {
-        process.kill(-pid, "SIGTERM");
-      } catch {
-        // already gone -- the exit listener may never fire, so settle here.
-        clearTimeout(timer);
-        resolveStop();
-      }
+      child.once("exit", () => resolveStop());
+      child.kill("SIGTERM");
     });
   };
 

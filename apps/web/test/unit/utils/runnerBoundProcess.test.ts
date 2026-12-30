@@ -7,23 +7,26 @@ import { expect, onTestFinished, test } from "vitest";
 import { spawnRunnerBound } from "../../utils/runnerBoundProcess.ts";
 
 import type { Readable } from "node:stream";
-import type { Socket } from "node:net";
 
 // How long a process below lives where the test fails to end it.
 const LIFETIME_MS = 30_000;
 
-/** A server printing its port, under a shell as `npm run dev` puts Vite. */
-const SERVER = {
+/** A server printing its port, under a shell as `npm run dev` puts Vite, that
+ * runs `script` first. */
+const serverRunning = (script: string) => ({
   command: "sh",
   args: [
     "-c",
     '"$0" -e "$1"; true',
     process.execPath,
     `const server = require("node:net").createServer();
+    ${script}
     server.listen(0, "127.0.0.1", () => console.log(server.address().port));
     setTimeout(() => process.exit(), ${LIFETIME_MS});`,
   ],
-};
+});
+
+const SERVER = serverRunning("");
 
 /** A test runner that starts {@link SERVER} and never stops it. */
 const RUNNER = `
@@ -34,16 +37,22 @@ const RUNNER = `
   spawnRunnerBound(command, args).child.stdout.pipe(process.stdout);
   setTimeout(() => process.exit(), ${LIFETIME_MS});`;
 
-/** A connection to the server that prints its port on `output`: it closes as
- * the server's process ends. */
-async function connectionToServer(output: Readable): Promise<Socket> {
+/** Connects to the server that prints its port on `output`. `closed` resolves
+ * as the server's process ends, which may reset the connection: `once` would
+ * reject on that. */
+async function connectionToServer(
+  output: Readable,
+): Promise<{ port: number; closed: Promise<void> }> {
   const [printed] = (await once(output, "data")) as [Buffer];
-  const socket = connect(Number(printed.toString()), "127.0.0.1");
+  const port = Number(printed.toString());
+  const socket = connect(port, "127.0.0.1");
   onTestFinished(() => void socket.destroy());
-  await once(socket, "connect");
-  // A killed server may reset the connection rather than close it.
+  const closed = new Promise<void>((resolve) => {
+    socket.once("close", () => resolve());
+  });
   socket.on("error", () => undefined);
-  return socket;
+  await once(socket, "connect");
+  return { port, closed };
 }
 
 test.each(["SIGKILL", "SIGTERM", "SIGINT"] as const)(
@@ -54,22 +63,44 @@ test.each(["SIGKILL", "SIGTERM", "SIGINT"] as const)(
       ["--input-type=module", "-e", RUNNER],
       { stdio: ["ignore", "pipe", "inherit"] },
     );
-    const socket = await connectionToServer(runner.stdout);
-    const closed = once(socket, "close");
+    const { closed } = await connectionToServer(runner.stdout);
     runner.kill(signal);
     await closed;
     expect(runner.signalCode).toBe(signal);
   },
 );
 
-test("stop ends the server and resolves once its wrapper has exited", async () => {
-  const { child, stop } = spawnRunnerBound(SERVER.command, SERVER.args);
-  const socket = await connectionToServer(child.stdout);
-  const closed = once(socket, "close");
+test.each([
+  ["ends on SIGTERM", ""],
+  [
+    "takes a while to end on SIGTERM",
+    'process.on("SIGTERM", () => setTimeout(() => process.exit(), 500));',
+  ],
+  ["ignores SIGTERM", 'process.on("SIGTERM", () => {});'],
+])("a server that %s is gone once stop resolves", async (_, script) => {
+  const { command, args } = serverRunning(script);
+  const { child, stop } = spawnRunnerBound(command, args, {
+    stopTimeoutMs: 1_500,
+  });
+  const { port } = await connectionToServer(child.stdout);
   await stop();
   expect(child.exitCode).toBe(128 + 15);
-  await closed;
+  await expect(
+    once(connect(port, "127.0.0.1"), "connect"),
+  ).rejects.toMatchObject({ code: "ECONNREFUSED" });
   await stop();
+});
+
+test("a server ends with the command that started it", async () => {
+  const { command, args } = serverRunning(
+    'server.on("connection", () => process.kill(process.ppid, "SIGTERM"));',
+  );
+  const { child } = spawnRunnerBound(command, args);
+  const exited = once(child, "exit");
+  const { closed } = await connectionToServer(child.stdout);
+  await closed;
+  await exited;
+  expect(child.exitCode).toBe(128 + 15);
 });
 
 test("a command that ends by itself passes its exit code on", async () => {
