@@ -31,9 +31,8 @@ compute](../spec/SINGLE_PASS_CEILING.md#the-single-pass-dataset-ceiling-receiver
   the masked output. Separate instances, separate linear memories: no
   SharedArrayBuffer, so no cross-origin isolation headers.
 - **pthreads/SIMD.** Rebuild the fork's WASM with threads and SIMD enabled.
-  Needs Emscripten, Bazel and the fork's source, none of them in the development
-  container, and needs COOP/COEP on the web app. Built and measured on a
-  host-local x86 box: [The pthreads/SIMD arm](#the-pthreadssimd-arm).
+  Needs a rebuild of the engine, and COOP/COEP on the web app. Built and measured
+  on a host-local x86 box: [The pthreads/SIMD arm](#the-pthreadssimd-arm).
 
 ## What the vendored package contains
 

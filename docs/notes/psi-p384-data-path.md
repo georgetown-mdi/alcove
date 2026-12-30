@@ -402,7 +402,7 @@ An `engine/` change reaches the shipped tarball only when a release holding it i
 
 #### What BoringSSL states about constant time
 
-Read from BoringSSL 0.20250514.0, the version `engine/MODULE.bazel` pins, for the calls the packed core makes (`engine/private_set_intersection/cpp/packed/`).
+Read from BoringSSL 0.20250514.0, the version `engine/CMakeLists.txt` pins, for the calls the packed core makes (`engine/private_set_intersection/cpp/packed/`).
 Line numbers are those of that version as released, before the engine's patches apply.
 Nothing here was measured, and Alcove claims no constant-time property beyond these statements.
 
@@ -486,7 +486,7 @@ The set format and the tag are design choices of the plan with no ruling of thei
 - **Ruling, 2026-12-11.** "We can do that, that's fine."
 - **Reason.** A three-reviewer panel converged on this option:
   - In WebAssembly AWS-LC gains nothing on masking (the multiply and the hash tie), its default entropy source aborted at the first random call, and the build that ran depends on a non-default entropy setting never run in a browser.
-  - On native AWS-LC's multiply is 2.4 times faster, but it builds only with CMake while the fork builds all seven native targets with Bazel, none of them yet built with AWS-LC.
+  - On native AWS-LC's multiply is 2.4 times faster, but it builds only with CMake while the engine built all seven native targets with Bazel when this was ruled, none of them with AWS-LC.
     Linking it beside the BoringSSL other dependencies pull in risks duplicate or mixed symbols without a symbol prefix, and the worker-teardown fix would have to be redone and proven again.
   - BoringSSL's P-384 map already passed the RFC 9380 and RFC 9497 vectors on fork CI with no new dependency, and P-384 must land before 0.9.0.
     The curve and the map cannot be undone once shipped; the library can be changed later without a wire change.
@@ -549,7 +549,7 @@ Not taken, and not a stage of this plan; a conditional decision with a stated pa
   Native P-384 would fall to about 2.2 to 2.6 times P-256 today at one thread, against 4.5 to 5.7 with BoringSSL batched; the 10-million-value CLI example would take an estimated 14 minutes against about 30.
 - **What triggers it.** The CLI time A5 measured on the rebuilt engine, set against that example: 29.8 minutes, derived from the bench box's rates and not run, against about 30 ([results note, CLI time](psi-p384-engine-results.md#cli-time-for-the-aws-lc-decision)).
 - **The gates before it is taken.**
-  - All seven native targets build under Bazel with AWS-LC's symbol prefix.
+  - All seven native targets build with AWS-LC's symbol prefix.
   - Native builds draw operating-system entropy, with AWS-LC's jitter source disabled.
   - The real-worker teardown test (`psiWorkerRealWorker`) and the interrupt stress test pass.
   - The cross-backend wire vectors match BoringSSL's WebAssembly build.

@@ -18,15 +18,7 @@ set -euo pipefail
 R="private_set_intersection/javascript"
 
 echo "== building WASM variants (arch-independent) =="
-bazel build --config=wasm -c opt \
-  "//$R/cpp:psi_wasm_node.js" \
-  "//$R/cpp:psi_wasm_web.js" \
-  "//$R/cpp:psi_wasm_worker.js"
-
-echo "== copying WASM bundles to bin/ =="
-cp -f "bazel-bin/$R/cpp/psi_wasm_node.js/wasm_node.js" "$R/bin/psi_wasm_node.js"
-cp -f "bazel-bin/$R/cpp/psi_wasm_web.js/wasm_web.js" "$R/bin/psi_wasm_web.js"
-cp -f "bazel-bin/$R/cpp/psi_wasm_worker.js/wasm_worker.js" "$R/bin/psi_wasm_worker.js"
+bash "$R/scripts/build-psi-wasm.sh" -DPSI_TESTS=OFF
 
 echo "== rollup all bundles (incl. native) =="
 rm -rf "$R/dist"

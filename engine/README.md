@@ -94,12 +94,8 @@ cmake -B build-zig --toolchain tools/zig.cmake -DZIG_TARGET=x86_64-linux-gnu.2.2
 cmake --build build-zig -j 4
 ```
 
-Do not name a build folder `build`: where file names ignore case, as on macOS
-and Windows, it is the file `BUILD`. After a pin or a patch moves, start with a
-new build folder; [DEPENDENCY_PINS.md](DEPENDENCY_PINS.md) says why.
-
-The tarball that is released is still built with Bazel, from the `BUILD` files
-and `MODULE.bazel` ([Release](#release)).
+After a pin or a patch moves, start with a new build folder;
+[DEPENDENCY_PINS.md](DEPENDENCY_PINS.md) says why.
 
 ## Installation
 

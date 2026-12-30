@@ -13,6 +13,9 @@
 #     pointer` crash); and no UNDEFINED operator new/delete / __cxa_* / _Unwind_*
 #     / typeinfo (which, if libc++/libc++abi/libunwind stopped being static, would
 #     resolve from the host runtime at load -- the same mismatch in reverse);
+#   - free of any other name the host process would supply, such as a BoringSSL
+#     function that would resolve from node's own OpenSSL: every undefined name
+#     is a Node-API function or a libc one;
 #   - linked only against its own libc: every NEEDED entry is in a small per-libc
 #     allowlist, so libstdc++/libc++/libgcc_s/libunwind or any other runtime (and,
 #     on the musl leg, a glibc soname) are rejected by construction;
@@ -66,7 +69,7 @@ fi
 # object that iterates a named section, such as a library's static
 # registry. lld creates them AFTER version-script
 # assignment, so `local: *` never demotes them, and they cannot be hidden at the
-# link -- zig's driver rejects `-z start-stop-visibility=hidden` (see napi/BUILD).
+# link -- zig's driver rejects `-z start-stop-visibility=hidden`.
 # They resolve to section-boundary addresses, not to any BoringSSL/libc++ symbol,
 # so they are not the crypto or C++-runtime leak this gate targets -- exclude
 # them here; every other extra export still fails it. Their visibility is printed
@@ -97,6 +100,23 @@ badundef=$(echo "$undef" \
   | grep -vE '^__cxa_atexit$|^__cxa_finalize$|^__cxa_thread_atexit_impl$' || true)
 if [ -n "$badundef" ]; then
   say "FAIL: undefined C++ runtime symbols would resolve from the host: $(echo "$badundef" | paste -sd, -)"; fail=1
+fi
+
+# Every other undefined name must be a Node-API function or a libc one. This
+# machine's glibc lists the libc names for both legs, musl's being among them. A
+# missing BoringSSL function would otherwise come from node's OpenSSL.
+libc_names=$(for lib in libc.so.6 libm.so.6 'ld-linux*.so.*'; do
+  # shellcheck disable=SC2086  # the loader's name differs by architecture
+  readelf --dyn-syms --wide /lib/"$(uname -m)"-linux-gnu/$lib
+done | awk '$7 != "UND" {print $8}' | sed 's/@.*//' | sort -u || true)
+if ! echo "$libc_names" | grep -qx 'malloc'; then
+  say "FAIL: cannot read this machine's glibc names"; fail=1
+fi
+hostnames=$(echo "$undef" \
+  | grep -vE '^(napi|node_api)_|^__gmon_start__$|^_ITM_(de)?registerTMCloneTable$' \
+  | grep -vxF "$libc_names" || true)
+if [ -n "$hostnames" ]; then
+  say "FAIL: undefined names would resolve from the host process: $(echo "$hostnames" | paste -sd, -)"; fail=1
 fi
 
 # Linked only against its own libc: every NEEDED entry must be in the per-libc
