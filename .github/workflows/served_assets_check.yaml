@@ -1,78 +1,52 @@
 name: Check the Deployed Web App
-run-name: "Check the web app after ${{ github.event.workflow_run.name }}: ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}"
+run-name: Check the web app deployed from ${{ github.ref_name }} at ${{ inputs.commit }}
 
 # Asks for every file the pages of a deployed web app name, on the site and on
-# the demo site, after a run of a workflow that uploads them.
+# the demo site. pages_deploy.yaml and release.yaml start it after an upload.
 #
 # A workflow of its own because the relay host updates itself only from a
 # commit of main whose push-triggered workflow runs all succeeded
-# (infra/host-pull/README.md). A run started by workflow_run is not a push run,
-# so a failed check here shows as a failed run and does not stop that update.
-#
-# GitHub starts a workflow_run workflow only from the default branch's copy of
-# this file, for a deploy of staging too, and lists its run under main's last
-# commit. So the run's name states the branch and commit that were deployed,
-# and a change here takes effect once it reaches main.
+# (infra/host-pull/README.md). A dispatched run is not a push run, so a failed
+# check here shows as a failed run and does not stop that update.
 on:
-  workflow_run:
-    workflows: [Deploy to Cloudflare Pages, Release]
-    types: [completed]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "The deployed commit"
+        required: true
+        type: string
+      site_url:
+        description: "The site's deployment address, https://<hash>.<project>.pages.dev"
+        required: true
+        type: string
+      demo_url:
+        description: "The demo site's deployment address, empty when it was not deployed"
+        type: string
 
-permissions: {}
+# One check at a time for production, which main and a release tag both deploy,
+# and one for staging. A newer deploy replaces the files an older check asks
+# for, so its check cancels one still running.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref_name == 'staging' && 'staging' || 'production' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  # The artifact is named by the deploying run's attempt, so a re-run that
-  # deployed nothing leaves nothing to check. A run that ends failed can still
-  # have deployed, so only a cancelled one is passed over. The event is tested
-  # because the job below runs the deployed commit's code, which must never be
-  # a pull request's.
-  addresses:
-    name: Read the deployments' addresses
-    if: ${{ (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.conclusion != 'cancelled' }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    outputs:
-      deployed: ${{ steps.read.outputs.deployed }}
-    steps:
-      - name: Read the addresses the deploy recorded
-        id: read
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          DEPLOY_RUN_ID: ${{ github.event.workflow_run.id }}
-          DEPLOY_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: |
-          set -euo pipefail
-          name="deployed-addresses-${DEPLOY_RUN_ATTEMPT}"
-          artifact_id="$(gh api "repos/${GH_REPO}/actions/runs/${DEPLOY_RUN_ID}/artifacts?name=${name}" --jq '.artifacts[0].id // empty')"
-          if [ -z "${artifact_id}" ]; then
-            echo "::notice::Attempt ${DEPLOY_RUN_ATTEMPT} of run ${DEPLOY_RUN_ID} recorded no deployment of the web app, so no files were checked."
-            exit 0
-          fi
-          gh api "repos/${GH_REPO}/actions/artifacts/${artifact_id}/zip" >"${RUNNER_TEMP}/deployed-addresses.zip"
-          deployed="$(unzip -p "${RUNNER_TEMP}/deployed-addresses.zip" deployed-addresses.json | jq -ces '.[0]')"
-          echo "deployed=${deployed}" >>"$GITHUB_OUTPUT"
-
   # The files are asked for at the name people open, since Cloudflare's cache
   # is in front of that name alone. A staging deploy of the demo site has no
   # such name, so its files are asked for at the deployment's own address.
-  # The script asks again for a few minutes while a new file answers 404.
   check-served-assets:
     name: Check the files the site's pages name
-    needs: addresses
-    if: ${{ needs.addresses.outputs.deployed != '' }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
+    timeout-minutes: 20
     steps:
       # The deployed commit, since the script reads the list of pages and the
       # names it looks for from the source the site was built from.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       # The script is dependency-free, so a plain pinned Node suffices.
       - name: Setup Node
@@ -81,12 +55,12 @@ jobs:
           node-version: "26"
       - name: Check the site
         env:
-          DEPLOYMENT_URL: ${{ fromJSON(needs.addresses.outputs.deployed).siteUrl }}
-          PUBLIC_URL: ${{ github.event.workflow_run.head_branch == 'staging' && 'https://staging.alcoveproject.org' || 'https://psi.alcoveproject.org' }}
+          DEPLOYMENT_URL: ${{ inputs.site_url }}
+          PUBLIC_URL: ${{ github.ref_name == 'staging' && 'https://staging.alcoveproject.org' || 'https://psi.alcoveproject.org' }}
         run: node scripts/check-served-assets.mjs
       - name: Check the demo site
-        if: ${{ !cancelled() && fromJSON(needs.addresses.outputs.deployed).demoOutcome == 'success' }}
+        if: ${{ !cancelled() && inputs.demo_url != '' }}
         env:
-          DEPLOYMENT_URL: ${{ fromJSON(needs.addresses.outputs.deployed).demoUrl }}
-          PUBLIC_URL: ${{ github.event.workflow_run.head_branch == 'staging' && fromJSON(needs.addresses.outputs.deployed).demoUrl || 'https://demo.alcoveproject.org' }}
+          DEPLOYMENT_URL: ${{ inputs.demo_url }}
+          PUBLIC_URL: ${{ github.ref_name == 'staging' && inputs.demo_url || 'https://demo.alcoveproject.org' }}
         run: node scripts/check-served-assets.mjs

@@ -93,10 +93,10 @@
     "build-and-test": "contents: read",
     "check-security-txt": "contents: read",
     "deploy": "contents: read",
-    "deployed-addresses": "none",
     "hosted-manifest": "contents: read",
     "hosted-manifest-publish": "contents: write",
-    "hosted-manifest-sign": "attestations: write, contents: read, id-token: write"
+    "hosted-manifest-sign": "attestations: write, contents: read, id-token: write",
+    "start-served-assets-check": "actions: write"
   },
   "pr_checklist.yaml": {
     "pr-checklist": "contents: read, pull-requests: read"
@@ -145,7 +145,6 @@
     "chart": "contents: read, id-token: write, packages: write",
     "check-security-txt": "contents: read",
     "cli": "contents: read",
-    "deployed-addresses": "none",
     "dockerhub": "attestations: write, id-token: write, packages: read",
     "dry-run": "contents: read",
     "hosted-manifest": "contents: read",
@@ -158,6 +157,7 @@
     "sbom": "contents: read",
     "scan": "contents: read",
     "setup-scripts": "contents: write",
+    "start-served-assets-check": "actions: write",
     "test": "none",
     "verify-tag": "contents: read",
     "web": "contents: read",
@@ -166,7 +166,6 @@
     "windows-installer-publish": "contents: write"
   },
   "served_assets_check.yaml": {
-    "addresses": "actions: read",
     "check-served-assets": "contents: read"
   },
   "site_deploy.yaml": {

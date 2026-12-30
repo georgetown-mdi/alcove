@@ -462,26 +462,28 @@ jobs:
           DEPLOYMENT_URL: ${{ needs.deploy.outputs.demoUrl }}
         run: node scripts/check-served-security-txt.mjs
 
-  # Hands the addresses above to served_assets_check.yaml, which starts when
-  # this run ends and asks for every file the deployed pages name. That check is
-  # not a job here because a failed job of this run holds the relay host's daily
-  # update (infra/host-pull/README.md). Runs no repository code.
-  deployed-addresses:
-    name: Record the deployments' addresses
+  # Starts served_assets_check.yaml, which asks for every file the deployed
+  # pages name, wherever the site was uploaded, also when the demo site's upload
+  # failed. That check is not a job here, and a refused start is a warning,
+  # because a failed job of this run holds the relay host's daily update
+  # (infra/host-pull/README.md). Runs no repository code.
+  start-served-assets-check:
+    name: Start the check of the files the site's pages name
     needs: deploy
-    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    if: ${{ !cancelled() && needs.deploy.outputs.siteUrl != '' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      actions: write
     steps:
-      - name: Write the addresses
+      - name: Start the check
         env:
-          DEPLOYED: ${{ toJSON(needs.deploy.outputs) }}
-        run: printf '%s\n' "${DEPLOYED}" >deployed-addresses.json
-      - name: Upload the addresses
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: deployed-addresses-${{ github.run_attempt }}
-          path: deployed-addresses.json
-          if-no-files-found: error
-          retention-days: 30
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SITE_URL: ${{ needs.deploy.outputs.siteUrl }}
+          DEMO_URL: ${{ needs.deploy.outputs.demoOutcome == 'success' && needs.deploy.outputs.demoUrl || '' }}
+        run: |
+          if ! gh workflow run served_assets_check.yaml --ref "${GITHUB_REF_NAME}" \
+            -f commit="${GITHUB_SHA}" -f site_url="${SITE_URL}" -f demo_url="${DEMO_URL}"; then
+            echo "::warning::GitHub did not start the check of the deployed web app, so the files its pages name were not checked. Re-run this job to start it. See infra/hosted/README.md, Deploying to Cloudflare Pages."
+          fi

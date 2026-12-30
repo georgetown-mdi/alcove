@@ -109,7 +109,7 @@ check off it. Beside them:
   security.txt the deploy workflows run after each upload;
 - `check-served-assets.mjs`, the check of the files a deployed web app's pages
   name, which `served_assets_check.yaml` runs on the site and on the demo site
-  after each run of `pages_deploy.yaml` or `release.yaml` that uploaded them;
+  after each upload of them by `pages_deploy.yaml` or `release.yaml`;
 - `relay-deployment-check.mjs`, the relay host's deployment check
   `nightly_relay_deployment.yaml` runs;
 - `check-broker-front-logs.mjs`, the check of the broker's TLS front logs

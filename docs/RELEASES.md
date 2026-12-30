@@ -687,7 +687,7 @@ These checks verify, from where a partner or a cluster reads them, the artifacts
 | The Windows installer the draft serves, against the file that was tested | `windows-installer-publish` in `release.yaml` | leaves the notes saying that the release has no installer |
 | The same checks of every published release in the supported majors, for a tag moved or a signature removed after its release, and, for a release with the Windows installer, that file's SHA-256 against its line in the notes and its build provenance attestation | `reverify` in `verify-release.yaml`, daily ([The daily re-check](#the-daily-re-check)) | opens or comments on the issue of each failed release, naming each failed reference, and each run that did not complete apart from them |
 | The served `security.txt` of the production deployment | `check-security-txt` in `release.yaml` | turns the run red |
-| Every file the production deployment's pages name, on the site and on the demo site, at the public names | `check-served-assets` in `served_assets_check.yaml`, once the release run completes ([Post-deploy checks](../infra/hosted/README.md#deploying-to-cloudflare-pages)) | turns that workflow's own run red, and leaves the release run as it is |
+| Every file the production deployment's pages name, on the site and on the demo site, at the public names | `check-served-assets` in `served_assets_check.yaml`, which the release run starts after the upload ([Post-deploy checks](../infra/hosted/README.md#deploying-to-cloudflare-pages)) | turns that workflow's own run red, and leaves the release run as it is |
 
 **Manual:**
 

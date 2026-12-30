@@ -198,7 +198,7 @@ describeOnScriptHost("pull.sh", () => {
   });
 
   const siteCheck = (fields) =>
-    workflowRun(SITE_CHECK, { event: "workflow_run", ...fields });
+    workflowRun(SITE_CHECK, { event: "workflow_dispatch", ...fields });
 
   it.each([
     ["failed", { conclusion: "failure" }],
@@ -233,8 +233,8 @@ describeOnScriptHost("pull.sh", () => {
   );
 
   // GitHub gives a run the event that started its workflow, so a workflow with
-  // no trigger but workflow_run has no push run for the pull to count.
-  it("runs the check of the deployed web app from workflow_run alone", () => {
+  // no trigger but workflow_dispatch has no push run for the pull to count.
+  it("runs the check of the deployed web app from a dispatch alone", () => {
     const running = readWorkflows(repo).filter(({ source }) =>
       source.includes("node scripts/check-served-assets.mjs"),
     );
@@ -243,7 +243,7 @@ describeOnScriptHost("pull.sh", () => {
     ]);
     const document = parseWorkflow(running[0].path, running[0].source);
     expect(document.name).toBe(SITE_CHECK);
-    expect(Object.keys(document.on)).toEqual(["workflow_run"]);
+    expect(Object.keys(document.on)).toEqual(["workflow_dispatch"]);
   });
 
   it("installs a tip whose cancelled push runs each have a successful twin", () => {

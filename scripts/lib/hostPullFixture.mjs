@@ -500,7 +500,10 @@ export const NOT_GATING = [
     head_branch: "staging",
     conclusion: "failure",
   }),
-  workflowRun(SITE_CHECK, { event: "workflow_run", conclusion: "failure" }),
+  workflowRun(SITE_CHECK, {
+    event: "workflow_dispatch",
+    conclusion: "failure",
+  }),
   workflowRun("CI on another commit", {
     head_sha: OTHER,
     conclusion: "failure",

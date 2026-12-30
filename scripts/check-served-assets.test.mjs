@@ -1,19 +1,12 @@
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
   checkServedAssets,
+  deploymentOrigin,
   httpsOrigin,
   namedFilePaths,
 } from "./check-served-assets.mjs";
@@ -269,224 +262,148 @@ describe("httpsOrigin", () => {
   });
 });
 
-const RECORDING_JOB = "deployed-addresses";
-const DEPLOYING = [
-  { file: "pages_deploy.yaml", deployJob: "deploy" },
-  { file: "release.yaml", deployJob: "pages" },
-].map((entry) => ({
-  ...entry,
-  document: workflowDocument(REPO_ROOT, `${WORKFLOW_DIR}/${entry.file}`),
-}));
+describe("deploymentOrigin", () => {
+  it.each([
+    "https://0123abcd.alcove-link.pages.dev",
+    "https://0123abcd.alcove-demo.pages.dev",
+  ])("gives %s", (url) => expect(deploymentOrigin(url)).toBe(url));
 
-describe.each(DEPLOYING)(
-  "the addresses $file records",
-  ({ deployJob, document: { jobs } }) => {
-    const job = jobs[RECORDING_JOB];
-
-    it("are the deploy job's outputs, whenever the security.txt check runs", () => {
-      const securityTxt = jobs["check-security-txt"];
-      expect(job.needs).toBe(deployJob);
-      expect(job.needs).toEqual(securityTxt.needs);
-      expect(job.if).toBe(securityTxt.if);
-      expect(job.steps[0].env).toEqual({
-        DEPLOYED: `\${{ toJSON(needs.${deployJob}.outputs) }}`,
-      });
-      expect(Object.keys(jobs[deployJob].outputs)).toEqual(
-        expect.arrayContaining(["siteUrl", "demoUrl", "demoOutcome"]),
-      );
-    });
-
-    it("come from a job that runs no repository code and that no job waits on", () => {
-      expect(job.permissions).toEqual({});
-      expect(job.steps.map(({ uses }) => uses?.split("@")[0])).toEqual([
-        undefined,
-        "actions/upload-artifact",
-      ]);
-      const waiting = Object.keys(jobs).filter((id) =>
-        [jobs[id].needs ?? []].flat().includes(RECORDING_JOB),
-      );
-      expect(waiting).toEqual([]);
-    });
-  },
-);
-
-describe("served_assets_check.yaml", () => {
-  const { on, jobs } = workflowDocument(
-    REPO_ROOT,
-    `${WORKFLOW_DIR}/served_assets_check.yaml`,
-  );
-  const { addresses } = jobs;
-  const check = jobs["check-served-assets"];
-  const checks = check.steps.filter(
-    ({ run }) => run === "node scripts/check-served-assets.mjs",
-  );
-
-  it("starts when a run of either deploying workflow ends", () => {
-    expect(on.workflow_run).toEqual({
-      workflows: DEPLOYING.map(({ document }) => document.name),
-      types: ["completed"],
-    });
-  });
-
-  it("reads the addresses of a push or a dispatch alone, whatever its result unless cancelled", () => {
-    expect(addresses.if).toBe(
-      "${{ (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.conclusion != 'cancelled' }}",
-    );
-    expect([check.needs].flat()).toEqual(["addresses"]);
-    expect(check.if).toBe("${{ needs.addresses.outputs.deployed != '' }}");
-  });
-
-  it("runs the deployed commit's script, holding read access to the repository alone", () => {
-    expect(addresses.permissions).toEqual({ actions: "read" });
-    expect(addresses.steps.every(({ uses }) => uses === undefined)).toBe(true);
-    expect(check.permissions).toEqual({ contents: "read" });
-    expect(check.environment).toBeUndefined();
-    expect(check.steps[0].uses).toMatch(/^actions\/checkout@/);
-    expect(check.steps[0].with).toEqual({
-      ref: "${{ github.event.workflow_run.head_sha }}",
-      "persist-credentials": false,
-    });
-  });
-
-  it("checks the site at its public name", () => {
-    expect(checks[0].if).toBeUndefined();
-    expect(checks[0].env).toEqual({
-      DEPLOYMENT_URL:
-        "${{ fromJSON(needs.addresses.outputs.deployed).siteUrl }}",
-      PUBLIC_URL:
-        "${{ github.event.workflow_run.head_branch == 'staging' && 'https://staging.alcoveproject.org' || 'https://psi.alcoveproject.org' }}",
-    });
-  });
-
-  it("checks the demo site where its deploy succeeded, whatever the site's check found", () => {
-    expect(checks).toHaveLength(2);
-    expect(checks[1].if).toBe(
-      "${{ !cancelled() && fromJSON(needs.addresses.outputs.deployed).demoOutcome == 'success' }}",
-    );
-    expect(checks[1].env).toEqual({
-      DEPLOYMENT_URL:
-        "${{ fromJSON(needs.addresses.outputs.deployed).demoUrl }}",
-      PUBLIC_URL: `\${{ github.event.workflow_run.head_branch == 'staging' && fromJSON(needs.addresses.outputs.deployed).demoUrl || '${DEMO_SITE_ORIGIN}' }}`,
-    });
-  });
-
-  it("hides no failure", () => {
-    for (const part of [addresses, check, ...addresses.steps, ...check.steps]) {
-      expect(part["continue-on-error"]).toBeUndefined();
-    }
+  it.each([
+    "http://0123abcd.alcove-link.pages.dev",
+    "https://0123abcd.elsewhere.pages.dev",
+    "https://0123abcd.alcove-link.pages.dev.elsewhere.example",
+    "https://0123abcd.alcove-link.pages.dev:8443",
+    "",
+  ])("refuses %j", (url) => {
+    expect(() => deploymentOrigin(url)).toThrow(/^DEPLOYMENT_URL is not/);
   });
 });
 
-// The recording step's file, read back by the reading step with a gh and an
-// unzip that stand for GitHub's artifact store. Whether GitHub starts the
-// workflow, and serves the artifact to its token, only a deploy shows.
-describe.skipIf(process.platform !== "linux")(
-  "the addresses a deploy records and the check reads",
-  () => {
-    const directories = [];
-    afterEach(() => {
-      for (const directory of directories.splice(0)) {
-        rmSync(directory, { recursive: true, force: true });
-      }
-    });
-    const [record, upload] = DEPLOYING[0].document.jobs[RECORDING_JOB].steps;
-    const read = workflowDocument(
-      REPO_ROOT,
-      `${WORKFLOW_DIR}/served_assets_check.yaml`,
-    ).jobs.addresses.steps[0];
-    const DEPLOYED = {
-      siteUrl: "https://a1.app.example",
-      demoUrl: "https://b2.demo.example",
-      demoOutcome: "success",
-    };
+describe("served_assets_check.yaml", () => {
+  const { on, concurrency, jobs, permissions } = workflowDocument(
+    REPO_ROOT,
+    `${WORKFLOW_DIR}/served_assets_check.yaml`,
+  );
+  const job = jobs["check-served-assets"];
+  const checks = job.steps.filter(
+    ({ run }) => run === "node scripts/check-served-assets.mjs",
+  );
 
-    /** The reading step's result for the artifacts a run holds, by name, each
-     * the text of its one file; `failing` names the gh call that fails. */
-    function readBack(artifacts, { failing = "none" } = {}) {
-      const directory = mkdtempSync(join(tmpdir(), "deployed-addresses-"));
-      directories.push(directory);
-      const stub = (name, lines) => {
-        writeFileSync(
-          join(directory, name),
-          ["#!/bin/sh", ...lines, ""].join("\n"),
-        );
-        chmodSync(join(directory, name), 0o755);
-      };
-      for (const [name, text] of Object.entries(artifacts)) {
-        writeFileSync(join(directory, `artifact-${name}`), text);
-      }
-      stub("gh", [
-        'case "$2" in',
-        "  */actions/runs/7/artifacts*)",
-        '    [ "$FAILING" != list ] || exit 1',
-        '    name="${2##*name=}"',
-        '    if [ -e "$RUNNER_TEMP/artifact-$name" ]; then echo "$name"; fi ;;',
-        "  */actions/artifacts/*/zip)",
-        '    [ "$FAILING" != download ] || exit 1',
-        '    id="${2%/zip}"; cat "$RUNNER_TEMP/artifact-${id##*/}" ;;',
-        "  *) exit 99 ;;",
-        "esac",
-      ]);
-      stub("unzip", [
-        '[ "$1 $3" = "-p deployed-addresses.json" ] || exit 99',
-        'cat "$2"',
-      ]);
-      const output = join(directory, "output");
-      writeFileSync(output, "");
-      const result = spawnSync("bash", ["-c", read.run], {
-        encoding: "utf8",
-        env: {
-          PATH: `${directory}:${process.env.PATH}`,
-          GH_REPO: "org/app",
-          DEPLOY_RUN_ID: "7",
-          DEPLOY_RUN_ATTEMPT: "2",
-          RUNNER_TEMP: directory,
-          GITHUB_OUTPUT: output,
-          FAILING: failing,
+  it("runs the deployed commit's script, reading the repository alone", () => {
+    expect(permissions).toEqual({ contents: "read" });
+    expect(job.permissions).toBeUndefined();
+    expect(job.steps[0].with).toEqual({
+      ref: "${{ inputs.commit }}",
+      "persist-credentials": false,
+    });
+    expect(JSON.stringify(job.steps.map(({ run }) => run))).not.toContain(
+      "${{",
+    );
+  });
+
+  it("checks the site, and the demo site where one was deployed, at the public names", () => {
+    expect(checks.map((step) => [step.if, step.env])).toEqual([
+      [
+        undefined,
+        {
+          DEPLOYMENT_URL: "${{ inputs.site_url }}",
+          PUBLIC_URL:
+            "${{ github.ref_name == 'staging' && 'https://staging.alcoveproject.org' || 'https://psi.alcoveproject.org' }}",
         },
-      });
-      return { ...result, output: readFileSync(output, "utf8") };
+      ],
+      [
+        "${{ !cancelled() && inputs.demo_url != '' }}",
+        {
+          DEPLOYMENT_URL: "${{ inputs.demo_url }}",
+          PUBLIC_URL: `\${{ github.ref_name == 'staging' && inputs.demo_url || '${DEMO_SITE_ORIGIN}' }}`,
+        },
+      ],
+    ]);
+  });
+
+  it("replaces an older check of the same site alone, and hides no failure", () => {
+    expect(concurrency).toEqual({
+      group:
+        "${{ github.workflow }}-${{ github.ref_name == 'staging' && 'staging' || 'production' }}",
+      "cancel-in-progress": true,
+    });
+    for (const part of [job, ...job.steps]) {
+      expect(part["continue-on-error"]).toBeUndefined();
     }
+  });
 
-    it("are the same", () => {
-      const directory = mkdtempSync(join(tmpdir(), "recorded-addresses-"));
-      directories.push(directory);
-      const written = spawnSync("bash", ["-c", record.run], {
-        cwd: directory,
-        encoding: "utf8",
-        env: {
-          PATH: process.env.PATH,
-          DEPLOYED: JSON.stringify(DEPLOYED, null, 2),
-        },
+  describe.each([
+    { workflow: "pages_deploy.yaml", deployJob: "deploy" },
+    { workflow: "release.yaml", deployJob: "pages" },
+  ])("started by $workflow", ({ workflow, deployJob }) => {
+    const deploying = workflowDocument(
+      REPO_ROOT,
+      `${WORKFLOW_DIR}/${workflow}`,
+    ).jobs;
+    const start = deploying["start-served-assets-check"];
+    const outputs = `needs.${deployJob}.outputs`;
+
+    it("wherever the site was uploaded, from a job that runs no repository code", () => {
+      expect(start.needs).toBe(deployJob);
+      expect(start.if).toBe(`\${{ !cancelled() && ${outputs}.siteUrl != '' }}`);
+      expect(start.permissions).toEqual({ actions: "write" });
+      expect(start.steps).toHaveLength(1);
+      expect(start.steps[0].env).toMatchObject({
+        SITE_URL: `\${{ ${outputs}.siteUrl }}`,
+        DEMO_URL: `\${{ ${outputs}.demoOutcome == 'success' && ${outputs}.demoUrl || '' }}`,
       });
-      expect(written.status, written.stderr).toBe(0);
-      expect(upload.with.name).toBe(
-        "deployed-addresses-${{ github.run_attempt }}",
+      const waiting = Object.values(deploying).filter(({ needs }) =>
+        [needs].flat().includes("start-served-assets-check"),
       );
-      const text = readFileSync(join(directory, upload.with.path), "utf8");
-      const result = readBack({ "deployed-addresses-2": text });
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.output).toBe(`deployed=${JSON.stringify(DEPLOYED)}\n`);
+      expect(waiting).toEqual([]);
     });
 
-    it("are none, with a notice, when that attempt deployed nothing", () => {
-      const result = readBack({
-        "deployed-addresses-1": JSON.stringify(DEPLOYED),
-      });
-      expect(result.status, result.stderr).toBe(0);
-      expect(result.output).toBe("");
-      expect(result.stdout).toMatch(/^::notice::.* no files were checked\.$/m);
+    // gh is a function that prints its arguments. Whether GitHub starts the
+    // run for this token, only a deploy shows.
+    const run = (exitCode) =>
+      spawnSync(
+        "bash",
+        [
+          "-ec",
+          `gh() { printf '%s\\n' "$@"; return ${exitCode}; }\n${start.steps[0].run}`,
+        ],
+        {
+          encoding: "utf8",
+          env: {
+            GITHUB_REF_NAME: "staging",
+            GITHUB_SHA: "c0",
+            SITE_URL: "https://a.example",
+            DEMO_URL: "",
+          },
+        },
+      );
+
+    it("with the commit and the addresses, as the inputs it declares", () => {
+      const { status, stdout } = run(0);
+      expect(status).toBe(0);
+      const args = stdout.trimEnd().split("\n");
+      expect(args.slice(0, 5)).toEqual([
+        "workflow",
+        "run",
+        "served_assets_check.yaml",
+        "--ref",
+        "staging",
+      ]);
+      const inputs = args.slice(5).filter((arg) => arg !== "-f");
+      expect(inputs).toEqual([
+        "commit=c0",
+        "site_url=https://a.example",
+        "demo_url=",
+      ]);
+      expect(inputs.map((input) => input.split("=")[0])).toEqual(
+        Object.keys(on.workflow_dispatch.inputs),
+      );
     });
 
-    it.each([
-      ["the list cannot be read", DEPLOYED, { failing: "list" }],
-      ["the file cannot be downloaded", DEPLOYED, { failing: "download" }],
-      ["the file is empty", undefined, {}],
-    ])("fail the job when %s", (_, deployed, options) => {
-      const text = deployed === undefined ? "" : JSON.stringify(deployed);
-      const result = readBack({ "deployed-addresses-2": text }, options);
-      expect(result.status).not.toBe(0);
-      expect(result.output).toBe("");
+    it("or, when GitHub refuses, leaves a warning and a passing job", () => {
+      const { status, stdout } = run(1);
+      expect(status).toBe(0);
+      expect(stdout).toMatch(/^::warning::.* were not checked\. /m);
     });
-  },
-);
+  });
+});
