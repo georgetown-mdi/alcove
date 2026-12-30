@@ -443,7 +443,7 @@ and each sink must have at least one render going through it.
 ### Why it is a check
 
 Keyless signing leaves no public key to fetch,
-so what the `cosign verify` command in [RELEASES.md](../RELEASES.md) pins is the release workflow's Sigstore identity:
+so what the `cosign verify` command in [VERIFYING_A_RELEASE.md](../VERIFYING_A_RELEASE.md) pins is the release workflow's Sigstore identity:
 this repository's path to the workflow file, plus the ref the run came from.
 Both halves are properties of the workflow, its filename and its `on.push.tags` filters,
 and neither a rename nor a widened trigger touches the document.

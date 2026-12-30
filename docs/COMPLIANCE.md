@@ -96,7 +96,7 @@ These are the project's own record, not a third-party evaluation, and this docum
 
 Alcove does not hold an ATO. NIST SP 800-53 Rev. 5's glossary, taking the definition from OMB Circular A-130, defines an authorization to operate as "The official management decision given by a senior Federal official or officials to authorize operation of an information system and to explicitly accept the risk to agency operations" and to the others it lists, "based on the implementation of an agreed-upon set of security and privacy controls".
 
-This repository's documentation can support an agency's own ATO process and does not substitute for it: the threat model and authentication design in [SECURITY_DESIGN.md](SECURITY_DESIGN.md), the protocol in [PROTOCOL.md](spec/PROTOCOL.md), the [control mapping](COMPLIANCE_CONTROLS.md#nist-sp-800-53), and the SBOM described in [RELEASES.md](RELEASES.md).
+This repository's documentation can support an agency's own ATO process and does not substitute for it: the threat model and authentication design in [SECURITY_DESIGN.md](SECURITY_DESIGN.md), the protocol in [PROTOCOL.md](spec/PROTOCOL.md), the [control mapping](COMPLIANCE_CONTROLS.md#nist-sp-800-53), and the SBOM described in [VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md#software-bill-of-materials-sbom).
 
 ## Reporting compliance gaps
 

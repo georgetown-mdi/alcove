@@ -44,7 +44,7 @@
 //
 // The cosign and gh calls pin the exact signer of that version, release.yaml at
 // the tag `vX.Y.Z`, and GitHub Actions' issuer, rather than the regexp
-// docs/RELEASES.md publishes, which any release's signature satisfies. Every
+// docs/VERIFYING_A_RELEASE.md publishes, which any release's signature satisfies. Every
 // check runs, each failure names its reference, and the exit code is 1 if any
 // check failed, did not complete (a request timed out, a registry or GitHub
 // refused it under a limit, or what it reads could not be fetched), or the
@@ -67,7 +67,7 @@ import { fileURLToPath } from "node:url";
 export const SIGNER_WORKFLOW =
   "https://github.com/georgetown-mdi/alcove/.github/workflows/release.yaml";
 
-/** The OIDC issuer docs/RELEASES.md publishes beside the signer. */
+/** The OIDC issuer docs/VERIFYING_A_RELEASE.md publishes beside the signer. */
 export const CERTIFICATE_OIDC_ISSUER =
   "https://token.actions.githubusercontent.com";
 

@@ -221,7 +221,7 @@ A Docker Hub download also works for the `docker run` commands on this page:
 write `docker.io/gumdi/alcove:latest` where they have
 `ghcr.io/georgetown-mdi/alcove:latest`. To confirm it is the released image,
 verify it on Docker Hub as described in
-[Verifying a Release](../../docs/RELEASES.md#verifying-a-release).
+[Verifying a Release](../../docs/VERIFYING_A_RELEASE.md).
 
 ## An image file from your partner does not replace the download
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Release signing coupling check: `npm run check:release-signing`. The
-// `cosign verify` and
-// `gh attestation verify` commands docs/RELEASES.md publishes must name the
-// signing workflow's own path and tag trigger. Fails unless:
+// `cosign verify` and `gh attestation verify` commands
+// docs/VERIFYING_A_RELEASE.md publishes must name the signing workflow's own
+// path and tag trigger. Fails unless:
 //
 //   1. The workflow and the document publish one identity pattern and one
 //      issuer between them, and the issuer is GitHub Actions'.
@@ -34,15 +34,16 @@
 //      the published values, in its own run text, and so does every verify
 //      step in a job that pushes no image (the Docker Hub copy's). A cosign
 //      sign step in such a job is followed by a verify step in it.
-//   6. docs/RELEASES.md publishes at least one `--signer-workflow` naming that
-//      workflow path, and each other one names MAIN_DEPLOY_WORKFLOW.
+//   6. docs/VERIFYING_A_RELEASE.md publishes at least one `--signer-workflow`
+//      naming that workflow path, and each other one names
+//      MAIN_DEPLOY_WORKFLOW.
 //
 // The hosted app's manifest of a `main` deploy, signed by MAIN_DEPLOY_WORKFLOW,
 // is held by four more rules:
 //
-//   7. docs/RELEASES.md publishes one exact `--certificate-identity` value, and
-//      it names MAIN_DEPLOY_WORKFLOW at MAIN_DEPLOY_REF; it also publishes a
-//      `--signer-workflow` naming that workflow.
+//   7. docs/VERIFYING_A_RELEASE.md publishes one exact `--certificate-identity`
+//      value, and it names MAIN_DEPLOY_WORKFLOW at MAIN_DEPLOY_REF; it also
+//      publishes a `--signer-workflow` naming that workflow.
 //   8. MAIN_DEPLOY_WORKFLOW triggers on a push to `main`, and each job in it
 //      running `cosign sign-blob` is gated on MAIN_DEPLOY_REF, is followed in
 //      that job by a `cosign verify-blob` step, and attests a `subject-path`.
@@ -50,10 +51,11 @@
 //      `--certificate-identity` and GitHub Actions' issuer, and no pattern.
 //  10. It runs at least one `cosign sign-blob` step.
 //
-// Reads docs/RELEASES.md and the workflow files. The `<owner>/<repo>` segment
-// of either command is not compared, and whether a run produces either
-// identity is not seen. A `cosign sign-blob` or `verify-blob` step, and an
-// attest step naming `subject-path` alone, cover a file rather than an image
+// Reads docs/VERIFYING_A_RELEASE.md and the workflow files. The
+// `<owner>/<repo>` segment of either command is not compared, and whether a
+// run produces either identity is not seen. A `cosign sign-blob` or
+// `verify-blob` step, and an attest step naming `subject-path` alone, cover a
+// file rather than an image
 // and are outside rules 4 and 5; a `--certificate-identity-regexp` or issuer
 // value they hold still counts toward rule 1. Exit 0 clean, 1 on a finding.
 // Rationale and limits: docs/notes/repo-check-scripts.md.
@@ -69,7 +71,7 @@ import {
 } from "./lib/workflows.mjs";
 
 /** The document publishing the verification commands a partner runs. */
-export const RELEASES_DOC = "docs/RELEASES.md";
+export const VERIFICATION_DOC = "docs/VERIFYING_A_RELEASE.md";
 
 /**
  * GitHub Actions' OIDC issuer, which is what vouches for the workflow identity
@@ -600,8 +602,8 @@ function pushState({ push, outputs }) {
 }
 
 /**
- * The `--certificate-` pair docs/RELEASES.md publishes, each value present only
- * when the document publishes exactly one of it. A document holding several
+ * The `--certificate-` pair docs/VERIFYING_A_RELEASE.md publishes, each value
+ * present only when the document publishes exactly one of it. A document holding several
  * names no single value a verify step could be held to, and the agreement rule
  * is what reports that.
  */
@@ -636,7 +638,7 @@ function verifyArgumentViolations({ step, where, file, published }) {
     const values = step.flags[key];
     if (values.length === 0) {
       violations.push(
-        `${file}: ${where} verifies ${covers} without \`${flag}\`, so it does not run the command ${RELEASES_DOC} publishes and cannot stand for a partner running it. Each verify step carries both \`--certificate-\` arguments in its own command: one step's copy of the pair is what satisfies the rule holding this file and ${RELEASES_DOC} to one, so a step that has lost them still reads here as verifying the image.`,
+        `${file}: ${where} verifies ${covers} without \`${flag}\`, so it does not run the command ${VERIFICATION_DOC} publishes and cannot stand for a partner running it. Each verify step carries both \`--certificate-\` arguments in its own command: one step's copy of the pair is what satisfies the rule holding this file and ${VERIFICATION_DOC} to one, so a step that has lost them still reads here as verifying the image.`,
       );
       continue;
     }
@@ -645,7 +647,7 @@ function verifyArgumentViolations({ step, where, file, published }) {
     for (const value of new Set(values)) {
       if (value === expected) continue;
       violations.push(
-        `${file}: ${where} verifies ${covers} with \`${flag} ${value}\`, but ${RELEASES_DOC} publishes \`${expected}\`. The release would check its own signature against a pin no partner runs.`,
+        `${file}: ${where} verifies ${covers} with \`${flag} ${value}\`, but ${VERIFICATION_DOC} publishes \`${expected}\`. The release would check its own signature against a pin no partner runs.`,
       );
     }
   }
@@ -869,12 +871,12 @@ export function couplingViolations({
 
   if (doc.identities.length === 0) {
     violations.push(
-      `${RELEASES_DOC} publishes no \`--certificate-identity-regexp\`, so there is no pinned signer for ${workflowPath} to be held to. The verification command a partner runs is what this check couples to the workflow.`,
+      `${VERIFICATION_DOC} publishes no \`--certificate-identity-regexp\`, so there is no pinned signer for ${workflowPath} to be held to. The verification command a partner runs is what this check couples to the workflow.`,
     );
   }
   if (workflow.identities.length === 0) {
     violations.push(
-      `${workflowPath} runs no \`cosign verify --certificate-identity-regexp\`, so a release publishes an image without ever checking that the command ${RELEASES_DOC} publishes verifies it.`,
+      `${workflowPath} runs no \`cosign verify --certificate-identity-regexp\`, so a release publishes an image without ever checking that the command ${VERIFICATION_DOC} publishes verifies it.`,
     );
   }
 
@@ -882,12 +884,12 @@ export function couplingViolations({
   const issuers = [...new Set([...doc.issuers, ...workflow.issuers])];
   if (identities.length > 1) {
     violations.push(
-      `${RELEASES_DOC} and ${workflowPath} carry ${identities.length} different \`--certificate-identity-regexp\` values between them: ${list(identities)}. The release verifies its own signature with one of them and the partner runs another.`,
+      `${VERIFICATION_DOC} and ${workflowPath} carry ${identities.length} different \`--certificate-identity-regexp\` values between them: ${list(identities)}. The release verifies its own signature with one of them and the partner runs another.`,
     );
   }
   if (issuers.length > 1) {
     violations.push(
-      `${RELEASES_DOC} and ${workflowPath} carry ${issuers.length} different \`--certificate-oidc-issuer\` values between them: ${list(issuers)}.`,
+      `${VERIFICATION_DOC} and ${workflowPath} carry ${issuers.length} different \`--certificate-oidc-issuer\` values between them: ${list(issuers)}.`,
     );
   }
   for (const issuer of issuers) {
@@ -898,7 +900,7 @@ export function couplingViolations({
   }
   if (issuers.length === 0) {
     violations.push(
-      `Neither ${RELEASES_DOC} nor ${workflowPath} pins \`--certificate-oidc-issuer\`. Both \`--certificate-\` arguments are required: an identity pattern alone is satisfied by a certificate any issuer minted.`,
+      `Neither ${VERIFICATION_DOC} nor ${workflowPath} pins \`--certificate-oidc-issuer\`. Both \`--certificate-\` arguments are required: an identity pattern alone is satisfied by a certificate any issuer minted.`,
     );
   }
 
@@ -910,7 +912,7 @@ export function couplingViolations({
     if (named.problem !== undefined) {
       signerReported = true;
       violations.push(
-        `${RELEASES_DOC} publishes \`--signer-workflow ${signer}\`, which ${named.problem}, so this check cannot tell which workflow it names.`,
+        `${VERIFICATION_DOC} publishes \`--signer-workflow ${signer}\`, which ${named.problem}, so this check cannot tell which workflow it names.`,
       );
       continue;
     }
@@ -921,12 +923,12 @@ export function couplingViolations({
     if (named.workflowPath === MAIN_DEPLOY_WORKFLOW) continue;
     signerReported = true;
     violations.push(
-      `${RELEASES_DOC} publishes \`--signer-workflow ${signer}\`, naming the workflow \`${named.workflowPath}\`, but the workflow that attests the release images is \`${workflowPath}\`. The attestation records the path of the workflow whose run produced it, so the published command reports no matching attestation for an image every release attests.`,
+      `${VERIFICATION_DOC} publishes \`--signer-workflow ${signer}\`, naming the workflow \`${named.workflowPath}\`, but the workflow that attests the release images is \`${workflowPath}\`. The attestation records the path of the workflow whose run produced it, so the published command reports no matching attestation for an image every release attests.`,
     );
   }
   if (!namesSigner && !signerReported) {
     violations.push(
-      `${RELEASES_DOC} publishes no \`--signer-workflow\` naming ${workflowPath}, so its attestation command for a release is not tied to ${workflowPath}: with \`--repo\` alone, an attestation from any workflow in this repository satisfies it. Add \`--signer-workflow\` naming ${workflowPath} to that command, or, if the command has moved, update this check to read it where it is.`,
+      `${VERIFICATION_DOC} publishes no \`--signer-workflow\` naming ${workflowPath}, so its attestation command for a release is not tied to ${workflowPath}: with \`--repo\` alone, an attestation from any workflow in this repository satisfies it. Add \`--signer-workflow\` naming ${workflowPath} to that command, or, if the command has moved, update this check to read it where it is.`,
     );
   }
 
@@ -1008,8 +1010,8 @@ function publishedMainDeployIdentity(docSource, workflowPath, violations) {
   if (published.length !== 1) {
     violations.push(
       published.length === 0
-        ? `${RELEASES_DOC} publishes no \`--certificate-identity\`, so the manifest of a main deploy has no pinned signer for ${workflowPath} to be held to. Its \`cosign verify-blob\` command names the identity \`.../${expected}\` exactly.`
-        : `${RELEASES_DOC} publishes ${published.length} different \`--certificate-identity\` values: ${list(published)}. The manifest of a main deploy is signed under one identity, \`.../${expected}\`, and this check holds no other signer an exact identity could name.`,
+        ? `${VERIFICATION_DOC} publishes no \`--certificate-identity\`, so the manifest of a main deploy has no pinned signer for ${workflowPath} to be held to. Its \`cosign verify-blob\` command names the identity \`.../${expected}\` exactly.`
+        : `${VERIFICATION_DOC} publishes ${published.length} different \`--certificate-identity\` values: ${list(published)}. The manifest of a main deploy is signed under one identity, \`.../${expected}\`, and this check holds no other signer an exact identity could name.`,
     );
     return undefined;
   }
@@ -1049,13 +1051,13 @@ function verifyBlobViolations({ step, where, file, identity }) {
   const { identities: patterns, issuers } = certificateFlags(run);
   if (identities.length === 0) {
     violations.push(
-      `${file}: ${where} verifies the manifest without \`--certificate-identity\`, so it does not run the command ${RELEASES_DOC} publishes.`,
+      `${file}: ${where} verifies the manifest without \`--certificate-identity\`, so it does not run the command ${VERIFICATION_DOC} publishes.`,
     );
   }
   for (const value of new Set(identities)) {
     if (identity === undefined || value === identity) continue;
     violations.push(
-      `${file}: ${where} verifies the manifest with \`--certificate-identity ${value}\`, but ${RELEASES_DOC} publishes \`${identity}\`. The workflow would check its own signature against a pin no partner runs.`,
+      `${file}: ${where} verifies the manifest with \`--certificate-identity ${value}\`, but ${VERIFICATION_DOC} publishes \`${identity}\`. The workflow would check its own signature against a pin no partner runs.`,
     );
   }
   if (patterns.length > 0) {
@@ -1101,12 +1103,12 @@ export function mainDeployViolations({
   );
   if (!attested) {
     violations.push(
-      `${RELEASES_DOC} publishes no \`--signer-workflow\` naming ${workflowPath}, so the attestation command for the manifest of a main deploy is satisfied by an attestation from any workflow in this repository.`,
+      `${VERIFICATION_DOC} publishes no \`--signer-workflow\` naming ${workflowPath}, so the attestation command for the manifest of a main deploy is satisfied by an attestation from any workflow in this repository.`,
     );
   }
   if (workflowSource === undefined) {
     violations.push(
-      `${workflowPath} does not exist, so nothing signs the manifest of a main deploy that ${RELEASES_DOC} tells a partner to verify.`,
+      `${workflowPath} does not exist, so nothing signs the manifest of a main deploy that ${VERIFICATION_DOC} tells a partner to verify.`,
     );
     return violations;
   }
@@ -1115,7 +1117,7 @@ export function mainDeployViolations({
   const branches = [document?.on?.push?.branches ?? []].flat();
   if (!branches.includes("main")) {
     violations.push(
-      `${workflowPath} does not trigger on a push to \`main\`, so no run signs under the identity ${RELEASES_DOC} publishes at \`${MAIN_DEPLOY_REF}\`.`,
+      `${workflowPath} does not trigger on a push to \`main\`, so no run signs under the identity ${VERIFICATION_DOC} publishes at \`${MAIN_DEPLOY_REF}\`.`,
     );
   }
 
@@ -1207,7 +1209,7 @@ export function releaseSigningReport(root) {
   const workflows = readWorkflows(root);
   const signing = findSigningWorkflow(workflows);
   if (signing.problem !== undefined) return { violations: [signing.problem] };
-  const docSource = readFileSync(resolve(root, RELEASES_DOC), "utf8");
+  const docSource = readFileSync(resolve(root, VERIFICATION_DOC), "utf8");
   return {
     violations: [
       ...couplingViolations({
@@ -1241,11 +1243,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error("Release signing check failed:\n");
     for (const violation of violations) console.error(`  ${violation}`);
     console.error(
-      `\nThe signature and attestation a release produces and the commands ${RELEASES_DOC} publishes for them name one signer, which is the signing workflow's path plus its tag trigger; the manifest of a main deploy names ${MAIN_DEPLOY_WORKFLOW} at ${MAIN_DEPLOY_REF}. Change one and change all of them in the same edit.`,
+      `\nThe signature and attestation a release produces and the commands ${VERIFICATION_DOC} publishes for them name one signer, which is the signing workflow's path plus its tag trigger; the manifest of a main deploy names ${MAIN_DEPLOY_WORKFLOW} at ${MAIN_DEPLOY_REF}. Change one and change all of them in the same edit.`,
     );
     process.exit(1);
   }
   console.log(
-    `Release signing check passed: ${workflowPath} verifies each image it publishes against \`${identity}\`, the identity ${RELEASES_DOC} publishes, and signs, verifies and attests every image before it tags any. The attestation command ${RELEASES_DOC} publishes names the same workflow. ${MAIN_DEPLOY_WORKFLOW} signs the manifest of a main deploy only at ${MAIN_DEPLOY_REF}, and verifies it against the identity published for it.`,
+    `Release signing check passed: ${workflowPath} verifies each image it publishes against \`${identity}\`, the identity ${VERIFICATION_DOC} publishes, and signs, verifies and attests every image before it tags any. The attestation command ${VERIFICATION_DOC} publishes names the same workflow. ${MAIN_DEPLOY_WORKFLOW} signs the manifest of a main deploy only at ${MAIN_DEPLOY_REF}, and verifies it against the identity published for it.`,
   );
 }

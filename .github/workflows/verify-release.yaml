@@ -35,7 +35,7 @@ on:
       - scripts/release-read-back.mjs
       - scripts/release-read-back-live.mjs
       - .github/workflows/verify-release.yaml
-      - docs/RELEASES.md
+      - docs/VERIFYING_A_RELEASE.md
 
 permissions: {}
 

@@ -722,9 +722,9 @@ describe("the main deploy's manifest", () => {
     });
   });
 
-  it("is published where docs/RELEASES.md says", () => {
+  it("is published where docs/VERIFYING_A_RELEASE.md says", () => {
     const releases = readFileSync(
-      resolve(repoRoot, "docs/RELEASES.md"),
+      resolve(repoRoot, "docs/VERIFYING_A_RELEASE.md"),
       "utf8",
     );
     expect(releases).toContain(

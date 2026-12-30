@@ -6,7 +6,8 @@ image:
   # Empty: the release this chart was published with (its appVersion).
   tag: ""
   # The image's digest, sha256:..., to run the manifest you verified
-  # (docs/RELEASES.md, Build provenance). Set, the image is named tag@digest.
+  # (docs/VERIFYING_A_RELEASE.md, Build provenance). Set, the image is named
+  # tag@digest.
   digest: ""
 
 # Secrets for pulling from a registry mirror, as [{name: my-mirror}].

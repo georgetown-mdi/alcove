@@ -15,7 +15,7 @@ import {
   ACTIONS_OIDC_ISSUER,
   MAIN_DEPLOY_REF,
   MAIN_DEPLOY_WORKFLOW,
-  RELEASES_DOC,
+  VERIFICATION_DOC,
   certificateFlags,
   couplingViolations,
   exactCertificateIdentities,
@@ -48,7 +48,7 @@ const tagFiltersIn = (source) =>
 
 const RELEASE_WORKFLOW = ".github/workflows/release.yaml";
 const releaseWorkflowSource = readRoot(RELEASE_WORKFLOW);
-const releasesDocSource = readRoot(RELEASES_DOC);
+const releasesDocSource = readRoot(VERIFICATION_DOC);
 
 // The committed identity and attestation signer, read rather than transcribed:
 // a fixture that held its own copy would keep passing after the published
@@ -597,7 +597,7 @@ describe("the coupling between the published commands and the signer", () => {
 
   it("fails a document that publishes no pinned identity", () => {
     const [violation] = coupling({ docSource: "## Verifying a Release\n" });
-    expect(violation).toContain(RELEASES_DOC);
+    expect(violation).toContain(VERIFICATION_DOC);
   });
 
   it("fails a workflow that never verifies what it signed", () => {
@@ -1228,7 +1228,7 @@ describe("the arguments each verify step runs", () => {
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain('"Verify build" in job');
     expect(violations[0]).toContain("alcove");
-    expect(violations[0]).toContain(RELEASES_DOC);
+    expect(violations[0]).toContain(VERIFICATION_DOC);
   });
 
   it("fails a verify step pinned to an issuer the document does not publish", () => {
@@ -1663,7 +1663,7 @@ describe("the check over a repository tree", () => {
     if (mainDeployWorkflowSource !== null) {
       writeFileSync(join(root, MAIN_DEPLOY_WORKFLOW), mainDeployWorkflowSource);
     }
-    writeFileSync(join(root, RELEASES_DOC), docSource);
+    writeFileSync(join(root, VERIFICATION_DOC), docSource);
     return root;
   };
   const bothDocs = () => `${doc()}\n${mainDeployDoc()}`;

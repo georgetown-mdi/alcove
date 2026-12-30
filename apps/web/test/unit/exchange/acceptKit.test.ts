@@ -462,17 +462,18 @@ describe("accept kit, the two registries", () => {
 
 describe("accept kit, checking the image", () => {
   /** The release's own `cosign verify` command on Docker Hub by tag, from
-   * docs/RELEASES.md's Container image section, joined onto one line. */
+   * docs/VERIFYING_A_RELEASE.md's Container image section, joined onto one
+   * line. */
   function publishedVerifyCommand(): string {
-    const releases = readFileSync(
+    const page = readFileSync(
       fileURLToPath(
-        new URL("../../../../../docs/RELEASES.md", import.meta.url),
+        new URL("../../../../../docs/VERIFYING_A_RELEASE.md", import.meta.url),
       ),
       "utf8",
     );
     const block =
       /cosign verify \\\n(?:.*\\\n)*?\s*docker\.io\/gumdi\/alcove:X\.Y\.Z\n/.exec(
-        releases.slice(releases.indexOf("### Container image")),
+        page.slice(page.indexOf("## Container image")),
       );
     expect(block).not.toBeNull();
     return (block?.[0] ?? "").trim().replace(/\s*\\\n\s*/g, " ");

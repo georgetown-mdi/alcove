@@ -260,6 +260,7 @@ const BOUNDARIES = [
       "WEBRTC_STACK",
       "THIRD_PARTY_CODE",
       "docs/RELEASES.md",
+      "docs/VERIFYING_A_RELEASE.md",
       "docs/DEPLOYMENT.md",
     ].map(spec),
     assets:

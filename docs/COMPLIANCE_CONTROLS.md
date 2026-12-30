@@ -100,7 +100,7 @@ This document makes no determination under Section 889 of the John S. McCain Nat
 
 ### Software Bill of Materials
 
-The release workflow generates the SBOM and attaches it to every GitHub Release. It covers the npm dependency tree and no OS package; its scope is in [RELEASES.md](RELEASES.md#software-bill-of-materials-sbom).
+The release workflow generates the SBOM and attaches it to every GitHub Release. It covers the npm dependency tree and no OS package; its scope is in [VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md#software-bill-of-materials-sbom).
 
 ### Dependency origins and licenses
 
@@ -113,13 +113,13 @@ The release workflow generates the SBOM and attaches it to every GitHub Release.
 
 - **Container images** are signed with Cosign keylessly through Sigstore, against the release workflow's OIDC identity rather than a project-held key. Every signature is recorded in Rekor's public transparency log.
 - **Each released image has a SLSA build provenance attestation** over the same manifest-list digest, signed through Sigstore against the same identity. It states the source repository, the commit, and the workflow that built the image. The signature and the attestation are in each registry beside the image, where an admission policy can check them ([Admitting only the released image](DEPLOYMENT.md#admitting-only-the-released-image)). Releases up to and including v0.9.0-beta.1 have the attestation in GitHub's store only.
-- **Release tags** are signed with a maintainer's SSH key. The release workflow verifies the tag against the `allowed_signers` file on `main` before anything publishes, and a verifier checks it the same way ([RELEASES.md](RELEASES.md#source-integrity)).
+- **Release tags** are signed with a maintainer's SSH key. The release workflow verifies the tag against the `allowed_signers` file on `main` before anything publishes, and a verifier checks it the same way ([VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md#source-integrity)).
 - **Each release signs a manifest of the hosted web application's files** and attests its provenance. It lists every file of the hosted application and the demo site with its SHA-256, so a party can compare what the site serves with what the release built. It does not show what any other browser received.
-- **The Windows installer has a build provenance attestation and no signature,** neither Cosign nor Authenticode, so Windows warns when it is installed. A release has the installer only when its test passed; v0.9.0-beta.3 is the first with it ([RELEASES.md](RELEASES.md#windows-installer)).
+- **The Windows installer has a build provenance attestation and no signature,** neither Cosign nor Authenticode, so Windows warns when it is installed. A release has the installer only when its test passed; v0.9.0-beta.3 is the first with it ([VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md#windows-installer)).
 - **The check.** `npm run check:release-signing` checks that the release workflow signs and attests each image before tagging it. It does not read the installer's attestation step.
 - **Limits.** The build, the signature, and the attestation are all produced by a workflow in the same repository as the source, not by an isolated trusted builder, so they are trustworthy to the extent that repository's Actions configuration is. Alcove makes no claim to a specific SLSA build level.
 
-Verification procedures are in [Verifying a release](RELEASES.md#verifying-a-release), [Build provenance](RELEASES.md#build-provenance), and [Hosted web application](RELEASES.md#hosted-web-application).
+Verification procedures are in [Verifying a release](VERIFYING_A_RELEASE.md), [Build provenance](VERIFYING_A_RELEASE.md#build-provenance), and [Hosted web application](VERIFYING_A_RELEASE.md#hosted-web-application).
 
 ## Export control (EAR)
 
@@ -134,3 +134,4 @@ This document states no export classification of Alcove and does not decide whet
 
 - [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) - the responder-side runbook, and the dated exercise record
 - [RELEASES.md](RELEASES.md) - release artifacts, signing, and SBOM
+- [VERIFYING_A_RELEASE.md](VERIFYING_A_RELEASE.md) - checking a release's signatures and provenance, and what the SBOM covers
