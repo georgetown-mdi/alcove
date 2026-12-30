@@ -84,8 +84,8 @@ describe("a library test", { timeout: 60_000 }, () => {
       '"./kex.test.ts"',
       '"../src"',
       '"../package.json"',
-      '"../../testkit/vectors/kex-vectors.json"',
-      "`../../testkit/vectors/${name}.json`",
+      '"../../testkit/shipped/README.md"',
+      "`../../testkit/shipped/${name}.md`",
     ])
       expect(await messagesFor(TEST, read(path)), path).toEqual([]);
   });

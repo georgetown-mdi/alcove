@@ -87,7 +87,10 @@ beforeAll(() => {
   git("config", "commit.gpgsign", "false");
   const versions = (names = []) =>
     Object.fromEntries(names.map((name) => [name, "*"]));
-  write("package.json", JSON.stringify({ workspaces: ["packages/*"] }));
+  write(
+    "package.json",
+    JSON.stringify({ workspaces: ["packages/*", "apps/*"] }),
+  );
   for (const [name, manifest] of Object.entries(MANIFESTS)) {
     write(
       `packages/${name}/package.json`,
@@ -113,6 +116,10 @@ beforeAll(() => {
         },
       },
     }),
+  );
+  write(
+    "apps/web/package.json",
+    JSON.stringify({ name: "web", dependencies: { top: "*" } }),
   );
   for (const path of [
     "package-lock.json",
@@ -188,8 +195,9 @@ describe("the library packages a change runs the tests of", () => {
     ).toBe("above aside bottom middle top");
   });
 
-  it("are none for a document or a file no library test reads", () => {
+  it("are none for a document, an application or a file no library test reads", () => {
     for (const path of [
+      "apps/web/src/page.ts",
       "README.md",
       "docs/GUIDE.md",
       "scripts/README.md",
@@ -209,15 +217,17 @@ describe("the library packages a change runs the tests of", () => {
     "new.config.mjs",
     "scripts/check.mjs",
     "lib/engine.tgz",
-    "apps/web/new.ts",
-    "packages/testkit/vectors.json",
+    "packages/testkit/material.json",
   ])("are every one when %s changes", (path) => {
     expect(
       chosen(() =>
         write(
           path,
           path === "package.json"
-            ? JSON.stringify({ workspaces: ["packages/*"], private: true })
+            ? JSON.stringify({
+                workspaces: ["packages/*", "apps/*"],
+                private: true,
+              })
             : "changed\n",
         ),
       ),
@@ -225,9 +235,10 @@ describe("the library packages a change runs the tests of", () => {
   });
 
   it("are every one for a file beside the packages, or in one with no manifest", () => {
-    expect(chosen(() => write("packages/notes.md", "changed\n"))).toBe(
-      "no package owns packages/notes.md",
-    );
+    for (const path of ["packages/notes.md", "apps/new/page.ts"])
+      expect(chosen(() => write(path, "changed\n"))).toBe(
+        `no package owns ${path}`,
+      );
     expect(
       chosen(() => rmSync(join(repository, "packages/top/package.json"))),
     ).toBe("no package owns packages/top/package.json");
