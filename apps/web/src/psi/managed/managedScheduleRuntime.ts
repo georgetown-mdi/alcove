@@ -64,8 +64,8 @@ import {
   recordParkedResultsRefusal,
   recordResultsTooLarge,
   recordResultsWrittenToFolder,
+  recordRunFilesNotWritten,
   recordRunReceipt,
-  recordRunRecordNotWritten,
 } from "../parkedResultsStore";
 import { runReceiptFileName, runResultsFileName } from "../parkedResults";
 
@@ -732,7 +732,7 @@ async function noteRecordNotWritten(
   entry: RunRecordNotWritten,
 ): Promise<void> {
   try {
-    await recordRunRecordNotWritten(id, entry);
+    await recordRunFilesNotWritten(id, entry);
   } catch (error) {
     log.error(
       `scheduled managed exchange ${id}: this browser would not store the ` +

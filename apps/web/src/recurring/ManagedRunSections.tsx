@@ -30,6 +30,7 @@ import type {
   ManagedBackupMarker,
 } from "@psi/managed/managedBackupState";
 import type { AttendedFolderWrite } from "./attendedFolderWriteModel";
+import type { BackupMissingDisclosureNote } from "./disclosureAccountingModel";
 
 /** Where the latest backup is, appended to the backed-up line; empty where the
  * marker stands for an imported file. */
@@ -66,6 +67,8 @@ interface BackupPanelProps {
   /** Why no backup of this exchange can be made, shown in place of the
    * download; absent where one can. */
   refusal?: string;
+  /** What no backup holds, where a run's disclosure is not in the accounting. */
+  missingDisclosure: BackupMissingDisclosureNote | undefined;
   onBackUp: () => void;
 }
 
@@ -103,6 +106,21 @@ export function BackupLeftOutAccountingAlert() {
   );
 }
 
+/** That a backup does not hold a disclosure missing from the accounting, or
+ * nothing where `note` is absent. */
+export function BackupMissingDisclosureAlert({
+  note,
+}: {
+  note: BackupMissingDisclosureNote | undefined;
+}) {
+  if (note === undefined) return null;
+  return (
+    <Alert color="warn" title={note.title} mb="sm">
+      {note.message}
+    </Alert>
+  );
+}
+
 /** The pre-run backup panel: the derived backup state ("backed up as of <date>" or
  * the actionable "Back up this exchange") and the download of the artifact this
  * browser restores from, which leaves this exchange runnable here. The state is
@@ -119,6 +137,7 @@ export function BackupPanel({
   scheduleOn,
   signsReceipts,
   refusal,
+  missingDisclosure,
   onBackUp,
 }: BackupPanelProps) {
   const state = deriveManagedBackupState(marker);
@@ -165,6 +184,7 @@ export function BackupPanel({
         </Alert>
       )}
       {accountingLeftOut && <BackupLeftOutAccountingAlert />}
+      <BackupMissingDisclosureAlert note={missingDisclosure} />
       {refusal === undefined ? (
         <BusyButton mt="sm" variant="default" onClick={onBackUp} busy={busy}>
           Download a backup

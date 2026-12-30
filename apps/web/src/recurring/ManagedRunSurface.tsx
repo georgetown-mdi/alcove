@@ -80,6 +80,7 @@ import { runHoldMessage } from "./managedRunHoldModel";
 
 import {
   BackupLeftOutAccountingAlert,
+  BackupMissingDisclosureAlert,
   BackupPanel,
   BackupRefusedAlert,
   FolderWriteNote,
@@ -116,6 +117,7 @@ import {
   managedRunConnectingToPartner,
   managedSurfaceView,
 } from "./managedRunSurfaceModel";
+import { backupMissingDisclosureNote } from "./disclosureAccountingModel";
 import { managedUnrecordedRunFlagged } from "./managedSurfaceReadsModel";
 
 import type { ManagedRunFailure } from "./managedRunLaunchModel";
@@ -188,6 +190,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const accountingRead = reads.accounting.read;
   const partnerName = lastRunPartnerName(accountingRead);
   const parkedResultsRead = reads.parkedResults.read;
+  const missingDisclosure = backupMissingDisclosureNote(
+    reads.unfiled,
+    managedUnrecordedRunFlagged(reads, id),
+  );
   const exportBusy = exports.export.kind === "busy";
   const exportFailed = exports.export.kind === "failed";
   const { accountingLeftOut } = exports;
@@ -464,6 +470,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                   </Alert>
                 )}
                 {accountingLeftOut && <BackupLeftOutAccountingAlert />}
+                <BackupMissingDisclosureAlert note={missingDisclosure} />
                 {refusedBackup === undefined ? (
                   <BusyButton
                     mt="sm"
@@ -720,6 +727,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                 managedSigningFingerprint(load.record) !== undefined
               }
               refusal={refusedBackup}
+              missingDisclosure={missingDisclosure}
               onBackUp={backUp}
             />
             {managedSftpRunTarget(load.record) !== undefined && (

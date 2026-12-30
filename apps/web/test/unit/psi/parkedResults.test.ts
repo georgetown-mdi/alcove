@@ -178,6 +178,27 @@ describe("what a stored set of parked results admits", () => {
     ).toThrow();
   });
 
+  test("rejects a files-not-kept entry that holds any of the files", () => {
+    const entry = {
+      kind: "files-not-kept",
+      runAt: RUN_AT,
+      resultsNotKept: true,
+    };
+    const stored = (value: object) => ({
+      version: PARKED_RESULTS_VERSION,
+      entries: [value],
+    });
+    expect(parseParkedResults(stored(entry))).toEqual(stored(entry));
+    for (const extra of [
+      { csv: new Blob(["a"]) },
+      { matchedRecordCount: 1 },
+      { directoryName: "Riverbend" },
+    ])
+      expect(() =>
+        parseParkedResults(stored({ ...entry, ...extra })),
+      ).toThrow();
+  });
+
   test("rejects a written entry that names no folder to have written to", () => {
     expect(() =>
       parseParkedResults({

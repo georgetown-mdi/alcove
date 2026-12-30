@@ -36,6 +36,7 @@ import type {
   ParkedResultsEntry,
   ParkedResultsFallback,
   ParkedRunResults,
+  RunFilesNotKept,
   RunReceiptDelivery,
   RunRecordNotWritten,
   TooLargeRunResults,
@@ -233,10 +234,15 @@ function resultsSummary(entry: ParkedResultsEntry): string {
       return NO_RESULTS_FILE;
     case "record-not-written":
       return recordOnlySummary(entry);
+    case "files-not-kept":
+      return filesNotKeptSummary(entry);
   }
 }
 
 const NO_RESULTS_FILE = "This run left no results file for you.";
+
+const LEFT_BEFORE_WRITTEN =
+  "You started this run and left its page before its files were written.";
 
 /** What a row says about a run that left nothing but the state of its record. */
 function recordOnlySummary(entry: RunRecordNotWritten): string {
@@ -244,7 +250,7 @@ function recordOnlySummary(entry: RunRecordNotWritten): string {
     return entry.stopped === true
       ? "You started this run and left its page. It sent your columns and " +
           "then stopped."
-      : "You started this run and left its page before its files were written.";
+      : LEFT_BEFORE_WRITTEN;
   return entry.stopped === true
     ? "This run sent your columns and then stopped."
     : NO_RESULTS_FILE;
@@ -257,6 +263,36 @@ const RECORD_FOLDER_REMEDY: Record<ParkedResultsFallback, string> = {
     "Check that the folder still exists and has room, or choose a different " +
     "one.",
 };
+
+/** What a row says about a completed run whose page was left and whose files
+ * nothing kept: which files, why, and what to do. */
+function filesNotKeptSummary(entry: RunFilesNotKept): string {
+  const { fallback, resultsNotKept, receiptNotKept } = entry;
+  const files = [
+    ...(resultsNotKept === true ? ["results"] : []),
+    ...(receiptNotKept === true ? ["signed receipt"] : []),
+  ].join(" and ");
+  const lost =
+    fallback === undefined
+      ? "its files were not kept: this browser has no folder for this exchange"
+      : `its ${files} ${resultsNotKept === true ? "were" : "was"} not kept: ` +
+        (fallback === "ungranted"
+          ? "this browser did not allow writing to the folder you chose"
+          : "writing to the folder you chose failed");
+  return [
+    LEFT_BEFORE_WRITTEN,
+    `The run completed, but ${lost}.`,
+    ...(resultsNotKept === true
+      ? [
+          "If you have no copy of the results, run the exchange again with " +
+            "your partner.",
+        ]
+      : []),
+    fallback === undefined
+      ? "Next time, keep the page open until you have downloaded the files."
+      : RECORD_FOLDER_REMEDY[fallback],
+  ].join(" ");
+}
 
 /** What a row says about a run whose record the folder did not take whole: what
  * that costs, for a run whose record could be checked at all; where else the

@@ -230,6 +230,57 @@ describe("the rows a returning operator reads", () => {
     );
   });
 
+  test("say which files of a run whose page was left were not kept, why, and what to do", () => {
+    const summaries = parkedResultsRows({
+      version: PARKED_RESULTS_VERSION,
+      entries: [
+        {
+          kind: "files-not-kept",
+          runAt: "2026-03-01T09:00:00.000Z",
+          fallback: "ungranted",
+          resultsNotKept: true,
+          receiptNotKept: true,
+          recordNotWritten: "ungranted",
+        },
+        {
+          kind: "files-not-kept",
+          runAt: "2026-03-08T09:00:00.000Z",
+          fallback: "write-failed",
+          receiptNotKept: true,
+        },
+        {
+          kind: "files-not-kept",
+          runAt: "2026-03-15T09:00:00.000Z",
+          resultsNotKept: true,
+        },
+      ],
+    })
+      .map((row) => row.summary)
+      .reverse();
+    const left =
+      "You started this run and left its page before its files were written. " +
+      "The run completed, but ";
+    expect(summaries).toEqual([
+      left +
+        "its results and signed receipt were not kept: this browser did not " +
+        "allow writing to the folder you chose. If you have no copy of the " +
+        "results, run the exchange again with your partner. Choose the folder " +
+        "again so later runs can write there. Its record, the record's keys, " +
+        "and the agreed terms were not all written to the folder you chose, " +
+        "so you may be unable to check this run later. The accounting of " +
+        "disclosures shows what the run disclosed.",
+      left +
+        "its signed receipt was not kept: writing to the folder you chose " +
+        "failed. Check that the folder still exists and has room, or choose a " +
+        "different one.",
+      left +
+        "its files were not kept: this browser has no folder for this " +
+        "exchange. If you have no copy of the results, run the exchange again " +
+        "with your partner. Next time, keep the page open until you have " +
+        "downloaded the files.",
+    ]);
+  });
+
   test("state a refusal as the run standing and the results gone, not a failed run", () => {
     const row = parkedResultsRows(results())[0];
     expect(row.summary).toContain("would not store");

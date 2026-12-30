@@ -9,6 +9,7 @@ import {
   PARTIAL_DISCLOSURE_LABEL,
   UNBUILT_DISCLOSURE_NOTE,
   UNREADABLE_DISCLOSURE_NOTE,
+  backupMissingDisclosureNote,
   disclosureAccountingCsv,
   disclosureAccountingFileName,
   disclosureEntries,
@@ -790,3 +791,43 @@ function splitCsvRow(row: string): Array<string> {
   cells.push(cell);
   return cells;
 }
+
+describe("what a backup offer says of a disclosure missing from the accounting", () => {
+  const AT = "2026-03-01T14:00:00.000Z";
+  const NOT_EVERY = "The backup does not contain every disclosure";
+  const MAY_NOT = "The backup may not contain every disclosure";
+
+  test("is nothing where nothing says a run is missing", () => {
+    expect(backupMissingDisclosureNote({ kind: "none" }, false)).toBe(
+      undefined,
+    );
+    expect(backupMissingDisclosureNote({ kind: "unavailable" }, false)).toBe(
+      undefined,
+    );
+    expect(backupMissingDisclosureNote(undefined, false)).toBe(undefined);
+  });
+
+  test("states a run known to be missing, one marked by the flag included", () => {
+    const noted = backupMissingDisclosureNote(
+      { kind: "unfiled", disclosures: [{ at: AT }] },
+      false,
+    );
+    expect(noted?.title).toBe(NOT_EVERY);
+    expect(noted?.message).toContain("does not contain that disclosure");
+    expect(backupMissingDisclosureNote({ kind: "none" }, true)).toEqual(noted);
+    expect(
+      backupMissingDisclosureNote(
+        { kind: "unfiled", disclosures: [{ at: AT }] },
+        true,
+      )?.message,
+    ).toContain("does not contain those disclosures");
+  });
+
+  test.each([
+    { kind: "unfiled", disclosures: [{ at: AT, mayHaveSent: true }] },
+    { kind: "unreadable" },
+    { kind: "stale-page" },
+  ] as const)("states what is not known as possibly missing: $kind", (read) => {
+    expect(backupMissingDisclosureNote(read, false)?.title).toBe(MAY_NOT);
+  });
+});

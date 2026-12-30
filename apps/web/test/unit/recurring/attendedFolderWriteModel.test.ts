@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 
+import { PARKED_RESULTS_VERSION, parseParkedResults } from "@psi/parkedResults";
 import {
   attendedFolderWriteNote,
+  leftPageEntry,
   stoppedRunRecordNote,
 } from "@recurring/attendedFolderWriteModel";
 
@@ -14,6 +16,11 @@ const directoryName = "Riverbend exchange";
 const RESULTS = {
   kind: "written",
   fileName: "alcove-results-riverbend-2026-03-01.csv",
+  directoryName,
+} as const;
+const RECEIPT = {
+  kind: "written",
+  fileName: "alcove-receipt-riverbend-2026-03-01.json",
   directoryName,
 } as const;
 const RECORD = { kind: "written", directoryName } as const;
@@ -58,6 +65,46 @@ describe("the note beside a completed attended run's downloads", () => {
         "folder you chose (Riverbend exchange).",
     });
   });
+
+  test("names the signed receipt between the results and the record", () => {
+    const { message } = attendedFolderWriteNote({
+      directoryName,
+      deliveries: { results: RESULTS, receipt: RECEIPT, record: RECORD },
+    });
+    expect(message).toContain(
+      "(Riverbend exchange). The signed receipt was also written to " +
+        "alcove-receipt-riverbend-2026-03-01.json in that folder. The run's " +
+        "record, its keys, and the agreed terms were written to that folder.",
+    );
+  });
+
+  test("names the folder with the receipt of a run that left no results file", () => {
+    const { message } = attendedFolderWriteNote({
+      directoryName,
+      deliveries: { receipt: RECEIPT, record: RECORD },
+    });
+    expect(message).toBe(
+      "The signed receipt was also written to " +
+        "alcove-receipt-riverbend-2026-03-01.json in the folder you chose " +
+        "(Riverbend exchange). The run's record, its keys, and the agreed " +
+        "terms were written to that folder.",
+    );
+  });
+
+  test.each(FAILURES)(
+    "reports a receipt that did not land: $cause",
+    ({ delivery, cause, remedy }) => {
+      const note = attendedFolderWriteNote({
+        directoryName,
+        deliveries: { results: RESULTS, receipt: delivery, record: RECORD },
+      });
+      expect(note.failed).toBe(true);
+      expect(note.message).toContain(
+        `The signed receipt was not written to that folder: ${cause}.`,
+      );
+      expect(note.message).toContain(remedy);
+    },
+  );
 
   test("says nothing of a record the run did not build", () => {
     const note = attendedFolderWriteNote({
@@ -108,6 +155,90 @@ describe("the note beside a completed attended run's downloads", () => {
       expect(note.message).toContain(remedy);
     },
   );
+});
+
+describe("the entry of an attended run whose page was left", () => {
+  const RUN = {
+    runAt: "2026-03-01T14:00:00.000Z",
+    stopped: false,
+    disclosureNotFiled: false,
+  };
+
+  test("is not left where the folder took every file", () => {
+    expect(
+      leftPageEntry({
+        ...RUN,
+        results: RESULTS,
+        receipt: RECEIPT,
+        record: RECORD,
+      }),
+    ).toBeUndefined();
+    expect(leftPageEntry(RUN)).toBeUndefined();
+  });
+
+  test.each(FAILURES)(
+    "names every file the folder refused, and holds no error: $cause",
+    ({ delivery }) => {
+      const entry = leftPageEntry({
+        ...RUN,
+        results: delivery,
+        receipt: delivery,
+        record: delivery,
+        disclosureNotFiled: true,
+      });
+      expect(entry).toEqual({
+        kind: "files-not-kept",
+        runAt: RUN.runAt,
+        fallback: delivery.kind,
+        resultsNotKept: true,
+        receiptNotKept: true,
+        recordNotWritten: delivery.kind,
+        disclosureNotFiled: true,
+      });
+      const stored = { version: PARKED_RESULTS_VERSION, entries: [entry] };
+      expect(parseParkedResults(stored)).toEqual(stored);
+    },
+  );
+
+  test("names the receipt alone where the results landed", () => {
+    expect(
+      leftPageEntry({
+        ...RUN,
+        results: RESULTS,
+        receipt: FAILURES[1].delivery,
+        record: RECORD,
+      }),
+    ).toEqual({
+      kind: "files-not-kept",
+      runAt: RUN.runAt,
+      fallback: "write-failed",
+      receiptNotKept: true,
+    });
+  });
+
+  test("states no folder outcome where no folder was held", () => {
+    expect(leftPageEntry({ ...RUN, results: { kind: "no-folder" } })).toEqual({
+      kind: "files-not-kept",
+      runAt: RUN.runAt,
+      resultsNotKept: true,
+    });
+  });
+
+  test("is the record's own where the record alone was refused", () => {
+    expect(
+      leftPageEntry({
+        ...RUN,
+        stopped: true,
+        record: FAILURES[0].delivery,
+      }),
+    ).toEqual({
+      kind: "record-not-written",
+      runAt: RUN.runAt,
+      recordNotWritten: "ungranted",
+      stopped: true,
+      attended: true,
+    });
+  });
 });
 
 describe("the note for a stopped attended run's record", () => {
