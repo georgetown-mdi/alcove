@@ -50,7 +50,7 @@
 // threads. Sort sorts `points` in place. An exception from the addon's code
 // is a status (packed_binding.h); one from node-addon-api's own wrapper, such
 // as a failed allocation, is a JavaScript error, as is any thrown while a
-// worker is terminating (the BUILD defines).
+// worker is terminating (tools/addon.cmake's compile definitions).
 
 #include "private_set_intersection/napi/packed_napi.h"
 

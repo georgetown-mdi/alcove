@@ -114,7 +114,9 @@ if(NOT MSVC)
 endif()
 list(TRANSFORM crypto_sources PREPEND ${boringssl_SOURCE_DIR}/)
 add_library(crypto STATIC ${crypto_sources})
-target_include_directories(crypto SYSTEM PUBLIC ${boringssl_SOURCE_DIR}/include)
+# Not SYSTEM, here or in tools/addon.cmake: -isystem is searched after the
+# folders in CPATH, where a machine's own OpenSSL headers can be.
+target_include_directories(crypto PUBLIC ${boringssl_SOURCE_DIR}/include)
 target_compile_definitions(crypto PRIVATE BORINGSSL_IMPLEMENTATION)
 if(MSVC)
   target_compile_definitions(crypto PRIVATE OPENSSL_NO_ASM WIN32_LEAN_AND_MEAN)
@@ -122,6 +124,10 @@ if(MSVC)
   target_link_libraries(crypto PUBLIC advapi32 ws2_32)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_compile_definitions(crypto PRIVATE _XOPEN_SOURCE=700)
+  # mem.cc names three allocator functions weakly, so the process that loads the
+  # addon could supply them. This define, which only mem.cc gets, leaves them out.
+  set_source_files_properties(${boringssl_SOURCE_DIR}/crypto/mem.cc PROPERTIES
+    COMPILE_DEFINITIONS __EDK2_BORINGSSL__)
 endif()
 
 # --- The engine -------------------------------------------------------------

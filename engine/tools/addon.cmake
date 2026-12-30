@@ -11,7 +11,7 @@ FetchContent_MakeAvailable(node_api_headers node_addon_api)
 add_library(psi_native MODULE
   ${SRC}/napi/packed_napi.cpp
   ${SRC}/napi/psi_napi.cpp)
-target_include_directories(psi_native SYSTEM PRIVATE
+target_include_directories(psi_native PRIVATE
   ${node_addon_api_SOURCE_DIR} ${node_api_headers_SOURCE_DIR}/include)
 # NAPI_VERSION fixes the ABI, so an addon built against one Node loads in any
 # later one. EXCEPTIONS_ALL makes node-addon-api turn any C++ exception leaving
@@ -32,13 +32,20 @@ set_target_properties(psi_native PROPERTIES
 # Node supplies the Node-API functions when it loads the addon, so the link
 # leaves them undefined.
 if(APPLE)
-  target_link_options(psi_native PRIVATE -Wl,-undefined,dynamic_lookup)
+  # A BoringSSL function missing from the link would be left undefined too, and
+  # come from node's OpenSSL: psi_engine_build.yaml checks the names.
+  target_link_options(psi_native PRIVATE -Wl,-undefined,dynamic_lookup
+    -Wl,-exported_symbol,_napi_register_module_v1)
 elseif(MSVC)
-  # Windows has no such link: the import library of a Node release names them.
-  file(DOWNLOAD https://nodejs.org/download/release/v22.23.3/win-x64/node.lib
-    ${CMAKE_BINARY_DIR}/node.lib
-    EXPECTED_HASH SHA256=c243185f2347870cadb637c909bf123fc703dc65dbfa769b17ec45a4b661d782)
-  target_link_libraries(psi_native PRIVATE ${CMAKE_BINARY_DIR}/node.lib)
+  # Windows has no such link: an import library names them. This one holds the
+  # Node-API functions alone. A Node release's node.lib also holds node.exe's
+  # OpenSSL, which the link could take in place of BoringSSL.
+  set(node_api_lib ${CMAKE_BINARY_DIR}/node_api.lib)
+  execute_process(
+    COMMAND ${CMAKE_AR} /nologo /machine:x64
+      /def:${node_api_headers_SOURCE_DIR}/def/node_api.def /out:${node_api_lib}
+    COMMAND_ERROR_IS_FATAL ANY)
+  target_link_libraries(psi_native PRIVATE ${node_api_lib})
 
   enable_language(RC)
   string(REGEX MATCHALL "[0-9]+" version_numbers "${PSI_VERSION}")

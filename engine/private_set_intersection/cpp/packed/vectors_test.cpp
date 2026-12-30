@@ -171,7 +171,7 @@ TEST(Rfc9497, MatchesOprfP384Sha384Vectors) {
 std::string VectorsFilePath() {
 #if defined(__EMSCRIPTEN__)
   // The WebAssembly build embeds the file at this path
-  // (private_set_intersection/javascript/cpp/BUILD, packed_tests.js).
+  // (tools/tests.cmake, --embed-file).
   return "/testdata/psi-p384-masking-vectors.json";
 #else
   const char* runfiles = std::getenv("TEST_SRCDIR");
