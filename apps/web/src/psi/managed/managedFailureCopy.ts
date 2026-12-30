@@ -294,8 +294,10 @@ export const SFTP_SIGN_IN_REFUSED_TITLE =
  * run's alert and the key's panel, both on the exchange's page, state it in. */
 export const REPLACE_SFTP_SIGN_IN_KEY_STEP =
   "Make a new key: choose Download a backup on this page, remove this " +
-  "exchange from your recurring exchanges, then import the backup. Send the " +
-  "new line under SFTP sign-in key to the server's administrator.";
+  "exchange from your recurring exchanges, then import the backup. This " +
+  "loses the choice of working folder, the run history before the last run, " +
+  "and any results kept in this browser, so download those results first. " +
+  "Send the new line under SFTP sign-in key to the server's administrator.";
 
 /** The web app's remedy for an SFTP server refusing connections: the server
  * sees the SFTP relay's address, not this browser's. */

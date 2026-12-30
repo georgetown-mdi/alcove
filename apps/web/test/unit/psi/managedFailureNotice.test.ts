@@ -295,4 +295,14 @@ describe("a failure's notice", () => {
       }
     },
   );
+
+  test("the step for an unusable SFTP sign-in key says what removing the exchange loses", () => {
+    const tier = "sftp-sign-in-key-unusable";
+    const [record, local] = MANAGED_FAILURE_TIER_EVIDENCE[tier];
+    expect(managedRunTierFailure(tier, record, local, NOW).message).toContain(
+      "This loses the choice of working folder, the run history before the " +
+        "last run, and any results kept in this browser, so download those " +
+        "results first.",
+    );
+  });
 });

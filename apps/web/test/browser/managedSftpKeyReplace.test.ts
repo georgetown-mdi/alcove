@@ -176,6 +176,7 @@ test("a backup, a removal and an import give the exchange a new key and clear th
   await expect.poll(async () => (await listManagedExchanges()).length).toBe(1);
   const [imported] = await listManagedExchanges();
   expect(imported.id).not.toBe(record.id);
+  expect(imported.workingDirectoryHandle).toBeUndefined();
   app.unmount();
 
   renderAt("/saved");
