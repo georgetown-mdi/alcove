@@ -910,11 +910,10 @@ meets another host key).
 
 ### Stored keys measured on disk
 
-On 2026-12-30, on macOS 27.2.1 (arm64), in Playwright's
-builds of each browser, not in Safari itself. 58 key files of the kinds and
-formats
-[below](#browser-ssh-key-files) were read, stored in IndexedDB as an exchange's are, and the
-profile's files then scanned for each key's private number.
+58 key files of the kinds and formats [below](#browser-ssh-key-files) were read
+and stored in IndexedDB as an exchange's are, and the profile's files were then
+scanned for each key's private number. This was on 2026-12-30, on macOS 27.2.1
+(arm64), in Playwright's builds of each browser, not in Safari itself.
 
 | Browser | Private number found |
 | --- | --- |
@@ -1329,8 +1328,8 @@ retry, and a saved SFTP exchange's page offers it for its runs
   back that point, so the comparison passes there; the server then refuses the
   sign-in.
 - **The key it gives.** The session's `CryptoKey`, and an RSA key's second one,
-  are not extractable, and WebCrypto refuses to export them. It lives in the page's memory, unless it is
-  saved for an exchange.
+  are not extractable, and WebCrypto refuses to export them. They live in the
+  page's memory, unless they are saved for an exchange.
 - **bcrypt runs in a worker**
   (`apps/web/src/psi/workers/bcryptPbkdf.worker.ts`), so the page stays
   responsive, and an abort ends the worker.

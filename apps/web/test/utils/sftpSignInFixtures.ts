@@ -104,8 +104,8 @@ export async function openedRsaKeyFile(): Promise<KeyFileKeyPair> {
   ]);
   const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
   const { e, n } = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  const imported = (params: { name: string; hash?: string }) =>
-    crypto.subtle.importKey("pkcs8", pkcs8, params, false, ["sign"]);
+  const imported = (hashParams: { name: string; hash?: string }) =>
+    crypto.subtle.importKey("pkcs8", pkcs8, hashParams, false, ["sign"]);
   const number = (value = "") => sshMpint(Buffer.from(value, "base64"));
   return new KeyFileKeyPair(
     "rsa",
