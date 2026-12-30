@@ -16,6 +16,11 @@ import {
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
+  DISCLOSURE_ACCOUNTING_VERSION,
+  appendDisclosureRecord,
+} from "@psi/disclosureAccounting";
+import {
+  MAX_ARTIFACT_IMPORT_BYTES,
   encodeManagedExchangeArtifact,
   importManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
@@ -28,6 +33,7 @@ import { ManagedConfigurationRefusedError } from "@psi/managed/managedCommandLin
 import { automaticBackupOnMarker } from "@psi/managed/managedBackupState";
 
 import { SFTP_RECORD_FIELDS } from "../../utils/sftpNoShow";
+import { disclosureRecord } from "../../utils/disclosureFixtures";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
@@ -81,7 +87,10 @@ function heldRecord(): ManagedExchangeRecord {
  * downloaded or written into the working folder. */
 const BACKUP_NAME = "alcove-backup-Riverbend-quarterly-2026-07-14T120000Z.json";
 
-function backupDeps(rec: ManagedExchangeRecord): ManagedExportDeps & {
+function backupDeps(
+  rec: ManagedExchangeRecord,
+  accounting?: unknown,
+): ManagedExportDeps & {
   downloaded: Array<{ fileName: string; content: string }>;
   readAndMark: ReturnType<typeof vi.fn>;
   savedAs: Array<ManagedBackupLocation>;
@@ -101,10 +110,13 @@ function backupDeps(rec: ManagedExchangeRecord): ManagedExportDeps & {
       (
         _id: string,
         _backedUpAt: string,
-        composeExport: (read: ManagedExchangeRecord) => ManagedBackupLocation,
+        composeExport: (
+          read: ManagedExchangeRecord,
+          stored: unknown,
+        ) => ManagedBackupLocation,
       ) => {
         order.push("readAndMark");
-        savedAs.push(composeExport(rec));
+        savedAs.push(composeExport(rec, accounting));
         return Promise.resolve(rec);
       },
     ),
@@ -700,10 +712,12 @@ describe("backUpManagedExchangeToFolder", () => {
     stored: ManagedExchangeRecord | undefined,
     permission: HandlePermissionQuery,
     markOutcome: ManagedBackupMarkOutcome = "marked",
+    accounting?: unknown,
   ) {
     const markIfCurrent = vi.fn(() => Promise.resolve(markOutcome));
     const deps: ManagedFolderBackupDeps = {
       readRecord: () => Promise.resolve(stored),
+      readAccounting: () => Promise.resolve(accounting),
       writeToFolder: (rec, fileName, content) =>
         writeBackupToWorkingFolder(rec, fileName, content, permission),
       removeFromFolder: (rec, fileName) =>
@@ -715,8 +729,11 @@ describe("backUpManagedExchangeToFolder", () => {
   }
 
   /** What the manual backup downloads for `rec` at the same instant. */
-  async function manualBackup(rec: ManagedExchangeRecord) {
-    const manual = backupDeps(rec);
+  async function manualBackup(
+    rec: ManagedExchangeRecord,
+    accounting?: unknown,
+  ) {
+    const manual = backupDeps(rec, accounting);
     await exportManagedBackup(rec.id, manual);
     return manual.downloaded[0];
   }
@@ -761,6 +778,63 @@ describe("backUpManagedExchangeToFolder", () => {
       },
     );
     expect(permission.requested).toBe(false);
+  });
+
+  test("the folder's file and the download hold the exchange's accounting alike", async () => {
+    const folder = fakeFolder();
+    const rec = { ...record(), workingDirectoryHandle: folder.handle };
+    const accounting = appendDisclosureRecord(
+      undefined,
+      await disclosureRecord(),
+    );
+    const { deps } = folderBackupDeps(
+      rec,
+      fakePermission("granted"),
+      "marked",
+      accounting,
+    );
+
+    await backUpManagedExchangeToFolder(rec.id, deps);
+
+    const written = folder.files.get(BACKUP_NAME) as string;
+    expect(written).toBe((await manualBackup(rec, accounting)).content);
+    expect(importManagedExchangeArtifact(written).accounting).toEqual({
+      kind: "accounting",
+      accounting,
+    });
+  });
+
+  test("an accounting too large for the file is left out and reported, and the backup is still made", async () => {
+    const folder = fakeFolder();
+    const rec = { ...record(), workingDirectoryHandle: folder.handle };
+    const oversize = {
+      version: DISCLOSURE_ACCOUNTING_VERSION,
+      entries: ["x".repeat(MAX_ARTIFACT_IMPORT_BYTES)],
+    };
+    const { deps, markIfCurrent } = folderBackupDeps(
+      rec,
+      fakePermission("granted"),
+      "marked",
+      oversize,
+    );
+
+    const backup = await backUpManagedExchangeToFolder(rec.id, deps);
+
+    expect(backup).toMatchObject({
+      kind: "backed-up",
+      accountingLeftOut: true,
+    });
+    expect(markIfCurrent).toHaveBeenCalledOnce();
+    const restored = importManagedExchangeArtifact(
+      folder.files.get(BACKUP_NAME) as string,
+    );
+    expect(restored.record.sharedSecret).toBe(rec.sharedSecret);
+    expect(restored.accounting).toEqual({ kind: "left-out" });
+
+    const manual = backupDeps(rec, oversize);
+    expect(await exportManagedBackup(rec.id, manual)).toMatchObject({
+      accountingLeftOut: true,
+    });
   });
 
   test("a folder name outside the stored bound is left off the marker, which is still stamped", async () => {
@@ -906,6 +980,7 @@ describe("backUpManagedExchangeToFolder", () => {
       let clock = new Date("2026-07-14T12:00:00.000Z");
       const deps: ManagedFolderBackupDeps = {
         readRecord: () => Promise.resolve(stored),
+        readAccounting: () => Promise.resolve(undefined),
         writeToFolder: (rec, fileName, content) =>
           writeBackupToWorkingFolder(rec, fileName, content, permission),
         removeFromFolder: (rec, fileName) =>

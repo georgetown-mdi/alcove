@@ -462,7 +462,8 @@ The artifact's shape and custody model:
 - **Contents.** The [persisted record fields](MANAGED_EXCHANGE_RECORD.md#persisted-across-runs) -- the exchange-file document
 plus `sharedSecret`, `expires`, the schedule, and the local bookkeeping, the
 browser analog of handing over `alcove.yaml` and `.alcove.key` together --
-**minus the working-folder handle**. A `FileSystemDirectoryHandle` is a device-
+**minus the working-folder handle**, and the exchange's accounting of
+disclosures ([The accounting in the artifact](#the-accounting-in-the-artifact)). A `FileSystemDirectoryHandle` is a device-
 and profile-local platform object with no file serialization, so the export omits
 it and the folder is granted again after an import. In its place the export
 writes a **marker in `local` recording that the source record held it** --
@@ -485,8 +486,8 @@ record's `id` is likewise not included: it is a device-local record
   (stamped when a max-age policy is set) lapses; the backup state prompts
   re-export after each rotation.
 - **Top-level shape.** The artifact is a JSON document with an `artifactVersion`
-tag and three parts that keep the two CLI halves separable from the browser-only
-fields. The tag is its own literal --
+tag, three parts that keep the two CLI halves separable from the browser-only
+fields, and an optional `disclosureAccounting`. The tag is its own literal --
 `alcove-managed-exchange-backup/v7`, the one this build writes -- distinct from
 the record's `schemaVersion`: the on-disk artifact format versions
 independently of the stored record. An import migrates an earlier version a
@@ -556,7 +557,8 @@ record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The art
   in `lastRun`, and is versioned again because production served v5, whose
   reader refuses both. v7 admits `lastFourOnly` in an entry of `lastRun`'s
   `blankColumns`, and is versioned again because production served v6, whose
-  reader refuses it. Every tag before
+  reader refuses it. v7 admits `disclosureAccounting` under the same tag, since
+  production had not served v7 when it was added. Every tag before
   v3 is a development one. A file at an earlier tag no step leads from, or whose step
   fails, is refused naming the version found, the current version and the
   cause, never a value the file holds; the import surface shows the refusal in
@@ -574,7 +576,8 @@ record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The art
   valid `alcove.yaml`. The `key` block's `sharedSecret`, `expires`,
   `relayRegistrationPendingSince`, and `rotationHistory` map onto a valid `.alcove.key`, and can be
   lifted out verbatim, since the field names already match the key file's.
-  The `local` block's fields are cleanly separable and ignorable. This is a
+  The `local` block's fields and `disclosureAccounting` are cleanly separable
+  and ignorable. This is a
   format-compatibility commitment, not a claim the embedded exchange runs
   there: the composed webrtc connection holds
   no `role`, the field the CLI derives its rendezvous peer id from and refuses a
@@ -588,7 +591,11 @@ record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The art
   never an unencrypted transmission channel, and the backup guidance in [Key
   file security](../SECURITY_DESIGN.md#key-file-security). An operator who wants
   encryption at rest stores the file in an encrypted location or secrets
-  manager, exactly as the CLI's backup guidance says.
+  manager, exactly as the CLI's backup guidance says. Its accounting shows a
+  reader what a stored one does ([what it holds at
+  rest](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures)), which
+  adds disclosure metadata to the secret and not a payload value or a matched
+  identifier.
 - **A captured export is a captured credential.** It stays usable until the
   partnership rotates past it -- which a dormant partnership may not do for
   months -- so the response to a lost or copied artifact is the [compromise
@@ -606,6 +613,54 @@ record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The art
   ([The backup and import markers](#the-backup-and-import-markers-local-siblings-never-in-the-artifact)).
   Nothing refuses the older copy (see
   [SECURITY_DESIGN.md](../SECURITY_DESIGN.md#rollback-at-rest-copies-can-silently-resurrect)).
+
+### The accounting in the artifact
+
+`disclosureAccounting` holds the exchange's [accounting of
+disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures):
+the stored value exactly as the disclosure store holds it, an envelope with its
+own `version` and its entries, read in the transaction that reads the record and
+stamps the backup marker. It is absent where the exchange has none. The download
+and the backup a scheduled run writes hold it alike; the command-line export
+does not.
+
+- **It is written unparsed.** An accounting this build cannot read is written as
+  stored, for a build that can read it, and does not refuse the backup.
+- **It holds no verification keys.** They are in no browser store, only in the
+  files a run hands over.
+- **Too large, it is left out whole.** An import reads at most 20,000,000 bytes
+  (`MAX_ARTIFACT_IMPORT_BYTES`), some thousands of runs. Where the accounting
+  would take the file past that, the export writes `null` in its place and says
+  so: the panel after a download, and the log of a scheduled run. It is never
+  shortened, since a shortened accounting is a false account of what was
+  disclosed, and the backup is still made, since the secret in it is what
+  restores the exchange.
+- **An import validates it as untrusted input**, by the rules a stored
+  accounting is read under (`parseImportedDisclosureAccounting`,
+  `disclosureAccounting.ts`): one entry that is not a valid exchange record
+  refuses the whole accounting. An entry at the current record version is stored
+  in its parsed form, and an entry at an earlier one as the file holds it.
+- **It never refuses the exchange.** Where the accounting does not validate, or
+  was left out, the import installs the exchange without it and says that the
+  accounting was not restored, and why.
+- **It is unauthenticated, as the rest of the file is.** An entry is a
+  self-attested, unsigned record, and whoever can alter the file can alter or
+  add one. An import shows only that each entry has the format of a record.
+- **The note of a run whose record was not filed is not in the artifact** ([A
+  run whose record was not
+  filed](MANAGED_DISCLOSURE_ACCOUNTING.md#a-run-whose-record-was-not-filed)).
+  It is the state of this browser's store. Once its record is filed here, the
+  next backup holds that entry.
+
+Stated limits:
+
+- The accounting is as of the backup. A stopped run writes no backup, so its
+  entry is in no file until the next one is made.
+- An import refused because a stored record holds the artifact's secret merges
+  no accounting.
+- A build that does not know `disclosureAccounting` refuses the file whole. One
+  production served reads v6 at most and refuses the v7 tag as a newer build's,
+  or refuses a file over 1,000,000 bytes on its own size bound first.
 
 ### The backup and import markers: local siblings, never in the artifact
 
@@ -856,7 +911,9 @@ record](MANAGED_EXCHANGE_RECORD.md#the-configuration-only-record)), and what els
 nothing. The reconciliation runs in one transaction over the record and sibling
 stores (`reconcileManagedBackupImport`, `managedExchangeStore.ts`), comparing
 secrets in memory, and nothing is written on any outcome but a fresh install
-or a replace ([Replacing a saved copy](#replacing-a-saved-copy)).
+or a replace ([Replacing a saved copy](#replacing-a-saved-copy)). A fresh
+install writes the record and the artifact's accounting under the new `id` in
+one transaction.
 
 Stated limit: a fresh install is a second transaction, run after the
 reconciliation has found no match. Two imports of the same artifact racing in
@@ -945,7 +1002,7 @@ a configuration-only one instead; a backup replaces either, and one holding a
 configuration only runs here afterwards. The `id` is kept, so everything keyed
 by it stays with
 the exchange: the [accounting of disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures),
-the [parked results](MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run), and the
+to which a backup's is added, the [parked results](MANAGED_EXCHANGE_RUNS.md#the-parked-results-of-a-scheduled-run), and the
 [unfiled-record note](MANAGED_DISCLOSURE_ACCOUNTING.md#a-run-whose-record-was-not-filed). The list holds one
 entry for the exchange afterwards. The code:
 `replaceManagedExchangeFromImport` (`managedExchangeStore.ts`) and
@@ -970,7 +1027,9 @@ The replaced record holds:
   no field for.
 - **Merged**: `lastRun` is the later of the two by instant, the stored one on a
   tie, and the run list holds both records' entries newest first, an entry the
-  two share once, at most `MAX_RECENT_RUNS`. From a pair import, `ownRelay` is
+  two share once, at most `MAX_RECENT_RUNS`. From a backup, the [accounting of
+  disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#merging-a-backups-accounting)
+  holds every run of both, each once. From a pair import, `ownRelay` is
   the pair's TURN servers (its TURN urls and provider key together), STUN urls
   and WebSocket relay url, each kind the pair names none of kept as stored. A
   `turn` entry [left out of the import](#what-the-exports-write) names none. The
@@ -1005,10 +1064,12 @@ and none where it is a pair, and the pending terms decision is kept.
 exchange's single-writer lock with `ifAvailable` before it reads anything, as
 a re-invite and a relay enrollment do, so while a run of the exchange holds
 that lock in any context the replace refuses and nothing is written. Under
-the lock, one strict-durability transaction over the record and sibling stores
+the lock, one strict-durability transaction over the record, sibling and
+disclosure stores
 reads the stored record, refuses where it is gone, no longer has the import's
 agreed terms and side, or no longer holds the secret the reconciliation that
-chose it read, and writes the record and its sibling entry. That
+chose it read, and writes the record, its sibling entry, and the merged
+accounting a backup brings. That
 reconciliation is the one the resubmitted import runs once the operator has
 answered, so the compare refuses a re-invite landing between that
 reconciliation and the replace taking the lock.

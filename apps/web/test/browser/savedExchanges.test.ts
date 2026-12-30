@@ -1279,6 +1279,36 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     status.stop();
   });
 
+  test("a backup whose accounting cannot be read adds the exchange and says the history was not restored", async () => {
+    const source = await createRunnableExchange(newExchange());
+    const bytes = serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(source, { damaged: true }),
+    );
+    await clearManagedExchanges();
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+
+    await chooseIn(LIST_IMPORT, bytes);
+
+    await expect
+      .element(
+        page.getByText("The accounting of disclosures was not restored", {
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Keep the backup file", { exact: false }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Open this exchange" }))
+      .toBeInTheDocument();
+    const [restored] = await listManagedExchanges();
+    expect(restored.sharedSecret).toBe(source.sharedSecret);
+  });
+
   test("a newer backup replaces the saved copy in place, leaving one entry", async () => {
     const listed = await createRunnableExchange(newExchange());
     const newer = runnableManagedExchangeOrRefuse({

@@ -31,8 +31,7 @@ import { exchangeLabelFileFragment } from "../parkedResults";
 
 import {
   MANAGED_EXCHANGE_ARTIFACT_MIME,
-  encodeManagedExchangeArtifact,
-  serializeManagedExchangeArtifact,
+  composeManagedBackup,
 } from "./managedExchangeArtifact";
 import { backupLocationNameFits } from "./managedLocalStateShape";
 import { backupRefusal } from "./managedCommandLineDocument";
@@ -52,6 +51,7 @@ import type {
   ManagedExchangeRecord,
   RunnableManagedExchangeRecord,
 } from "./managedExchangeRecord";
+import type { ComposedManagedBackup } from "./managedExchangeArtifact";
 import type { HandlePermissionState } from "./managedInputHandle";
 import type { ManagedBackupMarkOutcome } from "./managedExchangeStore";
 import type { ManagedCronExport } from "./managedCronExport";
@@ -74,14 +74,17 @@ export function managedBackupFileName(label: string, at: Date): string {
 /** The platform boundaries a backup export drives, injected so the intent stays
  * pure and testable. */
 export interface ManagedExportDeps {
-  /** Read the current stored record for `id`, run `composeExport` on it, and stamp
-   * its backup marker as of `backedUpAt`, saved as the location `composeExport`
+  /** Read the current stored record for `id` with its stored accounting of
+   * disclosures, run `composeExport` on them, and stamp the record's backup marker as of `backedUpAt`, saved as the location `composeExport`
    * returns, in one atomic step, returning the record read. `composeExport`
    * throwing aborts the whole step, writing no marker. */
   readAndMark: (
     id: string,
     backedUpAt: string,
-    composeExport: (record: ManagedExchangeRecord) => ManagedBackupLocation,
+    composeExport: (
+      record: ManagedExchangeRecord,
+      accounting: unknown,
+    ) => ManagedBackupLocation,
   ) => Promise<ManagedExchangeRecord>;
   /** Trigger a client-side download of the serialized artifact under `fileName`. */
   download: (fileName: string, content: string) => void;
@@ -90,16 +93,20 @@ export interface ManagedExportDeps {
   now: () => Date;
 }
 
-/** The bytes of a backup of `record`: the one composition every backup file
- * holds, downloaded or written into the working folder.
+/** A backup of `record` with its stored `accounting`: the one composition every
+ * backup file holds, downloaded or written into the working folder.
  *
  * @throws {Error} if the record holds a configuration only, or what a
  *   restore refuses ({@link backupRefusal}). */
-function backupArtifactBytes(record: ManagedExchangeRecord): string {
+function composeBackup(
+  record: ManagedExchangeRecord,
+  accounting: unknown,
+): ComposedManagedBackup {
   const refusal = backupRefusal(record);
   if (refusal !== undefined) throw new Error(redactPrivateKeyMaterial(refusal));
-  return serializeManagedExchangeArtifact(
-    encodeManagedExchangeArtifact(runnableManagedExchangeOrRefuse(record)),
+  return composeManagedBackup(
+    runnableManagedExchangeOrRefuse(record),
+    accounting,
   );
 }
 
@@ -114,6 +121,9 @@ interface ManagedBackupResult {
   fileName: string;
   /** The record the export serialized (the fresh store read). */
   record: RunnableManagedExchangeRecord;
+  /** Set where the file does not hold the exchange's accounting of disclosures,
+   * which was too large for it. */
+  accountingLeftOut?: true;
 }
 
 /**
@@ -137,13 +147,13 @@ export async function exportManagedBackup(
   deps: ManagedExportDeps,
 ): Promise<ManagedBackupResult> {
   const backedUpAt = deps.now();
-  let composed: { fileName: string; serialized: string } | undefined;
+  let composed: ({ fileName: string } & ComposedManagedBackup) | undefined;
   const record = await deps.readAndMark(
     id,
     backedUpAt.toISOString(),
-    (read) => {
+    (read, accounting) => {
       const fileName = managedBackupFileName(read.label, backedUpAt);
-      composed = { fileName, serialized: backupArtifactBytes(read) };
+      composed = { fileName, ...composeBackup(read, accounting) };
       return { kind: "downloaded", fileName };
     },
   );
@@ -157,6 +167,7 @@ export async function exportManagedBackup(
     backedUpAt,
     fileName: composed.fileName,
     record: runnableManagedExchangeOrRefuse(record),
+    ...(composed.accountingLeftOut ? { accountingLeftOut: true } : {}),
   };
 }
 
@@ -166,6 +177,9 @@ export interface ManagedFolderBackupDeps {
   /** Read the current stored record for `id`, or `undefined` when none is
    * stored. */
   readRecord: (id: string) => Promise<ManagedExchangeRecord | undefined>;
+  /** Read the accounting of disclosures stored for `id`, unparsed, or
+   * `undefined` when there is none. */
+  readAccounting: (id: string) => Promise<unknown>;
   /** Write the backup into the record's working folder, querying its
    * permission and never prompting, and never replacing a held name. */
   writeToFolder: (
@@ -214,6 +228,9 @@ export type ManagedFolderBackup =
       directoryName: string;
       backedUpAt: Date;
       previous?: PreviousFolderBackup;
+      /** Set where the file does not hold the accounting of disclosures, which
+       * was too large for it. */
+      accountingLeftOut?: true;
     }
   | { kind: "no-folder" }
   | { kind: "ungranted"; state: HandlePermissionState }
@@ -287,7 +304,8 @@ export async function backUpManagedExchangeToFolder(
     if (runSecret !== undefined && record.sharedSecret !== runSecret)
       return { kind: "secret-changed" };
     const runnable = runnableManagedExchangeOrRefuse(record);
-    const content = new Blob([backupArtifactBytes(runnable)], {
+    const composed = composeBackup(runnable, await deps.readAccounting(id));
+    const content = new Blob([composed.serialized], {
       type: MANAGED_EXCHANGE_ARTIFACT_MIME,
     });
     const backedUpAt = deps.now();
@@ -327,6 +345,7 @@ export async function backUpManagedExchangeToFolder(
         directoryName,
         backedUpAt,
         ...replaced,
+        ...(composed.accountingLeftOut ? { accountingLeftOut: true } : {}),
       };
     return { kind: "superseded", fileName, directoryName, ...replaced };
   } catch (error) {

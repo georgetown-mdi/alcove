@@ -1536,7 +1536,8 @@ function DisclosureAccountingView({
         </>
       )}
       <p className={`${styles.small} ${styles.sub}`}>
-        Kept in this browser and removed with the exchange.{" "}
+        Kept in this browser until you remove the exchange. Each backup file
+        contains a copy as of when it was made.{" "}
         {entries.length > 0 && <>Export it to keep a copy. </>}
         To check a saved run record, open the{" "}
         <Link to="/verify">verify page</Link>.
@@ -1866,7 +1867,7 @@ function FileUnfiledDisclosuresControl({
  *   plain empty state.
  *
  * No reading claims the exchange disclosed nothing: all three speak for this
- * browser's copy, since the accounting does not travel with the exchange.
+ * browser's copy, since the exchange may have arrived without its accounting.
  */
 function EmptyAccountingNotice({
   completedRunOnRecord,
@@ -1892,8 +1893,9 @@ function EmptyAccountingNotice({
     );
   return (
     <p className={styles.small}>
-      No run has filed a disclosure here yet. An exchange imported from a backup
-      does not bring its earlier device&apos;s accounting.
+      No run has filed a disclosure here yet. An exchange imported from the
+      command line&apos;s files, or from a backup made by an earlier version of
+      this app, does not bring its earlier accounting.
     </p>
   );
 }
@@ -2016,7 +2018,7 @@ function StalePageAccountingNotice({
  * docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md,
  * "The recovery offered is export then reset"): the EXPORT is the only thing
  * that retains the record -- the accounting is a HIPAA/FERPA disclosure
- * source and nothing else holds it --
+ * source and nothing else in this browser holds it --
  * and the RESET is the only thing that restores appendability, since the read
  * failure is an append failure too. Reversing the order loses the record the
  * export would have saved.
@@ -2081,17 +2083,18 @@ function UnreadableAccountingRecovery({
         {stored !== undefined ? (
           <p>
             The records themselves are still stored, in the form the app that
-            wrote them used. Download them first - that is the only way to keep
-            them - and then start a fresh accounting, which destroys them and
-            lets this exchange file its disclosures again.
+            wrote them used. Download them first, since this browser holds no
+            other copy, and then start a fresh accounting, which destroys them
+            and lets this exchange file its disclosures again.
           </p>
         ) : (
           <p>
             What is stored could not be read even in its stored form, so there
-            is no export of it from here. What remains is any record file you
-            downloaded yourself when a run finished; a run that finished
-            unattended left none. Starting a fresh accounting destroys what is
-            stored and lets this exchange file its disclosures again.
+            is no export of it from here. What remains is any run&apos;s record
+            file you downloaded or that a run wrote to the folder you chose, and
+            any backup file made before this. Starting a fresh accounting
+            destroys what is stored and lets this exchange file its disclosures
+            again.
           </p>
         )}
       </Alert>

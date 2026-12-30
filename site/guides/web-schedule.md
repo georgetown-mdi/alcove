@@ -92,7 +92,7 @@ To be told when a run finishes, needs you, or does not happen, choose **Notify m
 Under **Back up this exchange.**, choose **Download a backup**. The file is `alcove-backup-<label>-<date and time>.json`.
 
 > [!WARNING]
-> The backup holds the exchange's shared secret in plain text. Keep it where only you can read it, and never send it over an unencrypted channel.
+> The backup holds the exchange's shared secret in plain text, and the accounting of what you disclosed: your partner's name, and the categories, counts and dates. Keep it where only you can read it, and never send it over an unencrypted channel.
 
 The browser can lose a saved exchange, for example when someone clears the site's data. To bring it back, choose **Import a file** on **Recurring exchanges** and choose the backup.
 After a run you start yourself, the page may offer **Download updated backup**. Choose it: the run changed the shared secret, so the earlier backup is out of date.
@@ -119,7 +119,7 @@ Each scheduled run that succeeds writes into the folder:
 | `alcove-record-<time>.json` | The exchange record of this run. | Keep; not secret |
 <!--@include: ./_tables.md#keys-cli-->
 | `alcove-record-<time>.terms.json` | Both parties' terms, for checking the record. | Keep; not secret |
-| `alcove-backup-<label>-<date and time>.json` | The exchange and its new shared secret. It replaces the backup the previous run wrote. | Keep private |
+| `alcove-backup-<label>-<date and time>.json` | The exchange, its new shared secret and its accounting of disclosures. It replaces the backup the previous run wrote. | Keep private |
 | `input.csv` | Your data for the period, read and left in place | Keep private |
 
 A run you start yourself writes the results and the three record files, and offers **Download updated backup**: choose it. A run that stopped after it sent your data writes the record files alone.

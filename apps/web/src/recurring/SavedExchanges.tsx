@@ -28,6 +28,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 
 import {
+  MAX_CONFIGURATION_IMPORT_BYTES,
   MAX_KEY_FILE_IMPORT_BYTES,
   ManagedImportSftpRelayNeededError,
   ManagedImportSigningIdentityNeededError,
@@ -98,7 +99,7 @@ import { importedSentence, noteImported } from "./importedExchange";
 import { BetweenVisitNotifications } from "./BetweenVisitNotifications";
 import { PARTNER_NAME_NOTE } from "./managedDetailModel";
 import { loadSavedExchanges } from "./savedExchangesLoad";
-import { managedImportGrantNotice } from "./managedImportGrantNotice";
+import { managedBackupImportedNotice } from "./managedImportGrantNotice";
 import { removedBackupNote } from "./savedExchangesModel";
 import { useStoreRefresh } from "./useStoreRefresh";
 
@@ -874,9 +875,10 @@ const KEY_FILE_CHOOSER_NOTE =
  *
  * An import that could not bring the source's working folder stops here
  * with that notice and a button onward, rather than taking the operator
- * straight to the exchange ({@link managedImportGrantNotice}): the folder is
+ * straight to the exchange ({@link managedBackupImportedNotice}): the folder is
  * what they have to choose again, and the notice is only read where it is
- * shown. A pair import stops the same way to say the exchange now runs
+ * shown. A backup whose accounting of disclosures was not restored stops the
+ * same way. A pair import stops the same way to say the exchange now runs
  * here and to name the settings it keeps without a control
  * ({@link pairImportedNotice}), and an `alcove.yaml` imported alone to name the
  * settings it left out ({@link configurationImportedNotice}). An import with
@@ -1051,10 +1053,14 @@ function useImportFile(): {
     const primaryFile =
       choice.kind === "one" ? choice.file : choice.configurationFile;
     const keyFile = choice.kind === "pair" ? choice.keyFile : undefined;
-    // Cap each file before reading it: every file here is a small operator-held
-    // document, so an over-cap one is refused rather than read into memory ahead
-    // of the bounded parse.
-    if (primaryFile.size > MAX_IMPORT_FILE_BYTES) {
+    // Cap each file before reading it, so an over-cap one is refused rather than
+    // read into memory ahead of the bounded parse. Only a file chosen alone can
+    // be a backup, which has the larger cap.
+    const primaryCap =
+      keyFile === undefined
+        ? MAX_IMPORT_FILE_BYTES
+        : MAX_CONFIGURATION_IMPORT_BYTES;
+    if (primaryFile.size > primaryCap) {
       setOutcome(fileRefusal(UNREADABLE_IMPORT_REASON));
       return;
     }
@@ -1086,6 +1092,7 @@ function useImportFile(): {
         const {
           record,
           missingGrants,
+          accountingNotRestored,
           unreadKeyFileFields,
           unusedTurnProvider,
           settingsLeftOut,
@@ -1101,8 +1108,10 @@ function useImportFile(): {
               );
         const notice =
           keySource === undefined
-            ? (managedImportGrantNotice(missingGrants) ??
-              configurationImportedNotice(settingsLeftOut))
+            ? (managedBackupImportedNotice(
+                missingGrants,
+                accountingNotRestored,
+              ) ?? configurationImportedNotice(settingsLeftOut))
             : pairImportedNotice(
                 record,
                 {
@@ -1366,11 +1375,13 @@ function ImportOutcomeAlerts({
           classNames={{ body: styles.wrapLongText }}
         >
           <p className={styles.small}>{grantNotice.notice.lead}</p>
-          <ul className={styles.small}>
-            {grantNotice.notice.consequences.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
+          {grantNotice.notice.consequences.length > 0 && (
+            <ul className={styles.small}>
+              {grantNotice.notice.consequences.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
           <Button
             mt="sm"
             onClick={() =>

@@ -150,11 +150,11 @@ describe("a run held in another context", () => {
   });
 });
 
-describe("what neither export takes with it", () => {
-  test("names the accounting of disclosures once, for both downloads", async () => {
+describe("the accounting of disclosures and the two exports", () => {
+  test("says once which download takes it, and what the backup's reader learns", async () => {
     const note =
-      "Neither this backup nor the command-line files include the accounting " +
-      "of disclosures. To keep a copy of it, export the accounting as CSV.";
+      "The command-line files do not include the accounting of disclosures. " +
+      "To keep a copy with them, export the accounting as CSV.";
     const created = await createManagedExchange(newExchange());
     app.render(createElement(ManagedRunSurface, { id: created.id }));
     await openDisclosure(EXPORT_PANEL);
@@ -164,6 +164,14 @@ describe("what neither export takes with it", () => {
     expect(
       document.getElementById(MANAGED_BACKUP_SECTION_ID)?.textContent,
     ).toContain(note);
+    await expect
+      .element(
+        page.getByText(
+          "It also contains the accounting of disclosures, which shows whoever reads the file your partner's name and the categories, counts and dates of what you disclosed.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
   });
 });
 

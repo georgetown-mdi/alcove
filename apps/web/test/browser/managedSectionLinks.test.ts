@@ -92,12 +92,13 @@ describe("saved list links into a saved exchange's sections", () => {
 });
 
 describe("the backup panel as a fragment target", () => {
-  function renderBackupPanel(signsReceipts = false) {
+  function renderBackupPanel(signsReceipts = false, accountingLeftOut = false) {
     app.render(
       createElement(BackupPanel, {
         marker: undefined,
         busy: false,
         failed: false,
+        accountingLeftOut,
         runInFlight: false,
         scheduleOn: false,
         signsReceipts,
@@ -116,6 +117,23 @@ describe("the backup panel as a fragment target", () => {
       expect(
         page.getByText(BACKUP_LEAVES_SIGNING_KEY_NOTE).query() !== null,
       ).toBe(signsReceipts);
+    },
+  );
+
+  test.each([true, false])(
+    "says the accounting was too large for the backup only where it was (%s)",
+    async (accountingLeftOut) => {
+      renderBackupPanel(false, accountingLeftOut);
+      await expect
+        .element(page.getByText("Back up this exchange."))
+        .toBeInTheDocument();
+      expect(
+        page
+          .getByText(
+            "The backup does not contain the accounting of disclosures",
+          )
+          .query() !== null,
+      ).toBe(accountingLeftOut);
     },
   );
 

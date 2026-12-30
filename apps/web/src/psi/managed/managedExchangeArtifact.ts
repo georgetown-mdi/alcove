@@ -23,7 +23,10 @@
  *   relays and the use of this site's relay server, the SFTP relay, the
  *   fingerprint of the browser identity the exchange signs with, and a marker
  *   saying the source held a working folder), cleanly separable and
- *   ignorable by the CLI toolchain.
+ *   ignorable by the CLI toolchain;
+ * - `disclosureAccounting` is the exchange's accounting of disclosures as the
+ *   browser stores it: its runs' exchange records, and never the verification
+ *   keys, which no browser store holds.
  *
  * `recentRuns` is left out: it is the list of earlier outcomes this device's
  * page shows, and an imported record starts it again from the `lastRun` the
@@ -43,7 +46,10 @@
  * reconstructed record is re-validated through {@link parseManagedExchangeRecord}
  * before it is a record. A malformed or tampered artifact is rejected by throwing;
  * a caller installs nothing on a rejection, so a bad import cannot corrupt the
- * store.
+ * store. The accounting alone is no ground for a rejection: one that does not
+ * validate is left out of the import and reported
+ * ({@link ImportedDisclosureAccounting}), so a damaged history cannot cost the
+ * operator the exchange.
  */
 
 import {
@@ -64,6 +70,7 @@ import { serializeExchangeDocument } from "@alcove/core/config/exchangeDocument"
 import { z } from "zod";
 
 import { StoredOwnRelaySchema } from "../transport/ownRelaySetting";
+import { parseImportedDisclosureAccounting } from "../disclosureAccounting";
 
 import {
   MANAGED_EXCHANGE_ARTIFACT_VERSION,
@@ -98,15 +105,17 @@ import type { FormatMigrations } from "@alcove/document-schema/formatMigration";
 import type { NewManagedExchange } from "./managedRecordBuild";
 import type { OwnRelay } from "../transport/ownRelaySetting";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
+import type { StoredDisclosureAccounting } from "../disclosureAccounting";
 import type { ZodType } from "zod";
 
 /** The MIME type the artifact downloads as; it is a JSON document. */
 export const MANAGED_EXCHANGE_ARTIFACT_MIME = "application/json";
 
 /** Upper bound, in bytes, on an artifact file the web import path will read,
- * applied before {@link parseSensitiveJson}'s own bounded parse. Mirrors the
- * linkage-terms import's fixed pre-parse cap. */
-export const MAX_ARTIFACT_IMPORT_BYTES = 1_000_000;
+ * applied before {@link parseSensitiveJson}'s own bounded parse, and on one an
+ * export writes with the accounting in it ({@link composeManagedBackup}). Sized
+ * for the accounting: some thousands of runs. */
+export const MAX_ARTIFACT_IMPORT_BYTES = 20_000_000;
 
 /** The record fields the artifact holds alongside the two CLI halves -- the
  * fields the CLI's config-plus-key pair does not have. Cleanly separable and
@@ -177,6 +186,11 @@ interface ManagedExchangeArtifact {
   key: ManagedExchangeKeyPair;
   /** The browser-only fields (see {@link ManagedExchangeArtifactLocal}). */
   local: ManagedExchangeArtifactLocal;
+  /** The exchange's accounting of disclosures exactly as the store holds it, an
+   * envelope with its own version; absent where the exchange has none, and
+   * `null` where it was too large for the file. `unknown` because the import
+   * validates it apart from the rest ({@link readImportedAccounting}). */
+  disclosureAccounting?: unknown;
 }
 
 /**
@@ -215,9 +229,13 @@ export function keyFileFieldsFromRecord(
  * mints a fresh local record rather than copying this one, nor is an SFTP
  * exchange's client key, which cannot leave this browser: a restored exchange
  * gets a new one on first use.
+ *
+ * `accounting` is the stored accounting value, unparsed: one this build cannot
+ * read travels as stored, for a build that can.
  */
 export function encodeManagedExchangeArtifact(
   record: RunnableManagedExchangeRecord,
+  accounting?: unknown,
 ): ManagedExchangeArtifact {
   const standing = raisedStandingCondition(record);
   return {
@@ -254,6 +272,7 @@ export function encodeManagedExchangeArtifact(
         ? { heldOutputFolder: true }
         : {}),
     },
+    ...(accounting !== undefined ? { disclosureAccounting: accounting } : {}),
   };
 }
 
@@ -266,6 +285,41 @@ export function serializeManagedExchangeArtifact(
   artifact: ManagedExchangeArtifact,
 ): string {
   return `${JSON.stringify(artifact, null, 2)}\n`;
+}
+
+/** The bytes of a backup, and whether the accounting had to stay out of them. */
+export interface ComposedManagedBackup {
+  /** The file's contents. */
+  serialized: string;
+  /** Set where the exchange has an accounting and the file does not hold it,
+   * since with it the file would pass {@link MAX_ARTIFACT_IMPORT_BYTES}. */
+  accountingLeftOut?: true;
+}
+
+/**
+ * Compose the backup of `record` with its stored `accounting`. A file over the
+ * import's cap could not be restored at all, and the shared secret in it matters
+ * most, so an accounting that would take the file there is left out whole and
+ * marked so, never shortened: a shortened one would restore as a false account.
+ */
+export function composeManagedBackup(
+  record: RunnableManagedExchangeRecord,
+  accounting: unknown,
+): ComposedManagedBackup {
+  const serialized = serializeManagedExchangeArtifact(
+    encodeManagedExchangeArtifact(record, accounting),
+  );
+  if (
+    accounting === undefined ||
+    new TextEncoder().encode(serialized).length <= MAX_ARTIFACT_IMPORT_BYTES
+  )
+    return { serialized };
+  return {
+    serialized: serializeManagedExchangeArtifact(
+      encodeManagedExchangeArtifact(record, null),
+    ),
+    accountingLeftOut: true,
+  };
 }
 
 /** The local block's validator: reader-rejects-unknown (strict), reusing the
@@ -307,6 +361,7 @@ const artifactSchema: ZodType<ManagedExchangeArtifact> = z
     exchangeDocument: z.string(),
     key: keyPairFieldsSchema,
     local: artifactLocalSchema,
+    disclosureAccounting: z.unknown().optional(),
   })
   .strict()
   .refine(
@@ -529,13 +584,43 @@ function heldPlatformGrants(
   ];
 }
 
-/** What an import gets out of the artifact's bytes: the runnable record, and which
- * device-local grants the source record held that no artifact can bring with it. */
+/** What an artifact's accounting of disclosures turned out to be: absent, held
+ * and validated, left out of the file when it was written, or refused by the
+ * validation a stored accounting is held to. */
+export type ImportedDisclosureAccounting =
+  | { kind: "none" }
+  | { kind: "accounting"; accounting: StoredDisclosureAccounting }
+  | { kind: "left-out" }
+  | { kind: "unreadable" };
+
+/** Read the accounting out of a validated artifact. Never throws, so what the
+ * accounting holds cannot refuse the exchange beside it. */
+function readImportedAccounting(
+  artifact: ManagedExchangeArtifact,
+): ImportedDisclosureAccounting {
+  const { disclosureAccounting: raw } = artifact;
+  if (raw === undefined) return { kind: "none" };
+  if (raw === null) return { kind: "left-out" };
+  try {
+    return {
+      kind: "accounting",
+      accounting: parseImportedDisclosureAccounting(raw),
+    };
+  } catch {
+    return { kind: "unreadable" };
+  }
+}
+
+/** What an import gets out of the artifact's bytes: the runnable record, which
+ * device-local grants the source record held that no artifact can bring with it,
+ * and the accounting of disclosures. */
 export interface ImportedManagedExchangeArtifact {
   /** The reconstructed record, holding neither platform handle. */
   record: ManagedExchangeRecord;
   /** The grants the source held (see {@link heldPlatformGrants}). */
   heldGrants: Array<ManagedPlatformGrant>;
+  /** The accounting of disclosures the artifact holds. */
+  accounting: ImportedDisclosureAccounting;
 }
 
 /**
@@ -557,5 +642,6 @@ export function importManagedExchangeArtifact(
   return {
     record: reconstructRecordFromArtifact(artifact),
     heldGrants: heldPlatformGrants(artifact),
+    accounting: readImportedAccounting(artifact),
   };
 }

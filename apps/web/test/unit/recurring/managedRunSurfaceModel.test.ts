@@ -1079,7 +1079,7 @@ describe("the surface's reducer slices", () => {
     reads: foldSurface([
       { type: "accounting-read", read: { kind: "unavailable" } },
     ]).reads,
-    exports: { export: { kind: "failed" } },
+    exports: { export: { kind: "failed" }, accountingLeftOut: true },
     termsProposal: { kind: "busy" },
   };
   const slices = Object.keys(everySliceHeld) as ReadonlyArray<SurfaceSlice>;

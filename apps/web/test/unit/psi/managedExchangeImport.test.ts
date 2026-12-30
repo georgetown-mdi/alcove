@@ -15,6 +15,7 @@ import {
   ManagedImportLiveCopyError,
   importManagedExchange,
   importManagedExchangeFile,
+  managedImportFileKind,
   managedInstallFields,
 } from "@psi/managed/managedExchangeImport";
 import {
@@ -25,8 +26,12 @@ import {
   encodeManagedExchangeArtifact,
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
+import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
+import { MAX_CONFIGURATION_IMPORT_BYTES } from "@psi/managed/managedCommandLineImport";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
+
+import { disclosureRecord } from "../../utils/disclosureFixtures";
 
 import type {
   ManagedBackupReconcileOutcome,
@@ -58,7 +63,7 @@ function runnableRecord(
 
 const linkageTerms = getDefaultLinkageTerms("County Health Dept");
 
-function goodBytes(): string {
+function goodBytes(accounting?: unknown): string {
   const record = runnableRecord({
     label: "Riverbend quarterly",
     exchangeFile: composeManagedExchangeFile({
@@ -69,7 +74,7 @@ function goodBytes(): string {
     sharedSecret: generateSharedSecret(),
   });
   return serializeManagedExchangeArtifact(
-    encodeManagedExchangeArtifact(record),
+    encodeManagedExchangeArtifact(record, accounting),
   );
 }
 
@@ -518,6 +523,7 @@ describe("a backup reconciles against the exchange it holds", () => {
       "2026-07-14T12:00:00.000Z",
       expect.anything(),
       "backup",
+      undefined,
     );
     expect(record).toBe(stored);
     expect(deps.installed).toHaveLength(0);
@@ -573,5 +579,87 @@ describe("a backup reconciles against the exchange it holds", () => {
     expect(record.exchangeFile.connection.channel).toBe("filedrop");
     expect(record.sharedSecret).toBeUndefined();
     expect(deps.reconcile).not.toHaveBeenCalled();
+  });
+});
+
+describe("the backup's accounting of disclosures", () => {
+  const accountingOf = async () => ({
+    version: DISCLOSURE_ACCOUNTING_VERSION,
+    entries: [await disclosureRecord()],
+  });
+
+  test("is handed to the install and to the replace, and nothing is reported", async () => {
+    const accounting = await accountingOf();
+    const install = vi.fn((record: ManagedExchangeRecord) =>
+      Promise.resolve(record),
+    );
+    const fresh = await importManagedExchange(goodBytes(accounting), {
+      ...recordingDeps(),
+      install,
+    });
+    expect(install).toHaveBeenCalledWith(
+      expect.anything(),
+      "backup",
+      accounting,
+    );
+    expect(fresh).not.toHaveProperty("accountingNotRestored");
+
+    const replacing = recordingDeps(
+      { kind: "replace", id: "listed-id", sharedSecret: "listed-secret" },
+      {
+        kind: "replaced",
+        record: runnableManagedExchangeOrRefuse(fresh.record),
+      },
+    );
+    const replaced = await importManagedExchange(
+      goodBytes(accounting),
+      replacing,
+      { into: "listed-id" },
+    );
+    expect(replacing.replace.mock.calls[0].at(-1)).toEqual(accounting);
+    expect(replaced).not.toHaveProperty("accountingNotRestored");
+  });
+
+  test("one that cannot be read, or that the file left out, installs the exchange and says so", async () => {
+    for (const [accounting, cause] of [
+      [{ version: DISCLOSURE_ACCOUNTING_VERSION, entries: [{}] }, "unreadable"],
+      [null, "left-out"],
+    ] as const) {
+      const deps = recordingDeps();
+      const { accountingNotRestored } = await importManagedExchange(
+        goodBytes(accounting),
+        deps,
+      );
+      expect(accountingNotRestored).toBe(cause);
+      expect(deps.installed).toHaveLength(1);
+    }
+  });
+
+  test("a saved copy whose own accounting cannot be read is replaced and says so", async () => {
+    const stored = recordHolding({});
+    const deps = recordingDeps(
+      { kind: "replace", id: stored.id, sharedSecret: stored.sharedSecret },
+      { kind: "replaced", record: stored, accountingNotMerged: true },
+    );
+
+    const imported = await importManagedExchange(
+      goodBytes(await accountingOf()),
+      deps,
+      { into: stored.id },
+    );
+
+    expect(imported.record).toBe(stored);
+    expect(imported.accountingNotRestored).toBe("stored-unreadable");
+  });
+
+  test("a backup over the configuration's bound is still told apart, and no other file that size is parsed as YAML", () => {
+    const padding = "x".repeat(MAX_CONFIGURATION_IMPORT_BYTES);
+
+    expect(managedImportFileKind(goodBytes({ padding }))).toBe("backup");
+    // The backup leg's refusal is the one that says to check the chosen file.
+    expect(managedImportFileKind(`connection: ${padding}`)).toBe("backup");
+    expect(managedImportFileKind("connection: here")).toBe(
+      "command-line-configuration",
+    );
   });
 });

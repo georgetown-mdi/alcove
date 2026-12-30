@@ -292,6 +292,7 @@ export type ManagedRecordWriteAction =
 export type ManagedBackupExportAction = {
   type: "backup-exported";
   marker: ManagedBackupMarker;
+  accountingLeftOut?: boolean;
 };
 
 /** Every event the surface reports. */

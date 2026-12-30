@@ -19,7 +19,10 @@ function fold(
 
 describe("an export", () => {
   test("starts idle", () => {
-    expect(MANAGED_EXPORTS_INITIAL).toEqual({ export: { kind: "idle" } });
+    expect(MANAGED_EXPORTS_INITIAL).toEqual({
+      export: { kind: "idle" },
+      accountingLeftOut: false,
+    });
   });
 
   test("is busy until it ends", () => {
@@ -42,4 +45,19 @@ describe("an export", () => {
       kind: "busy",
     });
   });
+
+  test.each(["export-finished", "backup-exported"] as const)(
+    "a backup without its accounting (%s) says so until the next starts",
+    (type) => {
+      const leftOut = fold([
+        { type: "export-started" },
+        { type, accountingLeftOut: true },
+      ]);
+      expect(leftOut.accountingLeftOut).toBe(true);
+      expect(
+        fold([{ type: "export-started" }], leftOut).accountingLeftOut,
+      ).toBe(false);
+      expect(fold([{ type }]).accountingLeftOut).toBe(false);
+    },
+  );
 });

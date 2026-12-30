@@ -12,7 +12,8 @@
  * The managed record cannot hold this by design: its `lastRun` keeps only
  * the most recent run (see docs/spec/MANAGED_EXCHANGE_RECORD.md, the
  * `lastRun` row). So the accounting is a SIBLING store keyed by the same
- * record id, which also keeps it out of the export artifact.
+ * record id. A backup file holds a copy of it
+ * (see {@link ./managed/managedExchangeArtifact.ts}).
  *
  * What it holds at rest is the record's own cleartext content -- names,
  * categories, references, aggregate counts -- never a payload value,
@@ -350,6 +351,96 @@ export function appendToStoredDisclosureAccounting(
   return {
     version: DISCLOSURE_ACCOUNTING_VERSION,
     entries: [...stored.entries, record],
+  };
+}
+
+/**
+ * Validate the accounting a backup file holds, untrusted input held to exactly
+ * what a stored one is ({@link parseDisclosureAccounting}): one entry that is
+ * not an exchange record refuses the whole. The entries returned are the ones
+ * an import stores: each at the current record version in its parsed form, so
+ * no field beyond the format reaches the store, and each at an earlier version
+ * as the file holds it, since a past exchange record is never rewritten.
+ *
+ * @throws {FormatMigrationError} if a migration fails.
+ * @throws {ZodError} if the value is not a valid accounting.
+ */
+export function parseImportedDisclosureAccounting(
+  raw: unknown,
+): StoredDisclosureAccounting {
+  const { entries } = parseStoredDisclosureAccounting(raw);
+  return {
+    version: DISCLOSURE_ACCOUNTING_VERSION,
+    entries: entries.map((entry) => {
+      const parsed = parseExchangeRecord(entry);
+      return (entry as { version: unknown }).version === parsed.version
+        ? parsed
+        : entry;
+    }),
+  };
+}
+
+/** One entry beside what the merge reads of it. */
+interface ReadEntry {
+  stored: unknown;
+  nonce: string;
+  at: number;
+}
+
+/** The entries of `stored` with each run's nonce and instant, a run named twice
+ * read once. */
+function readEntries(stored: StoredDisclosureAccounting): Array<ReadEntry> {
+  const seen = new Set<string>();
+  const read: Array<ReadEntry> = [];
+  for (const entry of stored.entries) {
+    const { bindingNonce, createdAt } = parseExchangeRecord(entry);
+    if (seen.has(bindingNonce)) continue;
+    seen.add(bindingNonce);
+    read.push({
+      stored: entry,
+      nonce: bindingNonce,
+      at: Date.parse(createdAt),
+    });
+  }
+  return read;
+}
+
+/**
+ * The value an import writes: the stored accounting `current` (`undefined`
+ * where none is stored) with every run of `imported` it does not hold, one
+ * entry per run by {@link appendDisclosureRecord}'s match and in run order.
+ * Each side keeps its own order, and the two are interleaved by the instant each
+ * record states. Where both hold a run, the stored entry is the one kept.
+ *
+ * Refuses wherever {@link parseDisclosureAccounting} refuses `current`, so an
+ * accounting this build cannot read is never written over.
+ *
+ * @throws {FormatMigrationError} if a migration fails.
+ * @throws {ZodError} if `current` or `imported` is not a valid accounting.
+ */
+export function mergeIntoStoredDisclosureAccounting(
+  current: unknown,
+  imported: StoredDisclosureAccounting,
+): StoredDisclosureAccounting {
+  const held =
+    current === undefined
+      ? []
+      : readEntries(parseStoredDisclosureAccounting(current));
+  const heldNonces = new Set(held.map(({ nonce }) => nonce));
+  const added = readEntries(imported).filter(
+    ({ nonce }) => !heldNonces.has(nonce),
+  );
+  const merged: Array<ReadEntry> = [];
+  let next = 0;
+  for (const entry of held) {
+    while (next < added.length && added[next].at < entry.at)
+      merged.push(added[next++]);
+    merged.push(entry);
+  }
+  merged.push(...added.slice(next));
+  return {
+    version: DISCLOSURE_ACCOUNTING_VERSION,
+    entries: merged.map(({ stored }) => stored),
   };
 }
 

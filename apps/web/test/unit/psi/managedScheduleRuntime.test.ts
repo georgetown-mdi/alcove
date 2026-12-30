@@ -100,6 +100,9 @@ vi.mock(
 vi.mock("@openmined/psi.js/psi_wasm_web", () => ({
   default: () => Promise.resolve({}),
 }));
+vi.mock("../../../src/psi/disclosureAccountingStore.js", () => ({
+  readStoredDisclosureAccounting: () => Promise.resolve(undefined),
+}));
 // The parking store is IndexedDB, which this project has none of: its own suite
 // is test/browser/managedExchangeStore.test.ts, and what is asserted here is
 // which of its two writes a run reaches and with what.

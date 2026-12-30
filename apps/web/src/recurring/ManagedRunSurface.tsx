@@ -72,6 +72,7 @@ import { RUN_IN_FLIGHT_EXPORT_NOTE } from "./managedCronExportModel";
 import { runHoldMessage } from "./managedRunHoldModel";
 
 import {
+  BackupLeftOutAccountingAlert,
   BackupPanel,
   BackupRefusedAlert,
   FolderWriteNote,
@@ -182,6 +183,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
   const parkedResultsRead = reads.parkedResults.read;
   const exportBusy = exports.export.kind === "busy";
   const exportFailed = exports.export.kind === "failed";
+  const { accountingLeftOut } = exports;
   const runnable = load.kind === "runnable" ? load : undefined;
   const record = runnable?.record;
   const localState = runnable?.localState;
@@ -452,6 +454,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
                     Nothing changed here; try again.
                   </Alert>
                 )}
+                {accountingLeftOut && <BackupLeftOutAccountingAlert />}
                 {refusedBackup === undefined ? (
                   <BusyButton
                     mt="sm"
@@ -702,6 +705,7 @@ export function ManagedRunSurface({ id }: { id: string }) {
               marker={load.backupMarker}
               busy={exportBusy}
               failed={exportFailed}
+              accountingLeftOut={accountingLeftOut}
               runInFlight={runInFlight}
               scheduleOn={load.record.schedule !== undefined}
               signsReceipts={

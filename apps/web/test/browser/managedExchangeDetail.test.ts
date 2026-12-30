@@ -2455,7 +2455,7 @@ describe("managed exchange detail accounting of disclosures", () => {
     await expect
       .element(
         page.getByText(
-          "An exchange imported from a backup does not bring its earlier device's accounting",
+          "or from a backup made by an earlier version of this app, does not bring its earlier accounting",
           { exact: false },
         ),
       )
@@ -2767,8 +2767,7 @@ describe("managed exchange detail accounting of disclosures", () => {
     );
 
     // The cause an operator can act on, and the two accurate limits: nothing to
-    // export from this state, and a record file only where one was downloaded --
-    // which an unattended run never offered.
+    // export from this state, and copies only outside this browser.
     await expect
       .element(page.getByText("could not convert them", { exact: false }))
       .toBeInTheDocument();
@@ -2777,12 +2776,10 @@ describe("managed exchange detail accounting of disclosures", () => {
       .toBeInTheDocument();
     await expect
       .element(
-        page.getByText("record file you downloaded yourself", { exact: false }),
-      )
-      .toBeInTheDocument();
-    await expect
-      .element(
-        page.getByText("finished unattended left none", { exact: false }),
+        page.getByText(
+          "record file you downloaded or that a run wrote to the folder you chose, and any backup file made before this",
+          { exact: false },
+        ),
       )
       .toBeInTheDocument();
     // The export affordance is absent, so no copy may point at one -- including
@@ -2797,7 +2794,7 @@ describe("managed exchange detail accounting of disclosures", () => {
     // completion is still checkable, which is the only remedy this state has.
     await expect
       .element(
-        page.getByText("Kept in this browser and removed with the exchange", {
+        page.getByText("Kept in this browser until you remove the exchange", {
           exact: false,
         }),
       )

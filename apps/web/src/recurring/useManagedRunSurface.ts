@@ -753,6 +753,7 @@ export function useManagedRunSurface(
         dispatchSurface({
           type: "backup-exported",
           marker: downloadedMarker(result),
+          accountingLeftOut: result.accountingLeftOut === true,
         }),
       () => dispatchSurface({ type: "export-failed" }),
     );
@@ -768,7 +769,9 @@ export function useManagedRunSurface(
       ? managedRerunCompletion()
       : managedRerunCompletion({
           downloadUpdatedBackup: () =>
-            exportManagedBackup(record.id, exportDeps).then(() => undefined),
+            exportManagedBackup(record.id, exportDeps).then(
+              ({ accountingLeftOut }) => accountingLeftOut === true,
+            ),
         });
 
   // Drive the completion surface's refreshed backup with the shared busy/failure
@@ -777,7 +780,8 @@ export function useManagedRunSurface(
     if (completion.backupHook === undefined || exportBusy) return;
     dispatchSurface({ type: "export-started" });
     void completion.backupHook.downloadUpdatedBackup().then(
-      () => dispatchSurface({ type: "export-finished" }),
+      (accountingLeftOut) =>
+        dispatchSurface({ type: "export-finished", accountingLeftOut }),
       () => dispatchSurface({ type: "export-failed" }),
     );
   }
