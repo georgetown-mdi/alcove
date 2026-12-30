@@ -74,7 +74,6 @@ import {
 } from "./managedExchangeArtifact";
 
 import {
-  MAX_CONFIGURATION_IMPORT_BYTES,
   ManagedPairSigningRefusedError,
   readManagedCommandLineConfigurationImport,
   readManagedCommandLinePairImport,
@@ -90,6 +89,7 @@ import {
   markManagedExchangeImported,
   markManagedExchangeKeyImported,
 } from "./managedLocalState";
+import { MAX_CONFIGURATION_IMPORT_BYTES } from "./managedCommandLineDocument";
 import { managedKeptFromStored } from "./managedRecordImport";
 import { orderManagedStoredCopies } from "./managedCopyOrder";
 import { raisedStandingCondition } from "./managedRecordLastRun";

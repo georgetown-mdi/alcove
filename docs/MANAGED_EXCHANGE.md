@@ -1194,7 +1194,8 @@ security](SECURITY_DESIGN.md#key-file-security)). Store it where only you can
 read it, never send it over an unencrypted channel, and use an encrypted
 location or a secrets manager if you want it encrypted at rest. It also shows
 whoever reads it your partner's name and the categories, counts, and dates of
-what you disclosed, from the accounting of disclosures. The secret stays usable
+what you disclosed, from the accounting of disclosures, unless that was [too
+large](#the-accounting-of-disclosures) for it. The secret stays usable
 until a run changes the secret or the secret expires. If a copy leaks, follow
 the [compromise response](SECURITY_DESIGN.md#compromise-response): tell your
 partner over another channel and send a fresh invitation.
@@ -2051,14 +2052,16 @@ exchange's page, below its run history.
 - **It is exportable** as a CSV, one row per run. A run's own record file,
   written to the working folder and offered to download when a run you start
   completes, can also go to an auditor, and the verify page checks one.
-- **It is removed with the exchange, and each backup file contains a copy.**
+- **It is removed with the exchange, and a backup file contains a copy.**
   Nothing prunes it. A backup's copy is as of when the backup was made, so a run
   filed after that is only in the next one, and [importing the
   backup](#eviction-recovery-is-the-import-flow) restores it. Export it, or take
   a backup, before removing the exchange. An accounting too large for the file
   is left out of it whole ([the
-  bound](spec/MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact)); the
-  page says so after a download, and an import of that file says so too.
+  bound](spec/MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact)). The
+  exchange's page then says that the latest backup does not contain it, whether
+  you downloaded that backup or a scheduled run wrote it, and an import of that
+  file says so too. Export it as CSV.
 
 ### When a run's record is missing from the accounting
 
@@ -2245,8 +2248,9 @@ writes a new backup there without asking:
   delivered, and only where the folder grant still holds with nobody present,
   the same check the results write makes.
 - **What.** The same contents **Back up this exchange** downloads, the accounting
-  of disclosures included, with this run's entry where the run could file it,
-  under a name
+  of disclosures included unless it is [too
+  large](#the-accounting-of-disclosures), with this run's entry where the run
+  could file it, under a name
   stating the exchange's label and the date and time it was written ([the exact
   name](spec/MANAGED_EXCHANGE_CUSTODY.md#the-backup-and-import-markers-local-siblings-never-in-the-artifact)),
   in the working folder and nowhere else.
@@ -2323,10 +2327,10 @@ the same backup again after a replace is refused as already here.
 backup shows the entries the backup holds. Where they could not be restored, the
 exchange is imported all the same and the page says **The accounting of
 disclosures was not restored** and why: the backup's copy is damaged or from a
-newer version, it was too large for the file, or the accounting of the saved copy
-you replaced cannot be read. Keep the backup file: it may be the only copy of
-those records. An import refused because this browser already holds the backup's
-secret restores no entries.
+version of the app that this one cannot read, it was too large for the file, or
+the accounting of the saved copy you replaced cannot be read. Keep the backup
+file: it may be the only copy of those records. An import refused because this
+browser already holds the backup's secret restores no entries.
 
 **A refused file says why.** A file that does not parse leaves only the file
 itself to check. A file the format rejects, such as a backup exported by a newer

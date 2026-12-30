@@ -492,9 +492,11 @@ describe("recovery listing: the delete confirm's custody notes", () => {
         record.sharedSecret,
         "2026-07-10T09:00:00.000Z",
         {
-          kind: "folder",
-          folderName: "Riverbend exchange",
-          fileName: "folder-backed-up-backup.alcove.json",
+          savedAs: {
+            kind: "folder",
+            folderName: "Riverbend exchange",
+            fileName: "folder-backed-up-backup.alcove.json",
+          },
         },
       ),
     );

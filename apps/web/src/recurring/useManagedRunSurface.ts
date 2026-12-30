@@ -753,7 +753,6 @@ export function useManagedRunSurface(
         dispatchSurface({
           type: "backup-exported",
           marker: downloadedMarker(result),
-          accountingLeftOut: result.accountingLeftOut === true,
         }),
       () => dispatchSurface({ type: "export-failed" }),
     );
@@ -1153,9 +1152,11 @@ export function useManagedRunSurface(
 function downloadedMarker(exported: {
   backedUpAt: Date;
   fileName: string;
+  accountingLeftOut?: true;
 }): ManagedBackupMarker {
   return {
     backedUpAt: exported.backedUpAt.toISOString(),
     savedAs: { kind: "downloaded", fileName: exported.fileName },
+    ...(exported.accountingLeftOut ? { accountingLeftOut: true } : {}),
   };
 }

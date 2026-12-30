@@ -178,6 +178,7 @@ export function ManagedExchangeDetail({
   record,
   host,
   accountingRead,
+  backupLeftOutAccounting = false,
   unfiledDisclosureRead,
   unrecordedRunFlagged,
   parkedResultsRead,
@@ -216,6 +217,9 @@ export function ManagedExchangeDetail({
    * disclosed" and a store that did not answer can never render as a value this
    * build refused. */
   accountingRead: DisclosureAccountingRead | undefined;
+  /** Whether the stored backup marker says the latest backup does not hold the
+   * accounting, which was too large for it. */
+  backupLeftOutAccounting?: boolean;
   /** How reading the note of any run whose record never reached the accounting
    * turned out; `undefined` while the read is in flight. Classified like the
    * accounting read: a store that did not answer must not render as "nothing is
@@ -353,6 +357,7 @@ export function ManagedExchangeDetail({
       />
       <DisclosureAccountingView
         read={accountingRead}
+        leftOutOfBackup={backupLeftOutAccounting}
         unfiledRead={unfiledDisclosureRead}
         unrecordedRunFlagged={unrecordedRunFlagged}
         completedRunOnRecord={completedRunRecorded(record)}
@@ -1370,14 +1375,15 @@ function factRow(fact: DisclosureFact): ConfigRow {
  * no affordance either -- the recovery arms belong to a read that reached a
  * verdict.
  *
- * Every count and empty state here speaks for THIS browser's copy: the
- * export/import artifact migrates the runnable exchange without its
- * accounting (see {@link ../psi/managedExchangeStore.ts}), so an imported
- * device starts an accounting of its own, where an unqualified "nothing was
- * disclosed" would be treated as the partnership's whole history.
+ * Every count and empty state here speaks for THIS browser's copy: a backup
+ * restores the accounting as of when it was made, or without it where that was
+ * too large for the file, and the command line's files hold none, so an
+ * unqualified "nothing was disclosed" on an imported exchange would be treated
+ * as the partnership's whole history.
  */
 function DisclosureAccountingView({
   read,
+  leftOutOfBackup,
   unfiledRead,
   unrecordedRunFlagged,
   completedRunOnRecord,
@@ -1390,6 +1396,9 @@ function DisclosureAccountingView({
   onRetryRead,
 }: {
   read: DisclosureAccountingRead | undefined;
+  /** Whether the latest backup does not hold this accounting, which was too large
+   * for it. */
+  leftOutOfBackup: boolean;
   /** How reading the note of the runs this accounting is short turned out (see
    * {@link UnfiledDisclosureNotice}). */
   unfiledRead: UnfiledDisclosureRead | undefined;
@@ -1434,7 +1443,10 @@ function DisclosureAccountingView({
   // Entries come only from the validated accounting, so the stored form the
   // recovery hands back as a file has no path into anything rendered here.
   const accounting = read?.kind === "accounting" ? read.accounting : undefined;
-  const entries = accounting === undefined ? [] : disclosureEntries(accounting);
+  const entries = useMemo(
+    () => (accounting === undefined ? [] : disclosureEntries(accounting)),
+    [accounting],
+  );
   const partialCount = entries.filter((entry) => entry.partial).length;
   // How many runs the accounting is short, which qualifies the count of entries
   // below: a count of what is here reads as a count of what was disclosed unless
@@ -1536,9 +1548,14 @@ function DisclosureAccountingView({
         </>
       )}
       <p className={`${styles.small} ${styles.sub}`}>
-        Kept in this browser until you remove the exchange. Each backup file
-        contains a copy as of when it was made.{" "}
-        {entries.length > 0 && <>Export it to keep a copy. </>}
+        Kept in this browser until you remove the exchange.{" "}
+        {leftOutOfBackup
+          ? "The latest backup does not contain the accounting of disclosures: the accounting is too large for a backup file."
+          : "Each backup file contains a copy as of when it was made."}{" "}
+        {entries.length > 0 &&
+          (leftOutOfBackup
+            ? "To keep a copy, export it as CSV. "
+            : "Export it to keep a copy. ")}
         To check a saved run record, open the{" "}
         <Link to="/verify">verify page</Link>.
       </p>
@@ -1849,8 +1866,8 @@ function FileUnfiledDisclosuresControl({
  *
  * An empty accounting is not by itself evidence that no run has disclosed. The
  * recovery reset destroys the entries while leaving the exchange -- run history
- * included -- standing; the export/import artifact migrates the runnable
- * exchange without its accounting; and a run that stopped after sending files
+ * included -- standing; an import can bring the exchange without its
+ * accounting; and a run that stopped after sending files
  * its entry best-effort, so a failed filing leaves an entry missing whether or
  * not anybody was there for the notice it raises (see
  * docs/spec/MANAGED_DISCLOSURE_ACCOUNTING.md, "When an entry is written"). So

@@ -619,10 +619,11 @@ record](MANAGED_EXCHANGE_RUNS.md#a-record-an-earlier-build-put-on-hold). The art
 `disclosureAccounting` holds the exchange's [accounting of
 disclosures](MANAGED_DISCLOSURE_ACCOUNTING.md#the-accounting-of-disclosures):
 the stored value exactly as the disclosure store holds it, an envelope with its
-own `version` and its entries, read in the transaction that reads the record and
-stamps the backup marker. It is absent where the exchange has none. The download
-and the backup a scheduled run writes hold it alike; the command-line export
-does not.
+own `version` and its entries. A download reads it in the transaction that reads
+the record and stamps the backup marker; a scheduled run's backup reads it on its
+own, after the record, and stamps the marker once the file is written. It is
+absent where the exchange has none. The download and the backup a scheduled run
+writes hold it alike; the command-line export does not.
 
 - **It is written unparsed.** An accounting this build cannot read is written as
   stored, for a build that can read it, and does not refuse the backup.
@@ -630,8 +631,12 @@ does not.
   files a run hands over.
 - **Too large, it is left out whole.** An import reads at most 20,000,000 bytes
   (`MAX_ARTIFACT_IMPORT_BYTES`), some thousands of runs. Where the accounting
-  would take the file past that, the export writes `null` in its place and says
-  so: the panel after a download, and the log of a scheduled run. It is never
+  would take the file past that, the export writes `null` in its place and sets
+  `accountingLeftOut` on the [backup
+  marker](#the-backup-and-import-markers-local-siblings-never-in-the-artifact),
+  for the download and the scheduled run's backup alike. The exchange's page
+  reads it from there, so it says that the latest backup does not contain the
+  accounting until the next backup. A scheduled run also logs it. It is never
   shortened, since a shortened accounting is a false account of what was
   disclosed, and the backup is still made, since the secret in it is what
   restores the exchange.
@@ -640,9 +645,15 @@ does not.
   `disclosureAccounting.ts`): one entry that is not a valid exchange record
   refuses the whole accounting. An entry at the current record version is stored
   in its parsed form, and an entry at an earlier one as the file holds it.
-- **It never refuses the exchange.** Where the accounting does not validate, or
-  was left out, the import installs the exchange without it and says that the
-  accounting was not restored, and why.
+- **Nothing else in the file grows with that cap.** The embedded
+  `exchangeDocument`, before the YAML parse, and everything beside it and the
+  accounting, taken together, are each held to 1,000,000 bytes
+  (`MAX_CONFIGURATION_IMPORT_BYTES`). A file over either is refused as one over
+  the file's own cap is, and an exchange whose document is over it is not backed
+  up (`backupRefusal`), so no backup this app writes meets that refusal.
+- **An accounting that does not validate does not refuse the exchange.** Where it
+  does not validate, or was left out, the import installs the exchange without it
+  and says that the accounting was not restored, and why.
 - **It is unauthenticated, as the rest of the file is.** An entry is a
   self-attested, unsigned record, and whoever can alter the file can alter or
   add one. An import shows only that each entry has the format of a record.
@@ -654,6 +665,14 @@ does not.
 
 Stated limits:
 
+- A file past the JSON parser's structure limits (65,536 members in one object,
+  16,777,216 elements in one array, or 4,096 levels of nesting) is refused
+  whole, wherever in it they are passed. An accounting this app writes is within
+  them at any size the cap admits: its objects have fixed members, and that many
+  elements need more bytes than the cap.
+- The accounting is installed in the transaction that installs or replaces the
+  exchange, so where the browser's storage quota has no room for it the import
+  of the exchange fails too.
 - The accounting is as of the backup. A stopped run writes no backup, so its
   entry is in no file until the next one is made.
 - An import refused because a stored record holds the artifact's secret merges
@@ -678,7 +697,12 @@ decision on a partner's changed terms. The three:
   merged entry is validated before it is written, so a marker the reader would
   reject is never stored. The backed-up state names that place. A
   marker an import stamps has no `savedAs`, since its file is the one
-  imported, not one this app saved. It is the input to the derived backup state the UI
+  imported, not one this app saved. `accountingLeftOut`, only ever `true`, says
+  that the file the marker stands for does not hold the accounting of
+  disclosures, which was [too large for it](#the-accounting-in-the-artifact);
+  its absence reads as an accounting the file holds, or as none to hold. An
+  import does not set it, since the import's own notice says the accounting was
+  not restored. The marker is the input to the derived backup state the UI
   surfaces (see [Moment-anchored backup
   surfaces](../notes/managed-exchange-design.md#moment-anchored-backup-surfaces)), which is
   simply **marker present / absent**: a present marker is "backed up", no marker is
@@ -895,6 +919,10 @@ stored without it still reads. A build that does not name it drops the proposal
 alone, which is the no-proposal state, and reads the markers beside it, where a
 new version would have it discard the markers too, and have this build discard
 every entry stored at version 1. `partnerDeduplicateOn` is such a member.
+The backup marker's `accountingLeftOut` takes none either, for the second reason,
+but a build that does not name it refuses the entry, as it does any malformed
+marker. It is stored only where an accounting was too large for a backup, and the
+next rotation clears it with the marker.
 
 A discarded marker loses the saved folder location of the exchange's automatic
 backup, so the next scheduled run's automatic folder backup writes a new file

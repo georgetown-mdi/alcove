@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  managedBackupImportedNotice,
+  managedBackupImportedNotices,
   managedImportGrantNotice,
 } from "@recurring/managedImportGrantNotice";
 
@@ -31,27 +31,30 @@ describe("the import grant notice", () => {
 
 describe("the backup import notice", () => {
   test.each([
-    ["unreadable", "could not be read, because it is damaged or from a newer"],
+    [
+      "unreadable",
+      "because it is damaged or from a version of this app that this one cannot read",
+    ],
     ["left-out", "was too large for the file"],
     ["stored-unreadable", "The saved copy's accounting of disclosures cannot"],
   ] as const)(
-    "an accounting not restored (%s) is said alone, or beside the folder to choose",
+    "an accounting not restored (%s) has a notice of its own, after the folder's",
     (cause, reason) => {
-      const alone = managedBackupImportedNotice([], cause);
-      expect(alone?.title).toBe(
+      const alone = managedBackupImportedNotices([], cause);
+      expect(alone.map(({ title }) => title)).toEqual([
         "The accounting of disclosures was not restored",
-      );
-      expect(alone?.lead).toContain("The exchange was imported.");
-      expect(alone?.lead).toContain(reason);
+      ]);
+      expect(alone[0].lead).toContain("The exchange was imported.");
+      expect(alone[0].lead).toContain(reason);
 
-      const both = managedBackupImportedNotice(["working-folder"], cause);
-      expect(both?.title).toBe("Choose this exchange's folder again");
-      expect(both?.consequences.at(-1)).toContain(reason);
-      expect(both?.consequences.at(-1)).toContain("accounting of disclosures");
+      expect(managedBackupImportedNotices(["working-folder"], cause)).toEqual([
+        managedImportGrantNotice(["working-folder"]),
+        ...alone,
+      ]);
     },
   );
 
   test("a restore that brought everything says nothing", () => {
-    expect(managedBackupImportedNotice([], undefined)).toBeUndefined();
+    expect(managedBackupImportedNotices([], undefined)).toEqual([]);
   });
 });

@@ -61,6 +61,7 @@ import {
   parseSensitiveYaml,
 } from "@alcove/document-schema/sensitiveFile";
 import { FINGERPRINT_REGEX } from "@alcove/signing/signing";
+import { UsageError } from "@alcove/errors/errors";
 import { keyFileFieldNameForDisplay } from "@alcove/session/keyFile";
 import { migrateOnRead } from "@alcove/document-schema/formatMigration";
 import { newerFormatMemberMessage } from "@alcove/document-schema/formatVersion";
@@ -87,6 +88,7 @@ import {
   refuseDocumentNotHeld,
   refuseOwnRelayNotHeld,
 } from "./managedCommandLineImport";
+import { MAX_CONFIGURATION_IMPORT_BYTES } from "./managedCommandLineDocument";
 import { buildManagedExchangeRecord } from "./managedRecordBuild";
 import { raisedStandingCondition } from "./managedRecordLastRun";
 
@@ -114,7 +116,9 @@ export const MANAGED_EXCHANGE_ARTIFACT_MIME = "application/json";
 /** Upper bound, in bytes, on an artifact file the web import path will read,
  * applied before {@link parseSensitiveJson}'s own bounded parse, and on one an
  * export writes with the accounting in it ({@link composeManagedBackup}). Sized
- * for the accounting: some thousands of runs. */
+ * for the accounting: some thousands of runs. Everything else in the file is
+ * held to {@link MAX_CONFIGURATION_IMPORT_BYTES}
+ * ({@link refuseOversizedBesideAccounting}). */
 export const MAX_ARTIFACT_IMPORT_BYTES = 20_000_000;
 
 /** The record fields the artifact holds alongside the two CLI halves -- the
@@ -311,7 +315,7 @@ export function composeManagedBackup(
   );
   if (
     accounting === undefined ||
-    new TextEncoder().encode(serialized).length <= MAX_ARTIFACT_IMPORT_BYTES
+    utf8Length(serialized) <= MAX_ARTIFACT_IMPORT_BYTES
   )
     return { serialized };
   return {
@@ -436,7 +440,8 @@ export const MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS: FormatMigrations<string> =
  * parser.
  *
  * @param migrations the backup's migrations; this build's by default.
- * @throws {UsageError} if the bytes are not parseable JSON.
+ * @throws {UsageError} if the bytes are not parseable JSON, or hold more beside
+ *   the accounting than an import reads.
  * @throws {FormatMigrationError} if the document is at an earlier version and
  *   its migration fails, naming the cause.
  * @throws {ZodError} if the parsed value is not a valid artifact.
@@ -446,11 +451,41 @@ export function parseManagedExchangeArtifact(
   migrations: FormatMigrations<string> = MANAGED_EXCHANGE_ARTIFACT_MIGRATIONS,
 ): ManagedExchangeArtifact {
   const raw = parseSensitiveJson(source, "managed exchange backup");
+  refuseOversizedBesideAccounting(raw);
   const parsed = artifactSchema.safeParse(
     localWithoutStoredHold(migrateOnRead(raw, migrations)),
   );
   if (parsed.success) return parsed.data;
   throw new z.ZodError(parsed.error.issues.map(unknownMembersNamedForDisplay));
+}
+
+/**
+ * Refuse a backup that reaches the file's cap with anything but its accounting:
+ * the embedded exchange document, which goes to the YAML parser, and the rest
+ * taken together are each held to {@link MAX_CONFIGURATION_IMPORT_BYTES}.
+ *
+ * @throws {UsageError} if either is over it.
+ */
+function refuseOversizedBesideAccounting(raw: unknown): void {
+  if (typeof raw !== "object" || raw === null) return;
+  const {
+    exchangeDocument,
+    disclosureAccounting: _accounting,
+    ...rest
+  } = raw as Record<string, unknown>;
+  for (const part of [exchangeDocument, rest])
+    if (
+      utf8Length(typeof part === "string" ? part : JSON.stringify(part)) >
+      MAX_CONFIGURATION_IMPORT_BYTES
+    )
+      throw new UsageError(
+        "managed exchange backup holds more than " +
+          `${MAX_CONFIGURATION_IMPORT_BYTES} bytes beside its accounting`,
+      );
+}
+
+function utf8Length(text: string): number {
+  return new TextEncoder().encode(text).length;
 }
 
 /** The backup with an earlier build's hold dropped from its `local` block

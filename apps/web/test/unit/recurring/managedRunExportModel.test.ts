@@ -46,18 +46,15 @@ describe("an export", () => {
     });
   });
 
-  test.each(["export-finished", "backup-exported"] as const)(
-    "a backup without its accounting (%s) says so until the next starts",
-    (type) => {
-      const leftOut = fold([
-        { type: "export-started" },
-        { type, accountingLeftOut: true },
-      ]);
-      expect(leftOut.accountingLeftOut).toBe(true);
-      expect(
-        fold([{ type: "export-started" }], leftOut).accountingLeftOut,
-      ).toBe(false);
-      expect(fold([{ type }]).accountingLeftOut).toBe(false);
-    },
-  );
+  test("an updated backup without its accounting says so until the next starts", () => {
+    const leftOut = fold([
+      { type: "export-started" },
+      { type: "export-finished", accountingLeftOut: true },
+    ]);
+    expect(leftOut.accountingLeftOut).toBe(true);
+    expect(fold([{ type: "export-started" }], leftOut).accountingLeftOut).toBe(
+      false,
+    );
+    expect(fold([{ type: "export-finished" }]).accountingLeftOut).toBe(false);
+  });
 });

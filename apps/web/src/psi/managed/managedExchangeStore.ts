@@ -93,7 +93,7 @@ import type { LinkageTerms } from "@alcove/linkage-terms/linkageTermsSchema";
 import type { RelayRegistrar } from "@alcove/connection-settings/connection";
 
 import type {
-  ManagedBackupLocation,
+  ManagedBackupFile,
   ManagedBackupMarker,
   ManagedFolderBackupLocation,
 } from "./managedBackupState";
@@ -949,7 +949,7 @@ async function modifyRunRecordIfCurrent(
 /**
  * Read the current stored record for `id` and its stored accounting of
  * disclosures, compose the export's bytes from them, AND stamp the record's backup
- * marker as of `backedUpAt`, saved as the location `composeExport` returns, all
+ * marker as of `backedUpAt` with the file `composeExport` returns, all
  * inside one transaction spanning the record, sibling, and disclosure stores,
  * returning the record read. The accounting is handed over unparsed, so one this
  * build cannot read does not refuse the backup. The marker attests exactly the bytes the export
@@ -975,7 +975,7 @@ export async function readRecordAndMarkBackedUp(
   composeExport: (
     record: ManagedExchangeRecord,
     accounting: unknown,
-  ) => ManagedBackupLocation,
+  ) => ManagedBackupFile,
 ): Promise<ManagedExchangeRecord> {
   return runTransaction(
     [
@@ -997,8 +997,8 @@ export async function readRecordAndMarkBackedUp(
           if (stored === undefined)
             throw new Error(`no managed exchange with id ${id}`);
           record = parseManagedExchangeRecord(stored);
-          const savedAs = composeExport(record, accounting);
-          markBackupOnLocalStore(local, id, sibling, { backedUpAt, savedAs });
+          const file = composeExport(record, accounting);
+          markBackupOnLocalStore(local, id, sibling, { backedUpAt, ...file });
         },
       );
       return () => record;
@@ -1060,7 +1060,7 @@ export async function markManagedBackupIfCurrent(
   id: string,
   expectedSharedSecret: string,
   backedUpAt: string,
-  savedAs?: ManagedBackupLocation,
+  file?: ManagedBackupFile,
 ): Promise<ManagedBackupMarkOutcome> {
   return withRecordAndSibling<ManagedBackupMarkOutcome>(
     id,
@@ -1068,10 +1068,7 @@ export async function markManagedBackupIfCurrent(
       if (raw === undefined) return "gone";
       const stored = parseManagedExchangeRecord(raw);
       if (stored.sharedSecret !== expectedSharedSecret) return "superseded";
-      markBackupOnLocalStore(local, id, sibling, {
-        backedUpAt,
-        ...(savedAs !== undefined ? { savedAs } : {}),
-      });
+      markBackupOnLocalStore(local, id, sibling, { backedUpAt, ...file });
       return "marked";
     },
   );

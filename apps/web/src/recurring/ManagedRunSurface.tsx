@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   Alert,
@@ -312,8 +319,10 @@ export function ManagedRunSurface({ id }: { id: string }) {
       : unusablePartnerDataWarning(record, Date.now());
 
   const runHold = record !== undefined ? managedRunHold(record) : undefined;
-  const refusedBackup =
-    record !== undefined ? backupRefusal(record) : undefined;
+  const refusedBackup = useMemo(
+    () => (record !== undefined ? backupRefusal(record) : undefined),
+    [record],
+  );
 
   const shownWarnings = runWarningsToShow(runWarnings, running && !partnerMet);
   // The run view shows a run's warnings and notices while it goes on and beside
@@ -705,7 +714,6 @@ export function ManagedRunSurface({ id }: { id: string }) {
               marker={load.backupMarker}
               busy={exportBusy}
               failed={exportFailed}
-              accountingLeftOut={accountingLeftOut}
               runInFlight={runInFlight}
               scheduleOn={load.record.schedule !== undefined}
               signsReceipts={
@@ -730,6 +738,9 @@ export function ManagedRunSurface({ id }: { id: string }) {
               record={load.record}
               host={host}
               accountingRead={accountingRead}
+              backupLeftOutAccounting={
+                load.backupMarker?.accountingLeftOut === true
+              }
               unfiledDisclosureRead={reads.unfiled}
               unrecordedRunFlagged={managedUnrecordedRunFlagged(reads, id)}
               parkedResultsRead={parkedResultsRead}

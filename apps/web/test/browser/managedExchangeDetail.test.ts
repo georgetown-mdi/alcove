@@ -2591,6 +2591,36 @@ describe("managed exchange detail accounting of disclosures", () => {
     ).toBeNull();
   });
 
+  test("the entries are not built again when the page renders again", async () => {
+    const accounting = appendDisclosureRecord(
+      undefined,
+      await disclosureRecord(),
+    );
+    const [entry] = disclosureEntries(accounting);
+    let reads = 0;
+    const counted = {
+      version: accounting.version,
+      get entries() {
+        reads += 1;
+        return accounting.entries;
+      },
+    };
+    app.render(
+      managedDetail({
+        record: record("inviter"),
+        accountingRead: { kind: "accounting", accounting: counted },
+      }),
+    );
+    const toggle = page.getByRole("button", { name: entry.when, exact: false });
+    await expect.element(toggle).toBeInTheDocument();
+    const rendered = reads;
+
+    await toggle.click();
+
+    await expect.element(page.getByText("MOU-2025-0042")).toBeVisible();
+    expect(reads).toBe(rendered);
+  });
+
   test("a run that stopped after sending is marked partial without opening the entry", async () => {
     // The list shows one collapsed line per entry, so an accounting read off the
     // list must not take an unconfirmed send for a delivered one. The mark rides

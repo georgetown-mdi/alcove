@@ -44,7 +44,7 @@ import type {
   BackupFolderWrite,
 } from "./managedWorkingDirectory";
 import type {
-  ManagedBackupLocation,
+  ManagedBackupFile,
   ManagedFolderBackupLocation,
 } from "./managedBackupState";
 import type {
@@ -75,16 +75,17 @@ export function managedBackupFileName(label: string, at: Date): string {
  * pure and testable. */
 export interface ManagedExportDeps {
   /** Read the current stored record for `id` with its stored accounting of
-   * disclosures, run `composeExport` on them, and stamp the record's backup marker as of `backedUpAt`, saved as the location `composeExport`
-   * returns, in one atomic step, returning the record read. `composeExport`
-   * throwing aborts the whole step, writing no marker. */
+   * disclosures, run `composeExport` on them, and stamp the record's backup
+   * marker as of `backedUpAt` with the file `composeExport` returns, in one
+   * atomic step, returning the record read. `composeExport` throwing aborts the
+   * whole step, writing no marker. */
   readAndMark: (
     id: string,
     backedUpAt: string,
     composeExport: (
       record: ManagedExchangeRecord,
       accounting: unknown,
-    ) => ManagedBackupLocation,
+    ) => ManagedBackupFile,
   ) => Promise<ManagedExchangeRecord>;
   /** Trigger a client-side download of the serialized artifact under `fileName`. */
   download: (fileName: string, content: string) => void;
@@ -154,7 +155,10 @@ export async function exportManagedBackup(
     (read, accounting) => {
       const fileName = managedBackupFileName(read.label, backedUpAt);
       composed = { fileName, ...composeBackup(read, accounting) };
-      return { kind: "downloaded", fileName };
+      return {
+        savedAs: { kind: "downloaded", fileName },
+        ...(composed.accountingLeftOut ? { accountingLeftOut: true } : {}),
+      };
     },
   );
   if (composed === undefined)
@@ -193,13 +197,13 @@ export interface ManagedFolderBackupDeps {
     record: ManagedExchangeRecord,
     fileName: string,
   ) => Promise<BackupFolderRemoval>;
-  /** Stamp the backup marker as of `backedUpAt`, saved as `savedAs`, only while
-   * the stored record still holds `expectedSharedSecret`. */
+  /** Stamp the backup marker as of `backedUpAt` with `file`, only while the
+   * stored record still holds `expectedSharedSecret`. */
   markIfCurrent: (
     id: string,
     expectedSharedSecret: string,
     backedUpAt: string,
-    savedAs: ManagedBackupLocation,
+    file: ManagedBackupFile,
   ) => Promise<ManagedBackupMarkOutcome>;
   /** The moment of the backup, for the marker and the file name. */
   now: () => Date;
@@ -321,11 +325,14 @@ export async function backUpManagedExchangeToFolder(
       runnable.sharedSecret,
       backedUpAt.toISOString(),
       {
-        kind: "folder",
-        ...(backupLocationNameFits(directoryName)
-          ? { folderName: directoryName }
-          : {}),
-        fileName,
+        savedAs: {
+          kind: "folder",
+          ...(backupLocationNameFits(directoryName)
+            ? { folderName: directoryName }
+            : {}),
+          fileName,
+        },
+        ...(composed.accountingLeftOut ? { accountingLeftOut: true } : {}),
       },
     );
     if (marked === "gone")

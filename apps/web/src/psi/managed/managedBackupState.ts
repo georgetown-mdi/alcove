@@ -19,7 +19,13 @@ export interface ManagedBackupMarker {
   /** Where that backup was saved; absent where the marker stands for an
    * imported file. */
   savedAs?: ManagedBackupLocation;
+  /** Set where the saved file does not hold the exchange's accounting of
+   * disclosures, which was too large for it. */
+  accountingLeftOut?: true;
 }
+
+/** What a marker records of the backup file it stands for. */
+export type ManagedBackupFile = Omit<ManagedBackupMarker, "backedUpAt">;
 
 /** Where a backup was saved. `folderName` is absent where the folder's name
  * exceeds the stored bound. */

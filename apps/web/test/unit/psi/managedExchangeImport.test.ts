@@ -27,7 +27,7 @@ import {
   serializeManagedExchangeArtifact,
 } from "@psi/managed/managedExchangeArtifact";
 import { DISCLOSURE_ACCOUNTING_VERSION } from "@psi/disclosureAccounting";
-import { MAX_CONFIGURATION_IMPORT_BYTES } from "@psi/managed/managedCommandLineImport";
+import { MAX_CONFIGURATION_IMPORT_BYTES } from "@psi/managed/managedCommandLineDocument";
 import { composeManagedCronExport } from "@psi/managed/managedCronExport";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 

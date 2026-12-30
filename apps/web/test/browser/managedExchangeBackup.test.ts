@@ -26,6 +26,12 @@ import {
   runTransaction,
 } from "@psi/managed/managedExchangeStore";
 import {
+  MAX_ARTIFACT_IMPORT_BYTES,
+  encodeManagedExchangeArtifact,
+  importManagedExchangeArtifact,
+  serializeManagedExchangeArtifact,
+} from "@psi/managed/managedExchangeArtifact";
+import {
   ManagedImportChosenCopyError,
   ManagedImportLiveCopyError,
   importManagedExchange,
@@ -36,11 +42,6 @@ import {
   readDisclosureAccounting,
   readStoredDisclosureAccounting,
 } from "@psi/disclosureAccountingStore";
-import {
-  encodeManagedExchangeArtifact,
-  importManagedExchangeArtifact,
-  serializeManagedExchangeArtifact,
-} from "@psi/managed/managedExchangeArtifact";
 import {
   getManagedLocalState,
   listManagedLocalState,
@@ -271,7 +272,7 @@ describe("the backup marker persists beside the record", () => {
         record.id,
         record.sharedSecret,
         "2026-07-14T13:00:00.000Z",
-        unreadable,
+        { savedAs: unreadable },
       ),
     ).rejects.toThrow();
 
@@ -583,6 +584,24 @@ describe("a backup restores the exchange it holds", () => {
     );
     expect(restored.sharedSecret).toBe(source.sharedSecret);
     expect(restored.exchangeFile).toEqual(source.exchangeFile);
+  });
+
+  test("a backup its accounting was too large for says so on the stored marker", async () => {
+    const source = await createRunnableExchange(newExchange());
+    await downloadedBackup(source.id);
+    expect((await getManagedLocalState(source.id))?.backup).not.toHaveProperty(
+      "accountingLeftOut",
+    );
+
+    await putStoredAccounting(source.id, {
+      padding: "x".repeat(MAX_ARTIFACT_IMPORT_BYTES),
+    });
+    await downloadedBackup(source.id);
+
+    expect((await getManagedLocalState(source.id))?.backup).toMatchObject({
+      savedAs: { kind: "downloaded" },
+      accountingLeftOut: true,
+    });
   });
 
   test("a restore after an eviction brings the accounting back", async () => {

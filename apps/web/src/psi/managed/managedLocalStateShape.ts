@@ -173,6 +173,7 @@ const managedLocalStateSchema: ZodType<ManagedLocalState> = z
       .object({
         backedUpAt: z.iso.datetime(),
         savedAs: backupLocationSchema.optional(),
+        accountingLeftOut: z.literal(true).optional(),
       })
       .strict()
       .optional(),

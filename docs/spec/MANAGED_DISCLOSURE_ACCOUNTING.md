@@ -134,7 +134,10 @@ only by the exchange's own run history: nothing prunes it, since a silently
 dropped entry would falsify the account. Removing the managed exchange erases
 its accounting, and the note of any run it could not file, in the same one-step
 removal, so an operator who must keep it exports it first, or keeps a backup
-file, which holds the accounting as of when it was made.
+file, which holds the accounting as of when it was made unless it was [too large
+for the file](MANAGED_EXCHANGE_CUSTODY.md#the-accounting-in-the-artifact). The
+exchange's page lists every entry with no paging, so a very long accounting makes
+it open slowly.
 
 ### Merging a backup's accounting
 

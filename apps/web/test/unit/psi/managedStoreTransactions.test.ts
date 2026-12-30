@@ -387,8 +387,7 @@ const FAILING_SITES: ReadonlyArray<FailingSite> = [
     refused: on(LOCAL, "put"),
     act: (record) =>
       readRecordAndMarkBackedUp(record.id, AT, () => ({
-        kind: "downloaded",
-        fileName: "backup.alcove",
+        savedAs: { kind: "downloaded", fileName: "backup.alcove" },
       })),
   },
   {
@@ -567,8 +566,7 @@ describe("every transaction asks the durability its mode needs and closes", () =
     await clearManagedExchangeStandingCondition(record.id);
     await persistManagedExchangeWorkingDirectory(record.id, null);
     await readRecordAndMarkBackedUp(record.id, AT, () => ({
-      kind: "downloaded",
-      fileName: "backup.alcove",
+      savedAs: { kind: "downloaded", fileName: "backup.alcove" },
     }));
     await markManagedBackupIfCurrent(record.id, reinvited, AT);
     await reconcileManagedBackupImport(

@@ -53,9 +53,6 @@ interface BackupPanelProps {
   marker: ManagedBackupMarker | undefined;
   busy: boolean;
   failed: boolean;
-  /** Whether the backup just taken does not hold the accounting of disclosures,
-   * which was too large for it. */
-  accountingLeftOut: boolean;
   /** Whether a run of this exchange is in flight in any context. The download
    * stays offered, with a note, as the command-line export's does: the run
    * replaces the secret the file holds ({@link RUN_IN_FLIGHT_EXPORT_NOTE}). */
@@ -89,14 +86,14 @@ const BACKUP_HOLDS_ACCOUNTING_NOTE =
   "the file your partner's name and the categories, counts, and dates of what " +
   "you disclosed.";
 
-/** What the backup just taken does not hold, where its accounting of disclosures
- * was too large for the file. */
+/** What the latest backup does not hold, where the accounting of disclosures was
+ * too large for the file. */
 export function BackupLeftOutAccountingAlert() {
   return (
     <Alert
       role="alert"
       color="warn"
-      title="The backup does not contain the accounting of disclosures"
+      title="The latest backup does not contain the accounting of disclosures"
       mb="sm"
     >
       The accounting is too large for a backup file. The backup still restores
@@ -118,7 +115,6 @@ export function BackupPanel({
   marker,
   busy,
   failed,
-  accountingLeftOut,
   runInFlight,
   scheduleOn,
   signsReceipts,
@@ -126,6 +122,7 @@ export function BackupPanel({
   onBackUp,
 }: BackupPanelProps) {
   const state = deriveManagedBackupState(marker);
+  const accountingLeftOut = marker?.accountingLeftOut === true;
   const sectionRef = useHashTarget<HTMLDivElement>(MANAGED_BACKUP_SECTION_ID);
   return (
     <div

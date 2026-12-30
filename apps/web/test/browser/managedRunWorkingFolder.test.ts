@@ -17,7 +17,10 @@ import {
   markManagedBackupIfCurrent,
 } from "@psi/managed/managedExchangeStore";
 import { ManagedRunSurface } from "@recurring/ManagedRunSurface";
+import { appendDisclosureRecordToStore } from "@psi/disclosureAccountingStore";
 import { composeManagedExchangeFile } from "@psi/managed/managedRecordBuild";
+
+import { disclosureRecord } from "../utils/disclosureFixtures";
 
 import { createAppMount, flushPendingUpdates } from "./renderApp";
 import { captureDownloads } from "./captureDownloads";
@@ -146,7 +149,7 @@ describe("a backup a scheduled run wrote into the working folder", () => {
         created.id,
         created.sharedSecret ?? "",
         "2026-07-14T12:00:00.000Z",
-        { kind: "folder", folderName: folder.name, fileName },
+        { savedAs: { kind: "folder", folderName: folder.name, fileName } },
       ),
     ).toBe("marked");
 
@@ -162,6 +165,47 @@ describe("a backup a scheduled run wrote into the working folder", () => {
       .toBeInTheDocument();
   });
 
+  test("one its accounting was too large for says so at the next visit, beside the backup and the accounting", async () => {
+    const folder = await opfsFolder("run-surface-left-out");
+    const created = await createManagedExchange(
+      newExchange({ workingDirectoryHandle: folder }),
+    );
+    const savedAs = {
+      kind: "folder",
+      folderName: folder.name,
+      fileName: "alcove-backup-Riverbend-quarterly-2026-07-14T120000Z.json",
+    } as const;
+    await appendDisclosureRecordToStore(created.id, await disclosureRecord());
+    await markManagedBackupIfCurrent(
+      created.id,
+      created.sharedSecret ?? "",
+      "2026-07-14T12:00:00.000Z",
+      { savedAs, accountingLeftOut: true },
+    );
+
+    app.render(createElement(ManagedRunSurface, { id: created.id }));
+
+    await expect
+      .element(
+        page.getByText(
+          "The latest backup does not contain the accounting of disclosures",
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+    await expect
+      .element(
+        page.getByText(
+          "The latest backup does not contain the accounting of disclosures: the accounting is too large for a backup file. To keep a copy, export it as CSV.",
+          { exact: false },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(page.getByText("contains a copy", { exact: false }).query()).toBe(
+      null,
+    );
+  });
+
   test("a folder whose name was not stored is named as the folder", async () => {
     const folder = await opfsFolder("run-surface-unnamed");
     const created = await createManagedExchange(
@@ -174,7 +218,7 @@ describe("a backup a scheduled run wrote into the working folder", () => {
         created.id,
         created.sharedSecret ?? "",
         "2026-07-14T12:00:00.000Z",
-        { kind: "folder", fileName },
+        { savedAs: { kind: "folder", fileName } },
       ),
     ).toBe("marked");
 

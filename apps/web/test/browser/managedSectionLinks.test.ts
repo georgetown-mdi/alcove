@@ -95,10 +95,11 @@ describe("the backup panel as a fragment target", () => {
   function renderBackupPanel(signsReceipts = false, accountingLeftOut = false) {
     app.render(
       createElement(BackupPanel, {
-        marker: undefined,
+        marker: accountingLeftOut
+          ? { backedUpAt: "2026-07-14T12:00:00.000Z", accountingLeftOut }
+          : undefined,
         busy: false,
         failed: false,
-        accountingLeftOut,
         runInFlight: false,
         scheduleOn: false,
         signsReceipts,
@@ -125,12 +126,16 @@ describe("the backup panel as a fragment target", () => {
     async (accountingLeftOut) => {
       renderBackupPanel(false, accountingLeftOut);
       await expect
-        .element(page.getByText("Back up this exchange."))
+        .element(
+          page.getByText(
+            accountingLeftOut ? /^Backed up as of/ : "Back up this exchange.",
+          ),
+        )
         .toBeInTheDocument();
       expect(
         page
           .getByText(
-            "The backup does not contain the accounting of disclosures",
+            "The latest backup does not contain the accounting of disclosures",
           )
           .query() !== null,
       ).toBe(accountingLeftOut);

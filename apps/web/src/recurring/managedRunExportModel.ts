@@ -12,8 +12,9 @@ export type ManagedExportRequest =
 /** The exports' whole state. */
 export interface ManagedExportsState {
   export: ManagedExportRequest;
-  /** Whether the last backup taken this visit does not hold the accounting of
-   * disclosures, which was too large for it. */
+  /** Whether the updated backup a finished run's screen downloaded does not hold
+   * the accounting of disclosures, which was too large for it. The backup panel
+   * reads the stored marker instead. */
   accountingLeftOut: boolean;
 }
 
@@ -30,7 +31,7 @@ export type ManagedExportAction =
   | { type: "export-started" }
   | { type: "export-finished"; accountingLeftOut?: boolean }
   | { type: "export-failed" }
-  | { type: "backup-exported"; accountingLeftOut?: boolean };
+  | { type: "backup-exported" };
 
 /** The exports' reducer. */
 export function managedExportsReducer(
@@ -40,8 +41,9 @@ export function managedExportsReducer(
   switch (action.type) {
     case "export-started":
       return { export: { kind: "busy" }, accountingLeftOut: false };
-    case "export-finished":
     case "backup-exported":
+      return MANAGED_EXPORTS_INITIAL;
+    case "export-finished":
       return {
         export: { kind: "idle" },
         accountingLeftOut: action.accountingLeftOut === true,

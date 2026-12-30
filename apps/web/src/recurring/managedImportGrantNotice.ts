@@ -65,7 +65,7 @@ export function managedImportGrantNotice(
 /** What became of the history, by why it was not restored. */
 const ACCOUNTING_NOT_RESTORED: Record<ManagedAccountingNotRestored, string> = {
   unreadable:
-    "The backup's accounting of disclosures could not be read, because it is damaged or from a newer version of this app, so it was not restored. Keep the backup file: nothing else may hold those records.",
+    "The backup's accounting of disclosures could not be read, because it is damaged or from a version of this app that this one cannot read, so it was not restored. Keep the backup file: nothing else may hold those records.",
   "left-out":
     "The backup was made without its accounting of disclosures, which was too large for the file. If the exchange is still in the browser that made the backup, export the accounting there as CSV.",
   "stored-unreadable":
@@ -73,22 +73,25 @@ const ACCOUNTING_NOT_RESTORED: Record<ManagedAccountingNotRestored, string> = {
 };
 
 /**
- * The notice a landed backup import stops with, or `undefined` where it brought
- * everything its source had: the accounting of disclosures it did not restore,
- * the grants to take again, or both.
+ * The notices a landed backup import stops with, none where it brought
+ * everything its source had: the grants to take again, and then the accounting
+ * of disclosures it did not restore.
  */
-export function managedBackupImportedNotice(
+export function managedBackupImportedNotices(
   missingGrants: ReadonlyArray<ManagedPlatformGrant>,
   accountingNotRestored: ManagedAccountingNotRestored | undefined,
-): ManagedImportGrantNotice | undefined {
+): Array<ManagedImportGrantNotice> {
   const grants = managedImportGrantNotice(missingGrants);
-  if (accountingNotRestored === undefined) return grants;
-  const history = ACCOUNTING_NOT_RESTORED[accountingNotRestored];
-  if (grants !== undefined)
-    return { ...grants, consequences: [...grants.consequences, history] };
-  return {
-    title: "The accounting of disclosures was not restored",
-    lead: `The exchange was imported. ${history}`,
-    consequences: [],
-  };
+  return [
+    ...(grants !== undefined ? [grants] : []),
+    ...(accountingNotRestored !== undefined
+      ? [
+          {
+            title: "The accounting of disclosures was not restored",
+            lead: `The exchange was imported. ${ACCOUNTING_NOT_RESTORED[accountingNotRestored]}`,
+            consequences: [],
+          },
+        ]
+      : []),
+  ];
 }

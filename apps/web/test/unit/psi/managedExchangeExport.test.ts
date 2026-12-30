@@ -37,7 +37,7 @@ import { disclosureRecord } from "../../utils/disclosureFixtures";
 import { managedRecordFixture } from "../../utils/managedRecordFixture";
 
 import type {
-  ManagedBackupLocation,
+  ManagedBackupFile,
   ManagedBackupMarker,
   ManagedFolderBackupLocation,
 } from "@psi/managed/managedBackupState";
@@ -93,18 +93,18 @@ function backupDeps(
 ): ManagedExportDeps & {
   downloaded: Array<{ fileName: string; content: string }>;
   readAndMark: ReturnType<typeof vi.fn>;
-  savedAs: Array<ManagedBackupLocation>;
+  marked: Array<ManagedBackupFile>;
   order: Array<string>;
 } {
   const downloaded: Array<{ fileName: string; content: string }> = [];
-  const savedAs: Array<ManagedBackupLocation> = [];
+  const marked: Array<ManagedBackupFile> = [];
   const order: Array<string> = [];
   return {
     downloaded,
-    savedAs,
+    marked,
     order,
     // The atomic read-compose-and-mark: hands the fresh record to the export's own
-    // composition, then marks it saved where the composition says, as the store's
+    // composition, then marks it with the file the composition returns, as the store's
     // step does. It is the only write among these deps, and it writes the marker.
     readAndMark: vi.fn(
       (
@@ -113,10 +113,10 @@ function backupDeps(
         composeExport: (
           read: ManagedExchangeRecord,
           stored: unknown,
-        ) => ManagedBackupLocation,
+        ) => ManagedBackupFile,
       ) => {
         order.push("readAndMark");
-        savedAs.push(composeExport(rec, accounting));
+        marked.push(composeExport(rec, accounting));
         return Promise.resolve(rec);
       },
     ),
@@ -168,8 +168,8 @@ describe("exportManagedBackup", () => {
     );
     // The marker records the name the file was downloaded under, which states
     // the label of the record read.
-    expect(deps.savedAs).toEqual([
-      { kind: "downloaded", fileName: BACKUP_NAME },
+    expect(deps.marked).toEqual([
+      { savedAs: { kind: "downloaded", fileName: BACKUP_NAME } },
     ]);
     expect(deps.downloaded[0].fileName).toBe(BACKUP_NAME);
     // The result threads the one clock read, the name, and the record exported.
@@ -188,6 +188,34 @@ describe("exportManagedBackup", () => {
       deps.downloaded[0].content,
     );
     expect(restored.sharedSecret).toBe(rec.sharedSecret);
+  });
+
+  test("an exchange whose document is larger than a restore reads is refused, and no marker is stamped", async () => {
+    const large = buildManagedExchangeRecord({
+      label: "Riverbend quarterly",
+      exchangeFile: composeManagedExchangeFile({
+        connection: { channel: "webrtc", host: "signaling.example.org" },
+        linkageTerms: {
+          ...linkageTerms,
+          payload: {
+            send: Array.from({ length: 1000 }, (_, index) => ({
+              name: `column_${index}`,
+              description: "x".repeat(1024),
+            })),
+            receive: [],
+          },
+        },
+      }),
+      side: "inviter",
+      sharedSecret: generateSharedSecret(),
+    });
+    const deps = backupDeps(large);
+
+    await expect(exportManagedBackup(large.id, deps)).rejects.toThrow(
+      "its settings are too large for a backup file",
+    );
+    expect(deps.marked).toEqual([]);
+    expect(deps.downloaded).toEqual([]);
   });
 
   test("a step that marks without serializing is refused, not downloaded", async () => {
@@ -218,8 +246,8 @@ describe("exportManagedBackup", () => {
       before.sharedSecret,
     );
     // The one write is the backup marker; nothing records a hand-off.
-    expect(deps.savedAs).toEqual([
-      { kind: "downloaded", fileName: BACKUP_NAME },
+    expect(deps.marked).toEqual([
+      { savedAs: { kind: "downloaded", fileName: BACKUP_NAME } },
     ]);
   });
 
@@ -236,7 +264,7 @@ describe("exportManagedBackup", () => {
 
     await exportManagedBackup(rec.id, deps);
 
-    expect(deps.savedAs).toHaveLength(1);
+    expect(deps.marked).toHaveLength(1);
     expect(
       importManagedExchangeArtifact(deps.downloaded[0].content).record.ownRelay,
     ).toEqual(rec.ownRelay);
@@ -275,7 +303,7 @@ describe("an exchange whose restore would be refused", () => {
         words("backed up"),
       );
       expect(deps.downloaded).toEqual([]);
-      expect(deps.savedAs).toEqual([]);
+      expect(deps.marked).toEqual([]);
       const cron = {
         readRecord: () => Promise.resolve(rec),
         download: vi.fn(),
@@ -435,7 +463,7 @@ describe("an exchange whose restore would be refused", () => {
         expect(refusal).toContain(remedy);
         expect(refusal).not.toContain(SECRET_VALUE);
         expect(deps.downloaded).toEqual([]);
-        expect(deps.savedAs).toEqual([]);
+        expect(deps.marked).toEqual([]);
 
         let restoreRefusal: unknown;
         try {
@@ -772,9 +800,11 @@ describe("backUpManagedExchangeToFolder", () => {
       rec.sharedSecret,
       BACKED_UP_AT,
       {
-        kind: "folder",
-        folderName: "Riverbend exchange",
-        fileName: BACKUP_NAME,
+        savedAs: {
+          kind: "folder",
+          folderName: "Riverbend exchange",
+          fileName: BACKUP_NAME,
+        },
       },
     );
     expect(permission.requested).toBe(false);
@@ -824,7 +854,12 @@ describe("backUpManagedExchangeToFolder", () => {
       kind: "backed-up",
       accountingLeftOut: true,
     });
-    expect(markIfCurrent).toHaveBeenCalledOnce();
+    expect(markIfCurrent).toHaveBeenCalledExactlyOnceWith(
+      rec.id,
+      rec.sharedSecret,
+      BACKED_UP_AT,
+      expect.objectContaining({ accountingLeftOut: true }),
+    );
     const restored = importManagedExchangeArtifact(
       folder.files.get(BACKUP_NAME) as string,
     );
@@ -835,6 +870,12 @@ describe("backUpManagedExchangeToFolder", () => {
     expect(await exportManagedBackup(rec.id, manual)).toMatchObject({
       accountingLeftOut: true,
     });
+    expect(manual.marked).toEqual([
+      {
+        savedAs: { kind: "downloaded", fileName: BACKUP_NAME },
+        accountingLeftOut: true,
+      },
+    ]);
   });
 
   test("a folder name outside the stored bound is left off the marker, which is still stamped", async () => {
@@ -858,7 +899,7 @@ describe("backUpManagedExchangeToFolder", () => {
         rec.id,
         rec.sharedSecret,
         BACKED_UP_AT,
-        { kind: "folder", fileName: BACKUP_NAME },
+        { savedAs: { kind: "folder", fileName: BACKUP_NAME } },
       );
     }
   });
@@ -985,10 +1026,10 @@ describe("backUpManagedExchangeToFolder", () => {
           writeBackupToWorkingFolder(rec, fileName, content, permission),
         removeFromFolder: (rec, fileName) =>
           removeBackupFromWorkingFolder(rec, fileName, permission),
-        markIfCurrent: (_id, expectedSharedSecret, backedUpAt, savedAs) => {
+        markIfCurrent: (_id, expectedSharedSecret, backedUpAt, file) => {
           if (stored.sharedSecret !== expectedSharedSecret)
             return Promise.resolve("superseded");
-          marker = { backedUpAt, savedAs };
+          marker = { backedUpAt, ...file };
           return Promise.resolve("marked");
         },
         now: () => clock,

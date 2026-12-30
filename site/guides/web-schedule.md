@@ -119,7 +119,7 @@ Each scheduled run that succeeds writes into the folder:
 | `alcove-record-<time>.json` | The exchange record of this run. | Keep; not secret |
 <!--@include: ./_tables.md#keys-cli-->
 | `alcove-record-<time>.terms.json` | Both parties' terms, for checking the record. | Keep; not secret |
-| `alcove-backup-<label>-<date and time>.json` | The exchange, its new shared secret, and its accounting of disclosures. It replaces the backup the previous run wrote. | Keep private |
+| `alcove-backup-<label>-<date and time>.json` | The exchange, its new shared secret, and its accounting of disclosures, unless that is too large for the file. It replaces the backup the previous run wrote. | Keep private |
 | `input.csv` | Your data for the period, read and left in place | Keep private |
 
 A run you start yourself writes the results and the three record files, and offers **Download updated backup**: choose it. A run that stopped after it sent your data writes the record files alone.

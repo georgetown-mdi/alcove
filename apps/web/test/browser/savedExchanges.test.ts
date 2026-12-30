@@ -873,9 +873,11 @@ describe("saved list route: delete is a fully supported, always-available action
         created.sharedSecret,
         "2026-07-10T09:00:00.000Z",
         {
-          kind: "folder",
-          folderName: "Riverbend exchange",
-          fileName: "folder-backed-up-backup.alcove.json",
+          savedAs: {
+            kind: "folder",
+            folderName: "Riverbend exchange",
+            fileName: "folder-backed-up-backup.alcove.json",
+          },
         },
       ),
     ).toBe("marked");
@@ -1276,6 +1278,40 @@ describe("saved list route: a backup reconciles against the exchange it holds", 
     await page.getByRole("button", { name: "Keep saved copy" }).click();
     await chooseIn(LIST_IMPORT, backupOf(newer));
     await expect.poll(() => asked()).toHaveLength(2);
+    status.stop();
+  });
+
+  test("the folder to choose and the history not restored are two notices, with one button onward", async () => {
+    const source = await createRunnableExchange(newExchange());
+    const artifact = encodeManagedExchangeArtifact(source, { damaged: true });
+    const bytes = serializeManagedExchangeArtifact({
+      ...artifact,
+      local: { ...artifact.local, heldOutputFolder: true },
+    });
+    await clearManagedExchanges();
+    app.render(createElement(SavedExchanges));
+    await expect
+      .element(page.getByRole("button", { name: "Import a file" }))
+      .toBeInTheDocument();
+    const status = listenForStatus();
+
+    await chooseIn(LIST_IMPORT, bytes);
+
+    for (const title of [
+      "Choose this exchange's folder again",
+      "The accounting of disclosures was not restored",
+    ])
+      await expect
+        .element(page.getByText(title, { exact: true }))
+        .toBeInTheDocument();
+    expect(
+      page.getByRole("button", { name: "Open this exchange" }).elements(),
+    ).toHaveLength(1);
+    await expect
+      .poll(() => status.heard().join("\n"), { timeout: 5000 })
+      .toContain(
+        "Choose this exchange's folder again. The accounting of disclosures was not restored.",
+      );
     status.stop();
   });
 
