@@ -63,13 +63,26 @@ endif()
 # was; engine/DEPENDENCY_PINS.md, Moving the patched BoringSSL. SOURCE_SUBDIR
 # names no directory, so BoringSSL's own CMakeLists, which needs NASM on Windows
 # and builds more than libcrypto, is not run.
+#
+# FetchContent patches again only when the text of PATCH_COMMAND changes, so
+# each patch's sha256 is in it. In a folder that holds patched source, an edited
+# patch then stops the build; -f keeps patch from asking whether to reverse one.
+set(thread_stop_patch
+  ${CMAKE_SOURCE_DIR}/patches/boringssl_openssl_thread_stop.patch)
+set(point2oct_patch
+  ${CMAKE_SOURCE_DIR}/patches/boringssl_point2oct_batch.patch)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  ${thread_stop_patch} ${point2oct_patch})
+file(SHA256 ${thread_stop_patch} thread_stop_sha256)
+file(SHA256 ${point2oct_patch} point2oct_sha256)
 FetchContent_Declare(boringssl
   URL https://github.com/google/boringssl/releases/download/0.20250514.0/boringssl-0.20250514.0.tar.gz
   URL_HASH SHA256=71ef1eb84a035a033ad55867f89a141ddb2e5c5829dd4035ea7803bfff0257ed
   PATCH_COMMAND
-    patch -p1 -F0 -i ${CMAKE_SOURCE_DIR}/patches/boringssl_openssl_thread_stop.patch
-  COMMAND
-    patch -p1 -F0 -i ${CMAKE_SOURCE_DIR}/patches/boringssl_point2oct_batch.patch
+    ${CMAKE_COMMAND} -E echo
+    "Applying patches ${thread_stop_sha256} and ${point2oct_sha256}. If one fails in a build folder used before, configure a new build folder."
+  COMMAND patch -p1 -F0 -f -i ${thread_stop_patch}
+  COMMAND patch -p1 -F0 -f -i ${point2oct_patch}
   SOURCE_SUBDIR none)
 FetchContent_Declare(absl
   URL https://github.com/abseil/abseil-cpp/releases/download/20250512.0/abseil-cpp-20250512.0.tar.gz

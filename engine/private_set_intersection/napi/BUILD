@@ -118,7 +118,8 @@ cc_library(
     ],
 )
 
-# Run by .github/workflows/psi_engine.yaml beside the C++ core's tests.
+# No workflow runs this target: .github/workflows/psi_engine.yaml runs the
+# CMake test of the same name (tools/tests.cmake).
 cc_test(
     name = "packed_binding_test",
     srcs = ["packed_binding_test.cpp"],

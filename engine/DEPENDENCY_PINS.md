@@ -31,8 +31,9 @@ in two places, and a move changes both in one pull request:
 
 The CMake files record a URL and its sha256, and a download that does not match
 stops the build. After a move, configure a new build folder: a folder that
-already exists keeps the sources it has patched, and a changed patch is not
-applied there and nothing says so.
+already exists holds the sources it has patched, and `cmake --build` there
+stops when it tries to apply a changed patch to them. Restoring the patch does
+not mend that folder.
 
 A route says how an upgrade is offered, not how it is reviewed. The weekly
 scheduled runs of `PSI Engine` and `PSI Engine Release` show when a floating
