@@ -12,11 +12,11 @@ import {
   matchedListParts,
   receiveListParts,
   sendMatchedList,
-  utf8Length,
   type BinaryListSource,
   type ListPartContext,
   type MatchedListBound,
 } from "../src/matchedListParts.ts";
+import { utf8Length } from "../src/internal/utf8Length.ts";
 import {
   INDEX_LIST_LAYOUT,
   joinWordListParts,

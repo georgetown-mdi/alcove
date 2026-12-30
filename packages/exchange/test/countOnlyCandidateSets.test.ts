@@ -143,11 +143,15 @@ function preparedParty(
 // the worker boundary.
 const inWorker: EngineFor = (role, id, mode) => {
   let deliver: (response: PsiWorkerResponse) => void = () => {};
-  const dispatch = servePsiWorker(wasm, { role, id, mode }, (response) =>
-    deliver(structuredClone(response)),
+  const dispatch = servePsiWorker(
+    wasm,
+    { role, id, mode },
+    (response, transfer) =>
+      deliver(structuredClone(response, { transfer: [...transfer] })),
   );
   const handle: PsiWorkerHandle = {
-    postMessage: (request) => dispatch(structuredClone(request)),
+    postMessage: (request, transfer = []) =>
+      dispatch(structuredClone(request, { transfer: [...transfer] })),
     setHandlers: ({ onMessage }) => {
       deliver = onMessage;
     },

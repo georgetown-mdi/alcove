@@ -10,6 +10,7 @@ import { InProcessPsiEngine } from "@alcove/psi/psiEngine";
 // @ts-ignore this is really there
 import PSI from "@openmined/psi.js/psi_wasm_web";
 import { ProtocolRefusalError } from "@alcove/errors/errors";
+import { packValues } from "@alcove/psi/testing/packedValues";
 
 import {
   createBrowserPsiEngineFactory,
@@ -164,7 +165,7 @@ describe("PSI crypto Web Worker (real Vite-native worker, real WASM)", () => {
     // One answered call shows the handlers are live before the terminate.
     handle.postMessage({
       id: 1,
-      body: { method: "createServerSetup", values: STARTER_VALUES },
+      body: { method: "createServerSetup", values: packValues(STARTER_VALUES) },
     });
     await expect
       .poll(() => events, { timeout: 20_000 })
@@ -173,7 +174,7 @@ describe("PSI crypto Web Worker (real Vite-native worker, real WASM)", () => {
 
     handle.postMessage({
       id: 2,
-      body: { method: "createServerSetup", values: STARTER_VALUES },
+      body: { method: "createServerSetup", values: packValues(STARTER_VALUES) },
     });
     handle.terminate();
     await new Promise((resolve) => setTimeout(resolve, 1_000));

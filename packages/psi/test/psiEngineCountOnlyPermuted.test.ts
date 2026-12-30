@@ -158,11 +158,13 @@ function workerEngine(
   const dispatch = servePsiWorker(
     fixedKeyPsiLibrary(library, keyOf(role)),
     { role, id: role, mode },
-    (response) => deliver(structuredClone(response)),
+    (response, transfer) =>
+      deliver(structuredClone(response, { transfer: [...transfer] })),
     options,
   );
   const handle: PsiWorkerHandle = {
-    postMessage: (request) => dispatch(structuredClone(request)),
+    postMessage: (request, transfer = []) =>
+      dispatch(structuredClone(request, { transfer: [...transfer] })),
     setHandlers: ({ onMessage }) => {
       deliver = onMessage;
     },

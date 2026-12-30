@@ -14,11 +14,8 @@ import {
 } from "@alcove/linkage-terms/linkageTermsSchema";
 import { InternalConsistencyError } from "@alcove/errors/errors";
 import { loneSurrogateIndex } from "@alcove/untrusted-text/wellFormedString";
-import {
-  utf8Length,
-  type BinaryListSource,
-  type ListPartContext,
-} from "./matchedListParts.ts";
+import type { BinaryListSource, ListPartContext } from "./matchedListParts.ts";
+import { utf8Length } from "./internal/utf8Length.ts";
 
 /** The first word of every payload part's body. */
 export const PAYLOAD_ROWS_TAG = 8;

@@ -59,11 +59,13 @@ function inProcessWorkerEngine(
   const dispatch = servePsiWorker(
     library,
     { role, id, mode },
-    (response) => deliver(structuredClone(response)),
+    (response, transfer) =>
+      deliver(structuredClone(response, { transfer: [...transfer] })),
     options,
   );
   const handle: PsiWorkerHandle = {
-    postMessage: (request) => dispatch(structuredClone(request)),
+    postMessage: (request, transfer = []) =>
+      dispatch(structuredClone(request, { transfer: [...transfer] })),
     setHandlers: ({ onMessage }) => {
       deliver = onMessage;
     },
@@ -127,10 +129,12 @@ test("a stalled split raised in the worker reaches the host as one, with its mes
     {
       createServerSetup: () => Promise.reject(stalled),
     } as unknown as PsiEngine,
-    (response) => deliver(structuredClone(response)),
+    (response, transfer) =>
+      deliver(structuredClone(response, { transfer: [...transfer] })),
   );
   const engine = new WorkerPsiEngine({
-    postMessage: (request) => dispatch(structuredClone(request)),
+    postMessage: (request, transfer = []) =>
+      dispatch(structuredClone(request, { transfer: [...transfer] })),
     setHandlers: ({ onMessage }) => {
       deliver = onMessage;
     },
@@ -750,5 +754,97 @@ describe.each([
     } finally {
       engine.dispose();
     }
+  });
+});
+
+describe("the buffers that move between the host and the worker", () => {
+  test("the caller's values are left as they were, so the same list can be masked again", async () => {
+    const engine = inProcessWorkerEngine("joiner", "receiver");
+    const values = ["a", "\u00e9", "c"];
+    try {
+      const first = await engine.createClientRequest(values);
+      expect(values).toEqual(["a", "\u00e9", "c"]);
+      expect(await engine.createClientRequest(values)).toEqual(first);
+    } finally {
+      engine.dispose();
+    }
+  });
+
+  // A frame handed over twice, as a retry of the call would: its buffer has
+  // moved, and the worker must not mask the empty view left behind.
+  test("a refused transfer fails its call alone, and the next call and the stop still run", async () => {
+    const joiner = inProcessWorkerEngine("joiner", "receiver");
+    const starter = inProcessWorkerEngine("starter", "sender");
+    try {
+      const request = await joiner.createClientRequest(["a", "b"]);
+      const again = Uint8Array.from(request);
+      const handOver = (bytes: Uint8Array) =>
+        starter.processClientRequest(bytes, undefined, undefined, {
+          transfer: true,
+        });
+      const response = await handOver(request);
+      expect(request.byteLength).toBe(0);
+      await expect(handOver(request)).rejects.toMatchObject({
+        name: "DataCloneError",
+      });
+      expect(starter.stopInFlight()).toBe(false);
+      expect(await handOver(again)).toEqual(response);
+    } finally {
+      joiner.dispose();
+      starter.dispose();
+    }
+  });
+
+  test("a call the worker fails leaves the engine and the caller's values usable", async () => {
+    const starter = inProcessWorkerEngine("starter", "sender");
+    const values = ["a", "b"];
+    try {
+      const { setup } = await starter.createServerSetup(values);
+      await expect(
+        starter.processClientRequest(
+          new Uint8Array(PSI_ELEMENT_BYTES),
+          undefined,
+          undefined,
+          { transfer: true },
+        ),
+      ).rejects.toSatisfy(isPsiLibraryFailure);
+      expect((await starter.createServerSetup(values)).setup).toEqual(setup);
+    } finally {
+      starter.dispose();
+    }
+  });
+
+  // `result` posted by a worker over an engine that answers with it, and the
+  // buffers listed to move.
+  async function postedResult(
+    result: unknown,
+  ): Promise<ReadonlyArray<ArrayBuffer>> {
+    const lists: Array<ReadonlyArray<ArrayBuffer>> = [];
+    const dispatch = servePsiEngine(
+      {
+        completeServerSetup: () => Promise.resolve(result),
+      } as unknown as PsiEngine,
+      (_response, transfer) => lists.push(transfer),
+    );
+    dispatch({ id: 0, body: { method: "completeServerSetup" } });
+    await expect.poll(() => lists).toHaveLength(1);
+    return lists[0]!;
+  }
+
+  test("a result moves in each buffer it fills, and is copied where it shares one", async () => {
+    const setup = new Uint8Array(8);
+    const indexTable = new Int32Array(2);
+    expect(await postedResult(setup)).toEqual([setup.buffer]);
+    const both = await postedResult({ setup, indexTable });
+    expect(both).toHaveLength(2);
+    expect(both[0]).toBe(setup.buffer);
+    expect(both[1]).toBe(indexTable.buffer);
+    expect(await postedResult({ setup, permutation: [1, 0] })).toEqual([
+      setup.buffer,
+    ]);
+    expect(await postedResult(setup.subarray(0, 4))).toEqual([]);
+    expect(await postedResult([[1], [2]])).toEqual([]);
+    expect(await postedResult(3)).toEqual([]);
+    expect(await postedResult(undefined)).toEqual([]);
   });
 });

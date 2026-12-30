@@ -27,7 +27,9 @@ import {
   PermutedCountReplay,
 } from "./internal/countOnlyPermutation.ts";
 import { chunkRangesOfSize, psiChunkRanges } from "./internal/psiChunks.ts";
+import { packValues } from "./internal/packedValues.ts";
 
+import type { RoundValues } from "./internal/packedValues.ts";
 import type { PsiChunkRange } from "./internal/psiChunks.ts";
 import type { Config } from "./internal/psiConfig.ts";
 
@@ -160,8 +162,6 @@ function withCopy<T>(
   });
 }
 
-const UTF8 = new TextEncoder();
-
 /**
  * Takes the running count of elements the operation now in flight has finished
  * masking or matching. Reported between chunks and never after the last one,
@@ -187,7 +187,7 @@ export const SEARCH_REPORT_INTERVAL_MS = 1_000;
 /** How a caller hands a partner frame's bytes to a {@link PsiEngine}. */
 export interface PsiFrameHandOff {
   /**
-   * The caller gives up the bytes' whole buffer, which no other reader holds:
+   * The caller gives up the bytes' whole buffer, which nothing reads again:
    * a worker engine moves the buffer to its worker rather than copying it,
    * which leaves it detached here. An in-process engine ignores it.
    */
@@ -201,6 +201,8 @@ export interface PsiFrameHandOff {
  * library handle crosses the interface, so a worker can host the engine, and
  * the joiner's setup stays inside it from its first piece to its match. The
  * participant bounds each partner frame's element count before calling it.
+ * An operation only reads its `values`, and an engine keeps no hold on the
+ * byte and index arrays it returns, so a worker can move them to its host.
  *
  * An engine is built for one {@link PsiEngineMode}; the other mode's
  * operations refuse. A failure the PSI library raises on a partner's frame is
@@ -216,7 +218,7 @@ export interface PsiEngine {
    * {@link createPermutedSetup}.
    */
   createServerSetup(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
   ): Promise<{ setup: Uint8Array; permutation: Array<number> }>;
   /**
    * Doubly-encrypts the client request `requestBytes` under the server key,
@@ -248,10 +250,7 @@ export interface PsiEngine {
    * values must be distinct, and every round's request must have as many
    * blocks. The identifier-revealing mode takes no width but 1.
    */
-  createClientRequest(
-    values: ReadonlyArray<string>,
-    width?: number,
-  ): Promise<Uint8Array>;
+  createClientRequest(values: RoundValues, width?: number): Promise<Uint8Array>;
   /**
    * Takes the partner's whole serialized server setup as one piece and
    * completes it: {@link receiveServerSetupPiece} then
@@ -313,7 +312,7 @@ export interface PsiEngine {
    * role, count-only-permuted mode only.
    */
   createPermutedSetup(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     width?: number,
   ): Promise<{ setup: Uint8Array; indexTable: Int32Array }>;
   /**
@@ -394,7 +393,7 @@ export interface PermutedShardPrimary {
    * only.
    */
   createRequestFirstPart(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     partElements: number,
     width?: number,
   ): Promise<Uint8Array>;
@@ -582,10 +581,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // Refuses a set with a repeated value: each party's elements in a
   // count-only-permuted round are distinct, its caller putting a dummy where
   // a value repeats.
-  private assertDistinctValues(
-    operation: string,
-    values: ReadonlyArray<string>,
-  ): void {
+  private assertDistinctValues(operation: string, values: RoundValues): void {
     const distinct = new DistinctValues();
     for (const value of values) distinct.add(value);
     if (distinct.size !== values.length)
@@ -679,28 +675,20 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // of engine memory, valid only until `take` returns.
   private maskOverChunks(
     key: PackedKey,
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     take: (points: Uint8Array, range: PsiChunkRange) => void,
   ): void {
     this.overChunks(this.rangesFor(values.length), (range) => {
-      const encoded = values
-        .slice(range.start, range.end)
-        .map((value) => UTF8.encode(value));
-      let valueBytes = 0;
-      for (const value of encoded) valueBytes += value.byteLength;
+      const { bytes, starts } = packValues(
+        values.slice(range.start, range.end),
+      );
+      const count = range.end - range.start;
       const lib = this.library;
-      withBytes(lib, valueBytes, (packed) =>
-        withIndices(lib, encoded.length + 1, (offsets) =>
-          withBytes(lib, encoded.length * PSI_ELEMENT_BYTES, (out) => {
-            const packedView = packed.view();
-            const offsetView = offsets.view();
-            let at = 0;
-            encoded.forEach((value, index) => {
-              packedView.set(value, at);
-              offsetView[index] = at;
-              at += value.byteLength;
-            });
-            offsetView[encoded.length] = at;
+      withBytes(lib, bytes.byteLength, (packed) =>
+        withIndices(lib, count + 1, (offsets) =>
+          withBytes(lib, count * PSI_ELEMENT_BYTES, (out) => {
+            packed.view().set(bytes);
+            offsets.view().set(starts);
             key.maskValues(packed, offsets, out);
             take(out.view(), range);
           }),
@@ -710,7 +698,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   createServerSetup(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
   ): Promise<{ setup: Uint8Array; permutation: Array<number> }> {
     const server = this.requireServer("createServerSetup");
     this.requireMode("createServerSetup", "identifier-revealing");
@@ -724,7 +712,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // (singlePassLink.ts masks distinctValues).
   private maskSetup(
     server: PackedKey,
-    values: ReadonlyArray<string>,
+    values: RoundValues,
   ): { setup: Uint8Array; permutation: Array<number> } {
     const lib = this.library;
     return withBytes(lib, values.length * PSI_ELEMENT_BYTES, (sorted) => {
@@ -742,7 +730,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   createPermutedSetup(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     width = 1,
   ): Promise<{ setup: Uint8Array; indexTable: Int32Array }> {
     return settled(() => {
@@ -859,10 +847,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
     return permuted;
   }
 
-  createClientRequest(
-    values: ReadonlyArray<string>,
-    width = 1,
-  ): Promise<Uint8Array> {
+  createClientRequest(values: RoundValues, width = 1): Promise<Uint8Array> {
     const client = this.requireClient("createClientRequest");
     this.requireWidth("createClientRequest", width);
     if (this.mode === "count-only-permuted")
@@ -871,7 +856,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   createRequestFirstPart(
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     partElements: number,
     width = 1,
   ): Promise<Uint8Array> {
@@ -895,7 +880,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   // per record, the same record count in every round.
   private recordPermutedRequest(
     operation: string,
-    values: ReadonlyArray<string>,
+    values: RoundValues,
     width: number,
   ): void {
     this.refuseAfterFailedRound(operation);
@@ -911,10 +896,7 @@ export class InProcessPsiEngine implements PsiEngine, PermutedShardPrimary {
   }
 
   // A request holds its points in input order.
-  private maskRequest(
-    client: PackedKey,
-    values: ReadonlyArray<string>,
-  ): Uint8Array {
+  private maskRequest(client: PackedKey, values: RoundValues): Uint8Array {
     const request = new Uint8Array(values.length * PSI_ELEMENT_BYTES);
     this.maskOverChunks(client, values, (points, range) =>
       request.set(points, range.start * PSI_ELEMENT_BYTES),

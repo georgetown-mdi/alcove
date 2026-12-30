@@ -166,7 +166,8 @@ export function createPsiCryptoWorkerHandle(
       onError(errorFromWorkerEvent(event, "PSI crypto worker failed"));
     };
   return {
-    postMessage: (request: PsiWorkerRequest) => worker.postMessage(request),
+    postMessage: (request, transfer = []) =>
+      worker.postMessage(request, [...transfer]),
     setHandlers: ({ onMessage, onError }) => {
       worker.onmessage = (event) => {
         const message = event.data;

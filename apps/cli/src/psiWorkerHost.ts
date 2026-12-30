@@ -268,8 +268,13 @@ export function createWorkerThreadHandle(
       const movable = (transfer ?? []).filter(
         (buffer) => !isMarkedAsUntransferable(buffer),
       );
-      if (movable.length > 0) worker.postMessage(request, movable);
-      else worker.postMessage(request);
+      try {
+        if (movable.length > 0) worker.postMessage(request, movable);
+        else worker.postMessage(request);
+      } catch (error) {
+        inFlight.delete(request.id);
+        throw error;
+      }
     },
     setHandlers: ({ onMessage, onError }) => {
       worker.on("message", (response: PsiWorkerResponse) => {

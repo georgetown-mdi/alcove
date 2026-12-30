@@ -33,6 +33,7 @@ import { receivePsiBinaryFrame } from "./internal/psiBinaryFrame.ts";
 import { asResponseLengthRefusal } from "./internal/responseLengthRefusal.ts";
 
 import type { MessageConnection } from "@alcove/connection/messageConnection";
+import type { PsiFrameHandOff } from "./psiEngine.ts";
 
 /**
  * Bytes of the header every part of a PSI set begins with: the part's index
@@ -279,6 +280,25 @@ export async function receivePsiSet(
     },
   );
   return set ?? new Uint8Array(0);
+}
+
+/**
+ * How the engine may take `set`, which {@link receivePsiSet} returned from
+ * `conn`. A set joined from several parts fills a buffer of its own, so it
+ * moves. A set of one part is a view of its frame, past the part's header: it
+ * moves over file-sync, where each message is read into a buffer nothing else
+ * holds (docs/spec/FILE_SYNC_MEMORY.md, The hand-off over file-sync), and is
+ * copied elsewhere, where a frame may share its buffer.
+ */
+export function receivedSetHandOff(
+  conn: MessageConnection,
+  set: Uint8Array,
+): PsiFrameHandOff {
+  return {
+    transfer:
+      set.byteLength === set.buffer.byteLength ||
+      conn.outboundFileSyncFrameBound?.() !== undefined,
+  };
 }
 
 /**
