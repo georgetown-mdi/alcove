@@ -43,10 +43,11 @@ Measured 2026-12-22 on the P-384 suite on an x86-64 host (Intel Core i3-14100, 6
 | Single-pass sender's own setup, its creation's peak | 380 | none | 4, twice at 2^20 and twice at 2^22 |
 | Single-pass sender's own setup, what it adds to masking a 196,000,000-byte request | 147 | none | 4, twice at 2^20 and twice at 2^22 |
 
-The last two rows are each the largest figure measured, not a slope ([The sender's own setup](#the-senders-own-setup), which also gives the WebAssembly library's figures). Three rows have less behind them than the rest:
+The last two rows are each the largest figure measured, not a slope ([The sender's own setup](#the-senders-own-setup), which also gives the WebAssembly library's figures). Four points qualify the rows:
 
 - **Worker V8 heap.** Measured 2026-09-30 in the development container under Node v26.10.0. This figure is from the P-256 suite and is kept as an upper figure: on the P-384 suite the whole process, this heap included, took at most 307 bytes an element beyond its fixed part.
 - **The starter's request received and its response built.** Not in the table: no x86-64 run measured it against the request's size with the request copied. Two runs on arm64 Linux (Node v26.13.0), 2026-12-22, at 2^20 and 2^21 elements, added 230 MB and 412 MB, under the budget below.
+- **Upper figures.** The worker in these runs was sent each value list as strings and copied each result back. Moving them ([The hand-off to the worker](#the-hand-off-to-the-worker)) takes less, so the figures are kept as upper ones.
 - **Sizes past 2^22.** One joiner's full round ran at 8,388,608 elements on the P-384 suite (arm64 Linux, Node v26.13.0, 2026-12-22), and its peak was 2,086.6 MB beyond the process's memory before its first step, under the budget below. No other P-384 run of this worker was past 4,194,304 elements, so past that size every other figure is its line extended.
 
 The process holds 214.8 MB before it reads any frame: the built CLI waiting for its partner, in a quick exchange on a shared folder with a two-row input, held at most 146,140 kB over three runs, and starting the PSI worker and masking one value added 60.2 to 65.1 MB over three runs (2026-12-22, in a capped arm64 Linux container under Node v26.13.0, the native library). These are the PSI set operations alone: an exchange also holds its dataset, the round's value maps and the result, which the checks count at a figure of their own ([The input beside the round](#the-input-beside-the-round)).
@@ -61,29 +62,30 @@ The heap ceiling is that need at the protocol's per-set maximum, 2^24 = 16,777,2
 
 ### The input beside the round
 
-A run also holds this party's input on the main thread: the parsed records, their cleaned values, and the round's value maps and result. The records and their cleaned values are held as bytes, one store a column and one a field (`PackedStrings`, `packages/large-collections/src/packedStrings.ts`), outside V8's heap, and a cell is made a string only while it is read; the maps and the result are on the heap. The checks count all of it at `90,000,000 + 430 * r` bytes for an input of `r` records (`inputMemoryNeedBytes`), so a run over `r` records needs `448,000,000 + 737 * r` bytes in all. Under 250,000 records the 90 MB is counted in proportion to the records, so such a run needs `358,000,000 + 1,097 * r`.
+A run also holds this party's input on the main thread: the parsed records, their cleaned values, and the round's value maps and result. The records and their cleaned values are held as bytes, one store a column and one a field (`PackedStrings`, `packages/large-collections/src/packedStrings.ts`), outside V8's heap, and a cell is made a string only while it is read; the maps and the result are on the heap. The checks count all of it at `80,000,000 + 240 * r` bytes for an input of `r` records (`inputMemoryNeedBytes`), so a run over `r` records needs `438,000,000 + 547 * r` bytes in all. Under 250,000 records the 80 MB is counted in proportion to the records, so such a run needs `358,000,000 + 867 * r`.
 
-The figure covers six whole runs of the built CLI, both parties on one host over a synced folder, on the four-column input of [Measured runs at 2^24](#measured-runs-at-224), half of it shared, under the images' heap setting: one at 250,000 records a side, three at 1,000,000 and two at 2,000,000. They ran on 2026-12-30 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.15.1), with other workloads beside them.
+The figure covers seven whole runs of the built CLI, both parties on one host over a synced folder, on the four-column input of [Measured runs at 2^24](#measured-runs-at-224), half of it shared, under the images' heap setting: two at 250,000 records a side, three at 1,000,000 and two at 2,000,000. They ran on 2026-12-30 in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.15.1), with other workloads beside them.
 
 **The PSI library in these runs was a stand-in**: a cheap function with the P-384 library's calls and buffer sizes, which takes seven linkage keys through in minutes and is no cryptography. On an earlier build the stand-in's peaks at 2,000,000 records were 1% to 5% over those of the P-384 library. Every party completed with the known result over seven linkage keys. For each size and party, the run with the highest peak:
 
 | Records a side | Party | Runs | Peak RSS | Reached in | Main-thread heap in use at that key's highest sample | Peak less the round's need, a record | Need over the peak |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 250,000 | Starter | 1 | 624,971,776 bytes | the fourth key | 0.16 GB | 760.9 bytes | 1.2% |
-| 250,000 | Joiner | 1 | 554,123,264 bytes | after the last key | 0.13 GB | 477.5 bytes | 14.1% |
-| 1,000,000 | Starter | 3 | 1,169,129,472 bytes | the sixth key | 0.25 GB | 504.1 bytes | 1.4% |
-| 1,000,000 | Joiner | 3 | 1,060,814,848 bytes | the fifth key | 0.24 GB | 395.8 bytes | 11.7% |
-| 2,000,000 | Starter | 2 | 1,800,003,584 bytes | the first key | 0.37 GB | 414.0 bytes | 6.8% |
-| 2,000,000 | Joiner | 2 | 1,717,612,544 bytes | the first key | 0.17 GB | 372.8 bytes | 11.9% |
+| 250,000 | Starter | 2 | 564,383,744 bytes | after the last key | 0.20 GB | 518.5 bytes | 1.8% |
+| 250,000 | Joiner | 2 | 500,883,456 bytes | the fifth key | 0.21 GB | 264.5 bytes | 14.7% |
+| 1,000,000 | Starter | 3 | 956,440,576 bytes | the sixth key | 0.26 GB | 291.4 bytes | 3.0% |
+| 1,000,000 | Joiner | 3 | 890,822,656 bytes | the second key | 0.27 GB | 225.8 bytes | 10.6% |
+| 2,000,000 | Starter | 2 | 1,495,764,992 bytes | the sixth key | 0.44 GB | 261.9 bytes | 2.4% |
+| 2,000,000 | Joiner | 2 | 1,485,885,440 bytes | the second key | 0.54 GB | 256.9 bytes | 3.1% |
 
-The round's need is 434,750,000 bytes over 250,000 elements, 665,000,000 over 1,000,000 and 972,000,000 over 2,000,000. The line through the starter's peaks at 250,000 and 1,000,000 records, less the round's need, is 85.6 MB and 418.5 bytes a record; the figure is 3% over it, rounded. A unit test holds the need at or above every peak in the table.
+The round's need is 434,750,000 bytes over 250,000 elements, 665,000,000 over 1,000,000 and 972,000,000 over 2,000,000. The line through the starter's peaks at 250,000 and 2,000,000 records, less the round's need, is 73.3 MB and 225.2 bytes a record, and is over the starter's peak at 1,000,000. The figure is that line rounded up. A unit test holds the need at or above every peak in the table.
 
-**With the P-384 library itself the peaks were lower.** Three whole runs of the same input at 1,000,000 records a side, on the same day in the same container, at a low CPU priority, completed with the known result in 28 to 31 minutes. The starter peaked at 958,672,896 bytes, in one run, and the joiner at 873,160,704 at most, in three; the need is 24% and 36% over them. In two of the runs the starter was a build that holds its input as strings on the heap, whose figures are not given here.
+**With the P-384 library itself, this build was not run at 1,000,000 records.** Three whole runs of the same input at that size, on the same day in the same container, at a low CPU priority, were of the build before it, which copied a round's values and sets to the PSI worker and took more memory. They completed with the known result in 28 to 31 minutes. The starter peaked at 958,672,896 bytes, in one run, and the joiner at 873,160,704 at most, in three; the need is 2.7% and 12.8% over them. In two of the runs the starter was a build that holds its input as strings on the heap, whose figures are not given here.
 
-- **The margin is small.** At 250,000 and 1,000,000 records the need is 1% over the highest peak, and 250,000 was run once. Past 2,000,000 records it is the line extended.
-- **Between 20,000 and 250,000 records nothing was measured.** At 20,000, four whole runs with the P-384 library itself, set up the same way on the same day, peaked at 259,489,792 bytes at most, against a need of 379,940,000. They are not in the fit.
-- **A tight heap does not lower the peak much.** The runs of [The main thread's heap](#the-main-threads-heap) at the least heap limit peaked at 1.07 GB for 1,000,000 records and 1.85 GB for 2,000,000, which the need covers too.
-- **One shape.** An input of wider or more columns takes more. With 16 short code columns and 120 characters of free text beside the four columns, 1,000,000 records a side (217 MB a file) peaked at 1,546,285,056 bytes, 30% over the need.
+- **The margin is small.** The need is 2% to 3% over the highest peak at each size, while the starter's three peaks at 1,000,000 records were up to 6% apart. Past 2,000,000 records it is the line extended.
+- **Between 20,000 and 250,000 records nothing was measured.** At 20,000, six whole runs with the P-384 library itself, set up the same way on the same day, five of them against the build before this one, peaked at 251,473,920 bytes at most, against a need of 375,340,000. They are not in the fit.
+- **A tight heap lowers the peak.** The runs of [The main thread's heap](#the-main-threads-heap) at the least heap limit peaked at 0.72 GB for 1,000,000 records and 1.20 GB for 2,000,000.
+- **Cascade runs over file-sync only.** A count-only round's sets, and a cascade round's set of one part over WebRTC, are copied to the worker ([The hand-off to the worker](#the-hand-off-to-the-worker)), which takes more. No whole run of either was measured, so one near the need can run out of memory with no warning.
+- **One shape.** An input of wider or more columns takes more. With 16 short code columns and 120 characters of free text beside the four columns, 1,000,000 records a side (217 MB a file) peaked at 1,559,928,832 bytes, 58% over the need. That peak came after matching, when a party holds the partner's columns and the result; during the matching the same party peaked at 1.20 GB.
 
 ### How the ceiling reaches the engine
 
@@ -116,10 +118,10 @@ A command that runs an exchange, and `alcove record verify`, weigh the input's r
 
 | Records a side | Completed under `--max-old-space-size` | `heap_size_limit` then | A record | Ran out of heap under |
 | --- | --- | --- | --- | --- |
-| 1,000,000 | 190 | 299,892,736 bytes | 299.9 bytes | 170 and 180, in the second key |
-| 2,000,000 | 340 | 457,179,136 bytes | 228.6 bytes | not tried lower |
+| 1,000,000 | 190 | 299,892,736 bytes | 299.9 bytes | 130, in the first key; 150 and 170, in the second |
+| 2,000,000 | 340 | 457,179,136 bytes | 228.6 bytes | 240, in the first key; 270 and 300, in the second |
 
-The figure is 3% over the higher. About 100 MB of each limit is V8's young generation, a fixed part, so the figure counts too much for a large input. What full collections left in use is no measure of the need: at 1,000,000 records they left at most 142 bytes a record in a run under the images' setting, and the run at 279 bytes a record ran out.
+The figure is 3% over the higher. About 100 MB of each limit is V8's young generation, a fixed part, so the figure counts too much for a large input. What full collections left in use is no measure of the need: at 1,000,000 records they left at most 171 bytes a record in a run under the images' setting, and the run at 279 bytes a record ran out.
 
 **The figure is a record count, not a file size.** The cells are outside the heap, so an input's width changes what the matching keeps there little. After matching, a run holds the partner's payload columns and the result as strings on the heap, and these grow with the payload. With 16 short code columns and 120 characters of free text beside the four columns, half of 1,000,000 records matched and those 17 columns sent both ways, a run completed under a `heap_size_limit` of 603,979,776 bytes and ran out of heap after matching under 520,093,696.
 
@@ -179,7 +181,7 @@ A command-line party weighs each partner frame against `process.availableMemory(
 | Step | Multiple | Measured |
 | --- | --- | --- |
 | Reading a frame and decrypting it with AES-GCM in one call, envelope version 1, the frame and its plaintext included (`aeadOpen`) | 4 | 3.1 to 4.0 for 2,147,483,584 bytes through `crypto.subtle`, on Darwin arm64 and in Linux arm64 containers (2026-11-02); 3.00 for a 536,870,904-byte file read and decrypted in one process, in the development container under Node 26.13.0 (2026-11-04) |
-| A setup or a response the engine takes in pieces, beyond the frame (`streamedSetup`) | 1 | a 2.31 GB setup of 66,000,000 elements taken, sealed and matched at 2.2 GiB RSS on the native library, Darwin arm64 (2026-11-02) |
+| A setup the engine takes in pieces, or a reply in parts, beyond the frame (`streamedSetup`) | 1 | a 2.31 GB setup of 66,000,000 elements taken, sealed and matched at 2.2 GiB RSS on the native library, Darwin arm64 (2026-11-02) |
 | The PSI worker's copy of a frame (`workerClone`) | 1 | 1.00 held and 2.00 at the peak of the post, for a 536,870,888-byte array posted to a worker in the development container under Node 26.13.0 (2026-11-04) |
 | A single-pass reply handed over to the PSI worker over file-sync, beyond the frame (`handedOverReply`) | 1.2 | 1.17 at most, for replies of 156,035,017 to 312,035,018 bytes, in the development container under Node 26.13.0 on the native library (2026-11-07; [The hand-off over file-sync](#the-hand-off-over-file-sync)) |
 | A single-pass reply in one frame copied to the PSI worker, beyond the frame (`copiedReply`) | 3.9 | 3.82 at most, for replies of 156,035,017 to 312,035,018 bytes, in the development container under Node 26.13.0 on the native library (2026-11-07; [The hand-off over file-sync](#the-hand-off-over-file-sync)) |
@@ -187,27 +189,54 @@ A command-line party weighs each partner frame against `process.availableMemory(
 | A request copied to the PSI worker and masked there, beyond the frame (`copiedRequest`) | 3.5 | 3.48 at most, for requests of 51,380,224 and 102,760,448 bytes on the native library and 51,380,224 bytes on the WebAssembly library, one run each (2026-12-22; [The masking of a request](#the-masking-of-a-request)) |
 | A setup copied to the PSI worker and taken there, beyond the frame (`copiedSetup`) | 3.1 | 2.91 at 1,048,576 elements (a 51,380,224-byte setup), 2.95 at 2,097,152 (102,760,448 bytes), and 2.85 and 2.99 at 4,194,304 (205,520,896 bytes) on the native library, on the x86-64 Linux host of [The measured costs](#the-measured-costs); 3.01 at 1,048,576 elements on the WebAssembly library, on arm64 Linux under Node v26.13.0 (2026-12-22) |
 | A response copied to the PSI worker and matched there, beyond the frame (`copiedResponse`) | 2.2 | 1.99 at 1,048,576 elements (a 51,380,224-byte response), 2.00 at 2,097,152 (102,760,448 bytes), and 1.84 and 2.15 at 4,194,304 (205,520,896 bytes) on the native library, on the same x86-64 host; 1.99 at 1,048,576 elements on the WebAssembly library, on the same arm64 Linux (2026-12-22) |
+| A response handed over to the PSI worker and matched there, beyond the frame (`handedOverResponse`) | 1.4 | 1.39 at most, for responses of 51,380,224 and 102,760,448 bytes on the native library, one run each (2026-12-30; [The match of a response](#the-match-of-a-response)) |
 | A count-only request copied to the PSI worker and masked there, beyond the frame (`copiedCountOnlyRequest`) | 3.8 | 3.03 and 3.01 for a 51,380,224-byte request (1,048,576 elements), 3.71 for 102,760,448 bytes (2,097,152), and 3.50 for 205,520,896 bytes (4,194,304), on the native library, on arm64 Linux under Node v26.13.0 (2026-12-22; [The masking of a request](#the-masking-of-a-request)) |
 
 Each multiple covers the largest figure its row states for what it counts, over the sizes the row names; a smaller request can run above its multiple ([The masking of a request](#the-masking-of-a-request)). The checks:
 
 - **Before each read, over file-sync.** The read gate weighs a message file before reading it (`inboundFrameMemoryCheck` on `FileSyncConnection`): the files already read that the exchange has not received, plus this file at its own size before the connection is encrypted, and once it is, at a charge that follows the envelope version the key exchange negotiated (`inboundFrameReadBytes`). Under version 2 the charge is the file's own bytes and `CHUNKED_OPEN_PEAK_BYTES`, 101,023,744 bytes: a version-2 frame decrypts one chunk at a time into its own bytes, and that is the largest peak above the envelope measured while one decrypted, in a fresh process with no forced garbage collection, at frames from 16 MiB to 2,147,487,744 bytes ([TRANSPORT_BOUNDS.md, Inbound frame-size bound](TRANSPORT_BOUNDS.md#inbound-frame-size-bound)). Under version 1, or for a file read before a version is negotiated, it is `aeadOpen` times the file's size.
-- **Before the worker takes a frame.** On every channel and in every round, a cascade's, a count-only run's or a single-pass run's, each partner set is weighed before the worker takes it. The frame itself is already held, and each charge is a multiple of its size beyond it: a request copied to the worker at `copiedRequest`, or in a count-only run at `copiedCountOnlyRequest`, its masking and the response built included; a request moved to the worker at `handedOverRequest`; a setup copied to the worker, whole or a piece of it, at `copiedSetup`; a response copied to it at `copiedResponse`; and a setup or a response moved to the worker rather than copied ([The hand-off over file-sync](#the-hand-off-over-file-sync)) at `streamedSetup`. The `copiedSetup` and `copiedResponse` figures were measured on an identifier-revealing joiner taking each set whole; a setup piece and a count-only response are charged at them with no run of their own. Posting a copy peaks at twice what it copies, and a view posted copies its whole buffer. Over WebRTC a single-pass reply in one frame is posted as two views of the frame, its setup and then its response, and was measured at up to 3.82 times the frame beyond it ([The hand-off over file-sync](#the-hand-off-over-file-sync)). This check weighs the setup view at `copiedSetup` times its own size and the response view at `copiedResponse` times its own, each under that peak; the check at the terms exchange charges that reply at `copiedReply`.
+- **Before the worker takes a frame.** On every channel and in every round, a cascade's, a count-only run's or a single-pass run's, each partner set is weighed before the worker takes it. The frame itself is already held, and each charge is a multiple of its size beyond it: a request copied to the worker at `copiedRequest`, or in a count-only run at `copiedCountOnlyRequest`, its masking and the response built included; a request moved to the worker at `handedOverRequest`; a setup copied to the worker, whole or a piece of it, at `copiedSetup`; a response copied to it at `copiedResponse`; a response moved to it at `handedOverResponse`; and a piece of a setup moved to it at `streamedSetup`. The `copiedSetup` and `copiedResponse` figures were measured on an identifier-revealing joiner taking each set whole; a setup piece and a count-only response are charged at them with no run of their own. Posting a copy peaks at twice what it copies, and a view posted copies its whole buffer. Over WebRTC a single-pass reply in one frame is posted as two views of the frame, its setup and then its response, and was measured at up to 3.82 times the frame beyond it ([The hand-off over file-sync](#the-hand-off-over-file-sync)). This check weighs the setup view at `copiedSetup` times its own size and the response view at `copiedResponse` times its own, each under that peak; the check at the terms exchange charges that reply at `copiedReply`.
 - **At the terms exchange of a single-pass run.** Before either party masks anything, the frame this party will read is bounded from the agreed counts: the reply cap where it receives, its response term the request cap, and the request cap, `49 * slots` bytes, where it sends and reads the partner's request (`singlePassRequestByteCap`), each held to the connection's frame ceiling, the AEAD's limit on one frame under envelope version 1 and none under version 2 (`frameCeilingBytes`). That frame is weighed at the larger of its read, charged under the negotiated envelope version as the read gate charges it (`inboundFrameReadBytes`), and of the frame with its hand-off (`inboundPsiFramePeakBytes`), and at no less than the reply's index table. The hand-off is the request moved to the worker and masked there, at `handedOverRequest`, and the reply at `handedOverReply` (`fileSyncSinglePassHandOffBytes`). The two do not add: the exchange collects garbage between the read and the hand-off (`relieveTransientMemory`), under the `--expose-gc` the images run node with. Over WebRTC, where either single-pass message may travel in parts ([LINKAGE_MESSAGES.md, Single-pass messages in parts](LINKAGE_MESSAGES.md#single-pass-messages-in-parts)), no frame ceiling applies, and the read is charged as a message in parts: the message and the measured multiple of one part (`webRtcMessageReadBytes`, [TRANSPORT_BOUNDS.md, Memory a message in parts takes](TRANSPORT_BOUNDS.md#memory-a-message-in-parts-takes)). Its hand-off is charged for a request copied to the worker and masked there at `copiedRequest`, for a reply in one frame at `copiedReply`, and for a reply in parts at `workerClone + streamedSetup` times its size, each by `webRtcSinglePassHandOffBytes`. The message this party sends, the request where it receives and the reply cap where it sends, is weighed too, at the message and the measured multiple of one part (`webRtcMessageSendBytes`), and the need is the larger of the two. Where this party sends, it also holds its own setup, from before the request is read until the reply is sent, and the need is the larger of the setup's build peak and the need above plus what the setup adds to the masking, each a measured figure a value slot of its own on the PSI library the run loaded (`singlePassOwnSetupBytes`, [The sender's own setup](#the-senders-own-setup)).
 
 Before a read or a hand-off, a need over what is available is refused with a usage error (exit 64), and a file not yet read is left unread; past the terms exchange the partner is told, over file-sync by the abort marker on an authenticated run or by the local-fault abort frame on a quick exchange, and over WebRTC by the abort frame of [TRANSPORT_BOUNDS.md, A message too large to join](TRANSPORT_BOUNDS.md#a-message-too-large-to-join). At the terms exchange it is a warning, by the rule of [The partner's round](#the-partners-round).
 
+### The hand-off to the worker
+
+What crosses between the main thread and the PSI worker is moved where nothing else can read its buffer, and copied everywhere else. A buffer that moves is not held twice, and the side that sent it cannot read it again.
+
+**This party's own values and results always move**, on every channel and in every round:
+
+- **A round's values** are encoded into one buffer of UTF-8 bytes and one of the offset each value starts at (`packValues`, `packages/psi/src/internal/packedValues.ts`), and both move. The worker reads the values a chunk at a time and makes no strings from them. The caller's list is only read, so a round that fails leaves it as it was.
+- **A result** moves in each buffer it fills whole: a setup and its index table, a request, or a response. One that is a view of part of a buffer is copied (`resultBuffers`, `packages/psi/src/psiWorkerEngine.ts`). Pairings and permutations are plain arrays, and are copied.
+
+**The partner's messages** move or are copied by who else can read the buffer (`PsiFrameHandOff`, `packages/psi/src/psiEngine.ts`):
+
+| Message | Over file-sync | Over WebRTC |
+| --- | --- | --- |
+| A cascade request or response in one part | moved | copied |
+| A cascade request or response in several parts | moved | moved |
+| A cascade setup, taken a part at a time | copied | copied |
+| A count-only setup, index table, request or response | copied | copied |
+| A single-pass request or reply | moved | copied |
+
+- **Over file-sync**, a message is read into a buffer of its own, which the connection keeps no reference to once it delivers the message. It is handed over only once the connection has returned the frame: under envelope version 2 after every chunk's tag has verified, under version 1 after the frame's tag.
+- **A set of several parts** is joined in a buffer of its own, which the round alone holds, so it moves on any channel (`receivedSetHandOff`, `packages/psi/src/psiSetParts.ts`).
+- **A set of one part over WebRTC** is a view of its frame, whose buffer other messages may share.
+- **A cascade setup's part** is copied because no multiple was measured for a whole part moved: `streamedSetup` stands for the 16 MiB pieces of a single-pass reply.
+- **A count-only message** is copied because no multiple was measured for one moved.
+- **A small message.** Node refuses to move a buffer from its shared Buffer pool, which can hold a small message's bytes, so the command line copies such a buffer instead (`createWorkerThreadHandle`, `apps/cli/src/psiWorkerHost.ts`).
+- **A move the platform refuses**, as it refuses a buffer that has already moved, fails that one call. The worker is sent nothing, and answers the next call.
+
+**The web app's worker** moves and copies by the same rules. Between it and its helper workers, values and results move, and a helper's part of the partner's request is copied. No browser figure was measured with them.
+
 ### The hand-off over file-sync
 
-A file-sync message is read into a buffer of its own, which the connection keeps no reference to once it delivers the message.
-A single-pass party therefore moves the partner's frame to the PSI worker rather than copying it (`PsiFrameHandOff`, `packages/psi/src/psiEngine.ts`):
+A single-pass party moves the partner's frame to the PSI worker rather than copying it:
 
 - **The request.** The sender moves the request's buffer to the worker once the element scan has held the request to its bound.
 - **The reply.** The receiver hands the setup to the engine in pieces of 16 MiB, each copied out of the reply and moved, once the element scan has held the setup to its bound. The engine checks each piece as it checks a setup received in parts, and frees the pieces it took on a refusal. The response then moves with the reply's buffer, once it is held to the request this party sent.
-- **After authentication.** Either is handed over only once the connection has returned the frame: under envelope version 2 after every chunk's tag has verified, under version 1 after the frame's tag.
-- **A small message.** Node refuses to move a buffer from its shared Buffer pool, which can hold a small message's bytes, so the command line copies such a buffer instead (`createWorkerThreadHandle`, `apps/cli/src/psiWorkerHost.ts`).
 
-Over WebRTC, and in every cascade and count-only round, a frame is copied to the worker. A frame posted as a view copies the view's whole buffer, so a reply in one frame copies the frame once for its setup and again for its response.
+Over WebRTC, a single-pass frame is copied to the worker. A frame posted as a view copies the view's whole buffer, so a reply in one frame copies the frame once for its setup and again for its response.
 
 Measured 2026-11-07 in the development container (aarch64 Linux, Node v26.13.0, the native library), on the P-256 engine's encoded request, before a set became packed P-384 points. A `WorkerPsiEngine` over a `worker_threads` worker running `@alcove/psi`'s worker, driven through the participant's own calls, took a frame built in another process, written to a file and read whole, laid out as a decrypted version-2 envelope. The resident set was sampled every 10 ms from a baseline taken after a forced collection with the frame already held. Each figure is the peak beyond the frame, over the frame's size:
 
@@ -221,9 +250,9 @@ Each reply answered a request of 1,000 elements, so the frame is almost all setu
 
 ### The masking of a request
 
-A sender answers the partner's request in one engine call, `processClientRequest`, which masks every element and builds the response. A single-pass request is charged for that call at `handedOverRequest` over file-sync and `copiedRequest` over WebRTC, and a cascade request, which is copied, at `copiedRequest`, each the largest figure below rounded up to a tenth. A count-only request, also copied, has a multiple of its own, stated after these runs.
+A sender answers the partner's request in one engine call, `processClientRequest`, which masks every element and builds the response. A request is charged for that call at `handedOverRequest` where it moves to the worker and at `copiedRequest` where it is copied ([The hand-off to the worker](#the-hand-off-to-the-worker)), each the largest figure below rounded up to a tenth. A count-only request, which is copied, has a multiple of its own, stated after these runs.
 
-Measured 2026-12-22 with `apps/cli/test/bench/psiCostProbe.ts`, one run each except the handed-over request, run twice: the native x86-64 and WebAssembly rows on the host of [The measured costs](#the-measured-costs), the native arm64 rows on arm64 Linux under Node v26.13.0:
+Measured 2026-12-22 with `apps/cli/test/bench/psiCostProbe.ts`, one run each except the handed-over request, run twice: the native x86-64 and WebAssembly rows on the host of [The measured costs](#the-measured-costs), the native arm64 rows on arm64 Linux under Node v26.13.0. The two arm64 requests handed over were measured the same way on 2026-12-30, one run each, in the development container under Node v26.15.1, with other workloads beside them:
 
 - **The engine.** A `WorkerPsiEngine` over the CLI's own built worker. The worker first created a setup of 1,000 values, as a sender does before it reads the request.
 - **The frame.** A request a joiner's engine built in another process, read whole into a buffer of its own during the measured step, then handed over to the worker as over file-sync, or copied to it as over WebRTC.
@@ -231,14 +260,27 @@ Measured 2026-12-22 with `apps/cli/test/bench/psiCostProbe.ts`, one run each exc
 
 | Frame | Copied | Handed over |
 | --- | --- | --- |
-| Request, 51,380,224 bytes (1,048,576 elements), native library, arm64 | 3.48 | not measured |
-| Request, 102,760,448 bytes (2,097,152 elements), native library, arm64 | 3.01 | not measured |
+| Request, 51,380,224 bytes (1,048,576 elements), native library, arm64 | 3.48 | 2.23 |
+| Request, 102,760,448 bytes (2,097,152 elements), native library, arm64 | 3.01 | 1.76 |
 | Request, 51,380,224 bytes (1,048,576 elements), WebAssembly library, x86-64 | 3.20 | not measured |
 | Request, 196,000,000 bytes (4,000,000 elements), native library, x86-64 | not measured | 2.91 |
 
-The larger of the two handed-over runs is in the table; the other read 2.90. Each multiple is a maximum over these runs, not a fit across hosts. The copied figure is higher at the smaller request, and a request under 51,380,224 bytes copied, or under 196,000,000 handed over, was not measured: it can run above its multiple. No handed-over request was measured on the WebAssembly library, and no request past the sizes in the table.
+The larger of the two handed-over runs of 196,000,000 bytes is in the table; the other read 2.90. Each multiple is a maximum over these runs, not a fit across hosts. The copied figure is higher at the smaller request, and a request under 51,380,224 bytes was not measured: it can run above its multiple. No handed-over request was measured on the WebAssembly library, and no request past the sizes in the table.
 
 **A count-only request.** In the count-only mode the engine holds the response twice, in request order and permuted, beside the order it draws within each record's block, so a copied count-only request is charged at `copiedCountOnlyRequest`, the largest figure here rounded up to a tenth. Measured 2026-12-22 as the runs above, with `apps/cli/test/bench/psiCostProbe.ts --count-only` and the CLI's built worker on the native library, in a capped arm64 Linux container under Node v26.13.0: a copied 51,380,224-byte request (1,048,576 elements) peaked at 3.03 and 3.01 times its size beyond the frame, one of 102,760,448 bytes (2,097,152 elements) at 3.71, and one of 205,520,896 bytes (4,194,304 elements) at 3.50. No larger count-only request was measured. On macOS arm64 (Node v26.15.0, 2026-12-22), with the resident set sampled every 5 ms, a copied 51,380,224-byte request peaked at 4.11 to 5.02 times its size beyond the frame over five count-only runs and 3.08 to 3.80 over six identifier-revealing ones, so on macOS a request can run above its charge.
+
+### The match of a response
+
+A joiner matches the partner's response in one engine call, `computeAssociationTable`. A response that moves to the worker is charged for that call at `handedOverResponse`, and one that is copied at `copiedResponse`. A single-pass reply's response over file-sync is matched by the same call and charged the same way.
+
+Measured 2026-12-30 with `apps/cli/test/bench/psiCostProbe.ts --role joiner`, with and without `--move-response`, one run each, in the development container (aarch64 Linux, 10 CPUs, 23 GB, Node v26.15.1) on the native library, with other workloads beside them. The joiner had taken a setup of as many elements as the response, all of them shared. The figure is taken as [The masking of a request](#the-masking-of-a-request) states:
+
+| Frame | Copied | Handed over |
+| --- | --- | --- |
+| Response, 51,380,224 bytes (1,048,576 elements), native library, arm64 | 2.07 | 1.39 |
+| Response, 102,760,448 bytes (2,097,152 elements), native library, arm64 | not measured | 1.38 |
+
+No other size was measured, and no response handed over on the WebAssembly library.
 
 ### The sender's own setup
 

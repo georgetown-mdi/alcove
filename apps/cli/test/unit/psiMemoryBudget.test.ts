@@ -118,13 +118,12 @@ describe("the budget", () => {
   // Each party's peak in the whole runs the input's figure covers:
   // docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round".
   it.each([
-    ["starter", 250_000, 624_971_776],
-    ["joiner", 250_000, 554_123_264],
-    ["starter", 1_000_000, 1_169_129_472],
-    ["joiner", 1_000_000, 1_060_814_848],
-    ["starter", 2_000_000, 1_800_003_584],
-    ["joiner", 2_000_000, 1_717_612_544],
-    ["starter, under the least heap,", 2_000_000, 1_854_562_304],
+    ["starter", 250_000, 564_383_744],
+    ["joiner", 250_000, 500_883_456],
+    ["starter", 1_000_000, 956_440_576],
+    ["joiner", 1_000_000, 890_822_656],
+    ["starter", 2_000_000, 1_495_764_992],
+    ["joiner", 2_000_000, 1_485_885_440],
   ])(
     "covers the %s's peak in a whole run over %i records, %i bytes",
     (_party, records, peakBytes) => {
@@ -136,9 +135,9 @@ describe("the budget", () => {
 
   it("counts a small input a share of the fixed part, and a large one all of it", () => {
     expect(inputMemoryNeedBytes(0)).toBe(0);
-    expect(inputMemoryNeedBytes(1_000)).toBeCloseTo(790_000);
-    expect(inputMemoryNeedBytes(INPUT_FIXED_PART_RECORDS)).toBe(197_500_000);
-    expect(inputMemoryNeedBytes(1_000_000)).toBe(520_000_000);
+    expect(inputMemoryNeedBytes(1_000)).toBeCloseTo(560_000);
+    expect(inputMemoryNeedBytes(INPUT_FIXED_PART_RECORDS)).toBe(140_000_000);
+    expect(inputMemoryNeedBytes(1_000_000)).toBe(320_000_000);
   });
 
   it("counts the matching and the input", () => {
@@ -376,7 +375,7 @@ describe("the partner's round", () => {
     expect(memoryWarning([shortfall!])).toBe(
       "This run may run out of memory before it finishes: matching the up to " +
         "2,000,000 values your partner sends for a linkage key needs about " +
-        "1.49 GB of memory, and this container's limit is 0.51 GB. If it " +
+        "1.29 GB of memory, and this container's limit is 0.51 GB. If it " +
         "does, give the container more memory, or ask your partner to split " +
         "their input into smaller files.",
     );

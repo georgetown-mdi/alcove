@@ -49,13 +49,13 @@ export const PSI_ROUND_FIXED_BYTES = 358_000_000;
  * Memory the main thread holds per record of this party's input beside a PSI
  * round, in bytes (docs/spec/FILE_SYNC_MEMORY.md, "The input beside the round").
  */
-export const INPUT_BYTES_PER_RECORD = 430;
+export const INPUT_BYTES_PER_RECORD = 240;
 
 /**
  * The fixed part of that memory, in bytes. An input of fewer than
  * {@link INPUT_FIXED_PART_RECORDS} records is counted a share of it.
  */
-export const INPUT_FIXED_BYTES = 90_000_000;
+export const INPUT_FIXED_BYTES = 80_000_000;
 
 /** The records from which {@link INPUT_FIXED_BYTES} is counted whole: the
  * smallest input the figure was fitted to. */

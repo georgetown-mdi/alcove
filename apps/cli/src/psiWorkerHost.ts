@@ -178,7 +178,7 @@ class MemoryCheckedWorkerPsiEngine extends WorkerPsiEngine {
     return this.#checked(
       responseBytes,
       handOff?.transfer === true
-        ? INBOUND_FRAME_MEMORY_MULTIPLES.streamedSetup
+        ? INBOUND_FRAME_MEMORY_MULTIPLES.handedOverResponse
         : INBOUND_FRAME_MEMORY_MULTIPLES.copiedResponse,
       () => super.computeAssociationTable(responseBytes, handOff),
     );

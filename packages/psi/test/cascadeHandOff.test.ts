@@ -20,7 +20,7 @@ import { UNBOUNDED_PSI_ELEMENTS } from "../src/testing/psiElementBounds.ts";
 // Which buffers of a cascade round move to the PSI worker and back, and that
 // nothing reads one after it moved. Each message crosses as postMessage
 // delivers it, so a moved buffer is detached on the side that sent it
-// (docs/spec/FILE_SYNC_MEMORY.md, The hand-off over file-sync).
+// (docs/spec/FILE_SYNC_MEMORY.md, The hand-off to the worker).
 
 const psiLibrary = await PSI();
 

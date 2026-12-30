@@ -287,7 +287,7 @@ export async function receivePsiSet(
  * `conn`. A set joined from several parts fills a buffer of its own, so it
  * moves. A set of one part is a view of its frame, past the part's header: it
  * moves over file-sync, where each message is read into a buffer nothing else
- * holds (docs/spec/FILE_SYNC_MEMORY.md, The hand-off over file-sync), and is
+ * holds (docs/spec/FILE_SYNC_MEMORY.md, The hand-off to the worker), and is
  * copied elsewhere, where a frame may share its buffer.
  */
 export function receivedSetHandOff(

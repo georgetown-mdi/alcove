@@ -1966,10 +1966,10 @@ Follow [Compromise response](SECURITY_DESIGN.md#compromise-response).
 Every exchange-running command (the quick exchange, `alcove exchange`, the online `alcove invite`, and an `alcove accept` that runs the exchange) logs one line before it contacts the server or your partner, stating the heap limits the matching and the input reading run under, the memory matching your input and holding it need, and the memory of the machine and the container. It is at `debug` when the run has enough and at `info` when it does not:
 
 ```text
-memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; matching this run's 1,000,000 records needs about 0.67 GB and holding them as its input about 0.52 GB, with host memory 25.42 GB and no container memory limit
+memory: the PSI engine runs in a worker thread under a heap limit of 5.51 GB, and this process's main thread, which reads the input, under 4.40 GB; matching this run's 1,000,000 records needs about 0.67 GB and holding them as its input about 0.32 GB, with host memory 25.42 GB and no container memory limit
 ```
 
-The run needs the two together: about 1.2 GB for an input of 1,000,000 records, and about 7.8 GB for 10,000,000. These figures are for four short columns a record; a wider input can need more memory than this, with no warning. What it has is the lesser of the machine's memory and the container's memory limit, and the matching alone is also held to the PSI engine's heap limit. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
+The run needs the two together: about 1.0 GB for an input of 1,000,000 records, and about 5.9 GB for 10,000,000. These figures are for four short columns a record; a wider input can need more memory than this, with no warning. What it has is the lesser of the machine's memory and the container's memory limit, and the matching alone is also held to the PSI engine's heap limit. How the need is computed: [FILE_SYNC_MEMORY.md](spec/FILE_SYNC_MEMORY.md#memory-a-psi-round-needs).
 
 **When the run may need more than it has**, it warns before any network contact, naming both and what to change, and goes on. The warning is on `stderr` and, with `--event-stream`, under `memoryShortfall`. A run that does run out can end with exit 134 or 137. To avoid that:
 

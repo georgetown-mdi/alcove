@@ -373,6 +373,7 @@ describe("the memory check before the worker takes a partner frame", () => {
     copiedRequest,
     copiedSetup,
     copiedResponse,
+    handedOverResponse,
     copiedCountOnlyRequest,
   } = INBOUND_FRAME_MEMORY_MULTIPLES;
   const checkedEngine = (
@@ -508,7 +509,7 @@ describe("the memory check before the worker takes a partner frame", () => {
       "a response",
       (engine: WorkerPsiEngine, bytes: Uint8Array) =>
         engine.computeAssociationTable(bytes, { transfer: true }),
-      FRAME_BYTES * streamedSetup,
+      FRAME_BYTES * handedOverResponse,
       [[], []],
     ],
   ] as const;
