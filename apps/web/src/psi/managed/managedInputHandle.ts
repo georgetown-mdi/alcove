@@ -34,7 +34,6 @@ import {
   loadCSVColumnSample,
   loadCSVFirstRows,
 } from "@alcove/csv/file";
-import { INFER_DATE_SCAN_CAP } from "@alcove/standardization/date";
 
 import { loadCSVFileOffMainThread } from "../workers/csvParseController";
 
@@ -373,10 +372,13 @@ export async function readManagedInputColumns(
   return columns;
 }
 
+/** The rows {@link readManagedInputHeader} infers date layouts from. */
+const HEADER_READ_ROWS = 1000;
+
 /**
  * What a terms change reads of the input `source` names: the header, and the
  * date layout each column's values were read under in the first
- * {@link INFER_DATE_SCAN_CAP} rows. The rows are dropped once the layouts are
+ * {@link HEADER_READ_ROWS} rows. The rows are dropped once the layouts are
  * inferred. The file is read by `csvDelimiter`, as a run reads it.
  *
  * @throws {Error} where the file cannot be opened or read that far.
@@ -388,7 +390,7 @@ export async function readManagedInputHeader(
 ): Promise<ManagedInputHeader> {
   const { columns, rows } = await loadCSVFirstRows(
     await openManagedInput(source, permission),
-    INFER_DATE_SCAN_CAP,
+    HEADER_READ_ROWS,
     csvDelimiter,
   );
   return managedInputHeaderOf(columns, (_column, index) =>

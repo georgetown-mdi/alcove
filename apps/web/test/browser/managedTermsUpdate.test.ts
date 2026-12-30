@@ -9,13 +9,18 @@ import {
 } from "@alcove/exchange-file/termsUpdate";
 import { SPREADSHEET_OR_ZIP_FILE_MESSAGE } from "@alcove/csv/spreadsheetFile";
 import { TERMS_UPDATE_FILE_NAME_PATTERN } from "@alcove/cli-contract";
+import { createMessagePipe } from "@alcove/connection/messageConnection";
 import { deriveAcceptedLinkageTerms } from "@alcove/standardization/acceptedLinkageTerms";
 import { getDefaultLinkageTerms } from "@alcove/standardization/builtInLinkageTerms";
 import { inferMetadata } from "@alcove/linkage-terms/metadata";
+import { runExchange } from "@alcove/exchange/exchange";
 
 import { page, userEvent } from "vitest/browser";
 
 import { createElement } from "react";
+
+// @ts-ignore this is really there
+import PSI from "@openmined/psi.js/psi_wasm_web";
 
 import "@mantine/core/styles.css";
 
@@ -31,6 +36,7 @@ import {
 } from "@psi/managed/managedExchangeStore";
 import { ManagedTermsUpdate } from "@recurring/ManagedTermsUpdate";
 import { applyManagedExchangeSentColumns } from "@psi/managed/managedRecordTerms";
+import { prepareManagedRerunExchange } from "@psi/managed/managedPreparedExchange";
 import { runnableManagedExchangeOrRefuse } from "@psi/managed/managedExchangeRecord";
 
 import {
@@ -902,7 +908,7 @@ describe("applying a partner's terms update", () => {
   const phoneColumn = () =>
     page.getByRole("combobox", { name: "Phone number" });
 
-  test("with no folder, asks for the input file, then for the new field's column, and saves on Accept", async () => {
+  test("with no folder, asks for the input file, then for the new field's column, saves on Accept, and the next run matches on it", async () => {
     const record = await storedAgencyB();
     renderSection(record);
     await checkUpdate(await updateAddingPhone());
@@ -948,6 +954,64 @@ describe("applying a partner's terms update", () => {
     expect(saved.linkageTerms.linkageFields.map(({ name }) => name)).toContain(
       "phone",
     );
+
+    // The two parties' records agree on the phone number alone.
+    const update = await decodeTermsUpdate(
+      await updateAddingPhone(),
+      CLI_TERMS_UPDATE_SECRET,
+    );
+    const partnerColumns = [...LINKAGE_COLUMNS, "notes", "county", "phone_no"];
+    const partner = prepareManagedRerunExchange(
+      {
+        ...saved,
+        linkageTerms: update.linkageTerms,
+        expectedPartnerDeduplicate: undefined,
+        metadata: [
+          ...inferMetadata(LINKAGE_COLUMNS, []),
+          { name: "notes", type: "other", role: "payload", isPayload: true },
+          { name: "county", type: "other", role: "payload", isPayload: true },
+          {
+            name: "phone_no",
+            type: "phone_number",
+            role: "linkage",
+            isPayload: false,
+          },
+        ],
+      },
+      [
+        {
+          first_name: "Grace",
+          last_name: "Hopper",
+          dob: "1966-12-09",
+          ssn: "123456782",
+          notes: "note",
+          county: "Kings",
+          phone_no: "(202) 555-0143",
+        },
+      ],
+      partnerColumns,
+    );
+    const own = prepareManagedRerunExchange(
+      saved,
+      [
+        {
+          first_name: "Ada",
+          last_name: "Lovelace",
+          dob: "1965-12-10",
+          ssn: "123456781",
+          notes: "",
+          daytime: "202-555-0143",
+        },
+      ],
+      [...LINKAGE_COLUMNS, "notes", "daytime"],
+    );
+    const psiLibrary = await PSI();
+    const [partnerEnd, ownEnd] = createMessagePipe();
+    const [, result] = await Promise.all([
+      runExchange(partnerEnd, "initiator", partner, { psiLibrary }),
+      runExchange(ownEnd, "responder", own, { psiLibrary }),
+    ]);
+    expect(result.associationTable?.[0]).toHaveLength(1);
   });
 
   test("reads the folder's file, and saves nothing where that file changed before Accept", async () => {
