@@ -882,9 +882,10 @@ its own transaction, and writes nothing where the record is gone. The removal
 deletes the record and everything beside it in one transaction, so whichever of
 the two commits first, nothing stays under the removed id. The record is looked
 for by its key and is not parsed, so an exchange this build cannot read still
-takes a run's writes. A run that had already stored its next secret ends as it
-would have, and raises no notice that a write failed. A run whose exchange is
-removed before that fails when it stores the secret.
+takes a run's writes. A run whose exchange is removed before it stores its next
+secret fails at that write, and so does a first run at the store of the
+partner's certificate or of the filled list of columns to receive. A run past
+those writes ends as it would have, and raises no notice that a write failed.
 
 ## See also
 

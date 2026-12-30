@@ -82,6 +82,11 @@ import { openPeerRunConnection } from "../transport/runConnection";
 import { openRunConnectionWithRelayFallback } from "../transport/relayFallback";
 import { waitForIncomingConnection } from "../transport/waitForConnection";
 
+import {
+  ManagedExchangeNotStoredError,
+  persistManagedRunPartnerSigningPin,
+  persistManagedRunPayloadReceiveFill,
+} from "./managedExchangeStore";
 import { ManagedPartnerDataUnusableError, runManagedRerun } from "./managedRun";
 import {
   ManagedTermsChangeTakenOnError,
@@ -92,10 +97,6 @@ import {
   PREVIOUS_SECRET_KEPT_RUN_NOTICE,
   managedHealNote,
 } from "./managedHealNote";
-import {
-  persistManagedRunPartnerSigningPin,
-  persistManagedRunPayloadReceiveFill,
-} from "./managedExchangeStore";
 import { loadManagedSigner } from "./managedSigningIdentity";
 import { managedInputHeaderOf } from "./managedTermsColumns";
 import { managedKeyExchangeRole } from "./managedExchangeRun";
@@ -641,11 +642,14 @@ export function runManagedExchangeInBrowser(
               try {
                 await partnerStored();
               } catch (error) {
-                previousSecretKept.current = true;
-                log.warn(
-                  `managed exchange ${record.id}: the previous shared secret ` +
-                    `was not removed (${sanitizeErrorForDisplay(error)})`,
-                );
+                // A removed exchange's secrets were erased with its record.
+                if (!(error instanceof ManagedExchangeNotStoredError)) {
+                  previousSecretKept.current = true;
+                  log.warn(
+                    `managed exchange ${record.id}: the previous shared secret ` +
+                      `was not removed (${sanitizeErrorForDisplay(error)})`,
+                  );
+                }
               }
               stateHeal();
             },

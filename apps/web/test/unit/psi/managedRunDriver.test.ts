@@ -54,6 +54,11 @@ import {
   undeclaredColumnsRunNotice,
 } from "../../../src/psi/runWarnings.js";
 import {
+  ManagedExchangeNotStoredError,
+  persistManagedRunPartnerSigningPin,
+  persistManagedRunPayloadReceiveFill,
+} from "../../../src/psi/managed/managedExchangeStore.js";
+import {
   ManagedPartnerDataUnusableError,
   runManagedRerun,
 } from "../../../src/psi/managed/managedRun.js";
@@ -89,10 +94,6 @@ import {
   parseManagedExchangeRecord,
   runnableManagedExchangeOrRefuse,
 } from "../../../src/psi/managed/managedExchangeRecord.js";
-import {
-  persistManagedRunPartnerSigningPin,
-  persistManagedRunPayloadReceiveFill,
-} from "../../../src/psi/managed/managedExchangeStore.js";
 import { ManagedSigningIdentityMissingError } from "../../../src/psi/managed/managedSigningIdentity.js";
 import { PREVIOUS_SECRET_KEPT_RUN_NOTICE } from "../../../src/psi/managed/managedHealNote.js";
 import { ProviderTurnMintError } from "../../../src/psi/transport/providerTurn.js";
@@ -478,11 +479,14 @@ const recordForSide = (
  * secret: a throw from `partnerStored` would end the run, as the library's
  * does, and otherwise the exchange goes on to `outcome`. */
 const runExchangeWithFailedRemoval =
-  (outcome: () => ReturnType<typeof minimalExchangeResult>) =>
+  (
+    outcome: () => ReturnType<typeof minimalExchangeResult>,
+    failure: Error = new Error("the write failed"),
+  ) =>
   async (
     ...args: Parameters<typeof runExchange>
   ): Promise<ReturnType<typeof minimalExchangeResult>> => {
-    partnerStored.mockRejectedValueOnce(new Error("the write failed"));
+    partnerStored.mockRejectedValueOnce(failure);
     await args[3].rotation?.partnerStored?.();
     return outcome();
   };
@@ -1006,6 +1010,42 @@ describe("runManagedExchangeInBrowser", () => {
       });
 
       expect(steps).toEqual(["heal note", "exchange completed", "notice"]);
+    });
+
+    test("a run whose exchange was removed before its partner saved states the heal note and nothing of the previous secret", async () => {
+      const { mc } = makeParkedCloseMc();
+      mockedOpen.mockResolvedValue(mc);
+      acquireResources("acceptor");
+      mockedAuthenticate.mockResolvedValueOnce({
+        ...wrappedHandshake(mc),
+        secretUsed: { local: "previous", partner: "current" },
+      });
+      mockedRunExchange.mockImplementationOnce(
+        runExchangeWithFailedRemoval(
+          () =>
+            minimalExchangeResult({
+              partnerTerms: getDefaultLinkageTerms("Managed re-run partner"),
+            }),
+          new ManagedExchangeNotStoredError("removed-id"),
+        ),
+      );
+      const logged = vi.spyOn(log, "warn").mockImplementation(() => {});
+      const onWarning = vi.fn();
+
+      await runDriver(new AbortController().signal, onWarning, {
+        ...recordForSide("acceptor"),
+      });
+
+      expect(onWarning).toHaveBeenCalledWith(
+        expect.stringContaining("This run recovered"),
+      );
+      expect(onWarning).not.toHaveBeenCalledWith(
+        PREVIOUS_SECRET_KEPT_RUN_NOTICE,
+      );
+      expect(logged).not.toHaveBeenCalledWith(
+        expect.stringContaining("previous shared secret"),
+      );
+      logged.mockRestore();
     });
 
     test("a run that fails after it could not remove the previous secret does not say it finished", async () => {
