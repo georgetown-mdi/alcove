@@ -742,9 +742,12 @@ describe("failureFor", () => {
     expect(failure.message).toContain("Keep the .alcove.key you move");
   });
 
-  test.each(["inviter", "acceptor"] as const)(
+  test.each([
+    ["inviter", ", or the console restarted"],
+    ["acceptor", ""],
+  ] as const)(
     "an %s's run refused over files changed since it left them opens them again",
-    (seat) => {
+    (seat, restarted) => {
       expect(
         failureFor(
           "exchange",
@@ -761,8 +764,8 @@ describe("failureFor", () => {
         title: "The files in your working folder may have changed",
         message:
           "The console did not start this exchange. The alcove.yaml or " +
-          ".alcove.key in your working folder is not as this exchange left it, " +
-          "or the console restarted. " +
+          ".alcove.key in your working folder is not as this exchange left it" +
+          `${restarted}. ` +
           'To run what is there now, choose "Go back to editing".',
         retry: "withheld",
         opensFilesAgain: true,

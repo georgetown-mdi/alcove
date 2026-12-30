@@ -81,7 +81,11 @@ import {
   RelayedTerminalError,
   relayedTerminalErrorOf,
 } from "@psi/jobClient/serverJobExchangeDriver";
-import { failureFor, sanitizedFailureMessage } from "@exchange/runFailure";
+import {
+  failureFor,
+  reattachedRunFailure,
+  sanitizedFailureMessage,
+} from "@exchange/runFailure";
 import { consoleFailureForCause } from "@console/consoleFailureCause";
 
 import type {
@@ -1165,6 +1169,17 @@ describe("a console run that failed on a catalog cause", () => {
       }
     },
   );
+
+  test("no stop of the run a busy create re-attached to names the button, which its alert does not have", () => {
+    for (const failureCause of Object.values(SAMPLES).flat()) {
+      const failure = reattachedRunFailure(
+        "exchange",
+        relayed("the CLI's text", { failureCause, exitCode: 69 }),
+      );
+      expect(failure.message).not.toMatch(/Go back to editing/i);
+      expect(failure.opensFilesAgain).toBeUndefined();
+    }
+  });
 
   test("a stop opens its files again wherever its remedy does, with the button on a run's own screen and from the start page elsewhere", () => {
     const named = { button: new Set<string>(), startPage: new Set<string>() };

@@ -350,10 +350,12 @@ export function ConsoleInviterScreen() {
   const chosenRunMode = transportRunMode(available, transport);
   // A console run of the opened configuration continues the exchange it set
   // up, under the key file beside it on the server, so it sends no invitation.
-  const continuesOpenedExchange =
+  const startsOpenedExchange =
     runsOpenedConfiguration(mountedConfiguration) &&
-    runWithheldReason(mountedConfiguration) === undefined &&
     chosenRunMode === "server-job";
+  const continuesOpenedExchange =
+    startsOpenedExchange &&
+    runWithheldReason(mountedConfiguration) === undefined;
   const keptTerms = keptTermsShown({
     kept: keptConfigurationShown,
     continuesOpenedExchange,
@@ -905,6 +907,7 @@ export function ConsoleInviterScreen() {
       openedTermsShown={openedTermsShown}
       openedTermsUnedited={openedTermsUnedited !== undefined}
       createAction={continuesOpenedExchange ? "start" : "create"}
+      sendsInvitation={!startsOpenedExchange}
       keysFromOpenedConfiguration={keysFromOpenedConfiguration(screenState)}
       coveragePendingLabel={CONSOLE_COVERAGE_PENDING_LABEL}
       offersBlankColumns

@@ -324,7 +324,6 @@ describe("the seat shows the console's copy", () => {
   });
 });
 
-// The inviter's run screen opens the file itself, and the acceptor's does not.
 describe("why a trust of the presented fingerprint changed nothing", () => {
   test("a refused write names the setting to write, with the fingerprint shown on screen", () => {
     expect(PARTNER_CERTIFICATE_TRUST_FAILURE.refused).toBe(

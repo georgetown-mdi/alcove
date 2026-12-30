@@ -748,14 +748,17 @@ const JOB_CREATE_REFUSAL_FAILURES: Record<
   }),
   // A run refused over exchange files in the working folder that are not as
   // its invitation, or its last run, left them.
-  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: () => ({
+  [WORKING_FOLDER_CONFIGURATION_PRESENT_REFUSAL]: ({ seat }) => ({
     category: "config",
     title: "The files in your working folder may have changed",
     message:
       `The console did not start this exchange. The ${JOB_FILE_NAMES.config} ` +
       `or ${JOB_FILE_NAMES.key} in your working folder is not as this ` +
-      "exchange left it, or the console restarted. To run what is there now, " +
-      `${GO_BACK_TO_EDITING}.`,
+      "exchange left it" +
+      // A restart forgets an acceptance's reference, so its retry is refused
+      // as an invitation not held.
+      (seat === "acceptor" ? "" : ", or the console restarted") +
+      `. To run what is there now, ${GO_BACK_TO_EDITING}.`,
     opensFilesAgain: true,
   }),
   [WORKING_FOLDER_CONSOLE_EXCHANGE_REFUSAL]: () =>
