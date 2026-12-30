@@ -27,6 +27,7 @@ import {
   SHARED_DIR,
   TYPE_AWARE_DIRS,
   TYPECHECK_PROJECTS,
+  TYPECHECK_TSC,
   cachePaths,
   cachedStep,
   eslintCommand,
@@ -85,7 +86,13 @@ function repository(files) {
     "junction",
   );
   mkdirSync(join(root, "node_modules"));
-  for (const name of ["eslint", "prettier", "typescript", "typescript-eslint"])
+  for (const name of [
+    "eslint",
+    "prettier",
+    "typescript",
+    "typescript-7",
+    "typescript-eslint",
+  ])
     symlinkSync(
       join(REPO, "node_modules", name),
       join(root, "node_modules", name),
@@ -94,12 +101,13 @@ function repository(files) {
   return root;
 }
 
-function run(root, [, tool, ...args]) {
-  const result = spawnSync(
-    process.execPath,
-    [join(REPO, "node_modules", BINS[tool]), ...args],
-    { cwd: root, encoding: "utf8" },
-  );
+function run(root, [command, tool, ...args]) {
+  const script =
+    command === "npx" ? join(REPO, "node_modules", BINS[tool]) : tool;
+  const result = spawnSync(process.execPath, [script, ...args], {
+    cwd: root,
+    encoding: "utf8",
+  });
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
@@ -325,9 +333,28 @@ const typecheck = (root) =>
   run(
     root,
     typecheckCommand(cachePaths(root).tsc("tsconfig.json"), {
-      command: ["tsc", "-p", "tsconfig.json"],
+      command: ["node", TYPECHECK_TSC, "-p", "tsconfig.json"],
     }),
   );
+
+it("typechecks with the pinned TypeScript 7, and leaves `npx tsc` the TypeScript the tools import", () => {
+  const manifest = (path) => JSON.parse(readFileSync(join(REPO, path), "utf8"));
+  const checker = run(REPO, ["node", TYPECHECK_TSC, "--version"]);
+  const command = spawnSync("npx", ["tsc", "--version"], {
+    cwd: REPO,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
+
+  const [, pinned] = checker.output.trim().split(" ");
+  expect(pinned).toMatch(/^7\./);
+  expect(manifest("package.json").devDependencies["typescript-7"]).toBe(
+    `npm:typescript@${pinned}`,
+  );
+  expect(command.stdout.trim()).toBe(
+    `Version ${manifest("node_modules/typescript/package.json").version}`,
+  );
+}, 60_000);
 
 describe("an incremental typecheck", () => {
   let root;
@@ -367,7 +394,9 @@ describe("an incremental typecheck", () => {
       "typecheck",
       () => cachePaths(root).tsc("tsconfig.json"),
       (cache) =>
-        typecheckCommand(cache, { command: ["tsc", "-p", "tsconfig.json"] }),
+        typecheckCommand(cache, {
+          command: ["node", TYPECHECK_TSC, "-p", "tsconfig.json"],
+        }),
       true,
     );
     await runStep(root, step, (started) => {
@@ -429,8 +458,8 @@ export default [
     );
     mkdirSync(join(tree, "node_modules"));
     symlinkSync(
-      join(REPO, "node_modules", "typescript"),
-      join(tree, "node_modules", "typescript"),
+      join(REPO, "node_modules", "typescript-7"),
+      join(tree, "node_modules", "typescript-7"),
       "junction",
     );
   });

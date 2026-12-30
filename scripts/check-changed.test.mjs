@@ -193,7 +193,7 @@ function facts(texts = TEXTS) {
     ].map((tsconfig) => ({
       name: tsconfig,
       dirs: [dirname(tsconfig)],
-      command: ["tsc", "-p", tsconfig],
+      command: ["node", "tsc", "-p", tsconfig],
     })),
     indexFiles: ["packages/lib/src/main.ts"],
     eslintConfigs: ["eslint.config.mjs", "eslint.rules.mjs"],
@@ -310,7 +310,7 @@ describe("the format, lint and typecheck steps", () => {
     expect(byScript("lint web").share).toBe(false);
     const typecheck = byScript("typecheck apps/cli/tsconfig.test.json");
     expect(typecheck.command).toEqual([
-      "npx",
+      "node",
       "tsc",
       "-p",
       "apps/cli/tsconfig.test.json",

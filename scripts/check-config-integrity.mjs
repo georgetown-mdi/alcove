@@ -22,7 +22,7 @@ import {
   libraryPackageDirs,
   libraryPackageNames,
 } from "./lib/libraryPackages.mjs";
-import { ALL_LIBRARIES_TSCONFIG } from "./lib/checkCaches.mjs";
+import { ALL_LIBRARIES_TSCONFIG, TYPECHECK_TSC } from "./lib/checkCaches.mjs";
 import { filesIn, tsconfigChain, workspaceFiles } from "./lib/checkInputs.mjs";
 import {
   loadVitestConfig,
@@ -229,14 +229,15 @@ function toolOutput(command, args, cwd) {
 }
 
 /**
- * The config `tsc` resolves for `tsconfigPath`, as `{options, files}` with the
- * file list absolute. `cwd` is where the compiler is invoked from, which is
- * what makes the tool resolvable; the path may point outside it.
+ * The config the type checks' `tsc` resolves for `tsconfigPath`, as
+ * `{options, files}` with the file list absolute. `cwd` is where the compiler
+ * is invoked from, which is what makes the tool resolvable; the path may point
+ * outside it.
  */
 export function resolveTsconfig(tsconfigPath, { cwd = repositoryRoot() } = {}) {
   const absolute = resolve(cwd, tsconfigPath);
   const shown = JSON.parse(
-    toolOutput("npx", ["tsc", "-p", absolute, "--showConfig"], cwd),
+    toolOutput("node", [TYPECHECK_TSC, "-p", absolute, "--showConfig"], cwd),
   );
   const base = dirname(absolute);
   return {

@@ -10,7 +10,7 @@
     "dev:console": "VITE_DEPLOYMENT_PROFILE=console node src/server/dev.ts",
     "build:console-server": "VITE_DEPLOYMENT_PROFILE=console vite build --ssr src/server/main.ts",
     "lint": "npx eslint .",
-    "type-check": "tsc --noEmit && tsc --noEmit -p test/serverAndPage",
+    "type-check": "node ../../node_modules/typescript-7/bin/tsc --noEmit && node ../../node_modules/typescript-7/bin/tsc --noEmit -p test/serverAndPage",
     "test": "vitest run --project unit",
     "test:unit": "vitest run --project unit",
     "test:interop": "vitest run --project interop",

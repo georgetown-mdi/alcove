@@ -961,7 +961,7 @@ A project with no files is absent from the vitest listing entirely, which is the
 
 ### Why it drives the tools
 
-`tsc --showConfig` resolves `extends`, so a strictness option is checked where the compiler sees it, wherever it is written;
+`tsc --showConfig`, from the TypeScript 7 the type checks run, resolves `extends`, so a strictness option is checked where the compiler sees it, wherever it is written;
 `vitest list --filesOnly` resolves the project graph the way a run does, without importing a test file.
 Reading the JSON and the config source would be a second implementation of two resolvers, and a check that models a tool can disagree with it.
 
@@ -1321,6 +1321,7 @@ Two things the one program does not show: a type one package declares globally i
 Each tool's own cache key is not enough, so each cache file is also named by a digest, and a change starts an empty one.
 
 - Every cache: the Node version, `package-lock.json` and `node_modules/.package-lock.json`, for a tool or plugin version no key records.
+  The lockfile holds the version of TypeScript 7, so moving it runs every type check again.
 - The eslint caches: also the eslint configs and the local rules they import.
 - `apps/web` and the packages linted under its rules (`WEB_RULE_PACKAGES` in `scripts/lib/libraryPackages.mjs`): its TanStack config turns on rules that read types (`no-unnecessary-condition` among them), so a file's result there changes with other files that eslint's cache does not watch.
   They are linted together in a run of their own, whose cache is named by every source of their TypeScript programs, the workspace packages' included.
@@ -1357,6 +1358,15 @@ CPU-seconds, so each figure still moved by up to half with the load.
 | `lint` | 123 to 195 | 101 to 148 | 6 to 10 |
 | `formatcheck` | 87 to 93 | 89 to 105 | 5 to 13 |
 | `typecheck` | 95 | 107 to 135 | 32 to 38 |
+
+The `typecheck` row is TypeScript 6. On 2026-12-29, over the same ten projects with other sessions running, two runs of each version taking turns:
+
+| Type check, seconds | tsc 6.0.3, wall | tsc 6.0.3, CPU | tsc 7.1.2, wall | tsc 7.1.2, CPU |
+|---|---|---|---|---|
+| no cache | 245 to 355 | 271 to 311 | 18 to 42 | 81 to 95 |
+| cached, after a change to core's `config/invitation.ts` | 316 to 338 | 210 to 216 | 52 to 107 | 49 to 106 |
+
+The load average reached 67 on 10 CPUs during the second row.
 
 In a second worktree, a copied eslint cache took 3 to 4 against 47 (the rest) and 104 (`apps/web`) cold, and a copied tsc build info 6 against 36 (core) and 12 against 79 (web).
 Copied as written, the tsc build info saved nothing.
